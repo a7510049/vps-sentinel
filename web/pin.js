@@ -115,7 +115,7 @@ function pinPad(box, opt){
   draw();
   return {
     clear(){ pin = ""; dots(); },
-    again(){ pin = ""; draw(); box.classList.remove("ppbad"); void box.offsetWidth; box.classList.add("ppbad"); },   // 輸錯：清掉、重新打亂、晃一下
+    again(){ pin = ""; draw(); },   // 輸錯（或要再輸入一次）：清掉、重新打亂；錯誤文字由呼叫的地方顯示，不播動畫
     busy(v){ busy = v; box.classList.toggle("ppwait", v); dots(); },
   };
 }

@@ -4128,7 +4128,6 @@ input{{background:var(--field);color:var(--text);border-radius:16px}}button{{cur
 .m{{min-height:20px;margin-top:8px;font-size:13.5px;color:var(--bad)}}
 .pl{{display:inline-block;margin:12px 10px 0;color:var(--p);font-size:14px;font-weight:500;text-decoration:none}}
 .ppad{{display:flex;flex-direction:column;align-items:center;gap:18px;margin-top:16px}}.ppad.ppwait{{opacity:.55;pointer-events:none}}
-.ppad.ppbad{{animation:sh .3s}}@keyframes sh{{25%,75%{{transform:translateX(-8px)}}50%{{transform:translateX(8px)}}}}
 .ppdots{{display:flex;gap:12px;min-height:12px}}.ppdots i{{width:12px;height:12px;border-radius:50%;background:var(--field)}}.ppdots i.on{{background:var(--p)}}
 .ppkeys{{display:grid;grid-template-columns:repeat(3,64px);gap:12px 16px}}
 .ppkeys button{{margin:0;padding:0;height:64px;border-radius:50%;background:var(--field);color:var(--text);font-size:22px;font-weight:600;display:grid;place-items:center}}

@@ -155,8 +155,6 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .btn:active{transform:scale(.97)}
 .btn:disabled{opacity:.6}
 .msg{min-height:22px;margin-top:10px;color:var(--bad);font-size:var(--fs-s)}
-.shake{animation:shake var(--t-mid) var(--ease)}
-@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 .sk{background:linear-gradient(100deg,var(--s1) 30%,var(--s2) 50%,var(--s1) 70%);background-size:300% 100%;animation:shim 1.4s linear infinite}
 @keyframes shim{to{background-position:-150% 0}}
 .skw{max-width:var(--wmax);margin:0 auto;padding:20px var(--pad);display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:var(--gap)}

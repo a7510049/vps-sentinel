@@ -195,9 +195,6 @@ b,strong{font-weight:500}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes fadeIn{from{opacity:0}}
 @keyframes fadeOut{to{opacity:0}}
-@keyframes rise{from{opacity:0;transform:translateY(4px)}}
-@keyframes pop{from{opacity:0;transform:scale(.82)}}
-@keyframes through{from{opacity:0;transform:translateY(6px)}}
 
 /* 按下去的水波紋：從按下的點長出來（tweb .c-ripple），所有能按的列、按鈕、分頁都有 */
 :is(.li,.ubtn,.iconbtn,.icbtn,.hmenu button,.rh,.backbtn,.addhost,.trf,.chats button,.tbx,.lbl button,.side-icbtn){position:relative}
@@ -414,7 +411,7 @@ html.dhid .dash>.view,html.dhid .dash.m>.stage{content-visibility:hidden;contain
 /* 四格數字 */
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .tile{background:var(--card);border-radius:var(--r-xl);padding:16px 16px 14px;box-shadow:var(--cs);display:flex;flex-direction:column;gap:6px;min-width:0;
-  transition:background-color var(--t-slow) var(--ease),color var(--t-slow) var(--ease);animation:rise var(--t-mid) var(--dec) backwards}
+  transition:background-color var(--t-slow) var(--ease),color var(--t-slow) var(--ease)}
 .tile .th{display:flex;align-items:center;gap:8px;font-size:var(--fs-s);color:var(--tx2);white-space:nowrap}
 .tile .tv{font-size:var(--fs-3xl);font-weight:500;line-height:1.08;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tile .tv small{font-size:var(--fs-l);margin-left:1px;color:var(--tx2)}
@@ -590,7 +587,6 @@ button.li.prs,a.li.prs{background:var(--hov)}
   .hpick .fchip{flex:1 0 auto;justify-content:center}
 }
 .fchip.on .dot.info{background:var(--p)}
-.hpick .dot,.pane .dot{animation:pop var(--sp-fast) backwards}
 /* 單選液態玻璃滑動氣泡（slideSel）：僅毛玻璃氣泡平滑滑動，圖示與文字保持穩固不晃 */
 :where([data-slide]){position:relative;isolation:isolate}   /* :where：分頁列本來的 fixed／sticky 優先 */
 [data-slide]>*::before{transition:none!important}
@@ -630,8 +626,7 @@ button.li.prs,a.li.prs{background:var(--hov)}
 @media (max-width:599px){.tgrid>:last-child:nth-child(odd){grid-column:1/-1}}   /* 單數個時最後一塊撐滿，不留空 */
 @media (min-width:600px){.tgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tbx{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:10px;min-height:148px;padding:16px;border-radius:var(--r-xl);background:var(--card);box-shadow:var(--cs);color:var(--tx);text-align:left;text-decoration:none;overflow:hidden;
-  transition:background-color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease);
-  animation:rise var(--t-mid) var(--dec) backwards}
+  transition:background-color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease)}
 .tbx .ttop{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%}
 .tbx .trgt{display:inline-flex;align-items:center;gap:6px;min-width:0;margin-left:auto}
 .tbx .tgo{color:var(--tx3);flex:none}
@@ -1280,8 +1275,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 #ctip.show,#cline.show{opacity:1}
 
 /* ═════════ 登入、從備份還原（Apple Liquid Glass 置中卡片） ═════════ */
-.login{width:calc(100% - 32px);max-width:400px;margin:13vh auto 0;text-align:center;background:var(--card);box-shadow:var(--cs);border-radius:var(--r-2xl);padding:36px 28px 28px;
-  animation:through var(--t-mid) var(--dec) backwards}
+.login{width:calc(100% - 32px);max-width:400px;margin:13vh auto 0;text-align:center;background:var(--card);box-shadow:var(--cs);border-radius:var(--r-2xl);padding:36px 28px 28px}
 .login .logo{display:block;width:64px;height:64px;margin:0 auto 16px}
 .login h1{font-size:var(--fs-2xl);font-weight:500}
 .login p{color:var(--tx3);margin-top:4px}
@@ -1309,8 +1303,6 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .rswnow .spin{width:16px;height:16px}
 .rswlog li{color:var(--tx3)}.rswlog li:last-child{color:var(--tx)}
 .err{color:var(--bad);min-height:20px}
-.shake{animation:shake var(--t-mid) var(--ease)}
-@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 
 /* ═════════ 啟動畫面：細圈轉動（Telegram 的載入圈） ═════════ */
 #splash{position:fixed;inset:0;z-index:var(--z-menu);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;pointer-events:none;background:var(--bg)}
@@ -1823,7 +1815,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 }
 /* PIN 碼數字鍵盤（web/pin.js）：每次打開數字位置都打亂；圓點顯示打了幾碼 */
 .ppad{display:flex;flex-direction:column;align-items:center;gap:22px;margin:14px auto 0;transition:opacity var(--t-fast) var(--ease)}
-.ppad.ppbad{animation:shake var(--t-mid) var(--ease)}.ppad.ppwait{opacity:.55;pointer-events:none}
+.ppad.ppwait{opacity:.55;pointer-events:none}
 .ppdots{display:flex;gap:14px;min-height:12px}
 .ppdots i{width:12px;height:12px;border-radius:50%;background:var(--s4);transition:background var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
 .ppdots i.on{background:var(--p);transform:scale(1.15)}

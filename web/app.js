@@ -4054,7 +4054,7 @@ function bkRestore(){
 /* ═════════ 登入 ═════════ */
 const LOGO = LOGOSVG("lg").replace("<svg", '<svg class="logo"');
 function login(msg){
-  $("#app").innerHTML = `<div class="login ${msg?"shake":""}">${LOGO}<h1>哨站</h1>
+  $("#app").innerHTML = `<div class="login">${LOGO}<h1>哨站</h1>
     <input id="tok" class="field" type="password" placeholder="存取密碼" autocomplete="current-password">
     <label class="remember"><input type="checkbox" id="rem" ${REM ? "checked" : ""}><span>30 天內不用再登入</span></label>
     <div class="err">${msg||""}</div><button class="ubtn" data-login>進入</button>${PIN_ON ? pinBtn : ""}${PK_OK && store("vps-pk") ? pkBtn : ""}</div>`;
@@ -4438,7 +4438,7 @@ function preloadFlags(list){
 /* 背景讀到的資料（24 小時／7 天的曲線）：等畫面空下來再換上去 */
 async function whenIdle(){ await settle(); if (LIST.length) render(LIST); }
 /* 等介面動畫（收起、展開、移位）播完再更新畫面，最多等 0.9 秒，避免兩邊搶著動 */
-const UIIN = new Set(["through", "slideR", "slideL", "sheetIn", "sheetOut", "rise", "pop"]);   // 換分頁、換主機、開啟／收合整頁時的 CSS 動畫
+const UIIN = new Set(["slideR", "slideL", "sheetIn", "sheetOut"]);   // 換分頁、換主機、開啟／收合整頁時的 CSS 動畫
 function uiBusy(){ return document.getAnimations().some(a => (a.id === "ui" || UIIN.has(a.animationName)) && a.playState === "running"); }
 /* 手指還在畫面上、或頁面還在滑：新資料先等一下，滑停了才換上去，捲動時不會卡一下 */
 let SCRT = 0, TOUCH = 0;
