@@ -93,6 +93,42 @@
       "reason": "哨站動態的樣式（同上）：使用量條、儀表、狀態顏色的過場，確認視窗內容依序浮上來；數值照 IBM Carbon",
       "approved_by": "擁有者",
       "approved_on": "2026-11-28"
+    },
+    {
+      "id": "E4",
+      "path": "web/style.css",
+      "rules": [
+        "css-motion",
+        "inline-style-motion",
+        "keyframes",
+        "utility-or-framework-motion"
+      ],
+      "reason": "使用者同意（2026-11-28）：既有動畫可以修改、刪減，不准新增；筆數照 tools/motion-baseline.json 守住（tests/test_motion_baseline.py 不算例外，變多就失敗）",
+      "approved_by": "擁有者",
+      "approved_on": "2026-11-28"
+    },
+    {
+      "id": "E5",
+      "path": "web/app.js",
+      "rules": [
+        "inline-style-motion",
+        "motion-api",
+        "motion-library",
+        "utility-or-framework-motion"
+      ],
+      "reason": "使用者同意（2026-11-28）：既有動畫可以修改、刪減，不准新增；筆數照 tools/motion-baseline.json 守住（tests/test_motion_baseline.py 不算例外，變多就失敗）",
+      "approved_by": "擁有者",
+      "approved_on": "2026-11-28"
+    },
+    {
+      "id": "E6",
+      "path": "web/nav.js",
+      "rules": [
+        "motion-api"
+      ],
+      "reason": "使用者同意（2026-11-28）：既有動畫可以修改、刪減，不准新增；筆數照 tools/motion-baseline.json 守住（tests/test_motion_baseline.py 不算例外，變多就失敗）",
+      "approved_by": "擁有者",
+      "approved_on": "2026-11-28"
     }
   ]
 }

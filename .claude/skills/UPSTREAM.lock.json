@@ -10,9 +10,6 @@
       "授權檔sha256": "4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b",
       "已安裝": [
         "animation-performance",
-        "improve-animations",
-        "mobile-native",
-        "remove-animations",
         "review-animations"
       ]
     },
@@ -26,11 +23,6 @@
   },
   "檔案": {
     ".claude/skills/animation-performance/SKILL.md": "6481e7a611b54c0d1d229ac3ac516c05648e63aa79de88c0a1bdc5ae2666ab80",
-    ".claude/skills/improve-animations/AUDIT.md": "90312d201cd8ce7dc8add4147570cd47cdb6c901e9980951d9f7b4851b738524",
-    ".claude/skills/improve-animations/PLAN-TEMPLATE.md": "e25250c49937e183cca5bc42a057d9f5407a0cacd30d0aad1a4b6d59d7b2a844",
-    ".claude/skills/improve-animations/SKILL.md": "632be90e04261192112571b05abd5708fbb846808a4a7780717ee206daa6c6f6",
-    ".claude/skills/mobile-native/SKILL.md": "705e267bc47ea61e4c6f94d121efeebdb994055f482673b8a72f4a0dd62f1968",
-    ".claude/skills/remove-animations/SKILL.md": "228d98a3d05637f2ff8fc2d1c2bd88c14783c8c901105cac39a7ae24a4d3e408",
     ".claude/skills/review-animations/SKILL.md": "9ceb5072ce5d5e51b07efa60817c66d06fc6492b7900b44dff5ff0f8f7bcf188",
     ".claude/skills/review-animations/STANDARDS.md": "2d2c28e9fe98dd55a879bafa1684827c812eb31f6b63fe578141d3978ddc664e"
   },
