@@ -1586,7 +1586,7 @@ def include(name):
         exec(compile(f.read(), path, "exec"), globals())   # noqa: S102
 
 
-SRC_FILES = ["sentinel.py", "pair.py", "download.py", "backup.py", "guard.py", "fly.py", "notes.py", "adblock.py", "photo.py", "album.py", "design-system/motion.tokens.css", "design-system/motion.presets.css", "web/index.html", "web/style.css", "web/app.js", "web/nav.js", "web/pin.js", "web/icons.js", "web/fly.js", "web/font.woff2", "web/seed-rg.woff2", "web/seed-bd.woff2", "web/album.html", "web/album.css", "web/album.js", "web/album-sw.js", "data/airports.tsv", "data/coast.tsv", "data/terrain.bin", "data/actypes.tsv", "data/apmap.tsv"]   # 程式本體（含機場起降）＋網頁三個檔＋機場資料、海岸線、地形、機型分類
+SRC_FILES = ["sentinel.py", "pair.py", "download.py", "backup.py", "guard.py", "fly.py", "notes.py", "adblock.py", "photo.py", "album.py", "design-system/motion.tokens.css", "design-system/motion.presets.css", "web/index.html", "web/style.css", "web/fly.css", "web/app.js", "web/nav.js", "web/pin.js", "web/icons.js", "web/fly.js", "web/font.woff2", "web/seed-rg.woff2", "web/seed-bd.woff2", "web/album.html", "web/album.css", "web/album.js", "web/album-sw.js", "data/airports.tsv", "data/coast.tsv", "data/terrain.bin", "data/actypes.tsv", "data/apmap.tsv"]   # 程式本體（含機場起降）＋網頁三個檔＋機場資料、海岸線、地形、機型分類
 
 
 def build_of(blobs):
@@ -1653,7 +1653,7 @@ def load_page():
         except OSError:
             FONT["b"] = b""
         js = rd("web/icons.js") + "\n" + rd("web/pin.js") + "\n" + rd("web/nav.js") + "\n" + rd("web/app.js").replace("/*@flyv*/", FLY_JS["v"])   # 共用圖示、PIN 碼鍵盤、導覽放在最前面（被監看那頁另外用 /pin.js）
-        css = rd("design-system/motion.tokens.css") + "\n" + rd("design-system/motion.presets.css") + "\n" + rd("web/style.css")   # 動態效果的數值和核准類別（Motion Guard）放最前面
+        css = rd("design-system/motion.tokens.css") + "\n" + rd("design-system/motion.presets.css") + "\n" + rd("web/style.css").replace("/*@fly.css*/\n", rd("web/fly.css"))   # 機場起降的樣式放在 web/fly.css； 動態效果的數值和核准類別（Motion Guard）放最前面
         return html.replace("/*@style.css*/\n", css).replace("/*@app.js*/\n", js)
     except OSError as e:
         log(f"找不到網頁檔案（{e}）：請重新執行 bash install.sh")

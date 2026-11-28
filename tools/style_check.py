@@ -10,6 +10,7 @@ import sys
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web")
 css = open(os.path.join(WEB, "style.css"), encoding="utf-8").read()
+css = css.replace("/*@fly.css*/\n", open(os.path.join(WEB, "fly.css"), encoding="utf-8").read())   # 機場起降的樣式在 fly.css：放回原位置一起檢查（行號是合併後的）
 js = open(os.path.join(WEB, "app.js"), encoding="utf-8").read()
 JS_APP = len(js) + 1                          # fly.js（機場起降）接在後面一起檢查
 js += "\n" + open(os.path.join(WEB, "fly.js"), encoding="utf-8").read()

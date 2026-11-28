@@ -1,7 +1,7 @@
 {
   "design-system/motion.tokens.css": "8a1485d378c7ec54f294f02fe5da45b73bed56a39cde676085a97322a1b8e3f1",
   "design-system/motion.presets.css": "2805d93b1bb8d41d34488b0a7b28fd9f470c599e6e2f772f6999848cefe13250",
-  "design-system/motion.policy.json": "c18dff6acadf15c64ef3e0bbdd81a425ebf8b48347dbb4490a661baa3c58fccf",
+  "design-system/motion.policy.json": "556065df5c7ae5cfb6c17bd9deb9bd3c66a7b6d5a54e1273ae9decabb72c8b35",
   "tools/check_motion.py": "43da0301c1994ea95fb73e12421ae8228fc5a28bd97815e02170bca70e151965",
   "tests/test_motion_guard.py": "e03f663191fb3672dd14eb1a9151798ef5ba341c763d7e39d88aeeccfb207b1d",
   ".claude/skills/sentinel-motion/SKILL.md": "5e8748ea92929e85a63f095022705a2e9044528f7ac8b09c1a06aee69b3d99cf",

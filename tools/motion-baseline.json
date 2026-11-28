@@ -15,13 +15,17 @@
   "web/app.js|motion-api": 59,
   "web/app.js|motion-library": 1,
   "web/app.js|utility-or-framework-motion": 1,
+  "web/fly.css|css-motion": 49,
+  "web/fly.css|inline-style-motion": 45,
+  "web/fly.css|keyframes": 4,
+  "web/fly.css|utility-or-framework-motion": 1,
   "web/fly.js|inline-style-motion": 1,
   "web/fly.js|motion-api": 45,
   "web/nav.js|motion-api": 1,
-  "web/style.css|css-motion": 157,
-  "web/style.css|inline-style-motion": 143,
-  "web/style.css|keyframes": 25,
-  "web/style.css|utility-or-framework-motion": 7
+  "web/style.css|css-motion": 108,
+  "web/style.css|inline-style-motion": 98,
+  "web/style.css|keyframes": 21,
+  "web/style.css|utility-or-framework-motion": 6
  },
  "合計": 1154
 }

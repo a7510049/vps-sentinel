@@ -43,6 +43,7 @@ web/pin.js         PIN 碼數字鍵盤（每次打亂）和 PIN 碼答案的算�
 web/nav.js         導覽：現在在哪一頁（`STK`，手機、電腦寬度、三種介面共用一份）、瀏覽紀錄（每筆存整份位置，上一頁／下一頁／重新整理照那筆還原；`hNow` 排隊，自己退的那一下回來前不改紀錄）、浮層（選單、對話框、Android 搜尋列：`histMark`／`histDrop`／`ovSync`）；首頁塞在 pin.js 後面、app.js 前面（`load_page()`），`navBoot()` 在 app.js 裡呼叫；機場起降的 fly.js 用 `hMark`／`hBack` 記、退
 web/font.woff2     英數字型（Plus Jakarta Sans 拉丁字母那份，SIL OFL；主機給 /font.woff2，不用等 Google）
 web/seed-rg.woff2、seed-bd.woff2  相簿用的中文字型 LINE Seed TW（SIL OFL，只留 Big5 常用字約 5400 個，每個約 1 MB；主機給 /a/seed-rg.woff2，`ALB_FONTS`；使用者選只用在相簿，標題、英文數字也都用它，`--serif` 指到 `--font`）
+web/fly.css        機場起降的樣式（從 style.css 搬出來，style.css 裡的 /*@fly.css*/ 在啟動時換成這個檔案；style_check 會放回原位置一起檢查；SRC_FILES、install.sh 都有）
 web/fly.js         機場起降、整頁雷達、分享的畫面（主機另外給 /fly.js；app.js 一定要先有的 FLYS、SHARE、flyHM 放在 app.js；style_check、test_webjs 會跟 app.js 一起檢查）
 DESIGN.md          美術設計規範
 README.md          GitHub 首頁的介紹（功能改了要跟著改）；docs/ 放介紹用的截圖
@@ -224,8 +225,8 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 - 本檔「使用者明確要求過的事」和各段寫著「使用者要求」的動畫是擁有者核准的既有功能：跟白名單衝突時不自己決定，寫成例外提案給使用者（`docs/動態效果遷移清單.md`）；同意前保持原樣，不刪、不改、不擴充。
 - 不能改：`MOTION_SPEC.md`、`SKILL_ROUTING.md`、`design-system/`、`tools/check_motion.py`、`tests/test_motion_guard.py`、`sentinel-motion` 技能、`.claude/skills/UPSTREAM*`。要改先問使用者。
 - 動畫範圍是畫面上的 UI 動畫；數字更新、輪詢、業務計時器不是動畫，不要混在一起。
-- **目前狀態**（2026-11-28）：嚴格模式還沒通過（1154 筆），清單和要使用者決定的例外提案在 `docs/動態效果遷移清單.md`。遷移完成前 `tests/test_motion_baseline.py` 守住「只准減少」：筆數比 `tools/motion-baseline.json` 多就失敗（不能新增特效）；變少了用 `python3 tests/test_motion_baseline.py --lower` 把基準調低；基準不能自己往上調。檢查器掃不到 `.py`，這個測試補掃後端字串裡的 css 動畫。
-- 檢查器已能讀例外（`design-system/motion.policy.json` 的 `exceptions`，每條要寫檔案、規則名稱、原因、核准者；太寬的不收），例外**必須使用者看過同意**才能放進去，草稿在 `docs/動態效果例外提案.md`；`tests/test_motion_baseline.py` 照樣算例外裡的筆數。自動檢查（check.yml）有跑嚴格模式，例外處理完之前會一直失敗；`.github/CODEOWNERS` 已建立（受保護分支要擁有者自己到 GitHub 設定）。
+- **目前狀態**（2026-11-28）：嚴格模式還沒通過（297 筆，已扣掉核准的例外；不扣例外是 1154 筆），清單和要使用者決定的例外提案在 `docs/動態效果遷移清單.md`。遷移完成前 `tests/test_motion_baseline.py` 守住「只准減少」：筆數比 `tools/motion-baseline.json` 多就失敗（不能新增特效）；變少了用 `python3 tests/test_motion_baseline.py --lower` 把基準調低；基準不能自己往上調。檢查器掃不到 `.py`，這個測試補掃後端字串裡的 css 動畫。
+- 檢查器已能讀例外（`design-system/motion.policy.json` 的 `exceptions`，每條要寫檔案、規則名稱、原因、核准者；太寬的不收），例外**必須使用者看過同意**才能放進去。2026-11-28 使用者同意了 E1（機場起降：`web/fly.js`、`web/fly.css`）和 E2（相簿：`web/album.css`、`web/album.js`），其餘（`style.css`、`app.js`）還沒有例外，說明在 `docs/動態效果例外提案.md`；`tests/test_motion_baseline.py` 照樣算例外裡的筆數。自動檢查（check.yml）有跑嚴格模式，例外處理完之前會一直失敗；`.github/CODEOWNERS` 已建立（受保護分支要擁有者自己到 GitHub 設定）。
 - 每 5 秒更新的即時資料（數字、曲線、使用量條、儀表）一律直接換，不播動畫（`tools/ui_e2e.js` R04）；切換內容不能靠動畫結束才顯示、被取消也要繼續（R05，`swapIn` 的 `go`）。更新進度視窗（`.upj`）的條是「進度」，照舊。
 
 ## 使用者明確要求過的事（不要改回去）
