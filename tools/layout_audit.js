@@ -22,15 +22,17 @@ fs.mkdirSync(out, {recursive: true});
 const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 async function fixture(){
   if (process.env.SENTINEL_URL) return {url: process.env.SENTINEL_URL, async stop(){}};
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vs-la-")), pa = await freePort(), pb = await freePort(), dead = await freePort(), procs = [];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vs-la-")), pa = await freePort(), pb = await freePort(), dead = await freePort(), cp = await freePort(), procs = [];
   const now = Math.floor(Date.now() / 1000), ev = n => Array.from({length: n}, (_, i) => [now - 60 - i * 1700, ["bad", "ok", "warn", "info"][i % 4], ["磁碟用量超過 90%", "磁碟用量恢復正常", "有 3 個安全更新", "SSH 登入：root 從 192.0.2.4"][i % 4]]);
   for (const [name, port, peers] of [["首爾", pb, ""], ["東京測試主機", pa, `首爾-名字特別長的一台測試主機=http://127.0.0.1:${pb},大阪=http://127.0.0.1:${dead}`]]) {
     const d = path.join(dir, String(port)); fs.mkdirSync(path.join(d, "data"), {recursive: true});
     fs.writeFileSync(path.join(d, "data", "state.json"), JSON.stringify({v: 1, events: ev(12)}));
-    fs.writeFileSync(path.join(d, "test.conf"), `BIND=127.0.0.1\nPORT=${port}\nTOKEN=${TOKEN}\nNAME=${name}\nDATA_DIR=${d}/data\nTLS=off\n${peers ? "PEERS=" + peers + "\n" : ""}`);
+    fs.writeFileSync(path.join(d, "test.conf"), `BIND=127.0.0.1\nPORT=${port}\nTOKEN=${TOKEN}\nNAME=${name}\nDATA_DIR=${d}/data\nTLS=off\nCLOUD_URL=http://127.0.0.1:${port}/\nCLOUD_PORT=${cp}\n${peers ? "PEERS=" + peers + "\n" : ""}`);
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("SENTINEL_")));
     procs.push(spawn("python3", [path.join(ROOT, "sentinel.py")], {cwd: d, env: {...env, SENTINEL_CONF: path.join(d, "test.conf"), SENTINEL_REBOOT_CMD: "true"}, stdio: "ignore"}));
   }
+  // 雲端硬碟（常用工具放滿 4 個、下面還留得到兩個工具可量）：健康檢查連 CLOUD_PORT，有回應就算活著，開一個空的小服務給它
+  procs.push(spawn("python3", ["-m", "http.server", String(cp), "--bind", "127.0.0.1", "--directory", dir], {stdio: "ignore"}));
   const url = `http://127.0.0.1:${pa}/`;
   for (let i = 0; i < 80; i++) { try { const r = await fetch(url + "api/all", {headers: {"X-Token": TOKEN}}); if (r.ok && (await r.json()).length === 3) break; } catch(e) {} await wait(250); }
   await wait(6000);   // 等第一筆圖表資料
