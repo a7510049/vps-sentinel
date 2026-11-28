@@ -272,21 +272,24 @@ async function phoneFlow(o, engine, plat, url){
     const hl = await p.locator(".hlth").first().textContent();
     ok("U03", "連線摘要：只講連線（1 台連不上、2／3 在線），點了到那台", /1 台連不上/.test(hl) && /2／3/.test(hl) && await p.locator(".hlth[data-go]").count() === 1, hl);
     ok("U03", "Telegram 還沒設定是一條提醒，不是一台主機", await p.locator(".lban[data-tg]").count() === 1 && await p.locator(".crow[data-tg]").count() === 0);
-    ok("U03", "所有工具（每日備份、加密筆記、機場起降）跟主機分開", await p.locator('.hsec[data-key="hs:s"]').count() === 1 && await p.locator(".svr[data-bk]").count() === 1 && await p.locator(".svr[data-fly]").count() === 1);
+    const once = sel => p.locator(`.scr:not(.gone) :is(.svr,.qk)${sel}`).count();
+    ok("U03", "工具（每日備份、加密筆記、機場起降）跟主機分開，每個只出現一次", await p.locator('.scr:not(.gone) .clist .crow[data-go^="h:"] ~ .svr').count() === 0 && await once("[data-bk]") === 1 && await once("[data-fly]") === 1 && await once("[data-notes]") === 1);
     await tap(p, '[data-tab="list"]', true); await settle(p); s = await look(p);
     ok("U03", "主機分頁：全部主機、沒有工具", s.title === "主機" && await p.locator('.scr:not(.gone) .crow[data-go^="h:"]').count() === 3 && await p.locator(".scr:not(.gone) .svr").count() === 0, JSON.stringify(s));
     await tap(p, '[data-tab="home"]', true); await settle(p);
   }
-  if (want("P01")) {   // 常用工具：最多 4 個、可以調順序、記在這台裝置；所有工具照樣在下面
+  if (want("P01")) {   // 常用工具：最多 4 個、可以調順序、記在這台裝置；放進常用的就不再列在下面
     const pins = () => p.locator(".scr:not(.gone) .qgrid .qkn").allTextContents();
     const p0 = await pins();
     ok("P01", "常用工具預設放好（最多 4 個）", p0.length >= 1 && p0.length <= 4, p0.join());
+    const dup = await p.evaluate(() => { const b = new Set([...document.querySelectorAll(".scr:not(.gone) .svr .ct1>b")].map(x => x.textContent)); return [...document.querySelectorAll(".scr:not(.gone) .qgrid .qkn")].map(x => x.textContent).filter(t => b.has(t)); });
+    ok("P01", "常用工具裡的不會在下面再出現一次", dup.length === 0, dup.join());
     await tap(p, ".scr:not(.gone) [data-pinedit]", true); await settle(p);
     const first = p0[0];
     await p.locator(`.scr:not(.gone) .pinr:has-text("${first}") .tog`).first().click(); await settle(p);
     await tap(p, ".scr:not(.gone) [data-pinedit]", true); await settle(p);
     const p1 = await pins();
-    ok("P01", "取消一個：常用工具少一個、所有工具裡還在", !p1.includes(first) && await p.locator(`.scr:not(.gone) .svr:has-text("${first}")`).count() === 1, p1.join());
+    ok("P01", "取消一個：常用工具少一個、回到下面的工具清單", !p1.includes(first) && await p.locator(`.scr:not(.gone) .svr:has-text("${first}")`).count() === 1, p1.join());
     await tap(p, ".scr:not(.gone) [data-pinedit]", true); await settle(p);
     await p.locator(`.scr:not(.gone) .pinr:has-text("${first}") .tog`).first().click(); await settle(p);
     await p.locator(`.scr:not(.gone) .pinr:has-text("${first}") [data-pinup]`).first().click().catch(() => {}); await settle(p);

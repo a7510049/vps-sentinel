@@ -831,7 +831,7 @@ function svcs(me){
 }
 const svcRow = x => `<${x.tag} class="crow svr" ${x.attrs} data-key="r:s:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="cbd"><span class="ct1"><b>${x.t}</b>${x.end ? `<span class="cmt" data-x>${x.end}</span>` : ""}</span>`
   + `<span class="ct2">${/^<span/.test(x.sub) ? x.sub : `<span class="cst" data-x>${x.sub}</span>`}</span></span>${x.tag === "a" ? EXT : CHEV}</${x.tag}>`;
-/* 常用工具：最多 4 個，記在這台裝置（vs-pins）；釘選只是捷徑，所有工具照樣在下面「所有工具」裡 */
+/* 常用工具：最多 4 個，記在這台裝置（vs-pins）；放進常用的就不再列在下面（同一個工具只有一個入口），搜尋時照樣全部找 */
 const PINMAX = 4;
 let PINS = (() => { try { const v = JSON.parse(store("vs-pins") || "null"); return Array.isArray(v) ? v.map(String).slice(0, PINMAX) : null; } catch(e) { return null; } })();
 let PINED = false;                                   // 正在編輯常用工具
@@ -872,11 +872,12 @@ function homeScreen(list){
   const sec = (k, t, btn = "") => `<div class="hsec" data-key="hs:${k}"><h2>${t}</h2>${btn}</div>`;
   const hosts = byOrder(list).filter(s => hostHit(s, q)), shown = q ? hosts : hosts.slice(0, HOMEN);
   const plain = x => x.replace(/<[^>]*>/g, "");
-  const sf = sv.filter(x => !q || (x.t + " " + plain(x.sub)).toLowerCase().includes(q));
+  const pins = q ? [] : pinsOf(sv);                 // 已經在常用工具的不再列一次
+  const sf = sv.filter(x => q ? (x.t + " " + plain(x.sub)).toLowerCase().includes(q) : !pins.includes(x.id));
   const sel = DESK.matches ? MAIN : "";
   const hsec = shown.length ? sec("h", `我的主機・${list.length}`, list.length > shown.length && !q ? `<button class="hsb" data-tab="list">全部${CHEV}</button>` : "")
     + `<div class="clist hosl" data-key="hl" data-keyed>${shown.map(s => hostRow(s, sel === keyOf(s))).join("")}</div>` : "";
-  const ssec = sf.length ? sec("s", "所有工具", `<span class="hsn num">${sf.length} 項</span>`) + `<div class="clist slist" data-key="sl" data-keyed>${sf.map(svcRow).join("")}</div>` : "";
+  const ssec = sf.length ? sec("s", pins.length ? "其他工具" : "所有工具", `<span class="hsn num">${sf.length} 項</span>`) + `<div class="clist slist" data-key="sl" data-keyed>${sf.map(svcRow).join("")}</div>` : "";
   const none = q && !shown.length && !sf.length ? `<div class="lnone" data-key="none">找不到符合的主機或工具</div>` : "";
   const body = (q ? "" : healthCard(list) + tgBan(list)) + hsec + (q ? "" : pinSec(sv)) + ssec + none;
   return head + `<div class="lscroll hscr" data-key="hs">${body}</div>`;
