@@ -148,7 +148,7 @@ function tabGo(id){
   hNow(function go(){
     const st = hCur();
     if (deadEntry(st)) { hBack(); return hNow(go); }
-    srchDrop(); QS = ""; PINED = false;
+    PINED = false;
     if (id === "home" && st.tb) return hBack();
     const was = STK;
     STK = navNorm([id]); navDerive(); stkSave();

@@ -667,15 +667,12 @@ async function trafficModal(node, label){
          右欄是那台的主機資訊（規格、工具、維護，像聊天的個人資料面板）；設定從左上角選單打開，蓋在左欄上面一層。
    手機：一層一層推進去（清單 → 主機 → 主機資訊），返回鍵、往右滑都會退一層。 */
 let TAB = "home", TABDIR = 0;                     // 舊的分頁代號：留給還在用的地方（一律是首頁）
-let QF = "", QS = "";                             // 清單篩選、搜尋
+let QF = "";                                      // 清單篩選（有狀況的）
 const scrHtml = (id, html, cls = "") => `<section class="scr${cls ? " " + cls : ""}" data-scr data-key="s:${esc(id)}">${html}</section>`;
 const isBad = s => !s.online || lvOf(s) !== "ok" || (s.problems || []).length > 0 || (s.notices || []).length > 0;
 const issueN = s => s.online ? (s.problems || []).length + (s.notices || []).length : 1;
-let NAVSWT = 0, SRCH = false, SRCHO = null;       // SRCH：Android 標題列換成搜尋框（當成一個浮層，返回先收起來）
+let NAVSWT = 0;
 navBoot();
-function srchOpen(){ if (SRCH) return; SRCH = true; SRCHO = {}; histMark(SRCHO, () => srchShut(true)); render(LIST); const i = $("#app [data-search]"); if (i) i.focus(); }
-function srchDrop(pop){ if (!SRCH) return false; SRCH = false; QS = ""; if (!pop && SRCHO) histDrop(SRCHO); SRCHO = null; return true; }
-function srchShut(pop){ if (srchDrop(pop)) render(LIST); }
 /* 推進一層時底下那層往左退多少、多暗（iOS NavigationTransitionCoordinator 退 30%、不變暗；telegram-tt 退 20%、.9；Android 往右滑返回時底下不動） */
 const UNDX = () => PLAT === "ios" ? 30 : PLAT === "android" ? 0 : 20, UNDO = () => PLAT === "desktop" ? .9 : 1;
 /* 換畫面：Telegram 的疊層（推進：新的從右邊整頁滑進來、舊的往左退 20% 並暗一點；退回反過來；原地換：淡入） */
@@ -782,7 +779,6 @@ function cav(s, big, nofl){
 }
 /* ── 主機列（首頁、主機分頁共用）：頭像、名字、下載速度、處理器／記憶體／磁碟三條；連不上的數字一律「—」 ── */
 const byOrder = list => { const at = s => { const i = ORDER.indexOf(keyOf(s)); return i < 0 ? 1e9 : i; }; return [...list].sort((a, b) => at(a) - at(b)); };   // 照設定的順序，不跟著告警跳動（免得點到別台）
-const hostHit = (s, q) => !q || String(s.name).toLowerCase().includes(q) || place(s).toLowerCase().includes(q);
 const mbar = (k, l, v) => {
   const ok = v != null && isFinite(+v), p = ok ? Math.max(0, Math.min(100, +v)) : 0, t = ok ? tier(p) : "na";
   return `<span class="mb${t ? " " + t : ""}" data-key="m:${k}"><span class="mbl"><span>${l}</span><span class="num" data-x>${ok ? Math.round(p) + "%" : "—"}</span></span><span class="mbt" role="progressbar" aria-label="${l}" aria-valuemin="0" aria-valuemax="100"${ok ? ` aria-valuenow="${Math.round(p)}"` : ""}><i style="transform:scaleX(${(p / 100).toFixed(3)})"></i></span></span>`;
@@ -861,53 +857,39 @@ function pinSec(sv){
   const q = x => `<${x.tag} class="qk" ${x.attrs} data-key="q:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="qkn">${x.t}</span></${x.tag}>`;
   return head + (pins.length ? `<div class="qgrid" data-key="qg" data-keyed>${pins.map(get).map(q).join("")}</div>` : `<p class="hnote" data-key="pinn">按「編輯」把常用的工具放這裡</p>`);
 }
-/* ── 首頁（總覽）：連線摘要、我的主機（前 5 台）、常用工具、所有工具；右上搜尋（主機和工具一起找）、新增主機 ── */
+/* ── 首頁（總覽）：連線摘要、我的主機（前 5 台）、常用工具、所有工具；右上新增主機 ── */
 const HOMEN = 5;
 function homeScreen(list){
-  const q = SRCH ? QS.trim().toLowerCase() : "", me = list.find(x => !x.node), sv = svcs(me);
-  const acts = `<button class="iconbtn${SRCH ? " act" : ""}" data-srch title="搜尋" aria-label="搜尋" aria-pressed="${SRCH}">${I("search")}</button><button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`
+  const me = list.find(x => !x.node), sv = svcs(me);
+  const acts = `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`
     + (PLAT === "android" ? `<button class="iconbtn" data-mainmenu title="更多" aria-label="更多">${I("more")}</button>` : "");
-  const head = `<header class="tbar hhd" data-key="tbar"><div class="hbr"><small>SENTINEL</small><b>哨站</b></div><span class="tba">${acts}</span></header>`
-    + (SRCH ? `<div class="hsr" data-key="hsr"><label class="srch">${I("search")}<input type="search" class="sin" data-search placeholder="搜尋主機和工具" aria-label="搜尋主機和工具" value="${esc(QS)}" autocomplete="off" enterkeyhint="search"></label></div>` : "");
+  const head = `<header class="tbar hhd" data-key="tbar"><div class="hbr"><small>SENTINEL</small><b>哨站</b></div><span class="tba">${acts}</span></header>`;
   const sec = (k, t, btn = "") => `<div class="hsec" data-key="hs:${k}"><h2>${t}</h2>${btn}</div>`;
-  const hosts = byOrder(list).filter(s => hostHit(s, q)), shown = q ? hosts : hosts.slice(0, HOMEN);
-  const plain = x => x.replace(/<[^>]*>/g, "");
-  const pins = q ? [] : pinsOf(sv);                 // 已經在常用工具的不再列一次
-  const sf = sv.filter(x => q ? (x.t + " " + plain(x.sub)).toLowerCase().includes(q) : !pins.includes(x.id));
+  const shown = byOrder(list).slice(0, HOMEN);
+  const pins = pinsOf(sv);                          // 已經在常用工具的不再列一次
+  const sf = sv.filter(x => !pins.includes(x.id));
   const sel = DESK.matches ? MAIN : "";
-  const hsec = shown.length ? sec("h", `我的主機・${list.length}`, list.length > shown.length && !q ? `<button class="hsb" data-tab="list">全部${CHEV}</button>` : "")
+  const hsec = shown.length ? sec("h", `我的主機・${list.length}`, list.length > shown.length ? `<button class="hsb" data-tab="list">全部${CHEV}</button>` : "")
     + `<div class="clist hosl" data-key="hl" data-keyed>${shown.map(s => hostRow(s, sel === keyOf(s))).join("")}</div>` : "";
   const ssec = sf.length ? sec("s", pins.length ? "其他工具" : "所有工具", `<span class="hsn num">${sf.length} 項</span>`) + `<div class="clist slist" data-key="sl" data-keyed>${sf.map(svcRow).join("")}</div>` : "";
-  const none = q && !shown.length && !sf.length ? `<div class="lnone" data-key="none">找不到符合的主機或工具</div>` : "";
-  const body = (q ? "" : healthCard(list) + tgBan(list)) + hsec + (q ? "" : pinSec(sv)) + ssec + none;
+  const body = healthCard(list) + tgBan(list) + hsec + pinSec(sv) + ssec;
   return head + `<div class="lscroll hscr" data-key="hs">${body}</div>`;
 }
-/* ── 主機分頁：連線摘要＋全部主機（搜尋、有狀況的篩選、新增） ── */
+/* ── 主機分頁：連線摘要＋全部主機（有狀況的篩選、新增） ── */
 function listScreen(list, sel){
-  const q = QS.trim().toLowerCase();
   const sev = s => !s.online || lvOf(s) === "bad" ? "bad" : isBad(s) ? "warn" : "";   // 紅：連不上或異常；橘：要注意
   const many = list.length > 5, nb = list.filter(s => sev(s) === "bad").length, nw = list.filter(s => sev(s) === "warn").length;
   if (QF && (!many || !list.some(s => sev(s) === QF))) QF = "";   // 主機變少、那一種都好了：篩選自己拿掉
-  const rows = byOrder(list).filter(s => (!QF || sev(s) === QF) && hostHit(s, q));
-  const inp = `<input type="search" class="sin" data-search placeholder="搜尋主機" aria-label="搜尋主機" value="${esc(QS)}" autocomplete="off" enterkeyhint="search">`;
+  const rows = byOrder(list).filter(s => !QF || sev(s) === QF);
   const add = `<button class="iconbtn nbt" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`;
-  let head, top = "";
-  if (PLAT === "ios") {                              // Telegram iOS 聊天清單：標題置中、右上新增；搜尋框在清單最上面（36 高、灰底），打字時右邊出現「取消」
-    head = topbar({lead:"", title:"主機", acts:add, cls:"lhd"});
-    top = `<div class="isrch" data-key="isrch"><label class="srch" data-key="srch">${I("search")}${inp}</label><button class="scx" data-qsx tabindex="-1">取消</button></div>`;
-  } else if (PLAT === "android") {                   // Telegram Android DialogsActivity：標題靠左，右邊搜尋（點了整條換成搜尋框）、⋮；新增是右下圓鈕
-    head = SRCH ? `<header class="tbar lhd asr" data-key="tbar"><span class="tbl"><button class="iconbtn" data-srchx title="返回" aria-label="返回">${I("back")}</button></span><label class="srch" data-key="srch">${inp}</label>${QS ? `<button class="iconbtn" data-qsx title="清除" aria-label="清除">${I("x")}</button>` : ""}</header>`
-      : topbar({lead:"", title:"主機", acts:`<button class="iconbtn" data-srch title="搜尋" aria-label="搜尋">${I("search")}</button><button class="iconbtn" data-mainmenu title="更多" aria-label="更多">${I("more")}</button>`, cls:"lhd"});
-  } else {                                           // 電腦：標題靠左、右上新增；搜尋框一直在標題下面
-    head = topbar({lead:"", title:"主機", acts:add, cls:"lhd"});
-    top = `<div class="hsr" data-key="hsr"><label class="srch" data-key="srch">${I("search")}${inp}</label></div>`;
-  }
+  const head = PLAT === "android"                    // Telegram Android DialogsActivity：標題靠左，右邊 ⋮；新增是右下圓鈕
+    ? topbar({lead:"", title:"主機", acts:`<button class="iconbtn" data-mainmenu title="更多" aria-label="更多">${I("more")}</button>`, cls:"lhd"})
+    : topbar({lead:"", title:"主機", acts:add, cls:"lhd"});   // iOS 標題置中、電腦靠左，右上新增
   /* 有狀況的主機：5 台以下不放（每台旁邊的數字就夠了）；多的時候一排小膠囊「🔴 1 異常」「🟠 2 要注意」，點了只看那幾台、再點一次回到全部；都正常不放 */
   const chip = (k, emo, n, l) => n ? `<button class="lfc ${k}${QF === k ? " on" : ""}" data-qf="${QF === k ? "" : k}" data-key="qf:${k}" aria-pressed="${QF === k}">${emo}<b class="num">${n}</b><span>${l}</span></button>` : "";
   const tabs = many && (nb || nw) ? `<div class="lfcs" data-key="lfcs">${chip("bad", "🔴", nb, "異常")}${chip("warn", "🟠", nw, "要注意")}</div>` : "";
-  const plain = !q && !QF;
-  const none = !rows.length ? `<div class="lnone" data-key="none">${q ? "找不到這台主機" : ""}</div>` : "";
-  return head + `<div class="lscroll" data-key="ls">${top}${plain ? healthCard(list) : ""}${tabs}${plain && list.length > 1 ? `<div class="hsec" data-key="hs:all"><h2>全部主機・${list.length}</h2></div>` : ""}<div class="clist" data-key="cl" data-keyed>${rows.map(s => hostRow(s, sel === keyOf(s))).join("")}</div>${none}</div>`
+  const plain = !QF;
+  return head + `<div class="lscroll" data-key="ls">${plain ? healthCard(list) : ""}${tabs}${plain && list.length > 1 ? `<div class="hsec" data-key="hs:all"><h2>全部主機・${list.length}</h2></div>` : ""}<div class="clist" data-key="cl" data-keyed>${rows.map(s => hostRow(s, sel === keyOf(s))).join("")}</div></div>`
     + (PLAT === "android" ? `<button class="fab" data-addhost data-key="fab" title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "");   // 新增的圓鈕只有 Android 有（iOS、電腦在右上角）
 }
 const tsShort = t => { const d = new Date(t * 1000), n = new Date(); return d.toDateString() === n.toDateString() ? hm(t) : `${d.getMonth() + 1}/${d.getDate()}`; };
@@ -2456,10 +2438,6 @@ function loadStatus(){
 let DET = "", DETX = false, DETP = false, OPENR = null;   // 舊的主機整頁：已經改成一層一層的畫面，留著給機場起降判斷
 const showBack = () => document.documentElement.classList.remove("dhid");
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && e.target.matches && e.target.matches("#app [data-search]") && !document.querySelector("#layer .veil") && !window._menu) {   // 搜尋框按 Esc：有字先清掉，沒字就離開搜尋框
-    if (e.target.value) { e.target.value = ""; QS = ""; render(LIST); } else if (SRCH) srchShut(); else e.target.blur();
-    return;
-  }
   if (e.key === "Escape" && !document.querySelector("#layer .veil") && !window._menu && !$("#fly") && !(e.target.matches && e.target.matches("input,textarea"))) navBack();
 });
 /* 改了設定：馬上套用 */
@@ -2478,7 +2456,7 @@ function changed(k){
       if (sv) sv.innerHTML = `<i></i>${esc(lb)}`;
     }
   });
-  else if (k === "plat") { srchDrop(); closeMenu(); smooth(run); }   // 換平台：整頁淡入淡出換過去
+  else if (k === "plat") { closeMenu(); smooth(run); }   // 換平台：整頁淡入淡出換過去
   else run();
   if (k === "refresh") restart();
   if (k === "show.weather") { if (PREF.show.weather) store(WXK, JSON.stringify({...wxMem(), deny: 0})); wxRun(); }
@@ -4343,12 +4321,9 @@ async function pageClick(e){
   if (tb) { if ($("#fly") && !tb.closest("#fly")) flyClose(); return ROOTS.includes(tb.dataset.tab) ? tabGo(tb.dataset.tab) : setTab(tb.dataset.tab); }   // iOS、Android 的分頁列（機場起降開著時先關掉）
   if (t.closest("[data-settings]")) return navGo("set");
   if (t.closest("[data-back],[data-navback]")) { const nb = t.closest("[data-navback]"); return navBack(nb && nb.dataset.navback); }
-  if (t.closest("[data-srch]")) return SRCH ? srchShut() : srchOpen();   // 首頁：標題下面出現搜尋框；Android 主機分頁：標題列換成搜尋框（返回先收起來）
   if (t.closest("[data-pinedit]")) { PINED = !PINED; return render(LIST); }
   const pu = t.closest("[data-pinup]");
   if (pu) return pinUp(pu.dataset.pinup);
-  if (t.closest("[data-srchx]")) return srchShut();
-  if (t.closest("[data-qsx]")) { QS = ""; const i = $("#app [data-search]"); if (i) { i.value = ""; if (PLAT === "ios") i.blur(); else i.focus(); } return render(LIST); }   // iOS「取消」：清掉、收鍵盤
   if (t.closest("[data-mainmenu]")) { const b = t.closest("[data-mainmenu]"); if (window._menu && window._menu._by === b) return closeMenu(); return mainMenu(b); }
   if (t.closest("[data-logmenu]")) { const b = t.closest("[data-logmenu]"); if (window._menu && window._menu._by === b) return closeMenu(); return logMenu(b); }
   if (t.closest("[data-logclear]")) { LOGF = ""; LOGH = ""; return render(LIST); }
@@ -4728,8 +4703,6 @@ async function refreshNow(btn){
   finally { REFRESHING = false; stop(); }   // 出錯也一定要停下來，不然之後都不能再重新整理
 }
 /* 搜尋主機：打字就篩選左邊的清單 */
-document.addEventListener("input", e => { if (e.target.matches && e.target.matches("[data-search]") && !e.isComposing) { QS = e.target.value; render(LIST); } });   // 中文輸入法選字中不重畫（選好才篩）
-document.addEventListener("compositionend", e => { if (e.target.matches && e.target.matches("[data-search]")) { QS = e.target.value; render(LIST); } });
 /* 按下去的水波紋（照 tweb components/ripple.ts 的做法）：從按下的點長出來，按住不放就停在那裡；
    放開後至少讓它長到一半才淡掉，快點一下也看得到。電腦約 .7 秒、手機約 .4 秒且從 .27 倍開始（用最接近的 T.long／T.slow） */
 (function(){
