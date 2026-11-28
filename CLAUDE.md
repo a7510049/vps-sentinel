@@ -161,34 +161,19 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 - **自動更新的動畫要省力**（每 5 秒一次，主機多時最吃電）：每 5 秒更新的數字、曲線、使用量條、儀表**直接換成新值、不播動畫**（2026-11-28 Motion Guard：以前的 `tween()`、`morphPath()`、`slidePath()`、`data-tf` 都拿掉了，不要加回來；`patch()` 對 `data-v` 直接寫字）；波浪條 `.wv` 的長短用位移（`.wf` 往左、`.wq` 往右移回來，`.wr` 同理）不用 width／clip-path；30 分鐘圖表照時間放點（每條固定 2N 個點，前 N 個是滑出左邊的舊資料）；選取底色用 WAAPI 位移／縮放，交給顯示卡跑（手機上方分頁底線滑過去；電腦左邊分頁、浮在下面的膠囊分頁用 `::before` 原地撐開；其他有底色的按鈕在 `slideSel` 裡原地撐開 `.grow`，不從別的按鈕上滑過去）；網頁在背景時 `tick()` 不抓不畫。
 - 版面（`web/app.js` 的「版面」那段＋`web/nav.js`，細節在 `DESIGN.md` 第 0-1 節；分頁列、側欄、各平台標題列見上面「三種平台介面」）：位置只有一份 `STK`（nav.js；`home`／`list`／`all`／`set` 是最底層，`h:主機`、`i:主機`、`set:int|sec|look` 推進來）。手機寬度一層一層疊（`phoneShell`）；1024 以上（`deskShell`）中間一欄 `.pcol` 是 `LEFT`（最上面那個不是主機的：分頁或設定裡的一頁）、右邊一欄 `.dcol` 是 `MAIN` 那台主機（`STK` 裡最上面那台，沒有就是上次選的 `SEL`，再沒有就是這台主機；自動更新時不會跳到別台），兩欄各自推進、各自返回（返回鈕帶 `data-navback="p"`／`"d"`，`navBack(col)` 只退那一欄；夠寬時點主機是原地換右邊那台、不記紀錄，`deskGo`）；寬窄互換、換介面只做 `navFix`。
 
-## 動態效果規範（Motion Guard v2）
+## 動態效果規範（Motion Guard v2，2026-11-28 使用者同意放寬）
 
-所有 UI / CSS / 動畫 / 觸控 / 閃爍 / 掉幀 / 跨平台任務開始前，必須讀取並遵循 `.claude/skills/sentinel-motion/SKILL.md`、`MOTION_SPEC.md`、`SKILL_ROUTING.md` 與 `design-system/motion.policy.json`。按 SKILL_ROUTING 選用已核准且已安裝的外部技能。外部技能不可改寫專案標準。沒有安裝上游技能時，以本地 skill 審查並標明限制。完成前執行 guard、測試與實際瀏覽器驗證；不得自行改動保護文件、鎖檔、檢查器、CI 或例外，亦不得安裝新動畫 runtime、添加未批准特效或使用未授權 MCP。
+做法：**既有動畫可以修、可以刪；新功能的動畫可以自己選合適的，但總筆數不能比基準多。** 規範原文在 `MOTION_SPEC.md`、`SKILL_ROUTING.md`、`design-system/motion.policy.json`，改動畫、轉場、閃爍、掉幀、手勢前先看 `.claude/skills/sentinel-motion/SKILL.md`。
 
-（上面整段來自 Motion Guard v2 的 `integration/CLAUDE.motion.md`，原文合併。下面是這個專案自己的補充。）
-
-- **自己挑技能，不用等使用者指定**（使用者要求）。碰到下面的情況就照順序用：
-
-  | 碰到 | 順序 |
-  |---|---|
-  | 日常改畫面 | `sentinel-motion` → `review-animations`（只看這次改的） |
-  | 全站盤點、重構 | `sentinel-motion` → `improve-animations` → `remove-animations` |
-  | 卡頓、閃爍、掉幀 | `sentinel-motion` → `animation-performance` → `mobile-native`（要用 DevTools 錄效能） |
-  | iPhone／安卓手勢、捲動、點擊 | `sentinel-motion` → `mobile-native` → `cross-platform-debug` |
-  | 收工 | `sentinel-motion` → `python3 tools/check_motion.py --root .` → 既有檢查 → 開網頁實測 |
-
-- 外部技能只裝了五個：`review-animations`、`improve-animations`、`remove-animations`、`animation-performance`、`mobile-native`（Emil Kowalski，固定版本，審查紀錄和沒裝的原因在 `.claude/skills/UPSTREAM.md`）。沒裝的（GSAP、Motion、`animate` 等）不能說已裝、也不能裝；`review-animations` 上游只讓人用 `/` 叫，Claude 直接讀它的 SKILL.md 照做。
-- 技能只給「判斷方法」，不給數值：它們寫的曲線、秒數、彈簧、錯開、模糊都不用，數值只有 `design-system/motion.tokens.css`。技能建議跟本檔寫明的使用者決定衝突時以本檔為準，並告訴使用者。
-- **可以主動做**：審查並修正不合理的動畫（只刪、只換成核准類別、修掉重播、動畫中斷、等動畫結束才解鎖這類問題）。**不可以**：新增特效、改數值、加動畫套件、加例外、改 CI、關檢查、改鎖定檔。
-- 本檔「使用者明確要求過的事」和各段寫著「使用者要求」的動畫是擁有者核准的既有功能：跟白名單衝突時不自己決定，寫成例外提案給使用者（`docs/動態效果遷移清單.md`）；同意前保持原樣，不刪、不改、不擴充。
-- 不能改：`MOTION_SPEC.md`、`SKILL_ROUTING.md`、`design-system/`、`tools/check_motion.py`、`tests/test_motion_guard.py`、`sentinel-motion` 技能、`.claude/skills/UPSTREAM*`。要改先問使用者。
-- 動畫範圍是畫面上的 UI 動畫；數字更新、輪詢、業務計時器不是動畫，不要混在一起。
-- **目前狀態**（2026-11-28）：嚴格模式還沒通過（297 筆，已扣掉核准的例外；不扣例外是 1154 筆），清單和要使用者決定的例外提案在 `docs/動態效果遷移清單.md`。遷移完成前 `tests/test_motion_baseline.py` 守住「只准減少」：筆數比 `tools/motion-baseline.json` 多就失敗（不能新增特效）；變少了用 `python3 tests/test_motion_baseline.py --lower` 把基準調低；基準不能自己往上調。檢查器掃不到 `.py`，這個測試補掃後端字串裡的 css 動畫。
-- 檢查器已能讀例外（`design-system/motion.policy.json` 的 `exceptions`，每條要寫檔案、規則名稱、原因、核准者；太寬的不收），例外**必須使用者看過同意**才能放進去。2026-11-28 使用者同意了 E1（機場起降：`web/fly.js`、`web/fly.css`）和 E2（相簿：`web/album.css`、`web/album.js`），其餘（`style.css`、`app.js`）還沒有例外，說明在 `docs/動態效果例外提案.md`；`tests/test_motion_baseline.py` 照樣算例外裡的筆數。自動檢查（check.yml）有跑嚴格模式，例外處理完之前會一直失敗；`.github/CODEOWNERS` 已建立（受保護分支要擁有者自己到 GitHub 設定）。
-- 每 5 秒更新的即時資料（數字、曲線、使用量條、儀表）一律直接換，不播動畫（`tools/ui_e2e.js` R04）；切換內容不能靠動畫結束才顯示、被取消也要繼續（R05，`swapIn` 的 `go`）。更新進度視窗（`.upj`）的條是「進度」，照舊。
-
-- **哨站動態（2026-11-28 使用者要求，`web/motion.js`、`web/motion.css`）**：使用者說動畫壓得太死、改了跟沒改一樣，要求先不管上面的動態規則、照 GSAP 技能的做法重新設計、細節交給 Claude 決定。新增的動態全部放在這兩個檔案，不放進 `style.css`／`app.js`，`app.js` 只多呼叫 `GM.…`。每 5 秒的自動更新現在只多三件輕的事（數字 0.4 秒滾到新值、條和儀表 0.4 秒滑過去、狀態變化那一列亮 0.7 秒），其他照舊直接換；不准加淡入淡出（安卓上會閃）。**例外 E3 已經使用者同意（2026-11-28）**（說明在 `docs/動態效果例外提案.md`）：policy、鎖定檔、基準（`motion.js` 9、`motion.css` 15 筆）和 `tools/ui_e2e.js` R04（自動更新期間只准條、儀表的 transform／筆畫長度／顏色過場）已跟著改；這兩個檔案的筆數照樣不能變多，要加動態先問使用者。
-- 首頁大標題「哨站」跟著捲動縮進標題列沒做：標題列不蓋在內容上，縮小字不會讓出空間，要靠改高度才像 iOS，會碰版面基準；主機頁原本就有跟著捲動的標題。
+- **一定要守的三條**：①每 5 秒更新的即時資料（數字、曲線、條、儀表）直接換、不播動畫（只准條、儀表的位移／筆畫／顏色過場，哨站動態那三件輕的事除外；`tools/ui_e2e.js` R04）；②不能靠動畫結束才顯示、解鎖或關閉，被取消也要繼續（R05）；③不加動畫套件（GSAP、Motion 等）。
+- **筆數基準**：`tests/test_motion_baseline.py` 比對 `tools/motion-baseline.json`（不算例外）：筆數比基準多就失敗；變少了用 `--lower` 調低；基準只准往下調，往上要使用者同意。檢查器掃不到 `.py`，這個測試補掃後端字串裡的 css 動畫。
+- **例外**（`motion.policy.json`，每條要寫明檔案、規則、原因、核准者）：E1 機場起降、E2 相簿、E3 哨站動態（`web/motion.js`、`web/motion.css`）、E4 `style.css`、E5 `app.js`、E6 `nav.js`。新增例外要使用者同意。CI 的 `check_motion.py` 因此通過，真正擋新增的是筆數基準。
+- **技能**：外部只裝兩個，`review-animations`（日常改畫面後審查這次動到的）、`animation-performance`（卡頓、掉幀要用 DevTools 錄效能）；手勢、捲動問題用 `cross-platform-debug`；全站盤點直接讀 `docs/動態效果遷移清單.md`。沒裝的不能說已裝；技能只給判斷方法，數值只看 `design-system/motion.tokens.css`，跟本檔寫明的使用者決定衝突時以本檔為準並告訴使用者。
+- **保護檔案**（要改先問使用者）：`MOTION_SPEC.md`、`SKILL_ROUTING.md`、`design-system/`、`tools/check_motion.py`、`tests/test_motion_guard.py`、`sentinel-motion` 技能、`.claude/skills/UPSTREAM*`、`.github/CODEOWNERS`；`.github/CODEOWNERS` 要在 GitHub 的分支規則打開「需要擁有者審查」才真的擋得住（要擁有者自己設）。
+- 本檔「使用者明確要求過的事」和各段寫著「使用者要求」的動畫是擁有者核准的既有功能：不自己刪、不擴充，要動先問。
+- 動畫範圍是畫面上的 UI 動畫；數字更新、輪詢、業務計時器不是動畫。
+- **哨站動態**（使用者要求，`web/motion.js`、`web/motion.css`）：一塊一塊依序浮上來、數字滾到新值、條和儀表滑過去、狀態變化那一列亮一下、圖示線條畫出來；新增的動態一律放這兩個檔案，不放進 `style.css`／`app.js`（`app.js` 只多呼叫 `GM.…`）；每 5 秒的自動更新只多三件輕的事（數字 0.4 秒滾動、條儀表 0.4 秒滑動、變化那一列亮 0.7 秒），不准加淡入淡出（安卓上會閃）；這兩個檔案的筆數不能變多。
+- 首頁大標題「哨站」跟著捲動縮進標題列沒做：要靠改高度才像 iOS，會碰版面基準。
 
 ## 使用者明確要求過的事（不要改回去）
 

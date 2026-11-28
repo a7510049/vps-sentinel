@@ -21,7 +21,9 @@ jobs:
         run: python3 -m py_compile sentinel.py pair.py download.py backup.py guard.py notes.py adblock.py photo.py album.py fly.py tools/style_check.py tools/check_motion.py tests/*.py
       - name: 樣式規則
         run: python3 tools/style_check.py
-      - name: 動態效果（Motion Guard 嚴格模式）
+      - name: 動態效果（不能比基準多；受保護檔案沒被改）
+        run: python3 tests/test_motion_baseline.py
+      - name: 動態效果（Motion Guard 檢查器，例外之外的新寫法）
         run: python3 tools/check_motion.py --root .
       - name: 安裝腳本（shellcheck）
         run: shellcheck *.sh
