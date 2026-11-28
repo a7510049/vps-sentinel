@@ -763,16 +763,7 @@ body:has(.app2) .flyv{--pw:1280px}
 .tav .cav{width:42px;height:42px;font-size:var(--fs-l)}
 .tav .cav img.flag{width:42px;height:42px}
 .tbar>.cav.brand.sm{width:42px;height:42px;margin-left:6px}
-/* 搜尋：40 高的膠囊（telegram-tt SearchInput） */
 .lhd{gap:4px;padding-right:12px}
-.srch{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:40px;padding:0 14px;border-radius:var(--r-pill);background:var(--hov);color:var(--tx3);box-shadow:inset 0 0 0 1px transparent;
-  transition:box-shadow var(--t-fast) var(--ease),background-color var(--t-fast) var(--ease)}
-.srch svg{width:20px;height:20px;flex:none}
-.srch:focus-within{background:var(--s1);box-shadow:inset 0 0 0 2px var(--p);color:var(--p)}
-.sin{flex:1;min-width:0;height:100%;border:0;background:none;outline:none;font:inherit;font-size:var(--fs-l);color:var(--tx)}
-.sin::placeholder{color:var(--tx3)}
-.sin::-webkit-search-cancel-button{display:none}
-@media (pointer:coarse){.sin{font-size:max(var(--fs-l),calc(var(--fs-input) / var(--zoom)))}}
 /* 清單上面的分頁（全部／有狀況） */
 /* 主機多時才有的狀況小膠囊（跟紀錄裡的同一種紅、橘）：點了只看那幾台，選到的實心 */
 .lfcs{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px 2px}
@@ -2076,9 +2067,6 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .tbl:empty{display:none}
 .pcol.tabs>.scr :is(.lscroll,.mscroll,.rscroll){padding-bottom:calc(var(--tabh) + 24px + env(safe-area-inset-bottom))}
 .scr.root>:is(.lscroll,.mscroll,.rscroll){padding-bottom:calc(var(--tabh) + env(safe-area-inset-bottom))}
-.isrch{display:flex;align-items:center;gap:0;padding:8px 16px}
-.scx{flex:none;width:0;height:44px;margin:-4px 0;padding:0;overflow:hidden;color:var(--p);font-size:var(--fs-l2);white-space:nowrap;opacity:0;transition:width var(--t-mid) var(--dec),padding var(--t-mid) var(--dec),opacity var(--t-fast) var(--ease)}
-.isrch:focus-within .scx,.isrch:has(.sin:not(:placeholder-shown)) .scx{width:auto;padding-left:12px;opacity:1}
 .nbk{display:inline-flex;align-items:center;gap:0;height:44px;padding:0 8px 0 2px;max-width:140px;color:var(--p);font-size:var(--fs-l2);white-space:nowrap;transition:opacity var(--t-fast) var(--ease)}
 .nbk svg{width:28px;height:28px;flex:none;transform:rotate(90deg);stroke-width:2.4}
 .nbk span{overflow:hidden;text-overflow:ellipsis}
@@ -2123,12 +2111,6 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 [data-plat="ios"] .tav .cav img.flag{width:37px;height:37px}
 [data-plat="ios"] .tav .cdot{width:11px;height:11px}
 [data-plat="ios"] .tbar .cav.brand.sm{width:37px;height:37px;margin:0}
-[data-plat="ios"] .lhd .srch{display:none}
-/* 搜尋框（SearchBarNode）：36 高、17 字、灰底；打字時右邊「取消」 */
-[data-plat="ios"] .srch{height:36px;padding:0 8px;gap:6px;border-radius:var(--r-md);background:var(--s2);color:var(--ios-sub);box-shadow:none}
-[data-plat="ios"] .srch:focus-within{background:var(--s2);box-shadow:none;color:var(--ios-sub)}
-[data-plat="ios"] .srch svg{width:18px;height:18px}
-[data-plat="ios"] .sin{font-size:var(--fs-l2)}
 [data-plat="ios"] .ltabs{padding:0 8px;background:var(--s1);box-shadow:inset 0 -.5px 0 var(--line)}
 [data-plat="ios"] .ltb{height:44px;font-size:var(--fs-m2);font-weight:600}
 [data-plat="ios"] .lscroll,[data-plat="ios"] .pcol>.scr:has(>.lscroll),[data-plat="ios"] .stage>.scr:has(>.lscroll){background:var(--lbg)}
@@ -2233,8 +2215,6 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 [data-plat="android"] .tbt b{font-size:var(--fs-xl);font-weight:500}
 [data-plat="android"] .tbar:has(.tav) .tbt b{font-size:var(--fs-l3)}
 [data-plat="android"] .tbar .iconbtn{width:48px;height:48px}
-[data-plat="android"] .asr .srch{flex:1;height:48px;padding:0 4px;background:none;box-shadow:none}
-[data-plat="android"] .asr .sin{font-size:var(--fs-l3)}
 [data-plat="android"] .ltabs{padding:0 6px;box-shadow:0 1px 0 var(--line)}
 [data-plat="android"] .ltb{height:44px;font-size:var(--fs-m);font-weight:500}
 /* 聊天清單的列（DialogCell）：70 高、頭像 56、字從 72 開始、名字 17 粗、狀態 16、時間 13；按下去水波紋（6% 黑） */
@@ -2364,7 +2344,6 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .hbr small{font-size:var(--fs-2xs);font-weight:600;letter-spacing:.16em;color:var(--tx3)}
 .hbr b{font-size:var(--fs-3xl);font-weight:700;line-height:1.15}
 .app2 .hhd .iconbtn{color:var(--p)}
-.hsr{flex:none;padding:2px 12px 10px;background:var(--s1);box-shadow:0 1px 0 var(--line);position:relative;z-index:1}
 .hscr{padding-bottom:24px}
 .hscr .clist{padding:0 8px}
 /* 連線摘要（只講連不連得上；有事要留意另外一行，點了到那台） */
@@ -2438,7 +2417,6 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 /* ── 首頁、主機分頁：iOS（密集清單、分隔線，頭像小一點放得下三條） ── */
 [data-plat="ios"] .hbr b{font-size:var(--fs-4xl)}
 [data-plat="ios"] .app2 .tbar.hhd{background:var(--lbg);-webkit-backdrop-filter:none;backdrop-filter:none}
-[data-plat="ios"] .hsr{background:var(--lbg);box-shadow:none}
 [data-plat="ios"] .hscr .clist{padding:0}
 [data-plat="ios"] .crow.hrw .cav{width:52px;height:52px}
 [data-plat="ios"] .crow.hrw .cav img.flag{width:52px;height:52px}
@@ -2456,7 +2434,6 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 /* ── Android（Material：主機一張一張卡片、圓角大一點，選到的分頁一塊膠囊底） ── */
 [data-plat="android"] .hscr,[data-plat="android"] .pcol>.scr:has(>.lscroll) .lscroll,[data-plat="android"] .stage>.scr>.lscroll{background:var(--bg)}
 [data-plat="android"] .app2 .tbar.hhd{background:var(--bg)}
-[data-plat="android"] .hsr{background:var(--bg);box-shadow:none}
 [data-plat="android"] .hbr b{font-size:var(--fs-3xl);font-weight:500}
 [data-plat="android"] .clist .crow.hrw{margin:0 0 8px;border-radius:var(--r-xl);background:var(--s1);padding:14px 14px 14px 12px}
 [data-plat="android"] .clist .crow.hrw::after{display:none}

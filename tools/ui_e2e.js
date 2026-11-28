@@ -325,32 +325,6 @@ async function phoneFlow(o, engine, plat, url){
     await tap(p, '[data-tab="home"]', true); await settle(p);
     s = await look(p); ok("U04", "回到首頁", s.title === listTitle, s.title);
   }
-  if (want("N06")) {   // 搜尋：首頁主機和工具一起找、返回先收起搜尋；主機分頁各平台自己的寫法
-    await tap(p, ".scr:not(.gone) [data-srch]", true); await settle(p);
-    const fs = await p.evaluate(() => { const i = document.querySelector("#app [data-search]"); return i ? parseFloat(getComputedStyle(i).fontSize) : 0; });
-    ok("N06", "搜尋框字不小於 16（iPhone 不會自己放大）", fs >= 16, String(fs));
-    await p.locator("#app [data-search]").first().fill("大"); await settle(p);
-    ok("N06", "首頁打字就篩選主機", await p.locator('.crow[data-go^="h:"]').count() === 1 && await p.locator(".svr").count() === 0);
-    await p.locator("#app [data-search]").first().fill("備份"); await settle(p);
-    ok("N06", "首頁也找得到工具", await p.locator('.crow[data-go^="h:"]').count() === 0 && await p.locator(".svr[data-bk]").count() === 1);
-    await p.goBack(); await settle(p); s = await look(p);
-    ok("N06", "搜尋時按返回：先收起搜尋、清掉字、沒離開", !(await p.locator(".hsr").count()) && await p.locator('.crow[data-go^="h:"]').count() === 3 && p.url().startsWith(url), JSON.stringify(s));
-    await tap(p, '[data-tab="list"]', true); await settle(p);
-    if (plat === "android") { await tap(p, ".scr:not(.gone) [data-srch]", true); await settle(p); }
-    await p.locator("#app [data-search]").first().fill("大"); await settle(p);
-    ok("N06", "主機分頁打字就篩選", await p.locator('.crow[data-go^="h:"]').count() === 1);
-    if (plat === "android") {
-      await p.goBack(); await settle(p); s = await look(p);
-      ok("N06", "Android 搜尋時按返回：先收起搜尋、清掉字、還在主機分頁", !(await p.locator(".lhd.asr").count()) && await p.locator('.crow[data-go^="h:"]').count() === 3 && s.title === "主機", JSON.stringify(s));
-    } else if (plat === "ios") {
-      await tap(p, "[data-qsx]", true); await settle(p);
-      ok("N06", "iOS 按「取消」清掉搜尋", await p.locator('.crow[data-go^="h:"]').count() === 3);
-    } else {
-      await p.locator("#app [data-search]").first().press("Escape"); await settle(p);
-      ok("N06", "電腦介面按 Esc 清掉搜尋", await p.locator('.crow[data-go^="h:"]').count() === 3);
-    }
-    await tap(p, '[data-tab="home"]', true); await settle(p);
-  }
 }
 
 /* ═════════ 電腦寬度 ═════════ */
@@ -470,23 +444,16 @@ async function refreshFlow(o, engine, plat, phone){
     window._e2e = {scr: document.querySelector("#app .scr[data-key^='s:h:']"), muts: 0, adds: 0};
     new MutationObserver(ms => { for (const m of ms) { window._e2e.muts++; window._e2e.adds += m.addedNodes.length; } }).observe(document.querySelector("#app"), {childList: true, subtree: true});
   });
-  if (!phone) {
-    if (!(await p.locator("#app [data-search]").count())) { await p.click(".pcol [data-srch]"); await settle(p); }
-    await p.locator("#app [data-search]").first().fill("東"); await p.locator("#app [data-search]").first().focus(); await settle(p);
-  }
   const nodes0 = await p.evaluate(() => { window._e2e.adds = 0; window._e2e.muts = 0; return document.querySelectorAll("*").length; });
   await p.waitForTimeout(11500);
   const r = await p.evaluate(() => ({same: window._e2e.scr && window._e2e.scr.isConnected, n: document.querySelectorAll("*").length, adds: window._e2e.adds, muts: window._e2e.muts,
-    q: (document.querySelector("#app [data-search]") || {}).value, focus: !!(document.activeElement && document.activeElement.matches("[data-search]")),
     api: performance.getEntriesByType("resource").filter(e => /\/api\/all/.test(e.name)).length, layers: document.querySelectorAll(".stage>.scr:not(.under)").length}));
   ok("R01", "自動更新真的有抓新資料（兩次以上）", r.api - n0 >= 2, `${n0}→${r.api}`);
   ok("R01", "自動更新：同一個畫面沿用、沒有重建", r.same, JSON.stringify(r));
-  if (!phone) ok("R01", "自動更新：搜尋的字和焦點都還在", r.q === "東" && r.focus, JSON.stringify(r));
   ok("R02", "自動更新兩次：元素數穩定、加進來的元素不多", Math.abs(r.n - nodes0) < nodes0 * .1 && r.adds < 400, `元素 ${nodes0}→${r.n}、新增 ${r.adds}、變動 ${r.muts}`);
   if (phone) ok("R01", "自動更新後還是一層", r.layers === 1, String(r.layers));
-  if (!phone) { await p.locator("#app [data-search]").first().fill(""); await p.keyboard.press("Escape"); await settle(p); }
   if (want("R03")) {
-    const h0 = await p.evaluate(() => history.length), base = await p.evaluate(() => document.querySelectorAll("*").length);   // 搜尋清掉之後的元素數（電腦寬度搜尋時首頁比較短）
+    const h0 = await p.evaluate(() => history.length), base = await p.evaluate(() => document.querySelectorAll("*").length);
     for (let i = 0; i < 15; i++) {
       if (phone) { await p.goBack(); await p.waitForTimeout(260); await p.locator(hostSel(i % 2 ? "大阪" : "東京")).first().tap(); await p.waitForTimeout(260); }
       else { await p.locator(hostSel(i % 2 ? "大阪" : "東京")).first().click(); await p.waitForTimeout(220); }
