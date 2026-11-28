@@ -1,0 +1,59 @@
+{
+ "說明": "版面正式基準（2026-11-28 使用者驗收鎖定）。tests/test_layout_baseline.py 會比對 web/style.css、tools/layout_audit.json；要改任何一個值都要先取得使用者同意，並在 DESIGN.md 第 16 節「基準變更紀錄」寫舊值、新值、原因。",
+ "locked": "2026-11-28",
+ "tokens": {
+  "root": {
+   "--lead": "54px",
+   "--svi": "40px",
+   "--qki": "50px"
+  },
+  "ios": {
+   "--lead": "52px",
+   "--svi": "36px",
+   "--qki": "52px"
+  },
+  "android": {
+   "--lead": "54px",
+   "--svi": "40px",
+   "--qki": "50px"
+  },
+  "desktop": {
+   "--lead": "46px",
+   "--svi": "36px",
+   "--qki": "44px"
+  }
+ },
+ "readw": "640px",
+ "mwrap": "840px",
+ "audit": {
+  "tolerance_css_px": 1,
+  "profiles": [
+   "ios-320",
+   "ios-390",
+   "ios-430-大字",
+   "android-360",
+   "android-412-深色",
+   "desktop-900",
+   "desktop-1100",
+   "desktop-1440",
+   "desktop-1440-大字",
+   "ipad-1180"
+  ],
+  "groups": [
+   "home/主機列",
+   "home/分頁列",
+   "home/工具列",
+   "home/常用工具",
+   "host/四格數字",
+   "host/四格數字的條",
+   "info/快捷鍵",
+   "list/主機列",
+   "pins-edit/編輯常用工具",
+   "set-sec/帳號與安全",
+   "set/設定分類"
+  ],
+  "rails": [
+   "home/主機和工具的名字同一條線"
+  ]
+ }
+}
