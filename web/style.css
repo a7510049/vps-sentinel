@@ -2439,7 +2439,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 [data-plat="android"] .clist .crow.hrw::after{display:none}
 [data-plat="android"] .clist .crow.hrw.on{background:var(--pc);color:var(--on-pc)}
 [data-plat="android"] .hscr .clist,[data-plat="android"] .lscroll>.clist{padding:0 12px}
-[data-plat="android"] .lscroll>.clist{padding-bottom:calc(var(--tabh) + 88px)}
+[data-plat="android"] .lscroll:not(.hscr)>.clist{padding-bottom:calc(var(--tabh) + 88px)}   /* 留位置給主機分頁右下的新增圓鈕；首頁沒有圓鈕，不留 */
 [data-plat="android"] .slist{margin:0 12px;border-radius:var(--r-xl);background:var(--s1);overflow:hidden}
 [data-plat="android"] .hscr .slist{padding:4px 0}
 [data-plat="android"]{--lead:54px; --svi:40px; --qki:50px}
