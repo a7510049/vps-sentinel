@@ -60,6 +60,7 @@ tools/fly_db_audit.py 用真實飛機訊號核對航空公司表、機型表，�
 tools/fly_perf.py     量機場起降會不會拖慢監控（GitHub Actions 手動執行 fly-perf，ARM 主機；2026-11-13 量的：整個程式處理器 1%、監控定時工作最多晚 7 毫秒，不用搬成獨立程式）
 tools/fly_audit.py    機場起降：用真實資料把四個機場跑一遍、列出不合理的地方（這台連不到，到 GitHub Actions 手動執行 fly-audit）
 tools/layout_audit.js 版面量測（開發用，要 Node＋Playwright；設定在 tools/layout_audit.json）：三平台、320～1440 寬、大字、深色，量同一組列的欄位對不對齊、不同群組的名字在不在同一條線、整頁有沒有左右多出來、字有沒有被切掉，存截圖；自己開測試主機
+tools/layout-baseline.json 版面正式基準（2026-11-28 鎖定）：各平台 `--lead`／`--svi`／`--qki`、主機資訊和主機頁最寬、layout_audit 的容差、平台、群組；tests/test_layout_baseline.py 比對，改要使用者同意
 tools/icon_guard.py   圖示快照（tools/icon-baseline.json，每個圖示一個 SHA-256）：`verify` 比對，test_webjs 也會跑；圖示改、刪、加都要使用者同意才重建
 tools/ui_e2e.js       跨平台操作測試（開發用，要 Node＋Playwright）：iOS／Android／電腦三種介面 × Chromium、WebKit，真的點、滑、返回、等自動更新（用法寫在檔案開頭；只連測試用的哨兵）
 tests/             基本功能測試（只用 Python 內建模組；test_project_rules 查只用內建模組、網頁呼叫的 API 後端都有）
@@ -184,7 +185,7 @@ tests/             基本功能測試（只用 Python 內建模組；test_projec
   - 先實際渲染再判斷：改版面要開網頁看三個平台、窄螢幕、大字、深色，跑 `node tools/layout_audit.js`；編譯成功、看程式碼不算通過。
   - 同一種東西用同一個共用元件和變數（清單列的起始欄 `--lead`、工具圖示 `--svi`、常用工具圖示 `--qki`、主機資訊最寬 `--readw`），不為單一頁另造一套；三個平台可以不一樣，差異集中寫在 style.css 平台那段。
   - 圖示系統已驗收：只能用 `web/icons.js`，顯示大小由容器（`--svi`、`--qki`…）決定，不能改線條、拉伸變形（`tools/icon_guard.py` 會查）。
-  - 候選基準要使用者驗收後才鎖定；鎖定後要改得先問、保留舊值和原因、跑回歸。不能自己重建快照、刪測試、放寬容差或刪掉 layout_audit.json 的群組來讓檢查通過，也不能把沒量到的頁面寫成通過。
+  - **版面基準已鎖定**（2026-11-28 使用者驗收，值在 `tools/layout-baseline.json`，`tests/test_layout_baseline.py` 會比對）：要改得先問、改基準檔、在 DESIGN.md 第 16 節「基準變更紀錄」寫舊值、新值、原因，再跑回歸。不能自己重建快照、改基準檔、刪測試、放寬容差或刪掉 layout_audit.json 的群組來讓檢查通過，也不能把沒量到的頁面寫成通過。
 - **畫面更新**是比對差異（`data-key`／`data-keyed`／`data-x`／`data-keep`），不是整塊重畫。新增區塊要給 key，不然自動更新時會閃。判斷「有沒有變」不要拿 `innerHTML` 跟 `I()` 圖示字串比（瀏覽器存的寫法不一樣，永遠不同，會一直重播進場動畫；`stSet` 改記 `data-v`）。切換（換分頁、換主機、換時段）的動畫還在跑時，自動更新要先等（主畫面 `settle()`／`uiBusy()`，機場看板 `FLYBZ`／`flyLater`），不然舊的還在收、新的長出來會疊在一起。
 - **自動更新的動畫要省力**（每 5 秒一次，主機多時最吃電）：數字跳動 `tween()` 只在顯示的數字真的變時才寫（變幾下就用計時器換，不每格都跑）；波浪條 `.wv` 的長短用位移（`.wf` 往左、`.wq` 往右移回來，`.wr` 同理）不用 width／clip-path；30 分鐘圖表照時間放點，新資料進來整條往左滑（`chart()` 給 `data-tf`、`slidePath()`，每條固定 2N 個點，前 N 個是滑出左邊的舊資料，換時間範圍才能變形）；選取底色用 WAAPI 位移／縮放，交給顯示卡跑（手機上方分頁底線滑過去；電腦左邊分頁、浮在下面的膠囊分頁用 `::before` 原地撐開；其他有底色的按鈕在 `slideSel` 裡原地撐開 `.grow`，不從別的按鈕上滑過去）；網頁在背景時 `tick()` 不抓不畫。
 - 版面（`web/app.js` 的「版面」那段＋`web/nav.js`，細節在 `DESIGN.md` 第 0-1 節；分頁列、側欄、各平台標題列見上面「三種平台介面」）：位置只有一份 `STK`（nav.js；`home`／`list`／`all`／`set` 是最底層，`h:主機`、`i:主機`、`set:int|sec|look` 推進來）。手機寬度一層一層疊（`phoneShell`）；1024 以上（`deskShell`）中間一欄 `.pcol` 是 `LEFT`（最上面那個不是主機的：分頁或設定裡的一頁）、右邊一欄 `.dcol` 是 `MAIN` 那台主機（`STK` 裡最上面那台，沒有就是上次選的 `SEL`，再沒有就是這台主機；自動更新時不會跳到別台），兩欄各自推進、各自返回（返回鈕帶 `data-navback="p"`／`"d"`，`navBack(col)` 只退那一欄；夠寬時點主機是原地換右邊那台、不記紀錄，`deskGo`）；寬窄互換、換介面只做 `navFix`。
