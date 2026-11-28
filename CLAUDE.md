@@ -11,7 +11,7 @@
 ## 開發流程
 
 - 照需求自己挑合適的技能、代理、MCP，使用者不用指定；純討論只回答，不改程式。
-- 本專案技能（`.claude/skills/`）：`regression-test`（交付前驗收）、`release-check`（提交前）、`frontend-audit`、`performance-audit`、`cross-platform-debug`、`security-audit`、`api-contract-audit`；通用的用 Superpowers（除錯、先寫測試、完成前驗證）和內建的 `/code-review`、`/security-review`。
+- 本專案技能（`.claude/skills/`）：`regression-test`（交付前驗收）、`release-check`（提交前）、`frontend-audit`、`performance-audit`、`cross-platform-debug`、`security-audit`、`api-contract-audit`；通用的用 Superpowers（除錯、先寫測試、完成前驗證）和內建的 `/code-review`、`/security-review`。動畫、轉場、閃爍、掉幀、手勢一律先走 `sentinel-motion`，再按「動態效果規範」那一節自己挑外部技能。
 - 代理（`.claude/agents/`，都是唯讀）：`frontend-reviewer`、`security-reviewer`、`performance-reviewer`、`independent-qa`、`device-debugger`；改哪類檔的細則在 `.claude/rules/`。瀏覽器用 Playwright、Chrome DevTools MCP，查第三方文件用 Context7。
 - 改完自己跑「改完要做的檢查」並看畫面；沒跑過的不能說通過，編譯成功不等於功能正常。
 - 不經使用者同意不能：推送到沒指定的分支、合併、部署、刪正式資料、移除既有功能、改資料格式、改產品需求。
@@ -54,6 +54,10 @@ data/actypes.tsv   國際民航組織的機型分類（ICAO Doc 8643：種類、
 data/apmap.tsv     四個機場的跑道、滑行道、機坪、航廈（OpenStreetMap，ODbL；雷達放大才畫；tools/apmap.py 在 GitHub Actions 的 apmap 產生；同上）
 data/terrain.bin   台灣附近的地形高度（Mapzen Terrain Tiles，雷達畫山；同上，由 tools/terrain.py 產生）
 tools/style_check.py  檢查樣式有沒有照共用規則
+tools/check_motion.py 動態效果檢查（Motion Guard v2；掃描全部 css／js／html／svg，鎖定檔雜湊對不上也算失敗；用法見「動態效果規範」）
+MOTION_SPEC.md、SKILL_ROUTING.md  動態效果規範、外部動畫技能調用規則（鎖定，不能改）
+design-system/     動態效果的數值（Carbon）、核准類別、鎖定檔（不能改）
+tools/motion-baseline.json 動態效果筆數基準（只准往下調，見「動態效果規範」）；遷移清單 docs/動態效果遷移清單.md；外部技能審查 .claude/skills/UPSTREAM.md
 tools/terrain.py      產生 data/terrain.bin（AWS 上公開的地形圖塊，0.01 度一格、16 公尺一級）
 tools/airports_zh.py  幫 data/airports.tsv 補中文城市名（維基數據，連不到，要在 GitHub Actions 上跑）
 tools/fly_db_audit.py 用真實飛機訊號核對航空公司表、機型表，列出對不上的（跟 fly_audit 一起在 fly-audit 跑）
@@ -63,7 +67,7 @@ tools/layout_audit.js 版面量測（開發用，要 Node＋Playwright；設定�
 tools/layout-baseline.json 版面正式基準（2026-11-28 鎖定）：各平台 `--lead`／`--svi`／`--qki`、主機資訊和主機頁最寬、layout_audit 的容差、平台、群組；tests/test_layout_baseline.py 比對，改要使用者同意
 tools/icon_guard.py   圖示快照（tools/icon-baseline.json，每個圖示一個 SHA-256）：`verify` 比對，test_webjs 也會跑；圖示改、刪、加都要使用者同意才重建
 tools/ui_e2e.js       跨平台操作測試（開發用，要 Node＋Playwright）：iOS／Android／電腦三種介面 × Chromium、WebKit，真的點、滑、返回、等自動更新（用法寫在檔案開頭；只連測試用的哨兵）
-tests/             基本功能測試（只用 Python 內建模組；test_project_rules 查只用內建模組、網頁呼叫的 API 後端都有）
+tests/             基本功能測試（含 test_motion_guard、test_motion_upstream、test_motion_baseline；只用 Python 內建模組；test_project_rules 查只用內建模組、網頁呼叫的 API 後端都有）
 ```
 
 **新增程式或網頁檔案時要一起改三個地方**（後端檔案不用改 `load_page()`，改 `include()`；也要加進 check.yml 的 py_compile）：
@@ -187,7 +191,7 @@ tests/             基本功能測試（只用 Python 內建模組；test_projec
   - 圖示系統已驗收：只能用 `web/icons.js`，顯示大小由容器（`--svi`、`--qki`…）決定，不能改線條、拉伸變形（`tools/icon_guard.py` 會查）。
   - **版面基準已鎖定**（2026-11-28 使用者驗收，值在 `tools/layout-baseline.json`，`tests/test_layout_baseline.py` 會比對）：要改得先問、改基準檔、在 DESIGN.md 第 16 節「基準變更紀錄」寫舊值、新值、原因，再跑回歸。不能自己重建快照、改基準檔、刪測試、放寬容差或刪掉 layout_audit.json 的群組來讓檢查通過，也不能把沒量到的頁面寫成通過。
 - **畫面更新**是比對差異（`data-key`／`data-keyed`／`data-x`／`data-keep`），不是整塊重畫。新增區塊要給 key，不然自動更新時會閃。判斷「有沒有變」不要拿 `innerHTML` 跟 `I()` 圖示字串比（瀏覽器存的寫法不一樣，永遠不同，會一直重播進場動畫；`stSet` 改記 `data-v`）。切換（換分頁、換主機、換時段）的動畫還在跑時，自動更新要先等（主畫面 `settle()`／`uiBusy()`，機場看板 `FLYBZ`／`flyLater`），不然舊的還在收、新的長出來會疊在一起。
-- **自動更新的動畫要省力**（每 5 秒一次，主機多時最吃電）：數字跳動 `tween()` 只在顯示的數字真的變時才寫（變幾下就用計時器換，不每格都跑）；波浪條 `.wv` 的長短用位移（`.wf` 往左、`.wq` 往右移回來，`.wr` 同理）不用 width／clip-path；30 分鐘圖表照時間放點，新資料進來整條往左滑（`chart()` 給 `data-tf`、`slidePath()`，每條固定 2N 個點，前 N 個是滑出左邊的舊資料，換時間範圍才能變形）；選取底色用 WAAPI 位移／縮放，交給顯示卡跑（手機上方分頁底線滑過去；電腦左邊分頁、浮在下面的膠囊分頁用 `::before` 原地撐開；其他有底色的按鈕在 `slideSel` 裡原地撐開 `.grow`，不從別的按鈕上滑過去）；網頁在背景時 `tick()` 不抓不畫。
+- **自動更新的動畫要省力**（每 5 秒一次，主機多時最吃電）：每 5 秒更新的數字、曲線、使用量條、儀表**直接換成新值、不播動畫**（2026-11-28 Motion Guard：以前的 `tween()`、`morphPath()`、`slidePath()`、`data-tf` 都拿掉了，不要加回來；`patch()` 對 `data-v` 直接寫字）；波浪條 `.wv` 的長短用位移（`.wf` 往左、`.wq` 往右移回來，`.wr` 同理）不用 width／clip-path；30 分鐘圖表照時間放點（每條固定 2N 個點，前 N 個是滑出左邊的舊資料）；選取底色用 WAAPI 位移／縮放，交給顯示卡跑（手機上方分頁底線滑過去；電腦左邊分頁、浮在下面的膠囊分頁用 `::before` 原地撐開；其他有底色的按鈕在 `slideSel` 裡原地撐開 `.grow`，不從別的按鈕上滑過去）；網頁在背景時 `tick()` 不抓不畫。
 - 版面（`web/app.js` 的「版面」那段＋`web/nav.js`，細節在 `DESIGN.md` 第 0-1 節；分頁列、側欄、各平台標題列見上面「三種平台介面」）：位置只有一份 `STK`（nav.js；`home`／`list`／`all`／`set` 是最底層，`h:主機`、`i:主機`、`set:int|sec|look` 推進來）。手機寬度一層一層疊（`phoneShell`）；1024 以上（`deskShell`）中間一欄 `.pcol` 是 `LEFT`（最上面那個不是主機的：分頁或設定裡的一頁）、右邊一欄 `.dcol` 是 `MAIN` 那台主機（`STK` 裡最上面那台，沒有就是上次選的 `SEL`，再沒有就是這台主機；自動更新時不會跳到別台），兩欄各自推進、各自返回（返回鈕帶 `data-navback="p"`／`"d"`，`navBack(col)` 只退那一欄；夠寬時點主機是原地換右邊那台、不記紀錄，`deskGo`）；寬窄互換、換介面只做 `navFix`。
   - 首頁 `homeScreen`（使用者給的設計稿）：大字標題「哨站」＋右上新增主機（不放搜尋：使用者說一頁看得完，2026-11-28 拿掉，主機分頁也一樣）；連線摘要 `healthCard`（只講連線：幾台在線、幾台連不上；有事要留意另外一行，點了到那台；這個網頁連不上主機時寫「資料停在幾點」，在線不等於資源正常）；Telegram 還沒設定的橫幅 `.lban`；「我的主機」前 5 台（`HOMEN`，照設定的順序 `byOrder`／`ORDER`，不跟著告警跳動，免得點到別台；多的「全部 ›」到主機分頁）；「常用工具」最多 4 個（`PINS`／`pinsOf`，記在這台瀏覽器 `vs-pins`，「編輯」`PINED` 每一項一個開關、可往前移 `data-pinup`，放滿 4 個其他的關不能開；放進常用的就不再列在下面，使用者說同一個工具不要兩個入口）；「所有工具」`svcs(me)`＋`svcRow`（有常用工具時標題寫「其他工具」）（主要主機的雲端硬碟、遠端下載、每日備份、AdGuard、加密筆記、相簿分享，再加上機場起降；按鈕跟以前一樣 data-dl、data-bk…）。
   - 主機列 `hostRow`（首頁、主機分頁共用）：頭像、名字、右上下載速度、有狀況時一行那件事＋數字小圓，下面處理器／記憶體／磁碟三條 `mbars`（條用 scaleX、75% 橘 90% 紅；連不上的一律「—」、條是空的，不顯示假數字）。
@@ -197,6 +201,31 @@ tests/             基本功能測試（只用 Python 內建模組；test_projec
   - 主機資訊 `infoScreen`：快捷鍵（紀錄、編輯、重開機）、工具 `toolRows`（主要主機只留每月流量，其他工具在首頁，使用者說重複）、規格、容器、程式、維護、常用連結、移除。
   - 設定 `setScreen(list, id)`：首頁是分類 `SETP`（通知與整合、帳號與安全、外觀），細項在 `set:分類` 那一層，恢復預設值（要確認）在外觀最下面、登出在首頁最下面。
   - 手機一層一層：推進時記一筆（`navTo(…, "push")`），返回鍵、上一頁、往右滑都退一層（`navUp`：紀錄底下就是上一層時交給瀏覽器退），每一層記得捲到哪（`SCRY`、`scrSwap`）；打開網頁時沒有紀錄就一層一層補上（`navBoot`）。舊的分頁代號 `setTab("log"/"set"/"tools")` 換成對應的去處。
+
+## 動態效果規範（Motion Guard v2）
+
+所有 UI / CSS / 動畫 / 觸控 / 閃爍 / 掉幀 / 跨平台任務開始前，必須讀取並遵循 `.claude/skills/sentinel-motion/SKILL.md`、`MOTION_SPEC.md`、`SKILL_ROUTING.md` 與 `design-system/motion.policy.json`。按 SKILL_ROUTING 選用已核准且已安裝的外部技能。外部技能不可改寫專案標準。沒有安裝上游技能時，以本地 skill 審查並標明限制。完成前執行 guard、測試與實際瀏覽器驗證；不得自行改動保護文件、鎖檔、檢查器、CI 或例外，亦不得安裝新動畫 runtime、添加未批准特效或使用未授權 MCP。
+
+（上面整段來自 Motion Guard v2 的 `integration/CLAUDE.motion.md`，原文合併。下面是這個專案自己的補充。）
+
+- **自己挑技能，不用等使用者指定**（使用者要求）。碰到下面的情況就照順序用：
+
+  | 碰到 | 順序 |
+  |---|---|
+  | 日常改畫面 | `sentinel-motion` → `review-animations`（只看這次改的） |
+  | 全站盤點、重構 | `sentinel-motion` → `improve-animations` → `remove-animations` |
+  | 卡頓、閃爍、掉幀 | `sentinel-motion` → `animation-performance` → `mobile-native`（要用 DevTools 錄效能） |
+  | iPhone／安卓手勢、捲動、點擊 | `sentinel-motion` → `mobile-native` → `cross-platform-debug` |
+  | 收工 | `sentinel-motion` → `python3 tools/check_motion.py --root .` → 既有檢查 → 開網頁實測 |
+
+- 外部技能只裝了五個：`review-animations`、`improve-animations`、`remove-animations`、`animation-performance`、`mobile-native`（Emil Kowalski，固定版本，審查紀錄和沒裝的原因在 `.claude/skills/UPSTREAM.md`）。沒裝的（GSAP、Motion、`animate` 等）不能說已裝、也不能裝；`review-animations` 上游只讓人用 `/` 叫，Claude 直接讀它的 SKILL.md 照做。
+- 技能只給「判斷方法」，不給數值：它們寫的曲線、秒數、彈簧、錯開、模糊都不用，數值只有 `design-system/motion.tokens.css`。技能建議跟本檔寫明的使用者決定衝突時以本檔為準，並告訴使用者。
+- **可以主動做**：審查並修正不合理的動畫（只刪、只換成核准類別、修掉重播、動畫中斷、等動畫結束才解鎖這類問題）。**不可以**：新增特效、改數值、加動畫套件、加例外、改 CI、關檢查、改鎖定檔。
+- 本檔「使用者明確要求過的事」和各段寫著「使用者要求」的動畫是擁有者核准的既有功能：跟白名單衝突時不自己決定，寫成例外提案給使用者（`docs/動態效果遷移清單.md`）；同意前保持原樣，不刪、不改、不擴充。
+- 不能改：`MOTION_SPEC.md`、`SKILL_ROUTING.md`、`design-system/`、`tools/check_motion.py`、`tests/test_motion_guard.py`、`sentinel-motion` 技能、`.claude/skills/UPSTREAM*`。要改先問使用者。
+- 動畫範圍是畫面上的 UI 動畫；數字更新、輪詢、業務計時器不是動畫，不要混在一起。
+- **目前狀態**（2026-11-28）：嚴格模式還沒通過（1213 筆），清單和要使用者決定的例外提案在 `docs/動態效果遷移清單.md`。遷移完成前 `tests/test_motion_baseline.py` 守住「只准減少」：筆數比 `tools/motion-baseline.json` 多就失敗（不能新增特效）；變少了用 `python3 tests/test_motion_baseline.py --lower` 把基準調低；基準不能自己往上調。檢查器掃不到 `.py`，這個測試補掃後端字串裡的 css 動畫。
+- 每 5 秒更新的即時資料（數字、曲線、使用量條、儀表）一律直接換，不播動畫（`tools/ui_e2e.js` R04）；切換內容不能靠動畫結束才顯示、被取消也要繼續（R05，`swapIn` 的 `go`）。更新進度視窗（`.upj`）的條是「進度」，照舊。
 
 ## 使用者明確要求過的事（不要改回去）
 
@@ -224,6 +253,7 @@ tests/             基本功能測試（只用 Python 內建模組；test_projec
 2. `python3 tools/style_check.py`（要顯示「全部符合規則」）
 2-1. `python3 -m unittest discover -s tests -v`（基本功能測試：把哨兵跑起來，確認網頁和主要 API 有回應）
 2-2. `shellcheck *.sh`（安裝腳本的寫法檢查）
+2-3. `python3 tools/check_motion.py --root .`（動態效果；遷移完成前看「動態效果規範」那節寫的目前狀態）
 
    以上幾項在 GitHub 上每次推送或開合併請求時都會自動跑（`.github/workflows/check.yml`）。
 

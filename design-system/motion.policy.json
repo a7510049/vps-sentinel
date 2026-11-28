@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "source": "IBM Carbon Productive Motion",
+  "approved_classes": ["sm-feedback", "sm-fade-in", "sm-fade-out", "sm-menu-in", "sm-dialog-in", "sm-dialog-out", "sm-toast-in", "sm-toast-out", "sm-drawer"],
+  "rules": ["Use existing presets only", "No new animation or transition declarations outside the motion layer", "Static loading/status indicators by default", "Do not animate live telemetry updates", "No global transition all, springs, decorative loops or smooth scrolling", "Do not change business logic, accessibility or layout", "New presets and parameter changes require owner approval"],
+  "exceptions": []
+}

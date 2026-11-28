@@ -1,0 +1,10 @@
+/* IBM Carbon Productive Motion values; source: SOURCES.md. Sentinel aliases. */
+:root {
+  --sm-fast-01: 70ms;
+  --sm-fast-02: 110ms;
+  --sm-moderate-01: 150ms;
+  --sm-moderate-02: 240ms;
+  --sm-standard: cubic-bezier(0.2, 0, 0.38, 0.9);
+  --sm-enter: cubic-bezier(0, 0, 0.38, 0.9);
+  --sm-exit: cubic-bezier(0.2, 0, 1, 0.9);
+}

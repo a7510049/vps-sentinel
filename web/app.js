@@ -364,11 +364,11 @@ function niceMax(v, bin){
 }
 const CHD = {};                       // 每張曲線圖的原始資料（滑鼠移上去顯示數值用）
 /* 每條曲線固定 2N 個點（前 N 個是已經滑出左邊的舊資料，換時間範圍時才能平順變形）。
-   30 分鐘的照時間放：新資料進來時整條往左滑（data-tf：新位置換回舊位置的比例和位移），不是原地扭動 */
+   30 分鐘的照時間放（新資料進來直接換成新的位置，不播動畫） */
 function chart(id, series, o={}){
   const N = o.n || 180, raw = series, W = 600, H = o.h || 170, prev = CHD[id], t = o.t || [];
   const live = o.rg === "30m" && t.length >= 2;
-  let xs = null, tf = "";
+  let xs = null;
   if (live) {
     const k = Math.min(N, t.length, ...series.map(s => (s.data || []).length)), tw = t.slice(-k), s1 = tw[0], span = (tw[k - 1] - s1) || 1;
     const old = prev && prev.rg === "30m" && prev.pre ? prev : null;
@@ -380,21 +380,18 @@ function chart(id, series, o={}){
     xs = pad(pre.t.length ? pre.t.map(X) : [0], N).concat(pad(tw.map(X), N));
     series = series.map((s, j) => { const w = (s.data || []).slice(-k);
       return {...s, data: pad(pre.t.length ? pre.v[j] : [w[0]], N).concat(pad(w, N))}; });
-    if (old && old.span) tf = [span / old.span, (s1 - old.s1) / old.span * W];
     o._s = {s1, span, pre};
   } else series = series.map(s => { const d = resample(s.data, N); return {...s, data: d && d.length ? Array(N).fill(d[0]).concat(d) : d}; });
   const all = series.flatMap(s => (s.data || []).slice(-N));
   if (all.length < 4) return `<div class="wait" style="height:${H}px">收集資料中…</div>`;
   const max = o.max || (o.grid ? niceMax(Math.max(1, ...all) * 1.1, o.bin) : Math.max(1, ...all) * 1.2);
-  if (tf) { const c = prev && prev.max ? max / prev.max : 1; tf = [tf[0], c, tf[1], (H - 2) * (1 - c)].map(v => +v.toFixed(5)).join(","); }
   if (o.t) CHD[id] = {t: o.t, ser: raw, fmt: o.fmt || (v => v), rg: o.rg, max, ...(o._s || {})};
   const yax = o.grid && o.fmt ? `<div class="yax">${[.25,.5,.75].map(f=>`<span style="top:${f*100}%">${o.fmt(max*(1-f))}</span>`).join("")}</div>` : "";
   let g = "";
   if (o.grid) for (const f of [.25,.5,.75]) g += `<line class="gl" x1="0" x2="${W}" y1="${(H*f).toFixed(1)}" y2="${(H*f).toFixed(1)}"/>`;
   const defs = series.map((s,i)=>`<linearGradient id="${id}${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${s.color};stop-opacity:${o.fade??.16}"/><stop offset="1" style="stop-color:${s.color};stop-opacity:0"/></linearGradient>`).join("");
-  const sl = tf ? ` data-tf="${tf}"` : "";
   const body = series.map((s,i)=>{ const p = pathOf(s.data, W, H, max, xs); if (!p) return "";
-    return `<path d="${p.area}"${sl} fill="url(#${id}${i})"/><path d="${p.line}"${sl} fill="none" style="stroke:${s.color}" stroke-width="${o.sw||2.1}" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>`; }).join("");
+    return `<path d="${p.area}" fill="url(#${id}${i})"/><path d="${p.line}" fill="none" style="stroke:${s.color}" stroke-width="${o.sw||2.1}" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>`; }).join("");
   return `<svg class="chart" ${o.t?`data-cid="${id}"`:""} viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px"><defs>${defs}</defs>${g}${body}</svg>${yax}`;
 }
 let RANGE = ["30m","24h","7d"].includes(store("vps-range")) ? store("vps-range") : "30m";
@@ -1968,75 +1965,7 @@ function showsModal(){
 }
 
 /* ═════════ 只更新有變動的地方 ═════════ */
-/* 曲線變形：兩條路徑的數字一一對應，每一格畫面算一次中間值（iPhone 也能動） */
-const NUM = /-?\d+(?:\.\d+)?/g;
-/* 不在畫面上的曲線就不做變形動畫，直接換成新的（手機上兩台主機的曲線常常有一半在畫面外） */
-const SEEN = new WeakMap();
-const seenIO = window.IntersectionObserver ? new IntersectionObserver(es => es.forEach(e => SEEN.set(e.target, e.isIntersecting))) : null;
-/* 主機整頁打開時，後面那一頁看不到：不用動畫，直接換成新的值 */
-const behind = el => (!!DET && !el.closest(".det")) || (!DESK.matches && !!document.querySelector("#fly") && !el.closest("#fly"));   // 被整頁蓋住（手機的機場起降）：數字、曲線直接換好，不跑動畫
-function onScreen(el){
-  const svg = el.ownerSVGElement || el;
-  if (behind(svg)) return false;
-  if (!seenIO) return true;
-  if (!SEEN.has(svg)) { SEEN.set(svg, true); seenIO.observe(svg); }
-  return SEEN.get(svg);
-}
-function morphPath(el, from, to){
-  cancelAnimationFrame(el._praf);
-  if (!onScreen(el)) { el._pcur = null; return false; }
-  const cur = el._pcur || from;                 // 上一次還沒變完的話，從目前的樣子接著變
-  const a = cur.match(NUM), parts = to.split(NUM), b = to.match(NUM);
-  if (!canAnim() || !a || !b || a.length !== b.length) { el._pcur = null; return false; }
-  const A = a.map(Number), B = b.map(Number), dur = T.slow;
-  let t0 = null;
-  const step = now => {
-    if (t0 === null) t0 = now;
-    const k = scrolling() ? 1 : Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);   // 開始滑動：直接變到最後的樣子，不跟捲動搶時間
-    let d = parts[0];
-    for (let i = 0; i < B.length; i++) d += (A[i] + (B[i] - A[i]) * e).toFixed(1) + parts[i + 1];
-    el.setAttribute("d", d); el._pcur = d;
-    if (k < 1) el._praf = requestAnimationFrame(step); else { el.setAttribute("d", to); el._pcur = null; }
-  };
-  el._praf = requestAnimationFrame(step);
-  return true;
-}
-/* 曲線往左滑：直接換成新的形狀，再從「舊的位置和高度比例」移回來（只動 transform，不用每格重算路徑） */
-function slidePath(el, tf, to){
-  cancelAnimationFrame(el._praf); el._pcur = null;
-  if (!onScreen(el) || !canAnim() || behind(el) || scrolling()) return false;   // 手指在捲、被蓋住：直接換線，不每格重畫整層
-  const [a, c, b, e] = tf.split(",").map(Number);
-  if (![a, c, b, e].every(isFinite) || a <= 0 || c <= 0) return false;
-  let m = new DOMMatrix([a, 0, 0, c, b, e]);
-  if (el._slide && el._slide.playState === "running") { m = new DOMMatrix(getComputedStyle(el).transform).multiply(m); el._slide.cancel(); }   // 上一次還沒滑完：從目前的位置接著滑
-  el.setAttribute("d", to);
-  if (m.isIdentity) return true;
-  el._slide = el.animate([{transform: m.toString()}, {transform: "none"}], {duration: T.slow, easing: EASE});
-  return true;
-}
-function tween(el, from, to, d){
-  cancelAnimationFrame(el._raf); (el._tws || []).forEach(clearTimeout); el._tws = [];
-  if (!isFinite(from) || !isFinite(to) || !canAnim() || behind(el) || scrolling()) { el.textContent = (+to).toFixed(d); return; }
-  let t0 = null; const dur = T.slow, q = Math.pow(10, d), a = Math.round(from * q), n = Math.abs(Math.round(to * q) - a);
-  if (!n) { const v = (+to).toFixed(d); if (el.textContent !== v) el.textContent = v; return; }
-  if (n <= 24) {
-    // 數字只變幾下（平常都是這樣）：先算好每一下在什麼時候換，用計時器換就好，不用每一格畫面都跑、都重新排版
-    const dir = Math.sign(to - from);
-    for (let j = 1; j <= n; j++) {
-      const v = a + dir * j, e = Math.min(1, Math.max(0, ((v - dir * .5) / q - from) / (to - from))), k = 1 - Math.cbrt(1 - e);   // 跟下面同一條曲線：越過兩個數字中間的那一刻
-      el._tws.push(setTimeout(() => { el.textContent = j === n ? (+to).toFixed(d) : (v / q).toFixed(d); }, k * dur));
-    }
-    return;
-  }
-  const stepf = now => {
-    if (t0 === null) t0 = now;                                   // 用第一格畫面當起點，時間不會倒退
-    const k = scrolling() ? 1 : Math.min(1, Math.max(0, (now - t0) / dur)), e = 1 - Math.pow(1 - k, 3);
-    const v = (k < 1 ? from + (to - from) * e : +to).toFixed(d);
-    if (el.textContent !== v) el.textContent = v;               // 數字真的變了才寫（整數只變兩三次；每格都寫會逼整頁重新排版）
-    if (k < 1) el._raf = requestAnimationFrame(stepf);
-  };
-  el._raf = requestAnimationFrame(stepf);
-}
+/* 資料更新（每 5 秒一次的數字、曲線）一律直接換成新的，不播動畫（Motion Guard：即時監控、圖表輪詢、數字更新 0ms） */
 /* 共用動畫規則（Telegram 網頁版的時間與曲線，跟 CSS 的 --t-*、--ease 一致；彈簧只給被推動的東西） */
 const T = {fast:150, mid:300, slow:450, long:650, spf:290, sp:420, sps:580};
 /* 文字大小是用 zoom 放大縮小的：量到的位置是螢幕上的，要除回去才能拿來定位 */
@@ -2149,8 +2078,10 @@ function swapIn(a, b){
   b.after(a); still(a);
   const outTf = into ? "translateY(-5px)" : back ? "translateY(5px)" : (sb || gh) ? "none" : "translateY(-4px)";
   const outEls = animTargets(a), outOpt = {duration:Math.round(T.fast * .55), easing:EXIT, fill:"forwards", id:"ui"};
-  if (outEls.length) outEls.map(el => el.animate([{opacity:1, transform:"none"}, {opacity:0, transform:outTf}], outOpt))[0].onfinish = enter;
-  else enter();
+  let went = 0;
+  const go = () => { if (went) return; went = 1; enter(); };   // 新內容不能靠「退場動畫結束」才出現：完成、被取消、超過時間，哪個先到都繼續
+  if (outEls.length) { const an = outEls.map(el => el.animate([{opacity:1, transform:"none"}, {opacity:0, transform:outTf}], outOpt))[0]; an.onfinish = an.oncancel = go; setTimeout(go, outOpt.duration + 150); }
+  else go();
 }
 function morph(a, b){
   if (a.nodeType === 1 && b.nodeType === 1 && a.hasAttribute("data-scr") && b.hasAttribute("data-scr") && a.getAttribute("data-key") !== b.getAttribute("data-key")) return scrSwap(a, b);
@@ -2180,7 +2111,7 @@ function morph(a, b){
   if (a.hasAttribute("data-x") && a.innerHTML !== b.innerHTML) {
     const bone = x => x.textContent.replace(/[\d.,:%\s]/g, "");   // 只有數字變（網速、開機幾分鐘、讀寫量）：直接換字，不要每 5 秒整塊淡出再淡入（安卓上看起來一直在閃）
     if (a._xing) { a._xb = b; return; }                  // 正在淡出：換成最新的那份，淡完一起換（不然會換回舊的）
-    if (!canAnim() || !a.isConnected || (bone(a) === bone(b) && a.children.length === b.children.length)) return patch(a, b);
+    if (!canAnim() || !a.isConnected || a.classList.contains("num") || (bone(a) === bone(b) && a.children.length === b.children.length)) return patch(a, b);   // .num＝每 5 秒更新的數字：單位變了（KB/s→MB/s）也直接換
     a._xb = b;                                    // 先淡出舊字、再換上新字淡入；高度跟著平順變化
     if (a._xing) return;
     a._xing = true;
@@ -2281,8 +2212,7 @@ function patch(a, b){
     const keep = LIVECLS.filter(c => a.classList.contains(c));
     for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
     for (const at of [...b.attributes]) if (a.getAttribute(at.name)!==at.value){
-      if (at.name==="data-v") tween(a, parseFloat(a.getAttribute("data-v"))||0, parseFloat(at.value)||0, +b.getAttribute("data-d")||0);
-      if (at.name==="d" && a.tagName==="path" && (b.hasAttribute("data-tf") ? slidePath(a, b.getAttribute("data-tf"), at.value) : morphPath(a, a.getAttribute("d"), at.value))) continue;
+      if (at.name==="data-v") a.textContent = (parseFloat(at.value) || 0).toFixed(+b.getAttribute("data-d") || 0);
       if (at.name==="class" && keep.length) {
         const val = keep.reduce((s, c) => s.split(/\s+/).includes(c) ? s : s + " " + c, at.value);
         if (a.getAttribute("class") !== val) a.setAttribute("class", val);
