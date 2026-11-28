@@ -457,6 +457,12 @@ async function refreshFlow(o, engine, plat, phone){
   ok("R01", "自動更新：同一個畫面沿用、沒有重建", r.same, JSON.stringify(r));
   ok("R02", "自動更新兩次：元素數穩定、加進來的元素不多", Math.abs(r.n - nodes0) < nodes0 * .1 && r.adds < 400, `元素 ${nodes0}→${r.n}、新增 ${r.adds}、變動 ${r.muts}`);
   if (phone) ok("R01", "自動更新後還是一層", r.layers === 1, String(r.layers));
+  if (want("R06")) {   // 按鈕、開關、列按下去只改顏色：核准類別 sm-feedback（70 毫秒），自動更新後還在
+    const fb = await p.evaluate(() => { const e = [...document.querySelectorAll(".ubtn,.iconbtn,.icbtn,.crow,.qa,.tog,.trf")].filter(x => x.offsetParent); if (!e.length) return null;
+      const cs = getComputedStyle(e[0]); return {n: e.length, all: e.every(x => x.classList.contains("sm-feedback")), dur: cs.transitionDuration, prop: cs.transitionProperty}; });
+    if (!fb) skip("R06", "按鈕只改顏色", "畫面上沒有這類按鈕");
+    else ok("R06", "按鈕、開關、列：都有 sm-feedback、70 毫秒、只動顏色與邊框（自動更新後還在）", fb.all && fb.dur.split(",").every(d => d.trim() === "0.07s") && !/transform|opacity|all|shadow/.test(fb.prop), JSON.stringify(fb));
+  }
   if (want("R04")) ok("R04", "自動更新期間沒有新的動畫（數字、曲線、使用量條直接換）", anims.length === 0, anims.join("、"));
   if (want("R03")) {
     const h0 = await p.evaluate(() => history.length), base = await p.evaluate(() => document.querySelectorAll("*").length);
@@ -560,7 +566,7 @@ async function safetyFlow(br, url, own){
         const o = await open(br, engine, plat, phone, theme, fx.url);
         try {
           if (phone) await phoneFlow(o, engine, plat, fx.url); else await deskFlow(o, engine, plat, fx.url);
-          if (theme === THEMES[0] && (want("R01") || want("R02") || want("R03") || want("R04") || want("R05"))) await refreshFlow(o, engine, plat, phone);
+          if (theme === THEMES[0] && (want("R01") || want("R02") || want("R03") || want("R04") || want("R05") || want("R06"))) await refreshFlow(o, engine, plat, phone);
         } catch (e) { ok("RUN", "流程跑完", false, e.message.split("\n")[0]); }
         ok("RUN", "主控台沒有錯誤", !o.errs.length, o.errs.join(" | ").slice(0, 300));
         await o.ctx.close();

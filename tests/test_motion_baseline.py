@@ -27,7 +27,7 @@ def measure():
     """回傳 ({"檔案|規則": 筆數}, [受保護檔案的問題])"""
     lock = json.loads((ROOT / "design-system" / "motion.lock.json").read_text(encoding="utf-8"))
     counts, broken = collections.Counter(), []
-    for line in guard.scan(ROOT, lock):
+    for line in guard.scan(ROOT, lock, False):   # 不算例外：核准的例外也不能偷偷變多
         m = LINE.match(line)
         if m:
             counts[f"{m[1]}|{m[3]}"] += 1

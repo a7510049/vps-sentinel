@@ -2205,7 +2205,16 @@ function gridFlip(a, {sx, z, port, first, order}, keep, fresh, leaving){
       .finished.catch(() => {}).then(() => { el.style.zIndex = ""; });
   });
 }
-const LIVECLS = ["prs", "hid", "sliding", "slid", "stuck"];   // 捲動收起、按壓、滑動中的即時狀態：定時更新時保留，不中斷特效
+/* 按鈕、開關、列按下去只改顏色：套用核准類別 sm-feedback（Motion Guard：70 毫秒、只動顏色與邊框，design-system/motion.presets.css）。
+   統一在這裡加（畫面上新出現的元素），各個畫面的樣板不用各寫一份；新的按鈕種類加進 FBSEL，不要再寫自己的 transition */
+const FBSEL = ".ubtn,.iconbtn,.icbtn,.crow,.qa,.lfc,.tog,.trf,.hmenu button,.remember input,.almcpy,.almnew,.almacts>*";
+const fbMark = root => {
+  if (!root || (root.nodeType !== 1 && root.nodeType !== 11)) return;
+  if (root.nodeType === 1 && root.matches(FBSEL)) root.classList.add("sm-feedback");
+  root.querySelectorAll(FBSEL).forEach(e => e.classList.add("sm-feedback"));
+};
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(fbMark))).observe(document.documentElement, {childList:true, subtree:true});
+const LIVECLS = ["prs", "hid", "sliding", "slid", "stuck", "sm-feedback"];   // 捲動收起、按壓、滑動中的即時狀態：定時更新時保留，不中斷特效
 function patch(a, b){
   if (a.hasAttribute("data-keep")) return;     /* 由程式自己控制的元素（例如滑動光圈），不要被重畫蓋掉 */
   const attrs = () => {
@@ -2231,6 +2240,7 @@ function patch(a, b){
 }
 function paint(html){
   const tpl = document.createElement("template"); tpl.innerHTML = html.trim();
+  fbMark(tpl.content);                         // 新的那份也先標好，跟畫面上的一樣，沒變的元素才會被整塊跳過
   const cur = $("#app .dash");
   if (cur) morph(cur, tpl.content.firstElementChild); else { $("#app").innerHTML = ""; $("#app").appendChild(tpl.content.firstElementChild); }
 }

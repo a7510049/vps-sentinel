@@ -182,7 +182,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
   - 進度條（波浪條）平常用主題色，75% 變橘、90% 變紅；不用資料色（磁碟橘、負載綠會跟狀態色搞混）。
 - **iPhone 點擊**：點擊在 document 上委派，iPhone 點到不是按鈕的東西時收不到，所以 body 下每個區塊掛一個空的點擊監聽（app.js、album.js 最上面的 `_tapOk`），不能拿掉；往右滑退回要確定往右才畫上一層（`.scr.under`），手指按下時不能先建（`tests/test_webjs.py` 會查）。
 - JS 動畫時間用 `T.fast/T.mid/T.slow`，曲線用 `EASE/EXIT`；彈簧用 `T.spf`＋`SPRING_F`、`T.sp`＋`SPRING`。
-- **按鈕動畫**（使用者要求，規則在 `DESIGN.md` 第 9 節「按鈕動畫」）：選到的底色是按鈕裡的 `::before` 原地淡入撐開（`style.css`「選到的底色」那一組，字色用 `--tsel` 在一半時換），不准用 JS 疊一塊再拿掉（連按「左右左右」時底色會整塊消失）；漸層不能直接切換；`slideSel` 只給 `.pane`、`.dock`。
+- **按鈕動畫**（使用者要求，規則在 `DESIGN.md` 第 9 節「按鈕動畫」；2026-11-28 使用者同意按壓縮放、彈簧拿掉，按鈕、開關、列只改顏色：`sm-feedback`，`fbMark`／`FBSEL` 統一加，不要自己寫 transition）：選到的底色是按鈕裡的 `::before` 原地淡入撐開（`style.css`「選到的底色」那一組，字色用 `--tsel` 在一半時換），不准用 JS 疊一塊再拿掉（連按「左右左右」時底色會整塊消失）；漸層不能直接切換；`slideSel` 只給 `.pane`、`.dock`。
 - 首頁小標題 `.lbl` 旁的文字按鈕樣式只給視窗外面（`.lbl:not(.form .lbl) button`）；視窗裡 `.form .lbl` 包的按鈕不能吃到它（以前讓 Telegram 視窗的「自動尋找」、保留時間那排疊在一起）
 - **對齊**：清單、看板同一種資料每一列都要在同一條線上（規則在 `DESIGN.md` 第 5 節「對齊」，使用者要求必須遵守）。
 - **版面規範**（Sentinel Layout Review v1.0，2026-11-28 合進來；佈局契約和候選基準在 `DESIGN.md` 第 16 節）：
@@ -224,7 +224,8 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 - 本檔「使用者明確要求過的事」和各段寫著「使用者要求」的動畫是擁有者核准的既有功能：跟白名單衝突時不自己決定，寫成例外提案給使用者（`docs/動態效果遷移清單.md`）；同意前保持原樣，不刪、不改、不擴充。
 - 不能改：`MOTION_SPEC.md`、`SKILL_ROUTING.md`、`design-system/`、`tools/check_motion.py`、`tests/test_motion_guard.py`、`sentinel-motion` 技能、`.claude/skills/UPSTREAM*`。要改先問使用者。
 - 動畫範圍是畫面上的 UI 動畫；數字更新、輪詢、業務計時器不是動畫，不要混在一起。
-- **目前狀態**（2026-11-28）：嚴格模式還沒通過（1194 筆），清單和要使用者決定的例外提案在 `docs/動態效果遷移清單.md`。遷移完成前 `tests/test_motion_baseline.py` 守住「只准減少」：筆數比 `tools/motion-baseline.json` 多就失敗（不能新增特效）；變少了用 `python3 tests/test_motion_baseline.py --lower` 把基準調低；基準不能自己往上調。檢查器掃不到 `.py`，這個測試補掃後端字串裡的 css 動畫。
+- **目前狀態**（2026-11-28）：嚴格模式還沒通過（1154 筆），清單和要使用者決定的例外提案在 `docs/動態效果遷移清單.md`。遷移完成前 `tests/test_motion_baseline.py` 守住「只准減少」：筆數比 `tools/motion-baseline.json` 多就失敗（不能新增特效）；變少了用 `python3 tests/test_motion_baseline.py --lower` 把基準調低；基準不能自己往上調。檢查器掃不到 `.py`，這個測試補掃後端字串裡的 css 動畫。
+- 檢查器已能讀例外（`design-system/motion.policy.json` 的 `exceptions`，每條要寫檔案、規則名稱、原因、核准者；太寬的不收），例外**必須使用者看過同意**才能放進去，草稿在 `docs/動態效果例外提案.md`；`tests/test_motion_baseline.py` 照樣算例外裡的筆數。自動檢查（check.yml）有跑嚴格模式，例外處理完之前會一直失敗；`.github/CODEOWNERS` 已建立（受保護分支要擁有者自己到 GitHub 設定）。
 - 每 5 秒更新的即時資料（數字、曲線、使用量條、儀表）一律直接換，不播動畫（`tools/ui_e2e.js` R04）；切換內容不能靠動畫結束才顯示、被取消也要繼續（R05，`swapIn` 的 `go`）。更新進度視窗（`.upj`）的條是「進度」，照舊。
 
 ## 使用者明確要求過的事（不要改回去）

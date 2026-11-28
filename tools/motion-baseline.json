@@ -18,10 +18,10 @@
   "web/fly.js|inline-style-motion": 1,
   "web/fly.js|motion-api": 45,
   "web/nav.js|motion-api": 1,
-  "web/style.css|css-motion": 177,
-  "web/style.css|inline-style-motion": 163,
+  "web/style.css|css-motion": 157,
+  "web/style.css|inline-style-motion": 143,
   "web/style.css|keyframes": 25,
   "web/style.css|utility-or-framework-motion": 7
  },
- "合計": 1194
+ "合計": 1154
 }

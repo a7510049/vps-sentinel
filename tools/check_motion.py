@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Conservative zero-dependency guard. Review false positives; not a parser/security boundary."""
-import argparse, hashlib, json, re, sys
+import argparse, fnmatch, hashlib, json, re, sys
 from pathlib import Path
 
 EXTS = {'.css','.scss','.sass','.less','.styl','.js','.jsx','.ts','.tsx','.mjs','.cjs','.vue','.svelte','.html','.htm','.jinja','.jinja2','.j2','.astro','.svg'}
@@ -15,8 +15,33 @@ RULES = {
  'token-override': r'--sm-(?:fast-01|fast-02|moderate-01|moderate-02|standard|enter|exit)\s*:',
 }
 
-def scan(root, lock):
+POLICY='design-system/motion.policy.json'
+NEED=('id','path','rules','reason','approved_by','approved_on')
+
+def load_exceptions(root):
+    """擁有者核准的例外（policy 的 exceptions）：每條要寫明 id、檔案、規則名稱、原因、誰核准、哪天。
+    太寬的（整個專案、萬用字元規則、沒寫原因）不收，會當成問題回報。回傳（有效的例外, 問題清單）。"""
+    good, bad = [], []
+    try: raw = json.loads((root/POLICY).read_text(encoding='utf-8')).get('exceptions') or []
+    except (OSError, ValueError) as e: return good, [f'{POLICY}: cannot read exceptions: {e}']
+    for e in raw:
+        tag = e.get('id', '?') if isinstance(e, dict) else '?'
+        if not isinstance(e, dict) or any(not e.get(k) for k in NEED) or not isinstance(e['rules'], list):
+            bad.append(f'{POLICY}: exception {tag} is incomplete (needs {", ".join(NEED)})'); continue
+        pth = str(e['path'])
+        if '**' in pth or not pth.strip('*/?') or not re.search(r'[\w-]+\.[a-z]+$', pth) or any(r not in RULES for r in e['rules']) or not e['rules']:
+            bad.append(f'{POLICY}: exception {tag} is too broad or names an unknown rule'); continue
+        good.append(e)
+    return good, bad
+
+def excepted(rel, rule, exceptions):
+    return any(fnmatch.fnmatchcase(rel, e['path']) and rule in e['rules'] for e in exceptions)
+
+def scan(root, lock, use_exceptions=True):
     findings=[]
+    exc = []
+    if use_exceptions:
+        exc, bad = load_exceptions(root); findings += bad
     for rel, expected in lock.items():
         p=root/rel
         if not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest()!=expected:
@@ -30,17 +55,18 @@ def scan(root, lock):
         except (UnicodeError,OSError):
             findings.append(f'{rel}: unreadable source'); continue
         for rule, pattern in RULES.items():
+            if excepted(rel, rule, exc): continue
             for m in re.finditer(pattern,s):
                 line=s.count('\n',0,m.start())+1
                 findings.append(f'{rel}:{line}: {rule}: {m.group(0)[:90]}')
     return findings
 
 def main():
-    ap=argparse.ArgumentParser(); ap.add_argument('--root',type=Path,default=Path('.')); ap.add_argument('--report-only',action='store_true'); a=ap.parse_args()
+    ap=argparse.ArgumentParser(); ap.add_argument('--root',type=Path,default=Path('.')); ap.add_argument('--report-only',action='store_true'); ap.add_argument('--no-exceptions',action='store_true',help='list everything, ignoring approved exceptions'); a=ap.parse_args()
     root=a.root.resolve(); lockpath=root/'design-system/motion.lock.json'
     try: lock=json.loads(lockpath.read_text())
     except (OSError,ValueError) as e: print(f'Cannot read lock: {e}',file=sys.stderr); return 2
-    issues=scan(root,lock)
+    issues=scan(root,lock,not a.no_exceptions)
     for i in issues: print(i)
     print(f'Motion guard: {len(issues)} findings'+(' (report-only)' if a.report_only else ''))
     return int(bool(issues) and not a.report_only)
