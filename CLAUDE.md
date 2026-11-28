@@ -41,6 +41,8 @@ web/app.js         所有畫面邏輯與動畫；機場起降的 web/fly.js 用�
 web/icons.js       共用圖示系統（Sentinel Icon Kit：`ICONS`、`icon()`；24 格、2px 圓頭線條、不填色）：首頁塞在最前面（`load_page()`），相簿由 album.py 的 `alb_asset` 接在 album.js 前面；app.js 用 `PMAP` 短名字對照、album.js 的 `P` 也指到這裡；規則在 DESIGN.md 第 8 節
 web/pin.js         PIN 碼數字鍵盤（每次打亂）和 PIN 碼答案的算法（`pinPad`／`pinProof`／`pinMake`）；首頁塞在 app.js 前面，被監看那頁用 /pin.js
 web/nav.js         導覽：現在在哪一頁（`STK`，手機、電腦寬度、三種介面共用一份）、瀏覽紀錄（每筆存整份位置，上一頁／下一頁／重新整理照那筆還原；`hNow` 排隊，自己退的那一下回來前不改紀錄）、浮層（選單、對話框、Android 搜尋列：`histMark`／`histDrop`／`ovSync`）；首頁塞在 pin.js 後面、app.js 前面（`load_page()`），`navBoot()` 在 app.js 裡呼叫；機場起降的 fly.js 用 `hMark`／`hBack` 記、退
+web/motion.js      哨站動態（`GM`，2026-11-28 使用者要求改用 GSAP 技能的做法重新設計）：一塊一塊依序浮上來（`rise`：標題先、內容一個接一個、圖表最後，每個差 28 毫秒以內、總長不超過 500 毫秒）、數字滾到新值（`set`／`text`，同時最多 16 個，被打斷從現在的值接著滾）、條／儀表／圖表長出來（`fill`）、狀態變差或恢復那一列亮一下（`ping`，`render()` 比對前後等級）、圖示線條畫出來（`stroke`，提示和對話框）；首頁塞在 nav.js 後面、app.js 前面（`load_page()`）；時間曲線照 IBM Carbon，不用外部程式庫（GSAP 授權和大小沒查）；掛在 `scrSwap`（換分頁、推進一層）、`swapIn`（電腦換主機）、`paint`（第一次畫出來）、`patch`／`morph`（每 5 秒的數字）
+web/motion.css     哨站動態的樣式：條、儀表每 5 秒更新時滑到新長度（transform）、確認視窗的字依序浮上來（`gm-up`）；接在 style.css 後面；沒有 `@starting-style`（搬位置會重播）
 web/font.woff2     英數字型（Plus Jakarta Sans 拉丁字母那份，SIL OFL；主機給 /font.woff2，不用等 Google）
 web/seed-rg.woff2、seed-bd.woff2  相簿用的中文字型 LINE Seed TW（SIL OFL，只留 Big5 常用字約 5400 個，每個約 1 MB；主機給 /a/seed-rg.woff2，`ALB_FONTS`；使用者選只用在相簿，標題、英文數字也都用它，`--serif` 指到 `--font`）
 web/fly.css        機場起降的樣式（從 style.css 搬出來，style.css 裡的 /*@fly.css*/ 在啟動時換成這個檔案；style_check 會放回原位置一起檢查；SRC_FILES、install.sh 都有）
@@ -228,6 +230,9 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 - **目前狀態**（2026-11-28）：嚴格模式還沒通過（297 筆，已扣掉核准的例外；不扣例外是 1154 筆），清單和要使用者決定的例外提案在 `docs/動態效果遷移清單.md`。遷移完成前 `tests/test_motion_baseline.py` 守住「只准減少」：筆數比 `tools/motion-baseline.json` 多就失敗（不能新增特效）；變少了用 `python3 tests/test_motion_baseline.py --lower` 把基準調低；基準不能自己往上調。檢查器掃不到 `.py`，這個測試補掃後端字串裡的 css 動畫。
 - 檢查器已能讀例外（`design-system/motion.policy.json` 的 `exceptions`，每條要寫檔案、規則名稱、原因、核准者；太寬的不收），例外**必須使用者看過同意**才能放進去。2026-11-28 使用者同意了 E1（機場起降：`web/fly.js`、`web/fly.css`）和 E2（相簿：`web/album.css`、`web/album.js`），其餘（`style.css`、`app.js`）還沒有例外，說明在 `docs/動態效果例外提案.md`；`tests/test_motion_baseline.py` 照樣算例外裡的筆數。自動檢查（check.yml）有跑嚴格模式，例外處理完之前會一直失敗；`.github/CODEOWNERS` 已建立（受保護分支要擁有者自己到 GitHub 設定）。
 - 每 5 秒更新的即時資料（數字、曲線、使用量條、儀表）一律直接換，不播動畫（`tools/ui_e2e.js` R04）；切換內容不能靠動畫結束才顯示、被取消也要繼續（R05，`swapIn` 的 `go`）。更新進度視窗（`.upj`）的條是「進度」，照舊。
+
+- **哨站動態（2026-11-28 使用者要求，`web/motion.js`、`web/motion.css`）**：使用者說動畫壓得太死、改了跟沒改一樣，要求先不管上面的動態規則、照 GSAP 技能的做法重新設計、細節交給 Claude 決定。新增的動態全部放在這兩個檔案，不放進 `style.css`／`app.js`，`app.js` 只多呼叫 `GM.…`。每 5 秒的自動更新現在只多三件輕的事（數字 0.4 秒滾到新值、條和儀表 0.4 秒滑過去、狀態變化那一列亮 0.7 秒），其他照舊直接換；不准加淡入淡出（安卓上會閃）。**例外 E3 還沒經使用者同意**（提案在 `docs/動態效果例外提案.md`）：同意前 `tests/test_motion_baseline.py`（新增 24 筆）和 `tools/ui_e2e.js` R04 會失敗，不要自己改 policy、鎖定檔、基準或 R04；同意後要改的四個檔案寫在提案裡。
+- 首頁大標題「哨站」跟著捲動縮進標題列沒做：標題列不蓋在內容上，縮小字不會讓出空間，要靠改高度才像 iOS，會碰版面基準；主機頁原本就有跟著捲動的標題。
 
 ## 使用者明確要求過的事（不要改回去）
 
