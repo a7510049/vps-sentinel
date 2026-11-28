@@ -85,3 +85,12 @@ class IconSystem(unittest.TestCase):
         miss += [v for v in re.findall(r'ICONS\["([a-z0-9-]+)"\]', self.app + self.alb) if v not in self.icons]
         miss += [v for v in re.findall(r'ICONS\.([a-z0-9]+)', self.app + self.alb) if v not in self.icons]
         self.assertEqual(miss, [], "用到了圖示系統裡沒有的名字")
+
+    def test_icon_baseline(self):
+        """圖示系統已驗收：每個圖示的線條要跟 tools/icon-baseline.json 一樣（改、刪、加都要使用者同意後重建快照）"""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("icon_guard", os.path.join(ROOT, "tools", "icon_guard.py"))
+        g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)
+        n, diff = g.verify()
+        self.assertGreater(n, 90)
+        self.assertEqual(diff, {}, "圖示跟快照不一樣（python3 tools/icon_guard.py verify 看是哪幾個）")
