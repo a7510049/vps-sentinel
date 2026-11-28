@@ -32,19 +32,19 @@ backup.py          每日備份、網頁還原（`bk_`、`rsw_` 開頭；.vsbk �
                    以上三個跟 fly.py 一樣用 include() 載入、共用同一組變數，位置照原本的順序（include 定義在 HERE 下面）；這三個出錯整個哨兵就起不來（安裝會自動換回舊版）
 notes.py           加密筆記（Joplin 同步，`note_` 開頭）：同樣用 include() 載入
 photo.py           照片的色彩描述檔（ICC）、自己拆 HEIC、HDR 增益圖（Apple → Ultra HDR／ISO 21496-1）、相機原始檔的內建預覽、製造商資料（`pic_` 開頭）：同樣用 include() 載入，在 album.py 前面
-album.py           相簿分享（`alb_` 開頭）：同樣用 include() 載入；朋友的頁面是 web/album.html＋album.css＋album.js（獨立一頁，`alb_page()` 塞在一起）；web/album-sw.js 是在看的人瀏覽器裡解開加密照片的背景程式（主機給 `/a/sw.js`）
+album.py           相簿分享（`alb_` 開頭，include() 載入）；朋友的頁面是 web/album.html／css／js 和 album-sw.js
 adblock.py         擋廣告 DNS（AdGuard Home，`ab_` 開頭）：同樣用 include() 載入
 fly.py             機場起降、分享的後端；sentinel.py 用 include("fly.py") 載入到自己裡面，兩邊共用同一組變數（不是獨立模組）
 web/index.html     網頁骨架；/*@style.css*/ 和 /*@app.js*/ 兩個記號會在啟動時被換成對應檔案的內容
 web/style.css      所有樣式，最前面的 :root 是共用設計規則
-web/app.js         所有畫面邏輯與動畫；機場起降的 web/fly.js 用到才下載（`flyLib`／`flyEnter`，`/fly.js?v=` 版本由主機換掉 /*@flyv*/；用過機場起降的首頁好了就先在背景下載；跟 app.js 共用名字，最外層不能重複）
-web/icons.js       共用圖示系統（Sentinel Icon Kit：`ICONS`、`icon()`；24 格、2px 圓頭線條、不填色）：首頁塞在最前面（`load_page()`），相簿由 album.py 的 `alb_asset` 接在 album.js 前面；app.js 用 `PMAP` 短名字對照、album.js 的 `P` 也指到這裡；規則在 DESIGN.md 第 8 節
+web/app.js         所有畫面邏輯與動畫；機場起降的 web/fly.js 用到才下載（`flyLib`／`flyEnter`）
+web/icons.js       共用圖示系統（`ICONS`、`icon()`），首頁、相簿都用它；規則在 DESIGN.md 第 8 節
 web/pin.js         PIN 碼數字鍵盤（每次打亂）和 PIN 碼答案的算法（`pinPad`／`pinProof`／`pinMake`）；首頁塞在 app.js 前面，被監看那頁用 /pin.js
-web/nav.js         導覽：現在在哪一頁（`STK`，手機、電腦寬度、三種介面共用一份）、瀏覽紀錄（每筆存整份位置，上一頁／下一頁／重新整理照那筆還原；`hNow` 排隊，自己退的那一下回來前不改紀錄）、浮層（選單、對話框、Android 搜尋列：`histMark`／`histDrop`／`ovSync`）；首頁塞在 pin.js 後面、app.js 前面（`load_page()`），`navBoot()` 在 app.js 裡呼叫；機場起降的 fly.js 用 `hMark`／`hBack` 記、退
-web/motion.js      哨站動態（`GM`，2026-11-28 使用者要求改用 GSAP 技能的做法重新設計）：一塊一塊依序浮上來（`rise`：標題先、內容一個接一個、圖表最後，每個差 28 毫秒以內、總長不超過 500 毫秒）、數字滾到新值（`set`／`text`，同時最多 16 個，被打斷從現在的值接著滾）、條／儀表／圖表長出來（`fill`）、狀態變差或恢復那一列亮一下（`ping`，`render()` 比對前後等級）、圖示線條畫出來（`stroke`，提示和對話框）；首頁塞在 nav.js 後面、app.js 前面（`load_page()`）；時間曲線照 IBM Carbon，不用外部程式庫（GSAP 授權和大小沒查）；掛在 `scrSwap`（換分頁、推進一層）、`swapIn`（電腦換主機）、`paint`（第一次畫出來）、`patch`／`morph`（每 5 秒的數字）
+web/nav.js         導覽（`STK` 現在在哪一頁、瀏覽紀錄、浮層）；換頁、返回一律走這裡
+web/motion.js      哨站動態（`GM`），樣式在 web/motion.css；新增的動態只放這兩個檔案
 web/motion.css     哨站動態的樣式：條、儀表每 5 秒更新時滑到新長度（transform）、確認視窗的字依序浮上來（`gm-up`）；接在 style.css 後面；沒有 `@starting-style`（搬位置會重播）
 web/font.woff2     英數字型（Plus Jakarta Sans 拉丁字母那份，SIL OFL；主機給 /font.woff2，不用等 Google）
-web/seed-rg.woff2、seed-bd.woff2  相簿用的中文字型 LINE Seed TW（SIL OFL，只留 Big5 常用字約 5400 個，每個約 1 MB；主機給 /a/seed-rg.woff2，`ALB_FONTS`；使用者選只用在相簿，標題、英文數字也都用它，`--serif` 指到 `--font`）
+web/seed-rg.woff2、seed-bd.woff2  相簿用的中文字型（LINE Seed TW，SIL OFL；主機給 /a/seed-rg.woff2）
 web/fly.css        機場起降的樣式（從 style.css 搬出來，style.css 裡的 /*@fly.css*/ 在啟動時換成這個檔案；style_check 會放回原位置一起檢查；SRC_FILES、install.sh 都有）
 web/fly.js         機場起降、整頁雷達、分享的畫面（主機另外給 /fly.js；app.js 一定要先有的 FLYS、SHARE、flyHM 放在 app.js；style_check、test_webjs 會跟 app.js 一起檢查）
 DESIGN.md          美術設計規範
@@ -66,7 +66,7 @@ tools/airports_zh.py  幫 data/airports.tsv 補中文城市名（維基數據，
 tools/fly_db_audit.py 用真實飛機訊號核對航空公司表、機型表，列出對不上的（跟 fly_audit 一起在 fly-audit 跑）
 tools/fly_perf.py     量機場起降會不會拖慢監控（GitHub Actions 手動執行 fly-perf，ARM 主機；2026-11-13 量的：整個程式處理器 1%、監控定時工作最多晚 7 毫秒，不用搬成獨立程式）
 tools/fly_audit.py    機場起降：用真實資料把四個機場跑一遍、列出不合理的地方（這台連不到，到 GitHub Actions 手動執行 fly-audit）
-tools/layout_audit.js 版面量測（開發用，要 Node＋Playwright；設定在 tools/layout_audit.json）：三平台、320～1440 寬、大字、深色，量同一組列的欄位對不對齊、不同群組的名字在不在同一條線、整頁有沒有左右多出來、字有沒有被切掉，存截圖；自己開測試主機
+tools/layout_audit.js 版面量測（開發用，要 Node＋Playwright；設定在 tools/layout_audit.json）
 tools/layout-baseline.json 版面正式基準（2026-11-28 鎖定）：各平台 `--lead`／`--svi`／`--qki`、主機資訊和主機頁最寬、layout_audit 的容差、平台、群組；tests/test_layout_baseline.py 比對，改要使用者同意
 tools/icon_guard.py   圖示快照（tools/icon-baseline.json，每個圖示一個 SHA-256）：`verify` 比對，test_webjs 也會跑；圖示改、刪、加都要使用者同意才重建
 tools/ui_e2e.js       跨平台操作測試（開發用，要 Node＋Playwright）：iOS／Android／電腦三種介面 × Chromium、WebKit，真的點、滑、返回、等自動更新（用法寫在檔案開頭；只連測試用的哨兵）
@@ -83,7 +83,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 ## 主機上的位置
 
 - 程式：`/opt/vps-sentinel-lite/`（sentinel.py ＋ web/）；安裝時舊版留在 `.prev`，新版 40 秒內打不開網頁就換回來，並留 `.rolled-back` 讓哨兵記一筆「更新失敗，已退回」（會傳 Telegram）；網頁「全部更新」先更新一台別的主機，成功才更新其他台
-- 更新進度視窗（app.js 的 `upv` 開頭、`UPW.rows`）：按「更新」／「全部更新」後跳出，每一項一條波浪進度條，哨兵標出「下載・安裝・重新啟動・完成」走到哪（`self_last()` 從更新記錄檔讀 `stage`：`__STEP__ inst`、安裝畫面的「[4/4] 啟動哨兵」；連不上就算重新啟動），進度條只在那一步的範圍裡慢慢走（`UPRG`）；新版打不開換回舊版時 `last.rolled`；這台好了先畫「好了」再整頁淡出重新載入；「在背景更新」關掉後照舊只跳一則通知
+- 其他主機運作細節（更新進度視窗、同時連線、通知排隊、國旗、省流量、更新後快取等）：`docs/功能/檔案與主機運作.md`
 - 設定：`/etc/vps-sentinel-lite.conf`（用 `write_conf` 修改；狀態存在 state.json）
 - 服務：`systemctl status vps-sentinel-lite`
 - 安裝來源：使用者把專案 clone 在 `~/vps-sentinel`，設定檔的 `SRC_DIR` 會記錄位置
@@ -97,16 +97,10 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
   - `docs/功能/主機管理.md`：主機配對、被監看、重新開機、Oracle 防回收（pair.py、sentinel.py 的 keep_／reboot_）
   - `docs/功能/下載.md`：遠端下載與影片網站下載（download.py）
   - `docs/功能/網頁畫面.md`：網頁畫面細節（圖形化、對話框、總覽、各分頁版面）（web/app.js、web/style.css）
-- 網頁只跑自己的程式（`html_csp`）：網頁裡的 `<script>` 照內容算指紋放進 Content-Security-Policy，所以**不能在標籤上寫 onclick=、onerror= 這類程式**（改用 addEventListener）；外部連線只開 open-meteo（天氣），要加別的網站要改 `html_csp`
 - 還沒設定 Telegram（`tg_off`，被監看的主機不算）：首頁主機下面（電腦在右邊欄）一行「Telegram 通知 還沒設定」（`tgHint`），點了直接設定
-- Telegram 通知排隊（`tg_send`／`tg_flush`、`TG_QUEUE`，存在 state.json）：連不上、429、5xx（`TG_AGAIN`）先留著，每 30 秒照順序補傳，晚 2 分鐘以上的註明幾點，一天還傳不出去就丟掉；密碼錯、被封鎖直接丟掉；驗證碼這類即時的不排隊
-- 其他主機的狀態（`peer_get`／`PEER_CACHE`）：網頁 `/api/all` 直接拿存著的，超過 2 秒才在背景重問，同一台同時只問一次；連不上的越隔越久（最多 10 秒）才再問；通知那邊（`alert_loop`）用 `all_status(fresh=True)` 等最新的
 - 城市名一律中文（`city_zh`：ipinfo 給的英文城市用 data/airports.tsv 第 8 欄換，查不到就不寫；這台在 `check_geo`、其他台在 `geo_keep`／`peer_get` 換，舊版主機也是中文）
 - 波浪條捲出畫面就停（`waveIO`＋MutationObserver，`.wv.zz`）
-- 國旗由主機給（`/flag/jp.png`、`flag_img`：第一次用到才抓 flagcdn，存在 `DATA_DIR/flags/`，180 天重抓，不備份；測試用 SENTINEL_FLAG_URL），網頁打開不用等外面的網站；連不上的其他主機照樣有上次的國旗和城市（`PEER_GEO`、`geo_keep`，存在 state.json）
 - 網頁 `/` 帶 ETag（`page_tag`），沒改就回 304，瀏覽器用存的那份；Caddy 壓縮時加的 `-gzip` 會先拿掉再比
-- 省流量：30 分鐘圖表資料只傳新的那一段（網頁 `/api/all?since={"@self"或代號: 最後時間}`、主要主機問其他台 `/api/status?since=`，回 `hist.part`；`hist_cut`／`hist_join`，網頁 `HIST`／`histJoin` 接起來）；網頁、程式、API 回應哨兵自己壓縮（`gz_of`、`GZ_TYPES`，沒經過 Caddy 也有；主機之間要求壓縮）；網頁看不到（`document.hidden`）時不更新，回來馬上更新
-- 重新啟動（例如更新完）不用等其他主機：關掉前把其他主機最後的狀態存在 `DATA_DIR/peers-cache.json`（`peer_cache_save`／`peer_cache_load`，網址改了不用；不備份），啟動後先給這份、背景馬上重問
 - 同時連線上限（`Server`、`MAX_CONN` 200）：滿了等 2 秒，還是滿就斷掉；測試用 SENTINEL_MAX_CONN
 - Caddy：主設定用 `import /etc/caddy/sites/vps-sentinel.d/*.caddy`；雲端硬碟的轉接寫在 `cloud.caddy`
 
@@ -125,9 +119,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 ## 網頁的設計規則（不能破壞）
 
 - **三種平台介面**（使用者要求，V4.0）：`<html data-plat="ios|android|desktop">`，照 Telegram 各自的原生版本（Telegram-iOS、Telegram for Android、Telegram Desktop），不是同一套手機介面換顏色。設定 → 外觀 →「介面」選自動／iOS／Android／電腦（`PREF.plat`、`platOf`、`PLAT`；`index.html` 開頭同一套判斷，畫面出來前就套好）。平台管長相和操作，螢幕寬度（`DESK`）管幾欄，兩個分開。
-  - 四個分頁 首頁・主機・紀錄・設定（`NAVS`、`ROOTS`、`tabGo`；`STK[0]` 是四個分頁之一；離開「首頁」時多記一筆瀏覽紀錄，返回先回「首頁」不離開網站，再換別的分頁不再多記）。iOS、Android 是下面的分頁列（`tabBar`，只在最底層出現），電腦介面夠寬時是左邊側欄（`sideBar`、`SIDE()`；1280 以下只剩圖示，最下面夜間模式、重新整理、版本），電腦介面不夠寬時也是下面的分頁列。iOS 標題置中、左邊「‹ 上一層名字」（`.nbk`）、頭像在右、沒有水波紋；Android 標題靠左、右下新增圓鈕、主機一張一張卡片、換頁從右邊 48 淡入。
-  - 電腦：沒有 ☰ 主選單、設定也不再蓋一層（2026-11 改版照使用者給的設計稿：側欄／清單／主機三欄），設定在中間那欄一層一層；Android 的 ⋮（`mainMenu`）只剩機場起降、夜間模式、重新整理。
-  - 平台的樣式都在 style.css 最後「平台介面」那段，用 `[data-plat="…"]` 開頭；只有真的不一樣才分平台寫。確認視窗是 `.dialog.dlga`（**不能用 `.alert`，主機頁的告警已經用了**）。數值和出處在 DESIGN.md 第 0、15 節。
+  - 四個分頁、各平台標題列、電腦版面、手機一層一層的導覽細節：`docs/功能/網頁畫面.md`「導覽與平台介面」
   - Telegram 的原始碼都是 GPL：只讀數值和流程自己寫，不能複製程式或圖示。
 - **完整的美術設計規範在 `DESIGN.md`**（顏色、文字、圓角、間距、陰影、圖示、控制項、動畫、深淺模式），改網頁前先看。
 - **共用設計規則**都在 `web/style.css` 開頭的 `:root`：
@@ -159,7 +151,6 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
   - **版面基準已鎖定**（2026-11-28 使用者驗收，值在 `tools/layout-baseline.json`，`tests/test_layout_baseline.py` 會比對）：要改得先問、改基準檔、在 DESIGN.md 第 16 節「基準變更紀錄」寫舊值、新值、原因，再跑回歸。不能自己重建快照、改基準檔、刪測試、放寬容差或刪掉 layout_audit.json 的群組來讓檢查通過，也不能把沒量到的頁面寫成通過。
 - **畫面更新**是比對差異（`data-key`／`data-keyed`／`data-x`／`data-keep`），不是整塊重畫。新增區塊要給 key，不然自動更新時會閃。判斷「有沒有變」不要拿 `innerHTML` 跟 `I()` 圖示字串比（瀏覽器存的寫法不一樣，永遠不同，會一直重播進場動畫；`stSet` 改記 `data-v`）。切換（換分頁、換主機、換時段）的動畫還在跑時，自動更新要先等（主畫面 `settle()`／`uiBusy()`，機場看板 `FLYBZ`／`flyLater`），不然舊的還在收、新的長出來會疊在一起。
 - **自動更新的動畫要省力**（每 5 秒一次，主機多時最吃電）：每 5 秒更新的數字、曲線、使用量條、儀表**直接換成新值、不播動畫**（2026-11-28 Motion Guard：以前的 `tween()`、`morphPath()`、`slidePath()`、`data-tf` 都拿掉了，不要加回來；`patch()` 對 `data-v` 直接寫字）；波浪條 `.wv` 的長短用位移（`.wf` 往左、`.wq` 往右移回來，`.wr` 同理）不用 width／clip-path；30 分鐘圖表照時間放點（每條固定 2N 個點，前 N 個是滑出左邊的舊資料）；選取底色用 WAAPI 位移／縮放，交給顯示卡跑（手機上方分頁底線滑過去；電腦左邊分頁、浮在下面的膠囊分頁用 `::before` 原地撐開；其他有底色的按鈕在 `slideSel` 裡原地撐開 `.grow`，不從別的按鈕上滑過去）；網頁在背景時 `tick()` 不抓不畫。
-- 版面（`web/app.js` 的「版面」那段＋`web/nav.js`，細節在 `DESIGN.md` 第 0-1 節；分頁列、側欄、各平台標題列見上面「三種平台介面」）：位置只有一份 `STK`（nav.js；`home`／`list`／`all`／`set` 是最底層，`h:主機`、`i:主機`、`set:int|sec|look` 推進來）。手機寬度一層一層疊（`phoneShell`）；1024 以上（`deskShell`）中間一欄 `.pcol` 是 `LEFT`（最上面那個不是主機的：分頁或設定裡的一頁）、右邊一欄 `.dcol` 是 `MAIN` 那台主機（`STK` 裡最上面那台，沒有就是上次選的 `SEL`，再沒有就是這台主機；自動更新時不會跳到別台），兩欄各自推進、各自返回（返回鈕帶 `data-navback="p"`／`"d"`，`navBack(col)` 只退那一欄；夠寬時點主機是原地換右邊那台、不記紀錄，`deskGo`）；寬窄互換、換介面只做 `navFix`。
 
 ## 動態效果規範（Motion Guard v2，2026-11-28 使用者同意放寬）
 
