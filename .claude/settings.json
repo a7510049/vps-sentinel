@@ -33,5 +33,18 @@
     "playwright",
     "chrome-devtools",
     "context7"
-  ]
+  ],
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/quick_check.py\""
+          }
+        ]
+      }
+    ]
+  }
 }

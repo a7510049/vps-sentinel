@@ -6,7 +6,7 @@ argument-hint: "[可選：只測某一區，例如 album、fly；不填就全部
 
 # 回歸測試
 
-範圍：$ARGUMENTS（不填＝全部）。沒看到指令輸出就不能說通過（`superpowers:verification-before-completion`）。
+這是「第 3 級」收工驗收（分級見 CLAUDE.md「改完要做的檢查」）；小改只需第 1 級，不必全跑。範圍：$ARGUMENTS（不填＝全部）。沒看到指令輸出就不能說通過（`superpowers:verification-before-completion`）。
 
 ## 1. 不用開網頁的檢查
 

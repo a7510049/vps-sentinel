@@ -212,28 +212,25 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 
 ## 改完要做的檢查
 
-1. `python3 -c "import ast;ast.parse(open('sentinel.py').read())"`（語法）
-2. `python3 tools/style_check.py`（要顯示「全部符合規則」）
-2-1. `python3 -m unittest discover -s tests -v`（基本功能測試：把哨兵跑起來，確認網頁和主要 API 有回應）
-2-2. `shellcheck *.sh`（安裝腳本的寫法檢查）
-2-3. `python3 tools/check_motion.py --root .`（動態效果；遷移完成前看「動態效果規範」那節寫的目前狀態）
+照改動大小分三級，不用每次都跑全套。**沒跑過的不能說通過。**
 
-   以上幾項在 GitHub 上每次推送或開合併請求時都會自動跑（`.github/workflows/check.yml`）。
+**第 0 級：存檔就自動跑**（`tools/quick_check.py`，設在 `.claude/settings.json` 的 hooks）：改 `.py` 查語法、改 `.js` 用 `node --check`、改 `web/` 底下的檔案再跑 `style_check.py`；有問題會直接回報，不用自己再跑。
 
-3. 在本機跑起來看畫面：
+**第 1 級：小改（改文字、小樣式、單一函式）**
+1. `python3 tools/style_check.py`（要顯示「全部符合規則」）
+2. `python3 -m unittest discover -s tests -v`（把哨兵跑起來，確認網頁和主要 API 有回應）
 
-   ```
-   SENTINEL_CONF=/某處/test.conf python3 sentinel.py
-   ```
+**第 2 級：動到畫面行為（版面、導覽、對話框、選單、清單列、自動更新）**
+- 先跑第 1 級，再加：
+- 在本機跑起來看畫面：`SENTINEL_CONF=/某處/test.conf python3 sentinel.py`（設定檔至少要有 `PORT=`、`TOKEN=`、`NAME=`、`DATA_DIR=`，指到測試用資料夾；可用 `SENTINEL_TG_API` 假的 Telegram 伺服器、`SENTINEL_IF_INET6` 假的 IPv6 資料）。
+- 電腦（1440 寬）和手機（375 寬）各截圖看一次，主控台沒有錯誤；改到版面、導覽、對話框時三個平台（iOS、Android、電腦）都要看。
+- 動到版面、間距、清單列：`node tools/layout_audit.js`（全部要「對齊」，報告和截圖要自己看過）、`python3 tools/icon_guard.py verify`（要「沒有變動」）。
+- 動到導覽、返回、對話框、選單：`node tools/ui_e2e.js`（自己開測試主機；Chromium＋WebKit，Firefox 用 `ENGINES=firefox`；WebKit、Firefox 另外裝時設 `PLAYWRIGHT_BROWSERS_PATH`；WebKit 不等於 iPhone Safari、Chromium 手機模擬不等於安卓實機）。
+- 碰到網頁更新邏輯：確認自動更新兩次後畫面沒有東西跳動或閃爍。
 
-   測試設定檔至少要有 `PORT=`、`TOKEN=`、`NAME=`、`DATA_DIR=`（指到測試用資料夾，不然會寫到正式位置）。其他可用的環境變數：
-   - `SENTINEL_TG_API`：假的 Telegram 伺服器
-   - `SENTINEL_IF_INET6`：假的 IPv6 資料
-
-   動到版面、間距、清單列時跑 `node tools/layout_audit.js`（全部要「對齊」，報告和截圖要自己看過）；`python3 tools/icon_guard.py verify` 要「沒有變動」。
-
-   有 Playwright 的話，用電腦（1440 寬）和手機（375 寬）兩種尺寸各截圖看一次，並確認瀏覽器主控台沒有錯誤；改到版面、導覽、對話框時三個平台（iOS、Android、電腦）都要看，並跑 `node tools/ui_e2e.js`（自己在暫存資料夾開三台測試主機；Chromium＋WebKit 都跑，Firefox 用 `ENGINES=firefox`；WebKit、Firefox 要另外裝時設 `PLAYWRIGHT_BROWSERS_PATH`；WebKit 不等於 iPhone Safari、Chromium 手機模擬不等於安卓實機；最後一次不要用 `ONLY` 跳過）。
-4. 碰到網頁更新邏輯時，要確認自動更新兩次後畫面沒有東西跳動或閃爍。
+**第 3 級：收工、提交前**（改動大、跨多處、或使用者要求全面測試）
+- 照 `regression-test` 全跑：第 1、2 級加 `shellcheck *.sh`、`python3 tools/check_motion.py --root .`（動態效果；目前狀態看「動態效果規範」那節）。`ui_e2e.js` 最後一次不要用 `ONLY` 跳過。
+- 這幾項在 GitHub 上每次推送或開合併請求時也會自動跑（`.github/workflows/check.yml`）。
 
 ## 提交
 
