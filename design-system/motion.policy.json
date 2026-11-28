@@ -71,6 +71,28 @@
       "reason": "相簿分享朋友頁的整套動畫是使用者要求的功能（CLAUDE.md「相簿分享」）",
       "approved_by": "擁有者",
       "approved_on": "2026-11-28"
+    },
+    {
+      "id": "E3",
+      "path": "web/motion.js",
+      "rules": [
+        "motion-api"
+      ],
+      "reason": "哨站動態（擁有者 2026-11-28 要求改用 GSAP 技能的做法重新設計動態，並同意 E3）：進場依序出現、數字滾動、條與圖表長出來、狀態變化亮一下；時間與曲線照 IBM Carbon，不引進任何動畫程式庫",
+      "approved_by": "擁有者",
+      "approved_on": "2026-11-28"
+    },
+    {
+      "id": "E3",
+      "path": "web/motion.css",
+      "rules": [
+        "css-motion",
+        "keyframes",
+        "inline-style-motion"
+      ],
+      "reason": "哨站動態的樣式（同上）：使用量條、儀表、狀態顏色的過場，確認視窗內容依序浮上來；數值照 IBM Carbon",
+      "approved_by": "擁有者",
+      "approved_on": "2026-11-28"
     }
   ]
 }

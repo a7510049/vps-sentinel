@@ -686,8 +686,9 @@ function scrSwap(a, b){
   if (st) st.querySelectorAll(":scope>.scr.under").forEach(u => u.remove());   // 往右滑時先畫好的上一層：真的上一層要換上來了，拿掉
   if (!canAnim() || !a.isConnected) return a.replaceWith(b);
   a.replaceWith(b);
-  if (dir === 2) { const c = b.querySelector(":scope>:is(.lscroll,.mscroll,.rscroll)"); if (c) c.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:STD, id:"ui"}); return; }   // 換分頁：分頁列不動，只有內容淡入
-  if (!dir) { b.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:STD, id:"ui"}); return; }
+  if (dir === 2) { if (GM.enter(b)) return; const c = b.querySelector(":scope>:is(.lscroll,.mscroll,.rscroll)"); if (c) c.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:STD, id:"ui"}); return; }   // 換分頁：分頁列不動，內容一個接一個浮上來（標題先、圖表最後）；沒有可動的才整塊淡入
+  if (!dir) { if (GM.enter(b)) return; b.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:STD, id:"ui"}); return; }
+  if (dir > 0) GM.fill(b, T.fast, T.mid);                 // 推進一層：整層滑進來的同時，數字滾、條長出來、圖表畫出來
   if (PLAT === "android" && !sx) {               // Telegram Android ActionBarLayout：新的一層從右邊 48dp 淡入（150ms），退回時往右 48dp 淡出；底下那層不動
     const top = dir > 0 ? b : a, o = {duration:T.fast, easing:dir > 0 ? DEC : EXIT, id:"ui"};
     if (dir < 0) { a._leaving = 1; a.style.pointerEvents = "none"; a.classList.add("gone"); b.parentNode.insertBefore(a, b.nextSibling); skipIntro(b, true); }
@@ -699,6 +700,7 @@ function scrSwap(a, b){
   b.parentNode.insertBefore(a, dir > 0 ? b : b.nextSibling);
   skipIntro(a, true); if (dir < 0) skipIntro(b, true);   // 搬動、退回來的那層：數字卡的進場動畫不要再播一次（會整排閃一下）
   const o = {duration:PLAT === "ios" ? T.slow : T.mid, easing:DEC, id:"ui"}, top = dir > 0 ? b : a, under = dir > 0 ? a : b;
+  if (dir < 0 && sx > 0 && NAVVEL > 0) o.duration = Math.round(Math.max(T.fast, Math.min(o.duration, (top.offsetWidth - sx) / NAVVEL)));   // 手指甩得越快，剩下的距離滑得越快（順著手放開的速度接下去）
   const tOut = [{transform:`translateX(${sx}px)`}, {transform:"translateX(100%)"}], uOut = [{transform:"none", opacity:1}, {transform:`translateX(-${UNDX()}%)`, opacity:UNDO()}];   // 用手指滑回去的：從手指放開的位置接著滑
   /* 只有要拿掉的那一層停在最後的樣子；留下來的那一層不能 fill（會一直蓋過手指拖曳時寫的 transform，往右滑就滑不動） */
   top.animate(dir > 0 ? [...tOut].reverse() : tOut, {...o, fill:dir > 0 ? "none" : "forwards"});
@@ -1120,6 +1122,7 @@ function setScreen(list, id = "set"){
   return head + `<div class="rscroll" data-key="ss">${prof}<div class="group" data-key="g-cat">${cats}</div><div class="lbl" data-key="lo"></div>${out}</div>`;
 }
 let NAVSWIPE = 0;
+let NAVVEL = 0;                                     // 往右滑放開時手指滑多快（px／毫秒）：剩下的距離照這個速度滑完
 /* 手機：往右滑退回上一層（畫面跟著手指走，放開超過三成或甩得夠快就退回）
    手指按下時什麼都不做；確定是往右滑才把上一層畫在底下（以前每點一下都偷偷多畫一整層、而且沒拿掉，
    越點越多，往右滑時拖到的是看不見的那層，iPhone 上像是手勢沒反應、安卓一直重畫） */
@@ -1151,7 +1154,7 @@ let NAVSWIPE = 0;
     const t = e.changedTouches && e.changedTouches[0], dx = t ? Math.max(0, (t.clientX - x0) / ZM()) : 0, v = dx / Math.max(1, performance.now() - t0), w = top.offsetWidth, el = top;
     if (e.type === "touchend" && (dx > w * .3 || v > .5)) {
       top = null; under = null; lock = 0;   // 底下那層留著，等真的上一層換上來（scrSwap 會拿掉），中間不會閃一下空白
-      NAVSWIPE = dx; navBack();
+      NAVSWIPE = dx; NAVVEL = v; navBack();
       clearTimeout(NAVSWT); NAVSWT = setTimeout(() => { if (el.isConnected && !el.classList.contains("gone")) { el.style.transform = ""; NAVSWIPE = 0; document.querySelectorAll(".stage>.scr.under").forEach(u => u.remove()); } }, T.long * 2);   // 保險：真的沒退成功才放回原位（scrSwap 換上時會取消）
       return;
     }
@@ -2067,8 +2070,10 @@ function swapIn(a, b){
     if (!b.isConnected) return;
     b.style.visibility = "";
     const inTf = into ? "translateY(10px)" : back ? "translateY(-6px)" : gh ? "none" : sb ? "translateY(4px)" : "translateY(6px)";
-    const inOpt = {duration:(sb || gh) ? T.fast : Math.round(T.mid * .8), easing:DEC, id:"ui"};
-    animTargets(b).forEach(el => el.animate([{opacity:0, transform:inTf}, {opacity:1, transform:"none"}], inOpt));
+    const inOpt = {duration:(sb || gh) ? T.fast : Math.round(T.mid * .8), easing:DEC, id:"ui", fill:"backwards"};
+    const els = animTargets(b), gap = Math.min(28, 320 / Math.max(1, els.length));       // 一塊接一塊浮上來（照從上到下），不是整頁同時出現
+    els.forEach((el, i) => el.animate([{opacity:0, transform:inTf}, {opacity:1, transform:"none"}], {...inOpt, delay:(sb || gh) ? 0 : Math.min(i * gap, 320)}));
+    if (!sb && !gh) GM.fill(b, 80, Math.min(els.length * gap, 320) + 40);              // 數字滾、條長出來、圖表最後畫出來
   };
   if (!sb && !into && !back && Math.abs(hEnd - h0) >= 2) b.animate([{height:h0 + "px", overflow:"hidden"}, {height:hEnd + "px", overflow:"hidden"}], {duration:T.mid, easing:EASE, id:"ui"});
   if (!par || a.style.visibility === "hidden") return enter();
@@ -2111,6 +2116,7 @@ function morph(a, b){
   if (a.hasAttribute("data-x") && a.innerHTML !== b.innerHTML) {
     const bone = x => x.textContent.replace(/[\d.,:%\s]/g, "");   // 只有數字變（網速、開機幾分鐘、讀寫量）：直接換字，不要每 5 秒整塊淡出再淡入（安卓上看起來一直在閃）
     if (a._xing) { a._xb = b; return; }                  // 正在淡出：換成最新的那份，淡完一起換（不然會換回舊的）
+    if (a.classList.contains("num") && !a.children.length && !b.children.length && GM.text(a, b.textContent)) return;   // 「7%」→「9%」：數字滾過去
     if (!canAnim() || !a.isConnected || a.classList.contains("num") || (bone(a) === bone(b) && a.children.length === b.children.length)) return patch(a, b);   // .num＝每 5 秒更新的數字：單位變了（KB/s→MB/s）也直接換
     a._xb = b;                                    // 先淡出舊字、再換上新字淡入；高度跟著平順變化
     if (a._xing) return;
@@ -2221,7 +2227,7 @@ function patch(a, b){
     const keep = LIVECLS.filter(c => a.classList.contains(c));
     for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
     for (const at of [...b.attributes]) if (a.getAttribute(at.name)!==at.value){
-      if (at.name==="data-v") a.textContent = (parseFloat(at.value) || 0).toFixed(+b.getAttribute("data-d") || 0);
+      if (at.name==="data-v") GM.set(a, parseFloat(at.value) || 0, +b.getAttribute("data-d") || 0);   // 每 5 秒的數字：從現在顯示的值滾到新值（沒開動畫就直接換）
       if (at.name==="class" && keep.length) {
         const val = keep.reduce((s, c) => s.split(/\s+/).includes(c) ? s : s + " " + c, at.value);
         if (a.getAttribute("class") !== val) a.setAttribute("class", val);
@@ -2242,7 +2248,7 @@ function paint(html){
   const tpl = document.createElement("template"); tpl.innerHTML = html.trim();
   fbMark(tpl.content);                         // 新的那份也先標好，跟畫面上的一樣，沒變的元素才會被整塊跳過
   const cur = $("#app .dash");
-  if (cur) morph(cur, tpl.content.firstElementChild); else { $("#app").innerHTML = ""; $("#app").appendChild(tpl.content.firstElementChild); }
+  if (cur) morph(cur, tpl.content.firstElementChild); else { $("#app").innerHTML = ""; $("#app").appendChild(tpl.content.firstElementChild); GM.enter($("#app .dash")); }   // 第一次畫出來：一塊一塊依序浮上來
 }
 const LVRANK = {bad:0, warn:1, ok:2};
 /* 其他主機傳來的資料：會直接放進畫面的數字一律轉成數字，免得被塞進網頁程式碼 */
@@ -2269,6 +2275,7 @@ function render(list){
     }
   }
   // 有紅色（異常）或橘色（注意）告警的主機排在最前面；同一級的照原本順序
+  const lvBefore = new Map(LIST.map(s => [keyOf(s), s.online ? lvOf(s) : "bad"]));   // 狀態變差或恢復的主機，等一下那一列亮一下
   if (list !== LIST) ORDER = list.map(keyOf);  // 原本的順序（工具的主機列不跟著告警重排，免得按到別台）；換分頁重畫時 LIST 已經排過，不能拿來當原本的順序
   list = [...list].map(tidy).sort((a, b) => LVRANK[lvOf(a)] - LVRANK[lvOf(b)]);
   LIST = list;
@@ -2278,6 +2285,8 @@ function render(list){
   navFix();                                       // 主機被移除了：那一層拿掉
   const tl0 = [...document.querySelectorAll("#app .mscroll.tlb")].map(sc => [sc, sc.scrollHeight - sc.scrollTop - sc.clientHeight < 48]);   // 紀錄停在最新的：新的來了照樣停在最下面
   paint(shell(list, time));
+  list.forEach(s => { const was = lvBefore.get(keyOf(s)), now = s.online ? lvOf(s) : "bad";
+    if (was && was !== now) document.querySelectorAll(`[data-key="r:${CSS.escape(keyOf(s))}"]`).forEach(el => GM.ping(el, now)); });   // 變差亮橘紅、恢復亮綠
   tlStick(tl0); logSelSync();
   if (TIPX) drawTip(...TIPX);
   loadStatus();
@@ -2297,6 +2306,7 @@ function modal({icon, cls="box", title, text, input, ok="確定", cancel}){
       ${input!==undefined?`<input class="field" maxlength="40" value="${esc(input)}">`:""}
       <div class="btns">${cancel ? `<button type="button" class="ubtn ghost" data-r="0">${esc(cancel)}</button>` : ""}<button type="button" class="ubtn ${cls === "bad" || cls === "warn" ? cls : ""}" data-r="1">${ok}</button></div></div>`;
     $("#layer").appendChild(v);
+    GM.stroke(v.querySelector(".ico.big svg"), 100);                 // 視窗上方的圖示線條畫出來
     const inp = v.querySelector("input");
     const done = r => { if (v._d) return; v._d = 1; v.classList.add("closing"); const val = r ? (inp ? inp.value : true) : null;
       setTimeout(()=>{ v.remove(); res(val); }, 360); };
@@ -2358,6 +2368,7 @@ function toast(msg, type="ok"){
   const t = document.createElement("div"); t.className = `toast ${type}`;
   t.innerHTML = `${I(type==="ok"?"ok":"warn")}<span>${esc(msg)}</span>`;
   $("#toasts").appendChild(t);
+  GM.stroke(t.querySelector("svg"), T.fast);        // 打勾、驚嘆號的線一筆一筆畫出來
   setTimeout(()=>{ t.classList.add("out"); setTimeout(()=>t.remove(), 400); }, 2600);
 }
 
