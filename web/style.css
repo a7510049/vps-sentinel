@@ -429,6 +429,7 @@ html.dhid .dash>.view,html.dhid .dash.m>.stage{content-visibility:hidden;contain
 .tile .wd{font-size:var(--fs-2xl)}
 .tile .tv:has(.lgg){display:flex;align-items:flex-end;gap:8px}
 .tile:has(.lgg) .wv{display:none}
+.tile .ts{margin-top:auto}   /* 最下面的小字一律貼著卡片底：負載那格是儀表沒有條，以前小字比其他三格高一截 */
 .lgg{width:52px;height:30px;flex:none;overflow:visible}
 .lgg path{fill:none;stroke-linecap:round}
 .lgb{stroke:var(--s4);stroke-width:6}
@@ -943,6 +944,7 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .eb::before{display:none}
 /* 右欄、設定：大頭像＋名字＋狀態＋快捷鍵，下面一段一段 */
 .rscroll{background:var(--bg)}
+.dcol .rscroll{--readw:640px;padding-inline:max(0px, calc((100% - var(--readw)) / 2))}   /* 右邊那欄很寬時主機資訊不撐滿：標籤和數值離太遠不好讀，最寬 640 置中（跟主機頁 .mwrap 840 同一個道理） */
 .prof{display:flex;flex-direction:column;align-items:center;gap:4px;padding:24px 16px 20px;background:var(--s1);text-align:center}
 .cav.big{width:112px;height:112px;font-size:var(--fs-4xl);margin-bottom:10px}
 .cav.big img.flag{width:112px;height:112px}
@@ -2396,7 +2398,8 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .mbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:5px}
 .mb{display:flex;flex-direction:column;gap:4px;min-width:0}
 .mbl{display:flex;justify-content:space-between;gap:4px;font-size:var(--fs-2xs);line-height:1.2;color:var(--tx3);white-space:nowrap}
-.mbl .num{font-weight:600;color:var(--tx2)}
+.mbl{align-items:baseline}
+.mbl .num{font-size:var(--fs-xs);font-weight:600;color:var(--tx2)}   /* 數字比標籤大一級：一眼看數字，標籤只是提示 */
 .mb.w .mbl .num{color:var(--warn)}.mb.b .mbl .num{color:var(--bad)}
 .mbt{position:relative;display:block;height:4px;border-radius:var(--r-pill);background:var(--s3);overflow:hidden}
 .mbt>i{position:absolute;inset:0;border-radius:inherit;background:var(--p);transform-origin:left center;transition:transform var(--t-mid) var(--dec)}
@@ -2405,7 +2408,11 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .crow.on .mbt{background:color-mix(in srgb,var(--on-p) 25%,transparent)}
 .crow.on .mbt>i{background:var(--on-p)}
 /* 工具列：圓角方塊圖示、名字、一行狀態；雲端硬碟是開新分頁的連結 */
-.svi{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:var(--r-md);background:var(--pc);color:var(--on-pc)}
+/* 清單列的欄位契約（同一頁的主機列、工具列共用）：起始欄固定 --lead 寬（頭像就是這麼大，工具的小圖示放在這一欄正中間），
+   所以名字、說明、分隔線在同一條線上；尾端是網速／數字小圓／箭頭，靠右對齊。--lead、--svi、--qki 在各平台那段設定 */
+:root{--lead:54px; --svi:40px; --qki:50px}
+.svi{flex:none;display:grid;place-items:center;width:var(--svi);height:var(--svi);border-radius:var(--r-md);background:var(--pc);color:var(--on-pc)}
+.crow.svr>.svi{margin-inline:calc((var(--lead) - var(--svi)) / 2)}
 .svi.sky{background:var(--tc-bg);color:var(--on-tc)}.svi.mu{background:var(--sc);color:var(--on-sc)}
 .svi svg{width:22px;height:22px}
 .crow.svr{min-height:60px}
@@ -2414,7 +2421,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 /* 常用工具：一排四格，大圖示＋名字 */
 .qgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px 8px 2px}
 .qk{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;min-height:84px;padding:10px 2px 8px;border-radius:var(--r-lg);color:var(--tx);text-decoration:none;transition:background-color var(--t-fast) var(--ease)}
-.qk .svi{width:50px;height:50px;border-radius:var(--r-lg)}
+.qgrid .qk .svi{width:var(--qki);height:var(--qki);border-radius:var(--r-lg)}
 .qk .svi svg{width:24px;height:24px}
 .qkn{max-width:100%;font-size:var(--fs-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (hover:hover){.qk:hover{background:var(--hov)}}
@@ -2438,8 +2445,10 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 [data-plat="ios"] .crow.hrw{min-height:0;padding-top:12px;padding-bottom:12px}
 [data-plat="ios"] .crow.hrw+.crow::after{left:76px}
 [data-plat="ios"] .crow.svr{min-height:60px}
-[data-plat="ios"] .crow.svr+.crow::after{left:64px}
-[data-plat="ios"] .svi{width:36px;height:36px;border-radius:var(--r-sm)}
+[data-plat="ios"]{--lead:52px; --svi:36px; --qki:52px}
+[data-plat="ios"] .crow.svr+.crow::after{left:76px}   /* 10 留白＋52 起始欄＋14 間距：跟主機列的分隔線同一條 */
+[data-plat="ios"] .crow.svr>.svi{border-radius:var(--r-sm)}
+[data-plat="ios"] .qgrid .qk .svi{border-radius:var(--r-md)}
 [data-plat="ios"] .hsec{padding-left:20px;padding-right:20px}
 [data-plat="ios"] .hsec h2{text-transform:none;font-size:var(--fs-s);font-weight:400}
 [data-plat="ios"] .hlth{margin-left:16px;margin-right:16px}
@@ -2456,18 +2465,21 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 [data-plat="android"] .lscroll>.clist{padding-bottom:calc(var(--tabh) + 88px)}
 [data-plat="android"] .slist{margin:0 12px;border-radius:var(--r-xl);background:var(--s1);overflow:hidden}
 [data-plat="android"] .hscr .slist{padding:4px 0}
-[data-plat="android"] .crow.svr{padding-left:14px}
-[data-plat="android"] .crow.svr+.crow::after{left:68px}
+[data-plat="android"]{--lead:54px; --svi:40px; --qki:50px}
+[data-plat="android"] .crow.svr{padding-left:12px}   /* 跟主機卡片同樣 12 留白，名字都從 86 開始 */
+[data-plat="android"] .crow.svr+.crow::after{left:74px}
 [data-plat="android"] .svi{border-radius:var(--r-lg)}
 [data-plat="android"] .hlth{border-radius:var(--r-xl)}
 [data-plat="android"] .pinl{margin:0 12px;border-radius:var(--r-xl);background:var(--s1);padding:4px 8px}
 /* ── 電腦（側欄、清單、右邊主機）：清單列跟 Telegram Desktop 一樣緊湊 ── */
 [data-plat="desktop"] .hbr b{font-size:var(--fs-2xl)}
+[data-plat="desktop"] .hscr>:is(.hlth,.lban),[data-plat="desktop"] .lscroll>.hlth{width:calc(100% - 16px);margin-left:8px;margin-right:8px}   /* 卡片外緣跟清單列（8 留白）切齊 */
 [data-plat="desktop"] .crow.hrw{min-height:0;padding-top:10px;padding-bottom:10px;border-radius:var(--r-md)}
 [data-plat="desktop"] .hscr .clist,[data-plat="desktop"] .lscroll>.clist{padding:0 8px}
 [data-plat="desktop"] .crow.svr{border-radius:var(--r-md)}
-[data-plat="desktop"] .svi{width:36px;height:36px;border-radius:var(--r-sm)}
-[data-plat="desktop"] .svi svg{width:20px;height:20px}
+[data-plat="desktop"]{--lead:46px; --svi:36px; --qki:44px}
+[data-plat="desktop"] .crow.svr>.svi{border-radius:var(--r-sm)}
+[data-plat="desktop"] .crow.svr>.svi svg{width:20px;height:20px}
 .hscr>.lban{width:calc(100% - 24px);margin:8px 12px 0;border-radius:var(--r-lg)}
 [data-plat="ios"] .hscr>.lban{width:calc(100% - 32px);margin:8px 16px 0}
 [data-plat="android"] .hscr>.lban{border-radius:var(--r-xl)}
