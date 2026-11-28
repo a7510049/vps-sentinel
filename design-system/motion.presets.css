@@ -1,0 +1,19 @@
+/* Sentinel-specific presets. Import tokens before this file. */
+.sm-feedback { transition: background-color var(--sm-fast-01) var(--sm-standard), color var(--sm-fast-01) var(--sm-standard), border-color var(--sm-fast-01) var(--sm-standard); }
+.sm-fade-in { animation: sm-fade-in var(--sm-fast-02) var(--sm-enter) both; }
+.sm-fade-out { animation: sm-fade-out var(--sm-fast-02) var(--sm-exit) both; }
+.sm-menu-in { animation: sm-menu-in var(--sm-moderate-01) var(--sm-enter) both; }
+.sm-dialog-in, .sm-toast-in { animation: sm-fade-in var(--sm-moderate-02) var(--sm-enter) both; }
+.sm-dialog-out, .sm-toast-out { animation: sm-fade-out var(--sm-fast-02) var(--sm-exit) both; }
+/* Drawer state belongs to existing component logic. Set data-motion-state on an inner surface only. */
+.sm-drawer { transition: transform var(--sm-moderate-02) var(--sm-standard); }
+.sm-drawer[data-motion-state="closed"] { transform: translateX(var(--sm-drawer-offset, 100%)); }
+.sm-drawer[data-motion-state="open"] { transform: translateX(0); }
+@keyframes sm-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sm-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sm-menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .sm-feedback, .sm-drawer { transition: none; }
+  .sm-fade-in, .sm-fade-out, .sm-menu-in, .sm-dialog-in, .sm-dialog-out, .sm-toast-in, .sm-toast-out { animation: none; }
+  .sm-fade-out, .sm-dialog-out, .sm-toast-out { opacity: 0; }
+}

@@ -1586,7 +1586,7 @@ def include(name):
         exec(compile(f.read(), path, "exec"), globals())   # noqa: S102
 
 
-SRC_FILES = ["sentinel.py", "pair.py", "download.py", "backup.py", "guard.py", "fly.py", "notes.py", "adblock.py", "photo.py", "album.py", "web/index.html", "web/style.css", "web/app.js", "web/nav.js", "web/pin.js", "web/icons.js", "web/fly.js", "web/font.woff2", "web/seed-rg.woff2", "web/seed-bd.woff2", "web/album.html", "web/album.css", "web/album.js", "web/album-sw.js", "data/airports.tsv", "data/coast.tsv", "data/terrain.bin", "data/actypes.tsv", "data/apmap.tsv"]   # 程式本體（含機場起降）＋網頁三個檔＋機場資料、海岸線、地形、機型分類
+SRC_FILES = ["sentinel.py", "pair.py", "download.py", "backup.py", "guard.py", "fly.py", "notes.py", "adblock.py", "photo.py", "album.py", "design-system/motion.tokens.css", "design-system/motion.presets.css", "web/index.html", "web/style.css", "web/fly.css", "web/app.js", "web/nav.js", "web/pin.js", "web/icons.js", "web/fly.js", "web/font.woff2", "web/seed-rg.woff2", "web/seed-bd.woff2", "web/album.html", "web/album.css", "web/album.js", "web/album-sw.js", "data/airports.tsv", "data/coast.tsv", "data/terrain.bin", "data/actypes.tsv", "data/apmap.tsv"]   # 程式本體（含機場起降）＋網頁三個檔＋機場資料、海岸線、地形、機型分類
 
 
 def build_of(blobs):
@@ -1653,7 +1653,8 @@ def load_page():
         except OSError:
             FONT["b"] = b""
         js = rd("web/icons.js") + "\n" + rd("web/pin.js") + "\n" + rd("web/nav.js") + "\n" + rd("web/app.js").replace("/*@flyv*/", FLY_JS["v"])   # 共用圖示、PIN 碼鍵盤、導覽放在最前面（被監看那頁另外用 /pin.js）
-        return html.replace("/*@style.css*/\n", rd("web/style.css")).replace("/*@app.js*/\n", js)
+        css = rd("design-system/motion.tokens.css") + "\n" + rd("design-system/motion.presets.css") + "\n" + rd("web/style.css").replace("/*@fly.css*/\n", rd("web/fly.css"))   # 機場起降的樣式放在 web/fly.css； 動態效果的數值和核准類別（Motion Guard）放最前面
+        return html.replace("/*@style.css*/\n", css).replace("/*@app.js*/\n", js)
     except OSError as e:
         log(f"找不到網頁檔案（{e}）：請重新執行 bash install.sh")
         return "<meta charset=utf-8><p style='font:16px sans-serif;padding:24px'>找不到網頁檔案，請在主機上重新執行 <b>bash install.sh</b></p>"
@@ -4128,7 +4129,6 @@ input{{background:var(--field);color:var(--text);border-radius:16px}}button{{cur
 .m{{min-height:20px;margin-top:8px;font-size:13.5px;color:var(--bad)}}
 .pl{{display:inline-block;margin:12px 10px 0;color:var(--p);font-size:14px;font-weight:500;text-decoration:none}}
 .ppad{{display:flex;flex-direction:column;align-items:center;gap:18px;margin-top:16px}}.ppad.ppwait{{opacity:.55;pointer-events:none}}
-.ppad.ppbad{{animation:sh .3s}}@keyframes sh{{25%,75%{{transform:translateX(-8px)}}50%{{transform:translateX(8px)}}}}
 .ppdots{{display:flex;gap:12px;min-height:12px}}.ppdots i{{width:12px;height:12px;border-radius:50%;background:var(--field)}}.ppdots i.on{{background:var(--p)}}
 .ppkeys{{display:grid;grid-template-columns:repeat(3,64px);gap:12px 16px}}
 .ppkeys button{{margin:0;padding:0;height:64px;border-radius:50%;background:var(--field);color:var(--text);font-size:22px;font-weight:600;display:grid;place-items:center}}

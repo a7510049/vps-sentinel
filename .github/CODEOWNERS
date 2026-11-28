@@ -1,0 +1,18 @@
+# 動態效果規範（Motion Guard v2）的保護檔案：改動要擁有者審。
+# 要真的擋住，還要在 GitHub 的分支規則打開「需要程式碼擁有者審查」和必過檢查（只有擁有者能設定）。
+/design-system/ @a7510049
+/tools/check_motion.py @a7510049
+/tools/motion-baseline.json @a7510049
+/tests/test_motion_guard.py @a7510049
+/tests/test_motion_baseline.py @a7510049
+/tests/test_motion_exceptions.py @a7510049
+/tests/test_motion_upstream.py @a7510049
+/.github/workflows/ @a7510049
+/.github/CODEOWNERS @a7510049
+
+/.claude/skills/sentinel-motion/ @a7510049
+/.claude/skills/UPSTREAM.md @a7510049
+/.claude/skills/UPSTREAM.lock.json @a7510049
+/SKILL_ROUTING.md @a7510049
+/MOTION_SPEC.md @a7510049
+/CLAUDE.md @a7510049

@@ -1,0 +1,31 @@
+{
+ "說明": "Motion Guard 遷移期間的筆數基準（檔案|規則）。只准往下調（python3 tests/test_motion_baseline.py --lower）；往上調等於新增特效，要使用者明確同意。嚴格模式（python3 tools/check_motion.py --root .）通過前，用 tests/test_motion_baseline.py 守住。",
+ "建立日期": "2026-11-28",
+ "整合前（檢查器掃描）": 1228,
+ "筆數": {
+  "web/album.css|css-motion": 268,
+  "web/album.css|inline-style-motion": 222,
+  "web/album.css|keyframes": 43,
+  "web/album.css|utility-or-framework-motion": 16,
+  "web/album.js|css-motion": 5,
+  "web/album.js|inline-style-motion": 18,
+  "web/album.js|motion-api": 139,
+  "web/album.js|utility-or-framework-motion": 1,
+  "web/app.js|inline-style-motion": 2,
+  "web/app.js|motion-api": 59,
+  "web/app.js|motion-library": 1,
+  "web/app.js|utility-or-framework-motion": 1,
+  "web/fly.css|css-motion": 49,
+  "web/fly.css|inline-style-motion": 45,
+  "web/fly.css|keyframes": 4,
+  "web/fly.css|utility-or-framework-motion": 1,
+  "web/fly.js|inline-style-motion": 1,
+  "web/fly.js|motion-api": 45,
+  "web/nav.js|motion-api": 1,
+  "web/style.css|css-motion": 108,
+  "web/style.css|inline-style-motion": 98,
+  "web/style.css|keyframes": 21,
+  "web/style.css|utility-or-framework-motion": 6
+ },
+ "合計": 1154
+}

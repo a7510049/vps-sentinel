@@ -431,7 +431,6 @@ function askPw(){
         return;
       }
       msg.textContent = d.message || "密碼不對";
-      f.classList.remove("shake"); void f.offsetWidth; f.classList.add("shake");
       inp.select();
     } catch (err) { msg.textContent = "連不上，等一下再試"; }
     btn.disabled = false;

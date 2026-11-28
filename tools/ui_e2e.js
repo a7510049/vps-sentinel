@@ -445,13 +445,25 @@ async function refreshFlow(o, engine, plat, phone){
     new MutationObserver(ms => { for (const m of ms) { window._e2e.muts++; window._e2e.adds += m.addedNodes.length; } }).observe(document.querySelector("#app"), {childList: true, subtree: true});
   });
   const nodes0 = await p.evaluate(() => { window._e2e.adds = 0; window._e2e.muts = 0; return document.querySelectorAll("*").length; });
+  await p.evaluate(() => {   // R04：自動更新期間有沒有新動畫出現（Motion Guard：即時資料直接換，不播動畫）
+    const seen = new Set(document.getAnimations()); window._e2e.anims = new Set();
+    window._e2e.iv = setInterval(() => { for (const a of document.getAnimations()) if (!seen.has(a)) window._e2e.anims.add((a.animationName || a.transitionProperty || a.id || "WAAPI") + "@" + ((a.effect && a.effect.target && a.effect.target.className && String(a.effect.target.className.baseVal != null ? a.effect.target.className.baseVal : a.effect.target.className).split(" ")[0]) || "?")); }, 100);
+  });
   await p.waitForTimeout(11500);
+  const anims = await p.evaluate(() => { clearInterval(window._e2e.iv); return [...window._e2e.anims]; });
   const r = await p.evaluate(() => ({same: window._e2e.scr && window._e2e.scr.isConnected, n: document.querySelectorAll("*").length, adds: window._e2e.adds, muts: window._e2e.muts,
     api: performance.getEntriesByType("resource").filter(e => /\/api\/all/.test(e.name)).length, layers: document.querySelectorAll(".stage>.scr:not(.under)").length}));
   ok("R01", "自動更新真的有抓新資料（兩次以上）", r.api - n0 >= 2, `${n0}→${r.api}`);
   ok("R01", "自動更新：同一個畫面沿用、沒有重建", r.same, JSON.stringify(r));
   ok("R02", "自動更新兩次：元素數穩定、加進來的元素不多", Math.abs(r.n - nodes0) < nodes0 * .1 && r.adds < 400, `元素 ${nodes0}→${r.n}、新增 ${r.adds}、變動 ${r.muts}`);
   if (phone) ok("R01", "自動更新後還是一層", r.layers === 1, String(r.layers));
+  if (want("R06")) {   // 按鈕、開關、列按下去只改顏色：核准類別 sm-feedback（70 毫秒），自動更新後還在
+    const fb = await p.evaluate(() => { const e = [...document.querySelectorAll(".ubtn,.iconbtn,.icbtn,.crow,.qa,.tog,.trf")].filter(x => x.offsetParent); if (!e.length) return null;
+      const cs = getComputedStyle(e[0]); return {n: e.length, all: e.every(x => x.classList.contains("sm-feedback")), dur: cs.transitionDuration, prop: cs.transitionProperty}; });
+    if (!fb) skip("R06", "按鈕只改顏色", "畫面上沒有這類按鈕");
+    else ok("R06", "按鈕、開關、列：都有 sm-feedback、70 毫秒、只動顏色與邊框（自動更新後還在）", fb.all && fb.dur.split(",").every(d => d.trim() === "0.07s") && !/transform|opacity|all|shadow/.test(fb.prop), JSON.stringify(fb));
+  }
+  if (want("R04")) ok("R04", "自動更新期間沒有新的動畫（數字、曲線、使用量條直接換）", anims.length === 0, anims.join("、"));
   if (want("R03")) {
     const h0 = await p.evaluate(() => history.length), base = await p.evaluate(() => document.querySelectorAll("*").length);
     for (let i = 0; i < 15; i++) {
@@ -463,6 +475,16 @@ async function refreshFlow(o, engine, plat, phone){
     ok("R03", "來回 15 次：只剩一層、沒有殘留選單和視窗", (phone ? r2.layers === 1 : true) && r2.menus === 0 && r2.veils === 0, JSON.stringify(r2));
     ok("R03", "來回 15 次：元素數沒有一直變多", r2.n < base * 1.3, `${base}→${r2.n}`);
     ok("R03", "來回 15 次：瀏覽紀錄沒有一直變長", r2.hist - h0 <= (phone ? 2 : 1), `${h0}→${r2.hist}`);
+  }
+  if (want("R05")) {   // 切換時動畫被中途取消（例如被別的更新打斷）：新內容照樣出現、舊的不殘留（不能靠動畫結束才顯示內容）
+    for (const t of ["24h", "7d", "30m", "24h", "30m"]) {   // 換時間範圍：曲線圖「讀取中」↔ 圖是先藏新的、等舊的退場完才顯示
+      await p.evaluate(t => { const b = document.querySelector(`[data-range="${t}"]`); b && b.click(); }, t);
+      await p.evaluate(() => document.getAnimations().forEach(a => a.cancel())); await p.waitForTimeout(120);
+      await p.evaluate(() => document.getAnimations().forEach(a => a.cancel())); await p.waitForTimeout(800);
+    }
+    await settle(p);
+    const st = await p.evaluate(() => ({hidden: [...document.querySelectorAll("#app *")].filter(e => e.style && e.style.visibility === "hidden").length, leaving: [...document.querySelectorAll("#app *")].filter(e => e._leaving).length}));
+    ok("R05", "動畫被中途取消：沒有內容卡在隱藏、沒有舊內容殘留", st.hidden === 0 && st.leaving === 0, JSON.stringify(st));
   }
 }
 
@@ -544,7 +566,7 @@ async function safetyFlow(br, url, own){
         const o = await open(br, engine, plat, phone, theme, fx.url);
         try {
           if (phone) await phoneFlow(o, engine, plat, fx.url); else await deskFlow(o, engine, plat, fx.url);
-          if (theme === THEMES[0] && (want("R01") || want("R02") || want("R03"))) await refreshFlow(o, engine, plat, phone);
+          if (theme === THEMES[0] && (want("R01") || want("R02") || want("R03") || want("R04") || want("R05") || want("R06"))) await refreshFlow(o, engine, plat, phone);
         } catch (e) { ok("RUN", "流程跑完", false, e.message.split("\n")[0]); }
         ok("RUN", "主控台沒有錯誤", !o.errs.length, o.errs.join(" | ").slice(0, 300));
         await o.ctx.close();

@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "source": "IBM Carbon Productive Motion",
+  "approved_classes": [
+    "sm-feedback",
+    "sm-fade-in",
+    "sm-fade-out",
+    "sm-menu-in",
+    "sm-dialog-in",
+    "sm-dialog-out",
+    "sm-toast-in",
+    "sm-toast-out",
+    "sm-drawer"
+  ],
+  "rules": [
+    "Use existing presets only",
+    "No new animation or transition declarations outside the motion layer",
+    "Static loading/status indicators by default",
+    "Do not animate live telemetry updates",
+    "No global transition all, springs, decorative loops or smooth scrolling",
+    "Do not change business logic, accessibility or layout",
+    "New presets and parameter changes require owner approval"
+  ],
+  "exceptions": [
+    {
+      "id": "E1",
+      "path": "web/fly.js",
+      "rules": [
+        "motion-api",
+        "inline-style-motion"
+      ],
+      "reason": "機場起降的翻牌看板、雷達畫布、載入畫面是使用者要求的功能（CLAUDE.md「機場起降」）",
+      "approved_by": "擁有者",
+      "approved_on": "2026-11-28"
+    },
+    {
+      "id": "E1",
+      "path": "web/fly.css",
+      "rules": [
+        "css-motion",
+        "keyframes",
+        "inline-style-motion",
+        "utility-or-framework-motion"
+      ],
+      "reason": "機場起降的翻牌看板、雷達、載入畫面的樣式（2026-11-28 從 web/style.css 搬出來，內容沒有改）是使用者要求的功能（CLAUDE.md「機場起降」）",
+      "approved_by": "擁有者",
+      "approved_on": "2026-11-28"
+    },
+    {
+      "id": "E2",
+      "path": "web/album.css",
+      "rules": [
+        "css-motion",
+        "keyframes",
+        "inline-style-motion",
+        "utility-or-framework-motion"
+      ],
+      "reason": "相簿分享朋友頁的整套動畫是使用者要求的功能（CLAUDE.md「相簿分享」）",
+      "approved_by": "擁有者",
+      "approved_on": "2026-11-28"
+    },
+    {
+      "id": "E2",
+      "path": "web/album.js",
+      "rules": [
+        "css-motion",
+        "inline-style-motion",
+        "motion-api",
+        "utility-or-framework-motion"
+      ],
+      "reason": "相簿分享朋友頁的整套動畫是使用者要求的功能（CLAUDE.md「相簿分享」）",
+      "approved_by": "擁有者",
+      "approved_on": "2026-11-28"
+    }
+  ]
+}
