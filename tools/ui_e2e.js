@@ -446,11 +446,16 @@ async function refreshFlow(o, engine, plat, phone){
   });
   const nodes0 = await p.evaluate(() => { window._e2e.adds = 0; window._e2e.muts = 0; return document.querySelectorAll("*").length; });
   await p.evaluate(() => {   // R04：自動更新期間有沒有新動畫出現（Motion Guard：即時資料直接換，不播動畫）
-    const seen = new Set(document.getAnimations()); window._e2e.anims = new Set();
-    window._e2e.iv = setInterval(() => { for (const a of document.getAnimations()) if (!seen.has(a)) window._e2e.anims.add((a.animationName || a.transitionProperty || a.id || "WAAPI") + "@" + ((a.effect && a.effect.target && a.effect.target.className && String(a.effect.target.className.baseVal != null ? a.effect.target.className.baseVal : a.effect.target.className).split(" ")[0]) || "?")); }, 100);
+    const seen = new Set(document.getAnimations()); window._e2e.anims = new Set(); window._e2e.bars = new Set();
+    // 哨站動態（E3）：自動更新時只准使用量條、儀表滑到新長度、新顏色（CSS 過場、只動 transform／筆畫長度／顏色）；其他任何新動畫都算失敗
+    const BAR = ".wv>i,.mbt>i,.lgn,.lgv,.wv", BARP = ["transform", "stroke-dasharray", "color", "background-color"];
+    window._e2e.iv = setInterval(() => { for (const a of document.getAnimations()) if (!seen.has(a)) {
+      const t = a.effect && a.effect.target;
+      if (a instanceof CSSTransition && t && t.matches && t.matches(BAR) && BARP.includes(a.transitionProperty)) { window._e2e.bars.add(a); continue; }
+      window._e2e.anims.add((a.animationName || a.transitionProperty || a.id || "WAAPI") + "@" + ((t && t.className && String(t.className.baseVal != null ? t.className.baseVal : t.className).split(" ")[0]) || "?")); } }, 100);
   });
   await p.waitForTimeout(11500);
-  const anims = await p.evaluate(() => { clearInterval(window._e2e.iv); return [...window._e2e.anims]; });
+  const anims = await p.evaluate(() => { clearInterval(window._e2e.iv); return [...window._e2e.anims]; }), barN = await p.evaluate(() => window._e2e.bars.size);
   const r = await p.evaluate(() => ({same: window._e2e.scr && window._e2e.scr.isConnected, n: document.querySelectorAll("*").length, adds: window._e2e.adds, muts: window._e2e.muts,
     api: performance.getEntriesByType("resource").filter(e => /\/api\/all/.test(e.name)).length, layers: document.querySelectorAll(".stage>.scr:not(.under)").length}));
   ok("R01", "自動更新真的有抓新資料（兩次以上）", r.api - n0 >= 2, `${n0}→${r.api}`);
@@ -463,7 +468,7 @@ async function refreshFlow(o, engine, plat, phone){
     if (!fb) skip("R06", "按鈕只改顏色", "畫面上沒有這類按鈕");
     else ok("R06", "按鈕、開關、列：都有 sm-feedback、70 毫秒、只動顏色與邊框（自動更新後還在）", fb.all && fb.dur.split(",").every(d => d.trim() === "0.07s") && !/transform|opacity|all|shadow/.test(fb.prop), JSON.stringify(fb));
   }
-  if (want("R04")) ok("R04", "自動更新期間沒有新的動畫（數字、曲線、使用量條直接換）", anims.length === 0, anims.join("、"));
+  if (want("R04")) ok("R04", "自動更新期間沒有新的動畫（只准使用量條、儀表滑過去；數字、曲線直接換）", anims.length === 0 && barN <= 60, anims.join("、") + (barN > 60 ? `（條與儀表的過場 ${barN} 個，太多）` : ""));
   if (want("R03")) {
     const h0 = await p.evaluate(() => history.length), base = await p.evaluate(() => document.querySelectorAll("*").length);
     for (let i = 0; i < 15; i++) {
