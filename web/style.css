@@ -142,42 +142,28 @@
 .ico svg{width:19px;height:19px}
 .ico.sm{width:30px;height:30px;border-radius:var(--r-sm)}.ico.sm svg{width:15px;height:15px}
 .ico.big{width:56px;height:56px;border-radius:var(--r-lg)}.ico.big svg{width:26px;height:26px}
-.ico.cpu{background:var(--pc);color:var(--on-pc)}
-.ico.mem{background:var(--tc-bg);color:var(--on-tc)}
-.ico.disk{background:var(--sc);color:var(--on-sc)}
-.ico.load{background:var(--sc);color:var(--on-sc)}
-.ico.down{background:var(--pc);color:var(--on-pc)}
-.ico.up{background:var(--tc-bg);color:var(--on-tc)}
-.ico.net{background:var(--pc);color:var(--on-pc)}
-.ico.trend{background:var(--pc);color:var(--on-pc)}
-.ico.month{background:var(--tc-bg);color:var(--on-tc)}
-.ico.box{background:var(--sc);color:var(--on-sc)}
-.ico.info{background:var(--sc);color:var(--on-sc)}
-.ico.bell{background:var(--pc);color:var(--on-pc)}
-.ico.archive{background:var(--pc);color:var(--on-pc)}
-.ico.finger{background:var(--sc);color:var(--on-sc)}
-.ico.cloud{background:var(--pc);color:var(--on-pc)}
-.ico.pin{background:var(--tc-bg);color:var(--on-tc)}
-.ico.link{background:var(--sc);color:var(--on-sc)}
-.ico.key{background:var(--sc);color:var(--on-sc)}
-.ico.flag{background:var(--sc);color:var(--on-sc)}
-.ico.sun{background:var(--pc);color:var(--on-pc)}
-.ico.quote{background:var(--sc);color:var(--on-sc)}
-.ico.keep{background:var(--tc-bg);color:var(--on-tc)}
-.ico.dl{background:var(--sc);color:var(--on-sc)}
-.ico.sys{background:var(--sc);color:var(--on-sc)}
-.ico.sky{background:var(--sc);color:var(--on-sc)}
-.ico.safe{background:var(--pc);color:var(--on-pc)}
-.ico.devices{background:var(--sc);color:var(--on-sc)}
-.ico.intg{background:var(--tc-bg);color:var(--on-tc)}
-.ico.acct{background:var(--pc);color:var(--on-pc)}
-.ico.look{background:var(--sc);color:var(--on-sc)}
-.ico.note{background:var(--sc);color:var(--on-sc)}
-.ico.dnsf{background:var(--tc-bg);color:var(--on-tc)}
-.ico.album{background:var(--tc-bg);color:var(--on-tc)}
-.ico.theme{background:var(--pc);color:var(--on-pc)}
-.ico.warn{background:var(--warnc);color:var(--on-warnc)}
-.ico.bad{background:var(--badc);color:var(--on-badc)}
+/* 圖示色（照 Telegram 設定頁：實心方塊配白圖案，由上往下一點漸層；每個項目有自己固定的一色，不跟主題色走）
+   七種色相：藍、天藍、青、靛、紫、粉、灰；紅、橘、綠只留給狀態（正常、注意、異常），不拿來當圖示色。
+   哪個圖示用哪一色只寫在這一份表裡，方塊圖示 .ico 和工具圖示 .svi 共用（tests/test_icon_colors.py 逐色量白圖案的對比） */
+:root{
+  --ig-blue:linear-gradient(oklch(.64 .17 255),oklch(.53 .19 255));
+  --ig-sky:linear-gradient(oklch(.62 .12 232),oklch(.52 .13 232));
+  --ig-teal:linear-gradient(oklch(.6 .09 188),oklch(.5 .09 188));
+  --ig-indigo:linear-gradient(oklch(.62 .18 277),oklch(.52 .2 277));
+  --ig-purple:linear-gradient(oklch(.62 .19 308),oklch(.52 .21 308));
+  --ig-pink:linear-gradient(oklch(.64 .19 353),oklch(.54 .21 353));
+  --ig-gray:linear-gradient(oklch(.62 .01 255),oklch(.52 .012 255));
+}
+:is(.ico,.svi){background:var(--ig,var(--ig-gray));color:#fff}
+:is(.ico,.svi):is(.cpu,.archive,.theme,.look,.trend){--ig:var(--ig-blue)}
+:is(.ico,.svi):is(.load,.down,.net,.cloud,.sky,.sun){--ig:var(--ig-sky)}
+:is(.ico,.svi):is(.disk,.dl,.fly,.pin,.safe,.box){--ig:var(--ig-teal)}
+:is(.ico,.svi):is(.mem,.note,.finger,.link,.info){--ig:var(--ig-indigo)}
+:is(.ico,.svi):is(.up,.month,.dnsf,.keep,.intg){--ig:var(--ig-purple)}
+:is(.ico,.svi):is(.album,.key,.flag,.bell){--ig:var(--ig-pink)}
+:is(.ico,.svi):is(.acct,.devices,.sys,.quote){--ig:var(--ig-gray)}
+.ico.warn{background:var(--warn);color:var(--on-warn)}
+.ico.bad{background:var(--bad);color:var(--on-bad)}
 
 /* ═════════ 基本 ═════════ */
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent;scrollbar-width:none}
@@ -1344,7 +1330,6 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* ═════════ 機場起降：Apple Liquid Glass × 機械翻牌看板 ═════════ */
-.ico.fly{background:var(--pc);color:var(--on-pc)}
 /*@fly.css*/
 
 /* ═════════ 毛玻璃：只給浮在內容上面、會看到後面東西的地方（機場雷達上的按鈕、捲動時的機場標題列）；選單、通知、提示框在各自的規則裡 ═════════ */
@@ -1612,9 +1597,6 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .lkp.pm.desktop s{left:44%;top:12%}
 .lkp.pm.desktop u{left:44%;right:8%;top:32%;bottom:auto;width:auto;height:24%;border-radius:var(--r-xs);background:var(--s1)}
 .lkp.pm.desktop i{left:6%;top:30%;width:22%;height:12%;border-radius:var(--r-xs);background:var(--p)}
-/* 設定、主機資訊裡的圖示方塊：三個平台的 Telegram 都是實心彩色方塊配白圖案（Android TextCell.setColorfulIcon、tdesktop settingsIconRadius）
-   用同一套角色（主題色、配角色、灰、注意、異常），只把淡底換成實心 */
-.rscroll :is(.li,.cl2)>.ico,.sbar .ico{--pc:var(--pf);--on-pc:#fff;--tc-bg:oklch(.5 calc(var(--ac) * var(--vc)) calc(var(--h) + 60));--on-tc:#fff;--sc:var(--ico-gray);--on-sc:#fff;--warnc:var(--warn);--on-warnc:#fff;--badc:var(--bad);--on-badc:#fff}
 
 /* 標題列（NavigationBar）：44 高、毛玻璃、標題 17 粗體置中；左邊「‹ 上一層」主題色字；頭像在右邊 */
 
@@ -1818,9 +1800,8 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 /* 清單列的欄位契約（同一頁的主機列、工具列共用）：起始欄固定 --lead 寬（頭像就是這麼大，工具的小圖示放在這一欄正中間），
    所以名字、說明、分隔線在同一條線上；尾端是網速／數字小圓／箭頭，靠右對齊。--lead、--svi、--qki 在各平台那段設定 */
 :root{--lead:54px; --svi:40px; --qki:50px}
-.svi{flex:none;display:grid;place-items:center;width:var(--svi);height:var(--svi);border-radius:var(--r-md);background:var(--pc);color:var(--on-pc)}
+.svi{flex:none;display:grid;place-items:center;width:var(--svi);height:var(--svi);border-radius:var(--r-md)}
 .crow.svr>.svi{margin-inline:calc((var(--lead) - var(--svi)) / 2)}
-.svi.sky{background:var(--tc-bg);color:var(--on-tc)}.svi.mu{background:var(--sc);color:var(--on-sc)}
 .svi svg{width:22px;height:22px}
 .crow.svr{min-height:60px}
 .svr>:is(.chev,.ext){flex:none;width:18px;height:18px;color:var(--tx3)}

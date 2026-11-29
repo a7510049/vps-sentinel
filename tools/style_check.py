@@ -53,7 +53,7 @@ for m in re.finditer(r'"cubic-bezier\([^)]*\)"', js):
         report("app.js", jline0, js, m.start(), f"曲線請用 EASE／EXIT，彈簧用 SPRING_F／SPRING：{m.group(0)}")
 
 # 圓形圖示的顏色只能用 style.css 裡定義好的 .ico.樣式，且一律用主題色系（Material You 動態配色）或狀態色變數
-tiles = set(re.findall(r"\.ico\.([a-z]+)\{background", css))
+tiles = {n for g in re.findall(r"\:is\(\.ico,\.svi\):is\(([^)]*)\)\{--ig:", css) for n in re.findall(r"\.([a-z]+)", g)} | {"warn", "bad"}   # 圖示色：只能是 .ico／.svi 那份對照表裡有的名字（加上警告、異常）
 used = [(m.start(), c) for m in re.finditer(r'\b[a-z]+:\["([a-z]+)","[a-z]+"\]', js) for c in [m.group(1)]]
 used += [(m.start(), m.group(1)) for m in re.finditer(r'class="ico big ([a-z]+)"', js)]
 used += [(m.start(), m.group(1)) for m in re.finditer(r'modal\(\{icon:"[a-z]+", cls:"([a-z]+)"', js)]
@@ -65,10 +65,13 @@ for m in re.finditer(r'\b([a-z]+):\["[a-z]+","([a-z]+)"\]', js):   # 圖案不�
     if m.group(2) in glyph:
         report("app.js", jline0, js, m.start(), f"「{m.group(1)}」跟「{glyph[m.group(2)]}」用了同一個圖案，請畫一個自己的")
     glyph.setdefault(m.group(2), m.group(1))
-ICO_ROLES = {"var(--pc)", "var(--sc)", "var(--tc-bg)", "var(--warnc)", "var(--badc)"}
-for m in re.finditer(r"\.ico\.([a-z]+)\{background:([^;]+);", body_css):
-    if m.group(2).strip() not in ICO_ROLES:
-        report("style.css", line0, body_css, m.start(), f".ico.{m.group(1)} 請用主題色系或狀態色變數（{'／'.join(sorted(ICO_ROLES))}）：{m.group(2)}")
+IG_OK = {"var(--ig-blue)", "var(--ig-sky)", "var(--ig-teal)", "var(--ig-indigo)", "var(--ig-purple)", "var(--ig-pink)", "var(--ig-gray)"}   # 方塊圖示的七種固定色相（紅橘綠只留給狀態）
+for m in re.finditer(r"\{--ig:([^;}]+)\}", body_css):
+    if m.group(1).strip() not in IG_OK:
+        report("style.css", line0, body_css, m.start(), f"方塊圖示的顏色請用七種固定色相（{'／'.join(sorted(IG_OK))}）：{m.group(1)}")
+for m in re.finditer(r"\.ico\.(warn|bad)\{background:([^;]+);", body_css):
+    if m.group(2).strip() not in {"var(--warn)", "var(--bad)"}:
+        report("style.css", line0, body_css, m.start(), f".ico.{m.group(1)} 只能用狀態色：{m.group(2)}")
 
 # 顏色只能寫在顏色變數（--名稱:）和方塊圖示（.ico.名稱）裡，其他地方一律用變數；白色、黑色不算
 HEX = re.compile(r"#(?![fF]{3}\b|[fF]{6}\b|000\b|000000\b)[0-9a-fA-F]{3,8}\b")

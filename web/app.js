@@ -818,17 +818,17 @@ function svcs(me){
   if (me && me.online) {
     const node = esc(me.node || ""), name = esc(me.name), c = me.cloud && safeUrl(cloudHref(me.cloud)) ? me.cloud : null;
     if (c) {
-      it("cloud", "cloud", "", "雲端硬碟", `href="${esc(cloudHref(c))}"${ssoAttr(me)} target="_blank" rel="noopener noreferrer"`, c.total ? `${size(c.used)} / ${size(c.total)}` : "加密儲存空間", c.total ? `${Math.round(c.pct)}%` : "", "a");
+      it("cloud", "cloud", "cloud", "雲端硬碟", `href="${esc(cloudHref(c))}"${ssoAttr(me)} target="_blank" rel="noopener noreferrer"`, c.total ? `${size(c.used)} / ${size(c.total)}` : "加密儲存空間", c.total ? `${Math.round(c.pct)}%` : "", "a");
       const dl = dlTileState(me);
-      it("dl", "dl", "mu", "遠端下載", `data-dl="${node}" data-name="${name}"`, dl.sub, (me.dl && (me.dl.run || me.dl.wait)) ? `${(me.dl.run || 0) + (me.dl.wait || 0)} 個進行中` : "");
+      it("dl", "dl", "dl", "遠端下載", `data-dl="${node}" data-name="${name}"`, dl.sub, (me.dl && (me.dl.run || me.dl.wait)) ? `${(me.dl.run || 0) + (me.dl.wait || 0)} 個進行中` : "");
     }
-    it("bk", "archive", "sky", "每日備份", `data-bk="${node}" data-label="${name}"`, `<span class="cst bkst" data-n="${node}" data-keep data-ld>讀取中…</span>`);
-    if (me.adblock) { const a = me.adblock, [bt] = abSt(a); it("ab", "noad", "", "AdGuard Home", `data-ab="${node}" data-name="${name}"`, a.err ? "點進檢查連線與防火牆" : "加密 DNS 擋廣告", bt); }
-    it("nt", "note", "mu", "加密筆記", `data-notes="${node}" data-name="${name}"`, me.notes ? "Joplin 同步已開啟" : "Joplin 端對端加密同步");
+    it("bk", "archive", "archive", "每日備份", `data-bk="${node}" data-label="${name}"`, `<span class="cst bkst" data-n="${node}" data-keep data-ld>讀取中…</span>`);
+    if (me.adblock) { const a = me.adblock, [bt] = abSt(a); it("ab", "noad", "dnsf", "AdGuard Home", `data-ab="${node}" data-name="${name}"`, a.err ? "點進檢查連線與防火牆" : "加密 DNS 擋廣告", bt); }
+    it("nt", "note", "note", "加密筆記", `data-notes="${node}" data-name="${name}"`, me.notes ? "Joplin 同步已開啟" : "Joplin 端對端加密同步");
     if (c) { const pend = me.albums_pend || 0, n = me.albums || 0;
-      it("alm", "album", "sky", "相簿分享", `data-album="${node}" data-name="${name}"`, pend ? `朋友放了 ${pend} 張等你確認` : n ? `${n} 本分享中` : "加密照片牆與影片分享", pend ? `${pend} 張待確認` : ""); }
+      it("alm", "album", "album", "相簿分享", `data-album="${node}" data-name="${name}"`, pend ? `朋友放了 ${pend} 張等你確認` : n ? `${n} 本分享中` : "加密照片牆與影片分享", pend ? `${pend} 張待確認` : ""); }
   }
-  it("fly", "plane", "sky", "機場起降", "data-fly", FLYS.name ? `${esc(FLYS.name)}・看板與雷達` : "即時看板與塔台雷達");
+  it("fly", "plane", "fly", "機場起降", "data-fly", FLYS.name ? `${esc(FLYS.name)}・看板與雷達` : "即時看板與塔台雷達");
   return out;
 }
 const svcRow = x => `<${x.tag} class="crow svr" ${x.attrs} data-key="r:s:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="cbd"><span class="ct1"><b>${x.t}</b>${x.end ? `<span class="cmt" data-x>${x.end}</span>` : ""}</span>`
