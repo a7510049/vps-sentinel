@@ -752,14 +752,14 @@ function tabBar(list, cur){
   const [n, lv] = navBadge(list);
   const it = ([id, ic, l]) => { const b = id === "list" && n ? `<b class="cbg ${lv}" data-x>${n}</b>` : "";
     return `<button class="tbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="t:${id}" aria-label="${l}${b ? `，${n} 台主機有狀況` : ""}"${cur === id ? ' aria-current="page"' : ""}><span class="tbg">${I(ic)}${b}</span><span class="tbn">${l}</span></button>`; };
-  return `<nav class="tabbar" data-key="tabbar" aria-label="分頁">${NAVS.map(it).join("")}</nav>`;
+  return `<nav class="tabbar"${PLAT === "android" ? " data-slide" : ""} data-key="tabbar" aria-label="分頁">${NAVS.map(it).join("")}</nav>`;   // 手機：選到的那塊底左右滑過去，跟其他單選一樣
 }
 /* 電腦：左邊的側欄（名字、四個分頁；最下面夜間模式、重新整理、版本） */
 function sideBar(list, cur){
   const [n, lv] = navBadge(list), me = list.find(x => !x.node), dark = document.documentElement.dataset.mode === "dark";
   const it = ([id, ic, l]) => `<button class="sbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="sb:${id}" title="${l}" aria-label="${l}${id === "list" && n ? `，${n} 台主機有狀況` : ""}"${cur === id ? ' aria-current="page"' : ""}>${I(ic)}<span>${l}</span>${id === "list" && n ? `<b class="cbg ${lv}" data-x>${n}</b>` : ""}</button>`;
   return `<nav class="sbar" data-key="sbar" aria-label="分頁"><div class="sbh"><span class="cav brand">${BRAND}</span><span class="sbt"><small>SENTINEL</small><b>哨站</b></span></div>`
-    + `<div class="sbl" data-key="sbl">${NAVS.map(it).join("")}</div>`
+    + `<div class="sbl" data-slide data-key="sbl">${NAVS.map(it).join("")}</div>`
     + `<div class="sbf" data-key="sbf"><button class="sbi" data-qtheme data-key="sb:th" title="${dark ? "淺色模式" : "夜間模式"}">${I(dark ? "sun" : "moon")}<span>${dark ? "淺色模式" : "夜間模式"}</span></button>`
     + `<button class="sbi" data-refresh data-key="sb:rf" title="重新整理">${I("upd")}<span>重新整理</span></button>${me && me.version ? `<small class="sbv">版本 ${esc(me.version)}</small>` : ""}</div></nav>`;
 }
