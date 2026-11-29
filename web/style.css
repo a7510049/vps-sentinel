@@ -1185,6 +1185,8 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .selfrow .spin{width:11px;height:11px;margin-right:4px;vertical-align:-1px}
 .cl2{display:flex;align-items:center;gap:16px;margin-top:10px;padding-top:10px;border-top:1px solid var(--div)}
 .cl2.first{border-top:0;padding-top:0;margin-top:8px}
+.selfrow>.cl2:not(.first){position:relative;border-top:0}   /* 同一塊裡的第二列：線跟其他列一樣，從文字開始、畫到最右邊 */
+.selfrow>.cl2:not(.first)::before{content:"";position:absolute;top:0;left:var(--lx,54px);right:var(--lx2,-16px);height:1px;background:var(--div);pointer-events:none}
 .cl2>span:not(.ico){flex:1;min-width:0;display:block;font-size:var(--fs-l)}
 .cl2 small{display:block;font-size:var(--fs-s);color:var(--tx3)}
 .chg{margin:6px 0 0;padding-left:16px;font-size:var(--fs-xs);color:var(--tx3);line-height:1.6}
@@ -1679,7 +1681,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 [data-plat="android"] .rscroll .group:not(.pane)>:has(>.ico)+*,[data-plat="android"] .rscroll .group:not(.pane)>*+:has(>.ico){--dx:73px}
 [data-plat="android"] .rscroll .li>.ico{width:28px;height:28px;border-radius:var(--r-box)}
 [data-plat="android"] .rscroll .li>.ico svg{width:17px;height:17px}
-[data-plat="android"] .rscroll .selfrow{padding-inline:21px}
+[data-plat="android"] .rscroll .selfrow{padding-inline:21px;--lx:52px;--lx2:-5px}
 [data-plat="android"] .rscroll>.selfsum{padding:8px 21px}   /* 「全部更新」跟下面「更新」「檢查更新」的右邊切齊 */   /* 維護那一塊：跟下面的列同一欄 */
 [data-plat="android"] .rscroll .cl2{gap:24px}
 [data-plat="android"] .rscroll .cl2>.ico{width:28px;height:28px;border-radius:var(--r-box)}
