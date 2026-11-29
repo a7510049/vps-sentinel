@@ -13,7 +13,7 @@ const GM = (() => {
   /* 看得到的才動：只看上下（推進時整層還在畫面外往旁邊滑，左右不能算） */
   const seen = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight + 24; };
   /* 會依序出現的最小單位：一列、一張卡、一個小標題；外框不動，裡面的東西各自出現 */
-  const LEAF = ".crow,.li,.qa,.qk,.prof,.hsec,.lbl,.tile,.cc,.hlth,.lban,.sumc,.hcard,.ev,.hbanner,.tgh,.calm,.foot,.selfrow,.hnote,.dseg,.fchips";
+  const LEAF = ".crow,.li,.qa,.qk,.prof,.hsec,.lbl,.tile,.cc,.hlth,.ovc,.lban,.sumc,.hcard,.ev,.hbanner,.tgh,.calm,.foot,.selfrow,.hnote,.dseg,.fchips";
   const SKIP = ".tbar,.dock,.tabbar,.sidebar,[data-nogm]";
   const PN = /^(-?\d+(?:\.\d+)?)(%?)$/;
 

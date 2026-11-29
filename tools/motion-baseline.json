@@ -25,10 +25,10 @@
   "web/motion.css|inline-style-motion": 5,
   "web/motion.css|keyframes": 1,
   "web/motion.js|motion-api": 9,
-  "web/style.css|css-motion": 104,
-  "web/style.css|inline-style-motion": 94,
+  "web/style.css|css-motion": 102,
+  "web/style.css|inline-style-motion": 92,
   "web/style.css|keyframes": 20,
   "web/style.css|utility-or-framework-motion": 6
  },
- "合計": 1168
+ "合計": 1164
 }
