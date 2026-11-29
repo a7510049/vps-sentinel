@@ -856,20 +856,6 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .mwrap .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media (min-width:600px){.mwrap .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .mwrap .alerts:not(:empty){margin:0}
-/* 重點數字：一條，不是一排卡片 */
-/* 紀錄頁的總覽：標題列下面固定一排（Telegram 的置頂訊息），點了往下展開完整數字 */
-.ovbar{flex:none;position:relative;z-index:1;background:var(--s1);box-shadow:inset 0 -1px 0 var(--line)}
-.ovl{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:6px 12px 6px 16px;text-align:left;color:var(--tx2);font-size:var(--fs-s)}
-.ovt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ovw{flex:none;color:var(--tx)}
-.ovl>.chev{flex:none;width:18px;height:18px;color:var(--tx3);transition:transform var(--t-mid) var(--ease)}
-.ovbar.open .ovl>.chev{transform:rotate(180deg)}
-.ovx{display:grid;grid-template-rows:0fr;transition:grid-template-rows var(--t-mid) var(--ease)}
-.ovx>div{overflow:hidden;min-height:0}
-.ovbar.open .ovx{grid-template-rows:1fr}
-.ovx .stat{margin:0 12px 12px;box-shadow:none;background:var(--s2)}
-@media (hover:hover){.ovl:hover{background:var(--hov)}}
-.ovl:focus-visible{outline:2px solid var(--p);outline-offset:-2px}
 /* 手機的紀錄篩選：透明的系統選擇器蓋在篩選圖示上，點了跳出手機自己的選項清單 */
 .natsel{position:relative;overflow:hidden}
 .natsel select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:var(--fs-l);cursor:pointer;-webkit-appearance:none;appearance:none}
@@ -880,14 +866,6 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .tldn svg{width:22px;height:22px}
 .tlup .tldn{opacity:1;transform:none;pointer-events:auto}
 .scr.root .tldn{bottom:calc(var(--tabh) + env(safe-area-inset-bottom) + 12px)}   /* 分頁列蓋在捲動區上面：鈕放在它上方 */
-.stat{background:var(--s1);border-radius:var(--r-xl);box-shadow:var(--cs);padding:14px 16px 16px}
-.sthi{font-size:var(--fs-m);color:var(--tx3);margin-bottom:10px}
-.sthi:empty{display:none}
-.stcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px 16px}
-.stc{display:flex;flex-direction:column;min-width:0}
-.stc b{font-size:var(--fs-xl);font-weight:500;line-height:1.2;white-space:nowrap}
-.stc b em{font-style:normal;font-size:var(--fs-m);color:var(--tx3);font-weight:400}
-.stc small{font-size:var(--fs-s);color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fchipbar{display:flex;justify-content:center}
 .fpill{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px 0 14px;border-radius:var(--r-pill);background:var(--pc);color:var(--on-pc);font-size:var(--fs-m);font-weight:500}
 .fpill svg{width:16px;height:16px}
@@ -1344,9 +1322,15 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
   .fmini,.rbox .rfull,.frtop .icbtn,.frzm .icbtn,.frchips{-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}
   .dialog .frcard,.frcard,.frlist{-webkit-backdrop-filter:var(--blur-menu);backdrop-filter:var(--blur-menu)}
 }
+/* 毛玻璃標題列：手機進到裡面的頁面、電腦右邊那一欄。標題浮在內容上面，內容捲過去時隱約透出來；高度固定（一般高度加上瀏覽器頂端的安全距離），內容的起點留出同樣的高度，所以列表的位置跟以前一樣 */
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :is(.dash.m .scr:not(.root),.dcol .scr)>.tbar{position:absolute;top:0;left:0;right:0;height:calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1));background:color-mix(in srgb,var(--s1) 72%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar);box-shadow:0 1px 0 var(--line)}
+  :is(.dash.m .scr:not(.root),.dcol .scr)>.tbar~:is(.lscroll,.mscroll,.rscroll){padding-top:calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1))}
+}
 @media (prefers-reduced-transparency:reduce){
   [data-mode]{--menu-bg:var(--s1);--inv:var(--tx)}
   .fmini,.rbox .rfull,.frtop .icbtn,.frzm .icbtn,.frchips,.frcard,.frlist,.lmenu,#ctip,.toast{-webkit-backdrop-filter:none;backdrop-filter:none}
+  :is(.dash.m .scr:not(.root),.dcol .scr)>.tbar{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
 }
 /* PIN 碼數字鍵盤（web/pin.js）：每次打開數字位置都打亂；圓點顯示打了幾碼 */
 .ppad{display:flex;flex-direction:column;align-items:center;gap:22px;margin:14px auto 0;transition:opacity var(--t-fast) var(--ease)}
@@ -1789,6 +1773,30 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .hlr em{font-style:normal;font-size:var(--fs-s);font-weight:500;color:var(--tx3)}
 .hlr small{font-size:var(--fs-xs);color:var(--tx3)}
 .hlth>.chev{flex:none;width:18px;height:18px;margin-right:-4px;color:var(--tx3);transform:rotate(-90deg)}
+/* 首頁總覽卡：問候＋天氣、連線狀態、三個重點數字、心情小語（顏色只拿來表示連線狀態） */
+.ovc{display:flex;flex-direction:column;gap:12px;margin:8px 12px 0;padding:16px 16px 14px;border-radius:var(--r-lg);background:var(--s2)}
+.ovh{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ovg{display:flex;flex-direction:column;min-width:0}
+.ovg b{font-size:var(--fs-2xl);font-weight:600;line-height:1.25}
+.ovg small{font-size:var(--fs-s);color:var(--tx3)}
+.ovwx{flex:none;display:flex;align-items:center;gap:8px}
+.ovwx i{font-style:normal;font-size:var(--fs-3xl);line-height:1}
+.ovwx b{font-size:var(--fs-2xl);font-weight:500;line-height:1}
+.ovtip{margin:-6px 0 0;font-size:var(--fs-s);color:var(--tx2)}
+.ovs{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:var(--r-md);background:var(--okc)}
+.ovc.warn .ovs{background:var(--warnc)}.ovc.bad .ovs{background:var(--badc)}
+.ovs[data-go]{cursor:pointer}
+.ovs:focus-visible{outline:2px solid var(--p);outline-offset:2px}
+.ovc.warn .hld{background:var(--warn);box-shadow:0 0 0 4px var(--warnc)}.ovc.bad .hld{background:var(--bad);box-shadow:0 0 0 4px var(--badc)}
+.ovc.warn .hlt b{color:var(--on-warnc)}.ovc.bad .hlt b{color:var(--on-badc)}
+.ovs>.chev{flex:none;width:18px;height:18px;margin-right:-4px;color:var(--tx3);transform:rotate(-90deg)}
+.ovkk{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px}
+.ovkk>div{display:flex;flex-direction:column;gap:2px;min-width:0;padding:10px 12px;border-radius:var(--r-md);background:var(--s3)}
+.ovkk small{display:flex;align-items:center;gap:4px;font-size:var(--fs-xs);color:var(--tx3);white-space:nowrap}
+.ovkk small svg{flex:none;width:14px;height:14px}
+.ovkk b{font-size:var(--fs-xl);font-weight:600;line-height:1.2;white-space:nowrap}
+.ovkk em{font-style:normal;font-size:var(--fs-xs);color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ovq{margin:0;padding-top:12px;border-top:1px solid var(--div);font-size:var(--fs-s);color:var(--tx3);text-align:center}
 /* 一段的標題（我的主機、常用工具、所有工具）：右邊「全部」「編輯」 */
 .hsec{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:14px 16px 2px}
 .hsec h2{margin:0;font-size:var(--fs-s);font-weight:600;color:var(--tx3)}
@@ -1858,10 +1866,11 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 [data-plat="android"] .crow.svr+.crow::after{left:74px}
 [data-plat="android"] .svi{border-radius:var(--r-lg)}
 [data-plat="android"] .hlth{border-radius:var(--r-xl)}
+[data-plat="android"] .ovc{border-radius:var(--r-xl);background:var(--s1);box-shadow:var(--cs)}[data-plat="android"] .ovkk>div{background:var(--s2)}
 [data-plat="android"] .pinl{margin:0 12px;border-radius:var(--r-xl);background:var(--s1);padding:4px 8px}
 /* ── 電腦（側欄、清單、右邊主機）：清單列跟 Telegram Desktop 一樣緊湊 ── */
 [data-plat="desktop"] .hbr b{font-size:var(--fs-2xl)}
-[data-plat="desktop"] .hscr>:is(.hlth,.lban),[data-plat="desktop"] .lscroll>.hlth{width:calc(100% - 16px);margin-left:8px;margin-right:8px}   /* 卡片外緣跟清單列（8 留白）切齊 */
+[data-plat="desktop"] .hscr>:is(.hlth,.lban,.ovc),[data-plat="desktop"] .lscroll>.hlth{width:calc(100% - 16px);margin-left:8px;margin-right:8px}   /* 卡片外緣跟清單列（8 留白）切齊 */
 [data-plat="desktop"] .crow.hrw{min-height:0;padding-top:10px;padding-bottom:10px;border-radius:var(--r-md)}
 [data-plat="desktop"] .hscr .clist,[data-plat="desktop"] .lscroll>.clist{padding:0 8px}
 [data-plat="desktop"] .crow.svr{border-radius:var(--r-md)}

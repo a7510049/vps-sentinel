@@ -461,13 +461,9 @@ const disk0 = s => (s.disks || []).find(x => x.path === "/") || (s.disks || [])[
 const LOADW = lr => lr < .7 ? ["輕鬆", ""] : lr < 1 ? ["有點忙", "w"] : lr < 2 ? ["忙碌", "w"] : ["超載", "b"];
 const WORD = {bad:"異常", warn:"注意", ok:"恢復", info:"通知"};
 
-function greet(){
-  const h = new Date().getHours();
-  const hi = h < 5 ? "夜深了" : h < 11 ? "早安" : h < 14 ? "午安" : h < 18 ? "下午好" : "晚安";
-  const on = PREF.show.weather && WX;
-  return {hi, quote: PREF.show.quote ? quoteOf(h) : "",
-    wx: on ? `<div class="wx" data-key="wx"><span class="wi">${WX.icon}</span><div><b>${WX.t}°</b>${esc(WX.word)}${WX.tip ? `<small>${esc(WX.tip)}</small>` : ""}</div></div>` : ""};
-}
+const hello = () => { const d = new Date(), h = d.getHours();
+  return {hi: h < 5 ? "夜深了" : h < 11 ? "早安" : h < 14 ? "午安" : h < 18 ? "下午好" : "晚安",
+    date: `${d.getMonth() + 1} 月 ${d.getDate()} 日　週${"日一二三四五六"[d.getDay()]}`, quote: PREF.show.quote ? quoteOf(h) : ""}; };
 /* 一句話說完現在的狀況 */
 function issuesOf(list){
   const out = [];
@@ -798,7 +794,7 @@ function hostRow(s, on){
     + `${line || bg ? `<span class="ct2">${line}${bg}</span>` : ""}${mbars(s)}</span></button>`;
 }
 /* 狀況摘要：先講最嚴重的（連不上＞異常＞要注意＞全部在線），其他的寫在下面一行；這個網頁連不上主機時寫資料停在幾點 */
-function healthCard(list){
+function healthInfo(list){
   const n = list.length, on = list.filter(s => s.online).length, is = issuesOf(list).filter(x => x.t), off = n - on;
   const lv = LOST || off || list.some(s => s.online && lvOf(s) === "bad") ? "bad" : is.length ? "warn" : "ok";
   const nb = list.filter(s => s.online && lvOf(s) === "bad").length, nw = list.filter(s => s.online && lvOf(s) !== "bad" && isBad(s)).length;   // 異常（紅）、要注意（橘）的台數；連不上的另外算
@@ -807,8 +803,29 @@ function healthCard(list){
   const sub = LOST ? `資料停在 ${hm(LOST0 / 1000)}` : more ? `另有 ${more} 台要留意` : "";
   const first = !LOST && (list.find(s => !s.online) || (is[0] || {}).s);
   const go = first ? ` data-go="h:${esc(keyOf(first))}" role="button" tabindex="0"` : "";
+  return {n, on, lv, t, sub, go, first};
+}
+function healthCard(list){
+  const {n, on, lv, t, sub, go, first} = healthInfo(list);
   return `<div class="hlth ${lv}" data-key="hlth"${go}><i class="hld"></i><span class="hlt"><b data-x>${t}</b>${sub ? `<small data-x>${esc(sub)}</small>` : ""}</span>`
     + `<span class="hlr"><b class="num" data-x>${LOST ? "—" : on}<em>／${n}</em></b><small>台在線</small></span>${first ? CHEV : ""}</div>`;
+}
+/* 首頁總覽卡：問候和天氣、連線狀態（有事點了到那台）、三個重點數字（數字最大、下面一行對照）、心情小語；顏色只拿來表示狀態 */
+function homeCard(list){
+  const {n, on, lv, t, sub, go, first} = healthInfo(list), up = list.filter(s => s.online);
+  const rx = up.reduce((a, s) => a + (s.net.rx || 0), 0), tx = up.reduce((a, s) => a + (s.net.tx || 0), 0);
+  const tr = list.filter(s => s.traffic), used = tr.reduce((a, s) => a + (s.traffic.used || 0), 0), pj = tr.reduce((a, s) => a + (s.traffic.projected || 0), 0);
+  const ua = upAvg(list.flatMap(s => (s.up30 || []).filter(x => x != null))), hi = hello();
+  const wx = PREF.show.weather && WX ? WX : null;
+  const tile = (k, ic, lab, v, foot) => `<div class="ovk${k}" data-key="ok:${k}"><small>${I(ic)}${lab}</small><b class="num" data-x>${v}</b><em data-x>${foot}</em></div>`;
+  return `<section class="ovc ${lv}" data-key="ovc">`
+    + `<div class="ovh"><span class="ovg"><b data-x>${hi.hi}</b><small data-x>${hi.date}</small></span>`
+    + (wx ? `<span class="ovwx" data-key="ovwx"><i aria-hidden="true">${wx.icon}</i><b class="num" data-x>${wx.t}°</b></span>` : "") + `</div>`
+    + (wx ? `<p class="ovtip" data-key="ovtip" data-x>${esc(wx.word)}${wx.tip ? `・${esc(wx.tip)}` : ""}</p>` : "")
+    + `<div class="ovs" data-key="ovs"${go}><i class="hld"></i><span class="hlt"><b data-x>${t}</b>${sub ? `<small data-x>${esc(sub)}</small>` : ""}</span>`
+    + `<span class="hlr"><b class="num" data-x>${LOST ? "—" : on}<em>／${n}</em></b><small>台在線</small></span>${first ? CHEV : ""}</div>`
+    + `<div class="ovkk">${tile("d", "down", "下載", rate(rx), `上傳 ${rate(tx)}`)}${tr.length ? tile("m", "month", "本月流量", size(used), pj ? `預估 ${size(pj)}` : "　") : ""}${ua != null ? tile("u", "trend", "可用率", upPct(ua), "近 30 天") : ""}</div>`
+    + (hi.quote ? `<p class="ovq" data-key="ovq" data-x>${esc(hi.quote)}</p>` : "") + `</section>`;
 }
 const tgBan = list => list.some(x => !x.node && x.tg_off) ? `<button class="lban" data-tg data-key="ban:tg">${I("bell")}<span><b>Telegram 通知還沒設定</b><small>出事不會通知你</small></span>${CHEV}</button>` : "";
 /* ── 工具（服務）：這台主機的雲端硬碟、遠端下載、每日備份、加密筆記、AdGuard、相簿分享，再加上機場起降
@@ -863,21 +880,15 @@ function pinSec(sv){
   const q = x => `<${x.tag} class="qk" ${x.attrs} data-key="q:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="qkn">${x.t}</span></${x.tag}>`;
   return head + (pins.length ? `<div class="qgrid" data-key="qg" data-keyed>${pins.map(get).map(q).join("")}</div>` : `<p class="hnote" data-key="pinn">按「編輯」把常用的工具放這裡</p>`);
 }
-/* ── 首頁（總覽）：連線摘要、我的主機（前 5 台）、常用工具、所有工具；右上新增主機 ── */
-const HOMEN = 5;
+/* ── 首頁（總覽）：總覽卡（問候、天氣、連線、重點數字、心情小語）、常用工具、所有工具；右上新增主機（主機列表在「主機」分頁） ── */
 function homeScreen(list){
   const me = list.find(x => !x.node), sv = svcs(me);
-  const acts = `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`;
-  const head = `<header class="tbar hhd" data-key="tbar"><div class="hbr"><small>SENTINEL</small><b>哨站</b></div><span class="tba">${acts}</span></header>`;
+  const head = `<header class="tbar hhd" data-key="tbar"><div class="hbr"><small>SENTINEL</small><b>哨站</b></div></header>`;   // 新增主機在「主機」分頁（2026-11-29 使用者要求首頁不放）
   const sec = (k, t, btn = "") => `<div class="hsec" data-key="hs:${k}"><h2>${t}</h2>${btn}</div>`;
-  const shown = byOrder(list).slice(0, HOMEN);
   const pins = pinsOf(sv);                          // 已經在常用工具的不再列一次
   const sf = sv.filter(x => !pins.includes(x.id));
-  const sel = DESK.matches ? MAIN : "";
-  const hsec = shown.length ? sec("h", `我的主機・${list.length}`, list.length > shown.length ? `<button class="hsb" data-tab="list">全部${CHEV}</button>` : "")
-    + `<div class="clist hosl" data-key="hl" data-keyed>${shown.map(s => hostRow(s, sel === keyOf(s))).join("")}</div>` : "";
   const ssec = sf.length ? sec("s", pins.length ? "其他工具" : "所有工具", `<span class="hsn num">${sf.length} 項</span>`) + `<div class="clist slist" data-key="sl" data-keyed>${sf.map(svcRow).join("")}</div>` : "";
-  const body = healthCard(list) + tgBan(list) + hsec + pinSec(sv) + ssec;
+  const body = homeCard(list) + tgBan(list) + pinSec(sv) + ssec;
   return head + `<div class="lscroll hscr" data-key="hs">${body}</div>`;
 }
 /* ── 主機分頁：連線摘要＋全部主機（有狀況的篩選、新增） ── */
@@ -911,28 +922,8 @@ function allScreen(list, time){
   const pin = is.length ? `<button class="pinb ${lv}" data-go="h:${esc(keyOf(is[0].s))}" data-key="pin"><i></i><span><b>${esc(LOST || is.length > 1 ? headline(list) : is[0].t ? "1 件事要留意" : "1 台主機連不上")}</b><small>${esc(is[0].t ? `${is[0].s.name}・${is[0].t}` : `${is[0].s.name} 連不上`)}${is.length > 1 ? `　還有 ${is.length - 1} 件` : ""}</small></span>${CHEV}</button>` : "";
   const ev0 = allEvents(list).filter(e => !LOGH || e.k === LOGH).filter(LOGK[LOGF] || LOGK[""]), ev = (LOGH ? ev0 : groupEv(ev0)).slice().reverse();   // 跟 Telegram 聊天一樣舊的在上、最新的在最下面
   const chip = fl ? `<div class="fchipbar" data-key="fcb"><button class="fpill" data-logclear>${esc([LOGF && {bad:"有狀況", other:"恢復與通知"}[LOGF], LOGH && (list.find(x => keyOf(x) === LOGH) || {}).name].filter(Boolean).join("・"))}${I("x")}</button></div>` : "";
-  return head + pin + (fl ? "" : ovBar(list)) + `<div class="mscroll tlb" data-key="ms"><div class="mwrap" data-key="mw">${chip}${timeline(ev, list.length > 1)}</div>`
+  return head + pin + `<div class="mscroll tlb" data-key="ms"><div class="mwrap" data-key="mw">${chip}${timeline(ev, list.length > 1)}</div>`
     + `<button class="tldn" data-tlend data-key="tldn" aria-label="跳到最新" tabindex="-1">${I("down")}</button></div>`;   // 黏在捲動區右下角（不會壓到分頁列）
-}
-/* 總覽：像 Telegram 的置頂訊息，標題列下面固定一排小字，點了展開完整的數字（天氣在最右邊） */
-let OVOPEN = false;
-function ovBar(list){
-  const on = list.filter(s => s.online), ua = upAvg(list.flatMap(s => (s.up30 || []).filter(x => x != null)));
-  const rx = on.reduce((t, s) => t + (s.net.rx || 0), 0), used = list.filter(s => s.traffic).reduce((t, s) => t + (s.traffic.used || 0), 0);
-  const wx = PREF.show.weather && WX ? `<span class="ovw">${WX.icon} ${WX.t}°</span>` : "";
-  const line = [`${on.length}/${list.length} 在線`, `↓${rate(rx)}`, `本月 ${size(used)}`, ua != null ? upPct(ua) : ""].filter(Boolean).join("・");
-  return `<div class="ovbar${OVOPEN ? " open" : ""}" data-key="ovbar"><button class="ovl" data-ovt aria-expanded="${OVOPEN}"><span class="ovt num" data-x>${line}</span>${wx}${CHEV}</button>`
-    + `<div class="ovx"><div>${statStrip(list)}</div></div></div>`;
-}
-/* 重點數字：一條，不是一排卡片 */
-function statStrip(list){
-  const on = list.filter(s => s.online), ua = upAvg(list.flatMap(s => (s.up30 || []).filter(x => x != null)));
-  const rx = on.reduce((t, s) => t + (s.net.rx || 0), 0), tx = on.reduce((t, s) => t + (s.net.tx || 0), 0);
-  const tr = list.filter(s => s.traffic), used = tr.reduce((t, s) => t + (s.traffic.used || 0), 0), pj = tr.reduce((t, s) => t + (s.traffic.projected || 0), 0);
-  const cell = (k, v, l) => `<div class="stc" data-key="st:${k}"><b class="num" data-x>${v}</b><small>${l}</small></div>`;
-  return `<div class="stat" data-key="stat"><div class="stcs">`
-    + cell("on", `${on.length}<em>／${list.length}</em>`, "台在線") + cell("rx", `${rate(rx)}`, `下載・上傳 ${rate(tx)}`)
-    + cell("tr", size(used), pj ? `本月・預估 ${size(pj)}` : "本月流量") + (ua != null ? cell("up", upPct(ua), "30 天可用率") : "") + `</div></div>`;
 }
 /* 紀錄篩選的系統選擇器：選項跟網頁選單一樣（種類、哪一台）；選擇器打開時不動它 */
 const COARSE = matchMedia("(pointer:coarse)");
@@ -4282,7 +4273,6 @@ async function pageClick(e){
   if (la) { LOGH = la.dataset.logall; LOGF = ""; return navGo("all"); }
   const qf = t.closest("[data-qf]");
   if (qf) { if (QF !== qf.dataset.qf) { QF = qf.dataset.qf; slideSel(() => render(LIST)); } return; }
-  if (t.closest("[data-ovt]")) { OVOPEN = !OVOPEN; return render(LIST); }
   if (t.closest("[data-tlend]")) { const sc = $("#app .scr:not(.gone) .mscroll.tlb"); if (sc) sc.scrollTo({top:sc.scrollHeight, behavior:canAnim() ? "smooth" : "auto"}); return; }
   const gt = t.closest("[data-go]");
   if (gt && !t.closest("[data-more]")) {
