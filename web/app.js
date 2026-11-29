@@ -4652,8 +4652,8 @@ function busy(btn){
   }
   const svg = btn.querySelector("svg");
   if (!svg) return () => {};
-  const an = svg.animate([{transform: "rotate(0)"}, {transform: "rotate(360deg)"}], {duration: T.long, iterations: Infinity, easing: EASE});
-  return () => { const ang = angOf(svg); an.cancel(); svg.animate([{transform: `rotate(${ang}deg)`}, {transform: "rotate(360deg)"}], {duration: T.sp, easing: SPRING}); };
+  const an = svg.animate([{transform: "rotate(0)"}, {transform: "rotate(-360deg)"}], {duration: T.long, iterations: Infinity, easing: EASE});   // 轉圈箭頭本來就是逆時針，往逆時針轉才是箭頭指的方向
+  return () => { const ang = angOf(svg) - 360; an.cancel(); svg.animate([{transform: `rotate(${ang}deg)`}, {transform: "rotate(-360deg)"}], {duration: T.sp, easing: SPRING}); };
 }
 /* 手動重新整理（按鈕或下拉） */
 async function refreshNow(btn){
