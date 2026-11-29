@@ -975,9 +975,6 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .rscroll .li .lab .wv{display:block;margin-top:6px;max-width:220px}
 .rscroll>:last-child{margin-bottom:24px}
 /* 左上角選單：夜間模式那一列右邊一個開關；最下面寫版本 */
-.mmenu{min-width:240px}
-.mmenu button .tog{margin:0 0 0 auto;pointer-events:none}
-.mfoot{padding:8px 16px 6px;font-size:var(--fs-s);color:var(--tx3)}
 .msep{display:block;height:1px;margin:4px 0;background:var(--div)}
 
 /* ═════════ 對話框 ═════════ */
