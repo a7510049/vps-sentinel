@@ -1113,7 +1113,7 @@ function setScreen(list, id = "set"){
       <div class="thp-roles" aria-hidden="true"><span class="r-p">主色</span><span class="r-pc">容器</span><span class="r-tc">配角</span><span class="r-ok">正常</span><span class="r-warn">注意</span><span class="r-bad">異常</span></div></div>`;
     return head + `<div class="rscroll" data-key="ss"><div class="group" data-key="g-look">${thp}
       <div class="li col"><span class="lab">主題</span>${lkPick("theme", [["auto", "自動"], ["light", "淺色"], ["dark", "深色"]], v => v === "auto" ? `<span class="lkh">${lkMini("light")}${lkMini("dark")}</span>` : lkMini(v))}</div>
-      <div class="li col"><span class="lab sw-head"><span>主題色</span><span class="sw-val"><i></i>${esc(accMap[PREF.accent] || "藍")}</span></span><div class="sww"><div class="sw">${sw}</div></div></div>
+      <div class="li col"><span class="lab sw-head"><span>主題色</span><span class="sw-val"><i></i>${esc(accMap[PREF.accent] || "藍")}</span></span><div class="sww"><div class="sw" data-slide>${sw}</div></div></div>
       <div class="li col"><span class="lab">配色風格</span>${lkPick("tone", [["soft", "柔和"], ["vivid", "鮮明"], ["calm", "素雅"]], v => lkMini(document.documentElement.dataset.mode || "light", v))}</div>
       <div class="li col"><span class="lab">文字大小</span>${lkPick("size", [["s", "小"], ["m", "中"], ["l", "大"]], v => `<i class="lkz ${v}">字</i>`)}</div>
       <label class="li"><span class="lab">動畫</span>${tog("motion", "動畫")}</label>
@@ -1271,7 +1271,7 @@ const showSum = () => { const n = SHOWS.filter(x => PREF.show[x[2]]).length; ret
 const seg = (k, opts) => `<div class="seg" data-slide>${opts.map(([v, l]) => `<button class="${String(getP(k)) === String(v) ? "on" : ""}" data-pref="${k}" data-val="${v}">${l}</button>`).join("")}</div>`;
 /* 外觀的選項用小預覽圖代替字：主題是迷你畫面、配色風格用那個風格算出來的顏色、文字大小是三種大小的「字」 */
 const lkMini = (m, tone) => `<i class="lkp" data-mode="${m}"${tone ? ` data-tone="${tone}"` : ""}><b></b><s></s><u></u></i>`;
-const lkPick = (k, opts, pic, cls = "") => `<div class="lks${cls ? " " + cls : ""}">${opts.map(([v, l]) => `<button class="lkb${String(getP(k)) === String(v) ? " on" : ""}" data-pref="${k}" data-val="${v}" aria-label="${l}"><span class="lkf">${pic(v)}<i class="lkc">${I("check")}</i></span><small>${l}</small></button>`).join("")}</div>`;
+const lkPick = (k, opts, pic, cls = "") => `<div class="lks${cls ? " " + cls : ""}" data-slide=".lkf">${opts.map(([v, l]) => `<button class="lkb${String(getP(k)) === String(v) ? " on" : ""}" data-pref="${k}" data-val="${v}" aria-label="${l}"><span class="lkf">${pic(v)}<i class="lkc">${I("check")}</i></span><small>${l}</small></button>`).join("")}</div>`;
 const tog = (k, l) => `<input type="checkbox" class="tog" data-pref="${k}" aria-label="${l}" ${getP(k) ? "checked" : ""}>`;
 let SETC = store("vs-setc") || "";
 const STCACHE = {}, RAWCACHE = {}, TOOLCACHE = {};   // 設定頁與工具彈窗狀態快取：點開即時顯示，背景再靜默更新
@@ -4412,6 +4412,8 @@ async function pageClick(e){
     const raw = pv.dataset.val, k = pv.dataset.pref;
     if (String(getP(k)) === raw) return;
     setP(k, /^\d+$/.test(raw) ? +raw : raw);
+    const grp = pv.closest("[data-slide]");   // 主題、配色風格、文字大小、主題色：選到的框（圈）滑過去，跟其他單選一樣
+    if (grp) slideSel(() => grp.querySelectorAll("[data-val]").forEach(x => x.classList.toggle("on", x === pv)));
     return changed(k);
   }
   if (t.closest("[data-reset]")) {
