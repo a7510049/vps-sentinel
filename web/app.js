@@ -514,6 +514,8 @@ function groupEv(ev){
 }
 const hm = t => new Date(t * 1000).toLocaleTimeString("zh-TW", {hour:"2-digit", minute:"2-digit", hour12:false});
 const EVOPEN = new Set();                   // 好幾台合成一筆的事件：點開列出是哪幾台（記住哪幾筆是打開的，自動更新不會收起來）
+/* 「開始系統更新」後面緊接著同一台的「系統更新完成」：只留完成那則（沒完成的還是留著） */
+const dropStart = ev => ev.filter(e => !/^開始系統更新/.test(e.text) || !ev.some(f => f.k === e.k && /^系統更新完成/.test(f.text) && f.n === e.n && Math.abs(f.t - e.t) <= 1800));
 const evMany = e => e.hs && e.hs.length > 1;
 /* 好幾台同一件事：疊在一起的國旗（沒有國旗用名字第一個字）＋台數，點了列出是哪幾台 */
 const hsMini = n => { const s = LIST.find(x => x.name === n), f = PREF.show.flag && s && s.geo ? flag(s.geo.cc) : "";
@@ -933,9 +935,10 @@ function allScreen(list, time){
   const head = topbar({lead:"", title:"紀錄", sub, acts});
   const is = issuesOf(list), lv = LOST || list.some(s => !s.online || lvOf(s) === "bad") ? "bad" : is.length ? "warn" : "ok";
   const pin = is.length ? `<button class="pinb ${lv}" data-go="h:${esc(keyOf(is[0].s))}" data-key="pin"><i></i><span><b>${esc(LOST || is.length > 1 ? headline(list) : is[0].t ? "1 件事要留意" : "1 台主機連不上")}</b><small>${esc(is[0].t ? `${is[0].s.name}・${is[0].t}` : `${is[0].s.name} 連不上`)}${is.length > 1 ? `　還有 ${is.length - 1} 件` : ""}</small></span>${CHEV}</button>` : "";
-  const ev0 = allEvents(list).filter(e => !LOGH || e.k === LOGH).filter(LOGK[LOGF] || LOGK[""]), ev = (LOGH ? ev0 : groupEv(ev0)).slice().reverse();   // 跟 Telegram 聊天一樣舊的在上、最新的在最下面
-  const chip = fl ? `<div class="fchipbar" data-key="fcb"><button class="fpill" data-logclear>${esc([LOGF && {bad:"有狀況", other:"恢復與通知"}[LOGF], LOGH && (list.find(x => keyOf(x) === LOGH) || {}).name].filter(Boolean).join("・"))}${I("x")}</button></div>` : "";
-  return head + pin + `<div class="mscroll tlb" data-key="ms"><div class="mwrap" data-key="mw">${chip}${timeline(ev, list.length > 1)}</div>`
+  const ev0 = allEvents(list).filter(e => !LOGH || e.k === LOGH).filter(LOGK[LOGF] || LOGK[""]), ev = dropStart(LOGH ? ev0 : groupEv(ev0)).slice().reverse();   // 跟 Telegram 聊天一樣舊的在上、最新的在最下面
+  const host = LOGH ? `<button class="fpill" data-logclear data-key="fh">${esc((list.find(x => keyOf(x) === LOGH) || {}).name || "")}${I("x")}</button>` : "";
+  const chip = `<div class="fchipbar" data-key="fcb">${Object.keys(LOGL).map(k => `<button class="lfc${LOGF === k ? " on" : ""}" data-logf="${k}" data-key="lf:${k || "all"}" aria-pressed="${LOGF === k}">${LOGL[k]}</button>`).join("")}${host}</div>`;   // 篩選一直放在上面，不用打開選單才知道有哪些
+  return head + pin + chip + `<div class="mscroll tlb" data-key="ms"><div class="mwrap" data-key="mw">${timeline(ev, list.length > 1)}</div>`
     + `<button class="tldn" data-tlend data-key="tldn" aria-label="跳到最新" tabindex="-1">${I("down")}</button></div>`;   // 黏在捲動區右下角（不會壓到分頁列）
 }
 /* 紀錄篩選的系統選擇器：選項跟網頁選單一樣（種類、哪一台）；選擇器打開時不動它 */
@@ -944,7 +947,7 @@ function logSelSync(){
   document.querySelectorAll("#app select[data-logsel]").forEach(sel => {
     if (sel === document.activeElement) return;
     const o = (v, l) => `<option value="${esc(v)}">${esc(l)}</option>`;
-    const html = `<optgroup label="種類">${o("f:", "全部")}${o("f:bad", "有狀況")}${o("f:other", "恢復與通知")}</optgroup>`
+    const html = `<optgroup label="種類">${Object.keys(LOGL).map(k => o("f:" + k, LOGL[k])).join("")}</optgroup>`
       + (LIST.length > 1 ? `<optgroup label="主機">${o("h:", "全部主機")}${LIST.map(x => o("h:" + keyOf(x), x.name)).join("")}</optgroup>` : "");
     if (sel._h !== html) { sel._h = html; sel.innerHTML = html; }
     sel.value = LOGH ? "h:" + LOGH : "f:" + LOGF;
@@ -995,14 +998,14 @@ function evBubble(e, many, top = true, bot = true){
   const hs = many ? (evMany(e) ? e.hs : [e.h]) : [];
   const chip = hot ? `<div class="erw"><span class="erx ${e.kind}" title="${e.kind === "bad" ? "異常" : "注意"}">${evEmo(e)}${e.n > 1 ? `<b class="num">${e.n}</b>` : ""}${hs.length ? `<span class="hst">${hs.slice(0, 3).map(hsMini).join("")}</span>` : ""}</span>${meta}</div>` : "";
   return `<div class="ev eb ${e.kind}${top ? " top" : ""}${bot ? " bot" : ""}${go ? " go" : ""}${many && evMany(e) && EVOPEN.has(e.k) ? " open" : ""}" data-key="${esc(e.k)}|${e.kind}:${esc(e.text)}"${go}>${av}<div class="ebb">${many && top ? `<div class="ebn">${evWho(e)}</div>` : ""}
-    <div class="ebt">${hot ? evTx(e) : `<span class="emo" aria-hidden="true">${evEmo(e)}</span> ${evTx(e)}${meta}`}</div>${chip}${many && evMany(e) ? `<div class="ehs"><div><div>${esc(e.hs.join("、"))}</div></div></div>` : ""}</div></div>`;
+    <div class="ebt">${hot ? evTx(e) : `<span class="emo" aria-hidden="true">${evEmo(e)}</span> ${evTx(e)}<span class="ebs" aria-hidden="true">${e.n > 1 ? `×${e.n} ` : ""}${hm(e.t)}</span>${meta}`}</div>${chip}${many && evMany(e) ? `<div class="ehs"><div><div>${esc(e.hs.join("、"))}</div></div></div>` : ""}</div></div>`;
 }
 /* 紀錄的篩選選單：看哪一種、看哪一台 */
 function logMenu(btn){
   closeMenu();
   const it = (a, v, on, l) => `<button ${a}="${esc(v)}"${on ? ` class="on"` : ""}>${on ? I("check") : `<span class="ckh"></span>`}<span>${l}</span></button>`;
   const m = document.createElement("div"); m.className = "lmenu hmenu hlist";
-  m.innerHTML = it("data-logf", "", !LOGF, "全部") + it("data-logf", "bad", LOGF === "bad", "有狀況") + it("data-logf", "other", LOGF === "other", "恢復與通知")
+  m.innerHTML = Object.keys(LOGL).map(k => it("data-logf", k, LOGF === k, LOGL[k])).join("")
     + (LIST.length > 1 ? `<i class="msep"></i>` + it("data-logh", "", !LOGH, "全部主機") + LIST.map(x => it("data-logh", keyOf(x), LOGH === keyOf(x), esc(x.name))).join("") : "");
   document.body.appendChild(m);
   placeMenu(m, btn, r => r.right - m.offsetWidth);
@@ -1250,7 +1253,8 @@ function boxIn(b, el, z){
 }
 /* 紀錄：所有主機的事件，依日期分組 */
 let LOGF = "", LOGH = "";
-const LOGK = {"": () => true, bad: e => e.kind === "bad" || e.kind === "warn", other: e => e.kind === "ok" || e.kind === "info"};
+const LOGK = {"": () => true, bad: e => e.kind === "bad" || e.kind === "warn", login: e => /登入|金鑰|SSH/.test(e.text), upd: e => /更新|新版/.test(e.text), other: e => e.kind === "ok" || e.kind === "info"};
+const LOGL = {"": "全部", bad: "有狀況", login: "登入", upd: "更新", other: "恢復與通知"};
 /* 主題色：照色相排一圈（色票本身用 style.css 的 [data-accent] 算出預覽） */
 const ACCENTS = [["red", "紅"], ["orange", "橘"], ["amber", "琥珀"], ["lime", "萊姆"], ["green", "綠"], ["teal", "青綠"],
   ["cyan", "天藍"], ["blue", "藍"], ["indigo", "靛藍"], ["purple", "紫"], ["pink", "粉紅"]];
@@ -4296,7 +4300,7 @@ async function pageClick(e){
   const pu = t.closest("[data-pinup]");
   if (pu) return pinUp(pu.dataset.pinup);
   if (t.closest("[data-logmenu]")) { const b = t.closest("[data-logmenu]"); if (window._menu && window._menu._by === b) return closeMenu(); return logMenu(b); }
-  if (t.closest("[data-logclear]")) { LOGF = ""; LOGH = ""; return render(LIST); }
+  if (t.closest("[data-logclear]")) { LOGH = ""; return render(LIST); }   // 主機的小標籤：只拿掉「哪一台」，種類留著（種類用上面那排切換）
   const la = t.closest("[data-logall]");
   if (la) { LOGH = la.dataset.logall; LOGF = ""; return navGo("all"); }
   const qf = t.closest("[data-qf]");
