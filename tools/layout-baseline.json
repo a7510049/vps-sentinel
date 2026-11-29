@@ -23,6 +23,9 @@
  "audit": {
   "tolerance_css_px": 1,
   "profiles": [
+   "android-wk-320",
+   "android-wk-390",
+   "android-wk-430-大字",
    "android-360",
    "android-412-深色",
    "desktop-900",
