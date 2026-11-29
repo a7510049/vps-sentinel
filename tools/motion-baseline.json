@@ -12,7 +12,7 @@
   "web/album.js|motion-api": 139,
   "web/album.js|utility-or-framework-motion": 1,
   "web/app.js|inline-style-motion": 2,
-  "web/app.js|motion-api": 59,
+  "web/app.js|motion-api": 58,
   "web/app.js|motion-library": 1,
   "web/app.js|utility-or-framework-motion": 1,
   "web/fly.css|css-motion": 49,
@@ -30,5 +30,5 @@
   "web/style.css|keyframes": 20,
   "web/style.css|utility-or-framework-motion": 6
  },
- "合計": 1168
+ "合計": 1167
 }

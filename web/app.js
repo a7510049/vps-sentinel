@@ -682,8 +682,8 @@ const isBad = s => !s.online || lvOf(s) !== "ok" || (s.problems || []).length > 
 const issueN = s => s.online ? (s.problems || []).length + (s.notices || []).length : 1;
 let NAVSWT = 0;
 navBoot();
-/* 推進一層時底下那層往左退多少、多暗（iOS NavigationTransitionCoordinator 退 30%、不變暗；telegram-tt 退 20%、.9；Android 往右滑返回時底下不動） */
-const UNDX = () => PLAT === "android" ? 0 : 20, UNDO = () => PLAT === "desktop" ? .9 : 1;
+/* 推進一層時底下那層往左退多少、多暗（手機退 30%、不變暗；電腦窄視窗退 20%、.9）；從哪裡來從哪裡回：退回時反過來滑 */
+const UNDX = () => PLAT === "android" ? 30 : 20, UNDO = () => PLAT === "desktop" ? .9 : 1;
 /* 換畫面：Telegram 的疊層（推進：新的從右邊整頁滑進來、舊的往左退 20% 並暗一點；退回反過來；原地換：淡入） */
 /* 每一層捲到哪：退回來、換回這個分頁、電腦換回這台時照原本的位置（推進新的一層從最上面開始） */
 const SCRY = new Map();
@@ -701,13 +701,6 @@ function scrSwap(a, b){
   if (dir === 2) { if (GM.enter(b)) return; const c = b.querySelector(":scope>:is(.lscroll,.mscroll,.rscroll)"); if (c) c.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:STD, id:"ui"}); return; }   // 換分頁：分頁列不動，內容一個接一個浮上來（標題先、圖表最後）；沒有可動的才整塊淡入
   if (!dir) { if (GM.enter(b)) return; b.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:STD, id:"ui"}); return; }
   if (dir > 0) GM.fill(b, T.fast, T.mid);                 // 推進一層：整層滑進來的同時，數字滾、條長出來、圖表畫出來
-  if (PLAT === "android" && !sx) {               // Telegram Android ActionBarLayout：新的一層從右邊 48dp 淡入（150ms），退回時往右 48dp 淡出；底下那層不動
-    const top = dir > 0 ? b : a, o = {duration:T.fast, easing:dir > 0 ? DEC : EXIT, id:"ui"};
-    if (dir < 0) { a._leaving = 1; a.style.pointerEvents = "none"; a.classList.add("gone"); b.parentNode.insertBefore(a, b.nextSibling); skipIntro(b, true); }
-    const k = [{transform:"translateX(48px)", opacity:0}, {transform:"none", opacity:1}], an = top.animate(dir > 0 ? k : [...k].reverse(), {...o, fill:dir > 0 ? "none" : "forwards"});
-    if (dir < 0) { const bye = () => { if (a.isConnected) a.remove(); }; an.onfinish = bye; an.oncancel = bye; setTimeout(bye, T.fast + 400); }
-    return;
-  }
   a._leaving = 1; a.style.pointerEvents = "none"; a.classList.add("gone");
   b.parentNode.insertBefore(a, dir > 0 ? b : b.nextSibling);
   skipIntro(a, true); if (dir < 0) skipIntro(b, true);   // 搬動、退回來的那層：數字卡的進場動畫不要再播一次（會整排閃一下）
