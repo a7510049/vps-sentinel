@@ -79,7 +79,7 @@ function hMark(extra){ hNow(() => hPush(extra)); }
 /* ── 換位置 ── */
 function navPaint(dir){
   navDerive();
-  NAVDIR = dir; if (LIST.length) render(LIST); NAVDIR = 0;
+  NAVDIR = dir; slideSel(() => { if (LIST.length) render(LIST); }); NAVDIR = 0;   // 分頁列（手機）、側欄（電腦）選到的那塊底左右滑過去：不管是點分頁、返回還是上一頁都一樣
 }
 /* 換到 a（how：push 推進一層、replace 原地換）；排在還沒回來的上一頁後面 */
 function navTo(a, how, dir){
@@ -153,7 +153,7 @@ function tabGo(id){
     const was = STK;
     STK = navNorm([id]); navDerive(); stkSave();
     if (id !== "home" && !st.tb) hPush({tb:1}); else hReplace();
-    slideSel(() => navPaint(navDirOf(was, STK)));   // 分頁列（手機）、側欄（電腦）選到的那塊底左右滑過去
+    navPaint(navDirOf(was, STK));
   });
 }
 /* 換了介面（iOS／Android／電腦）、寬窄互換、主機變少：位置整理一次，改寫現在這一筆 */

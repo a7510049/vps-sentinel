@@ -1215,7 +1215,8 @@ function slideSel(change){
   }).filter(Boolean) : [];
   change();
   was.forEach(([b0, k, from]) => {
-    const b = b0.isConnected ? b0 : k && document.querySelector(`[data-slide][data-key="${CSS.escape(k)}"]`), on = b && selOf(b);
+    const alive = e => e.isConnected && !(e.closest("[data-scr]") || {})._leaving;   // 換畫面時舊的那一層還留著淡出：要滑的是新畫面裡同一個位置的那一個
+    const b = alive(b0) ? b0 : k && [...document.querySelectorAll(`[data-slide][data-key="${CSS.escape(k)}"]`)].find(alive), on = b && selOf(b);
     if (!from || !on || !b.offsetWidth) return;
     const old = b.querySelector(":scope>.slide"); if (old) { old._stop = 1; old.remove(); }
     const to0 = boxIn(b, on, z);
