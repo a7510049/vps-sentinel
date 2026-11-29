@@ -363,7 +363,7 @@ function niceMax(v, bin){
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e;
 }
 const CHD = {};                       // 每張曲線圖的原始資料（滑鼠移上去顯示數值用）
-/* 每條曲線固定 2N 個點（前 N 個是已經滑出左邊的舊資料，換時間範圍時才能平順變形）。
+/* 30 分鐘的曲線固定 2N 個點（前 N 個是已經滑出左邊的舊資料）；24 小時、7 天固定 N 個點。
    30 分鐘的照時間放（新資料進來直接換成新的位置，不播動畫） */
 function chart(id, series, o={}){
   const N = o.n || 180, raw = series, W = 600, H = o.h || 170, prev = CHD[id], t = o.t || [];
@@ -381,7 +381,7 @@ function chart(id, series, o={}){
     series = series.map((s, j) => { const w = (s.data || []).slice(-k);
       return {...s, data: pad(pre.t.length ? pre.v[j] : [w[0]], N).concat(pad(w, N))}; });
     o._s = {s1, span, pre};
-  } else series = series.map(s => { const d = resample(s.data, N); return {...s, data: d && d.length ? Array(N).fill(d[0]).concat(d) : d}; });
+  } else series = series.map(s => ({...s, data: resample(s.data, N)}));   // 24 小時、7 天：N 個點鋪滿整張圖（以前前面多墊 N 個一樣的點，左半邊變成一條直線）
   const all = series.flatMap(s => (s.data || []).slice(-N));
   if (all.length < 4) return `<div class="wait" style="height:${H}px">收集資料中…</div>`;
   const max = o.max || (o.grid ? niceMax(Math.max(1, ...all) * 1.1, o.bin) : Math.max(1, ...all) * 1.2);
