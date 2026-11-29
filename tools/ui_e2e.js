@@ -4,14 +4,14 @@
    只用真的操作（點、長按、滑、鍵盤、瀏覽器上一頁／下一頁、重新整理、改視窗大小），結果看畫面和送出去的請求，不改程式裡的變數。
 
    用法：node tools/ui_e2e.js
-   可選：ENGINES=chromium,webkit,firefox  PLATS=ios,android,desktop  THEMES=light,dark  SIZES=phone,desk
+   可選：ENGINES=chromium,webkit,firefox  PLATS=android,desktop  THEMES=light,dark  SIZES=phone,desk
         ONLY=N01,S01（只跑這幾項）  SENTINEL_URL=已經在跑的測試哨兵（要配 SENTINEL_TOKEN；會跳過要改資料的 S01）
         PLAYWRIGHT_BROWSERS_PATH：WebKit、Firefox 裝在別的地方時指過去（Chromium 用預設的）
    注意：WebKit 不等於 iPhone Safari、Chromium 手機模擬不等於安卓實機；WebKit、Firefox 的手指滑動是在網頁裡送的模擬觸控事件，報告會寫出來。 */
 const fs = require("fs"), os = require("os"), path = require("path"), net = require("net"), { spawn } = require("child_process");
 const pw = require("playwright");
 const ROOT = path.dirname(__dirname);
-const ENGINES = (process.env.ENGINES || "chromium,webkit").split(","), PLATS = (process.env.PLATS || "ios,android,desktop").split(",");
+const ENGINES = (process.env.ENGINES || "chromium,webkit").split(","), PLATS = (process.env.PLATS || "android,desktop").split(",");
 const THEMES = (process.env.THEMES || "light,dark").split(","), SIZES = (process.env.SIZES || "phone,desk").split(",");
 const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(",")) : null;
 const results = [];
@@ -57,7 +57,7 @@ async function open(br, engine, plat, phone, theme, url, extra = {}){
     if (location.protocol === "about:" || sessionStorage.getItem("e2e")) return;
     sessionStorage.setItem("e2e", "1");
     localStorage.setItem("vps-sentinel-token", tok); localStorage.setItem("vps-sentinel-token-exp", String(Date.now() + 9e8));
-    localStorage.setItem("vps-prefs", JSON.stringify({plat, theme}));
+    sessionStorage.setItem("vs-plat", plat); localStorage.setItem("vps-prefs", JSON.stringify({theme}));
   } catch(e) {} }, [plat, TOKEN, theme]);
   const p = await ctx.newPage(), errs = [], reqs = [];
   p.on("pageerror", e => errs.push(e.message));
@@ -157,22 +157,7 @@ async function phoneFlow(o, engine, plat, url){
     ok("N02", "清單再上一頁可以正常離開網站", p.url() === "about:blank", p.url());
     await p.goForward(); await p.waitForSelector(".crow", {timeout: 20000}); await settle(p);
   }
-  if (want("N03") && plat === "ios") {   // iOS 主機頁沒有 ⋯（跟 Telegram 一樣只有頭像）：從主機資訊開對話框、從紀錄的篩選開選單
-    await tap(p, hostSel("東京"), true); await settle(p);
-    ok("N03", "iOS 主機頁沒有 ⋯", await p.locator(".scr:not(.gone) .tbar [data-more]").count() === 0);
-    await tap(p, ".scr:not(.gone) .tbar .tav", true); await settle(p);
-    await tap(p, ".scr:not(.gone) .qa[data-reboot]", true); await p.waitForTimeout(500); s = await look(p);
-    ok("N03", "主機資訊點重開機：對話框打開", s.dialogs === 1, JSON.stringify(s));
-    await p.goBack(); await p.waitForTimeout(600); s = await look(p);
-    ok("N03", "上一頁先關對話框、還在主機資訊", s.dialogs === 0 && s.title === "主機資訊", JSON.stringify(s));
-    await p.goBack(); await settle(p); await p.goBack(); await settle(p); s = await look(p);
-    ok("N03", "再上一頁兩次回到清單（對話框那筆沒有留著）", s.title === listTitle, s.title);
-    await tap(p, '[data-tab="all"]', true); await settle(p);
-    ok("N03", "手機的紀錄篩選是系統選擇器（不是網頁選單）", await p.locator(".scr:not(.gone) select[data-logsel]").count() === 1 && await p.locator(".scr:not(.gone) [data-logmenu]").count() === 0);
-    await tap(p, '[data-tab="home"]', true); await settle(p); s = await look(p);
-    ok("N03", "回到首頁、沒有殘留", s.title === listTitle && s.menus === 0 && s.layers === 1, JSON.stringify(s));
-  }
-  if (want("N03") && plat !== "ios") {
+  if (want("N03")) {
     await tap(p, hostSel("東京"), true); await settle(p);
     await tap(p, ".scr:not(.gone) .tbar [data-more]", true); await p.waitForTimeout(350);
     ok("N03", "⋯ 選單打開", (await look(p)).menus === 1);
@@ -305,20 +290,11 @@ async function phoneFlow(o, engine, plat, url){
     await settle(p);
     const cats = await p.locator(".scr:not(.gone) [data-go^='set:']").count();
     ok("U04", "設定首頁是分類", cats >= 3, String(cats));
-    for (const [k, sel, nm] of [["int", "[data-tg]", "Telegram"], ["sec", "[data-pin]", "PIN 碼"], ["look", '[data-pref="plat"]', "介面"]]) {
+    for (const [k, sel, nm] of [["int", "[data-tg]", "Telegram"], ["sec", "[data-pin]", "PIN 碼"], ["look", '[data-pref="theme"]', "主題"]]) {
       await tap(p, `.scr:not(.gone) [data-go="set:${k}"]`, true); await settle(p);
       ok("U04", `設定「${k}」裡找得到${nm}`, await p.locator(`.scr:not(.gone) ${sel}`).count() > 0);
       const g = await gaps(p); ok("U04", `設定「${k}」清單沒有貼著標題列、沒有黏在一起`, g.ok, g.why);
       if (k !== "look") { await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p); }
-    }
-    if (want("N04")) {
-      const other = plat === "ios" ? "android" : plat === "android" ? "desktop" : "ios";
-      await tap(p, `[data-pref="plat"][data-val="${other}"]`, true); await p.waitForTimeout(1100); s = await look(p);
-      ok("N04", `在外觀換成 ${other}：馬上生效、還在外觀`, s.plat === other && s.title === "外觀", JSON.stringify(s));
-      await p.reload(); await p.waitForSelector(".tbar"); await settle(p); s = await look(p);
-      ok("N04", "重新整理後介面和位置都還在", s.plat === other && s.title === "外觀", JSON.stringify(s));
-      await tap(p, `[data-pref="plat"][data-val="${plat}"]`, true); await p.waitForTimeout(1100); s = await look(p);
-      ok("N04", "換回原本的介面：還在外觀", s.plat === plat && s.title === "外觀", JSON.stringify(s));
     }
     await p.goBack(); await settle(p); s = await look(p);
     ok("U04", "上一頁從外觀回到設定首頁", s.title === "設定", s.title);
@@ -496,9 +472,9 @@ async function refreshFlow(o, engine, plat, phone){
 /* ═════════ 要小心的動作、連線出錯（只在 Chromium 跑一次，會改測試主機的資料） ═════════ */
 async function safetyFlow(br, url, own){
   if (want("S01")) {
-    cur = "chromium・ios・手機・S01";
+    cur = "chromium・android・手機・S01";
     console.log("\n" + cur);
-    const o = await open(br, "chromium", "ios", true, "light", url), {p, reqs} = o;
+    const o = await open(br, "chromium", "android", true, "light", url), {p, reqs} = o;
     await tap(p, hostSel("大阪"), true); await settle(p);
     await tap(p, ".scr:not(.gone) .tbar .tav", true); await settle(p);
     const rmReq = () => reqs.filter(r => /\/api\/peer\b/.test(r.url) && /"remove"/.test(r.body));

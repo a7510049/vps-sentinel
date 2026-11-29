@@ -36,16 +36,17 @@ class WebJs(unittest.TestCase):
         self.assertTrue(":not(.gone,.under)" in src[j:k], "拖的要是現在這一層，不是底下那層")
 
     def test_platform_ui(self):
-        """三種平台介面：畫面出來前就判斷好平台（不閃別的平台）、三個平台都有樣式、確認視窗不能撞到主機頁的 .alert。"""
+        """兩種平台介面（Android＝手機和平板、電腦）：畫面出來前就判斷好平台（不閃別的平台）、都有樣式、iOS 的樣式已經拿掉、確認視窗不能撞到主機頁的 .alert。"""
         html = open(os.path.join(ROOT, "web", "index.html"), encoding="utf-8").read()
         js = open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8").read()
         css = open(os.path.join(ROOT, "web", "style.css"), encoding="utf-8").read()
         head = html[:html.index("/*@style.css*/")]
         self.assertIn("dataset.plat", head, "index.html 要在樣式之前先設好 data-plat")
-        for p in ("ios", "android", "desktop"):
+        for p in ("android", "desktop"):
             self.assertIn(f'"{p}"', head)
             self.assertIn(f'[data-plat="{p}"]', css, f"style.css 少了 {p} 的樣式")
-        self.assertIn('plat:"auto"', js, "預設要是自動判斷")
+        self.assertNotIn('data-plat="ios"', css, "iOS 介面已經拿掉，手機一律用 Android 的樣子")
+        self.assertNotIn('data-pref="plat"', js, "設定裡不再有切換介面的選項")
         self.assertNotIn(".dialog.alert", css, "確認視窗用 .dlga（.alert 是主機頁的告警）")
         # 換分頁：只在離開第一個分頁時多記一筆（返回先回「主機」），不能每換一次就多一筆
         nav = open(os.path.join(ROOT, "web", "nav.js"), encoding="utf-8").read()

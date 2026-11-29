@@ -7,7 +7,7 @@
 
    用法：node tools/layout_audit.js [設定檔] [輸出資料夾]
         沒給網址（SENTINEL_URL）時自己在暫存資料夾開三台測試主機（跟 ui_e2e.js 同一套），量完關掉
-   可選：ONLY=home,list（只量這幾頁）  PROFILES=ios-390,desktop-1440  PLAYWRIGHT_BROWSERS_PATH */
+   可選：ONLY=home,list（只量這幾頁）  PROFILES=android-360,desktop-1440  PLAYWRIGHT_BROWSERS_PATH */
 const fs = require("fs"), os = require("os"), path = require("path"), net = require("net"), {spawn} = require("child_process");
 const pw = require("playwright");
 const ROOT = path.dirname(__dirname);
@@ -88,7 +88,7 @@ function measure({groups, rails, tol}){
         const rec = {profile: prof.name, route: route.name, status: "blocked", issues: []};
         const mob = prof.width < 1024;   // 1024 以下是一層一層的手機排法（點的地方不一樣）
         const ctx = await br.newContext({viewport: {width: prof.width, height: prof.height}, hasTouch: !!prof.touch, isMobile: !!prof.touch && mob && prof.engine === "chromium", colorScheme: prof.theme || "light"});
-        await ctx.addInitScript(([tok, prefs]) => { if (sessionStorage.getItem("la")) return; sessionStorage.setItem("la", 1); localStorage.setItem("vps-sentinel-token", tok); localStorage.setItem("vps-prefs", JSON.stringify(prefs)); }, [TOKEN, {motion: false, ...prof.prefs}]);
+        await ctx.addInitScript(([tok, prefs, plat]) => { if (sessionStorage.getItem("la")) return; sessionStorage.setItem("la", 1); sessionStorage.setItem("vs-plat", plat); localStorage.setItem("vps-sentinel-token", tok); localStorage.setItem("vps-prefs", JSON.stringify(prefs)); }, [TOKEN, {motion: false, ...prof.prefs}, prof.mode || ""]);
         const p = await ctx.newPage(), errs = [];
         p.on("pageerror", e => errs.push(e.message));
         p.on("console", m => { if (m.type() === "error" && !/flagcdn|open-meteo|ipinfo|favicon|Failed to load resource/.test(m.text())) errs.push(m.text()); });

@@ -2,16 +2,13 @@
   "說明": "tools/layout_audit.js 的設定：哪些平台和寬度、哪些頁、每一頁要對齊的欄位。新增同一種列（清單、設定列、工具…）時把它加進來；改了欄位的 class 要跟著改，不能為了通過刪掉群組或放寬容差。",
   "tolerance_css_px": 1,
   "profiles": [
-    {"name": "ios-320", "engine": "webkit", "width": 320, "height": 640, "touch": true, "mode": "ios", "prefs": {"plat": "ios"}},
-    {"name": "ios-390", "engine": "webkit", "width": 390, "height": 844, "touch": true, "mode": "ios", "prefs": {"plat": "ios"}},
-    {"name": "ios-430-大字", "engine": "webkit", "width": 430, "height": 932, "touch": true, "mode": "ios", "prefs": {"plat": "ios", "size": "l"}},
-    {"name": "android-360", "engine": "chromium", "width": 360, "height": 780, "touch": true, "mode": "android", "prefs": {"plat": "android"}},
-    {"name": "android-412-深色", "engine": "chromium", "width": 412, "height": 915, "touch": true, "mode": "android", "theme": "dark", "prefs": {"plat": "android", "theme": "dark"}},
-    {"name": "desktop-900", "engine": "chromium", "width": 900, "height": 800, "mode": "desktop", "prefs": {"plat": "desktop"}},
-    {"name": "desktop-1100", "engine": "chromium", "width": 1100, "height": 800, "mode": "desktop", "prefs": {"plat": "desktop"}},
-    {"name": "desktop-1440", "engine": "chromium", "width": 1440, "height": 900, "mode": "desktop", "prefs": {"plat": "desktop"}},
-    {"name": "desktop-1440-大字", "engine": "chromium", "width": 1440, "height": 900, "mode": "desktop", "prefs": {"plat": "desktop", "size": "l"}},
-    {"name": "ipad-1180", "engine": "webkit", "width": 1180, "height": 820, "touch": true, "mode": "ios", "prefs": {"plat": "ios"}}
+    {"name": "android-360", "engine": "chromium", "width": 360, "height": 780, "touch": true, "mode": "android", "prefs": {}},
+    {"name": "android-412-深色", "engine": "chromium", "width": 412, "height": 915, "touch": true, "mode": "android", "theme": "dark", "prefs": {"theme": "dark"}},
+    {"name": "desktop-900", "engine": "chromium", "width": 900, "height": 800, "mode": "desktop", "prefs": {}},
+    {"name": "desktop-1100", "engine": "chromium", "width": 1100, "height": 800, "mode": "desktop", "prefs": {}},
+    {"name": "desktop-1440", "engine": "chromium", "width": 1440, "height": 900, "mode": "desktop", "prefs": {}},
+    {"name": "desktop-1440-大字", "engine": "chromium", "width": 1440, "height": 900, "mode": "desktop", "prefs": {"size": "l"}},
+    {"name": "android-1180", "engine": "chromium", "width": 1180, "height": 820, "touch": true, "mode": "android", "prefs": {}}
   ],
   "routes": [
     {"name": "home", "steps": [], "ready": ".hhd",
@@ -35,7 +32,7 @@
     {"name": "set-sec", "steps": ["[data-tab='set']", "[data-go='set:sec']"], "ready": "[data-pin]", "groups": [
       {"name": "帳號與安全", "rows": "[data-key='g-sec']>.li", "columns": {"圖示": ":scope>.ico", "名字": ".lab", "右邊": ":scope>.stb"}, "align_edges": {"右邊": "right"}, "equal_size": ["圖示"], "optional": ["右邊"]}
     ]},
-    {"name": "set-look", "steps": ["[data-tab='set']", "[data-go='set:look']"], "ready": "[data-pref='plat']", "groups": []},
+    {"name": "set-look", "steps": ["[data-tab='set']", "[data-go='set:look']"], "ready": "[data-pref='theme']", "groups": []},
     {"name": "host", "steps": [".hrw"], "ready": ".tiles", "groups": [
       {"name": "四格數字", "rows": ".scr:not(.gone) .tiles>.tile", "columns": {"標題": ".th", "數字": ".tv", "小字": ".ts"}, "align_edges": {"小字": "bottom"}},
       {"name": "四格數字的條", "rows": ".scr:not(.gone) .tiles>.tile:not([data-key='t:load'])", "columns": {"條": ".wv"}, "equal_size": ["條"]}
