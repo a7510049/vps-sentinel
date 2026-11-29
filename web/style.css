@@ -1682,7 +1682,8 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 [data-plat="android"] .rscroll .group:not(.pane)>:has(>.ico)+*,[data-plat="android"] .rscroll .group:not(.pane)>*+:has(>.ico){--dx:73px}
 [data-plat="android"] .rscroll .li>.ico{width:28px;height:28px;border-radius:var(--r-box)}
 [data-plat="android"] .rscroll .li>.ico svg{width:17px;height:17px}
-[data-plat="android"] .rscroll .selfrow{padding-inline:21px}   /* 維護那一塊：跟下面的列同一欄 */
+[data-plat="android"] .rscroll .selfrow{padding-inline:21px}
+[data-plat="android"] .rscroll>.selfsum{padding:8px 21px}   /* 「全部更新」跟下面「更新」「檢查更新」的右邊切齊 */   /* 維護那一塊：跟下面的列同一欄 */
 [data-plat="android"] .rscroll .cl2{gap:24px}
 [data-plat="android"] .rscroll .cl2>.ico{width:28px;height:28px;border-radius:var(--r-box)}
 [data-plat="android"] .rscroll .cl2>.ico svg{width:17px;height:17px}

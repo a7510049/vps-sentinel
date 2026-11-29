@@ -67,14 +67,15 @@ const GM = (() => {
     for (const c of root.children) walk(c);
     return out.slice(0, 20);
   }
+  /* 一塊東西浮上來（淡入加上移 10px）：一組畫面依序出現、以及背景讀完資料後才冒出來的區塊（例如「2 項有新版」）都用這一個 */
+  const lift = (el, delay = 0) => { if (ok() && el && el.animate) el.animate([{opacity:0, transform:"translateY(10px)"}, {opacity:1, transform:"none"}], {duration:D.mid, delay, easing:C.xenter, fill:"backwards", id:"ui"}); };
   function rise(root, delay = 0){
     if (!ok() || !root) return -1;
     root.querySelectorAll(".tlb").forEach(sc => { if (!sc._tl) sc.scrollTop = sc.scrollHeight; });   // 紀錄停在最新：先捲到最下面再挑要動的，不然動的是看不到的舊紀錄
     const els = targets(root), n = els.length;
     if (!n) return -1;
     const gap = Math.min(28, 320 / n);
-    els.forEach((el, i) => el.animate([{opacity:0, transform:"translateY(10px)"}, {opacity:1, transform:"none"}],
-      {duration:D.mid, delay:delay + i * gap, easing:C.xenter, fill:"backwards", id:"ui"}));
+    els.forEach((el, i) => lift(el, delay + i * gap));
     return delay + (n - 1) * gap + D.mid;
   }
   /* 數字從 0 滾到現在的值、條從 0 長出來、儀表指針轉過去、圖表由左往右畫出來（圖表最後，晚一點開始） */
@@ -113,5 +114,5 @@ const GM = (() => {
       x.animate([{strokeDasharray:"1 1", strokeDashoffset:1}, {strokeDasharray:"1 1", strokeDashoffset:0}], {duration:D.mid + 80, delay:delay + i * 60, easing:C.xenter, fill:"backwards"});
     });
   }
-  return {D, C, ok, rise, fill, draw, enter, set, text, ping, stroke};
+  return {D, C, ok, rise, lift, fill, draw, enter, set, text, ping, stroke};
 })();
