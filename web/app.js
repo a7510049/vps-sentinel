@@ -2234,6 +2234,10 @@ function paint(html){
   const cur = $("#app .dash");
   if (cur) morph(cur, tpl.content.firstElementChild); else { $("#app").innerHTML = ""; $("#app").appendChild(tpl.content.firstElementChild); GM.enter($("#app .dash")); }   // 第一次畫出來：一塊一塊依序浮上來
 }
+/* 毛玻璃標題列：內容的起點要留出標題列的高度（量標題列、放在那一層的 --tbh；標題列變高變矮時跟著改） */
+const TBO = typeof ResizeObserver === "function" ? new ResizeObserver(es => es.forEach(e => tbhSet(e.target))) : null;
+function tbhSet(b){ const s = b.parentElement; if (s) s.style.setProperty("--tbh", b.offsetHeight + "px"); }
+function tbhSync(){ document.querySelectorAll("#app .scr>.tbar").forEach(b => { tbhSet(b); if (TBO && !b._tbo) { b._tbo = 1; TBO.observe(b); } }); }
 const LVRANK = {bad:0, warn:1, ok:2};
 /* 其他主機傳來的資料：會直接放進畫面的數字一律轉成數字，免得被塞進網頁程式碼 */
 function tidy(s){
@@ -2269,6 +2273,7 @@ function render(list){
   navFix();                                       // 主機被移除了：那一層拿掉
   const tl0 = [...document.querySelectorAll("#app .mscroll.tlb")].map(sc => [sc, sc.scrollHeight - sc.scrollTop - sc.clientHeight < 48]);   // 紀錄停在最新的：新的來了照樣停在最下面
   paint(shell(list, time));
+  tbhSync();
   list.forEach(s => { const was = lvBefore.get(keyOf(s)), now = s.online ? lvOf(s) : "bad";
     if (was && was !== now) document.querySelectorAll(`[data-key="r:${CSS.escape(keyOf(s))}"]`).forEach(el => GM.ping(el, now)); });   // 變差亮橘紅、恢復亮綠
   tlStick(tl0); logSelSync();

@@ -1322,15 +1322,9 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
   .fmini,.rbox .rfull,.frtop .icbtn,.frzm .icbtn,.frchips{-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}
   .dialog .frcard,.frcard,.frlist{-webkit-backdrop-filter:var(--blur-menu);backdrop-filter:var(--blur-menu)}
 }
-/* 毛玻璃標題列：手機進到裡面的頁面、電腦右邊那一欄。標題浮在內容上面，內容捲過去時隱約透出來；高度固定（一般高度加上瀏覽器頂端的安全距離），內容的起點留出同樣的高度，所以列表的位置跟以前一樣 */
-@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  :is(.dash.m .scr:not(.root),.dcol .scr)>.tbar{position:absolute;top:0;left:0;right:0;height:calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1));background:color-mix(in srgb,var(--s1) 72%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar);box-shadow:0 1px 0 var(--line)}
-  :is(.dash.m .scr:not(.root),.dcol .scr)>.tbar~:is(.lscroll,.mscroll,.rscroll){padding-top:calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1))}
-}
 @media (prefers-reduced-transparency:reduce){
   [data-mode]{--menu-bg:var(--s1);--inv:var(--tx)}
   .fmini,.rbox .rfull,.frtop .icbtn,.frzm .icbtn,.frchips,.frcard,.frlist,.lmenu,#ctip,.toast{-webkit-backdrop-filter:none;backdrop-filter:none}
-  :is(.dash.m .scr:not(.root),.dcol .scr)>.tbar{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
 }
 /* PIN 碼數字鍵盤（web/pin.js）：每次打開數字位置都打亂；圓點顯示打了幾碼 */
 .ppad{display:flex;flex-direction:column;align-items:center;gap:22px;margin:14px auto 0;transition:opacity var(--t-fast) var(--ease)}
@@ -1890,3 +1884,17 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 
 .tbi:focus-visible{outline:2px solid var(--p);outline-offset:-4px}
 @media (pointer:coarse){.rng button{min-height:36px}}   /* 平板手指點：時間範圍鈕不要太矮 */
+
+/* ═════════ 毛玻璃標題列：手機每一頁、電腦中間和右邊兩欄 ═════════
+   標題浮在內容上面，內容捲過去時隱約透出來。標題列高度不寫死（文字大小、瀏覽器頂端安全距離都會變），
+   由 app.js 的 tbhSync 量好放在 .scr 的 --tbh，內容的起點留出一樣高，所以列表的位置跟以前一樣 */
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar{position:absolute;top:0;left:0;right:0;background:color-mix(in srgb,var(--s1) 72%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}
+  [data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:color-mix(in srgb,var(--bg) 72%,transparent)}
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+:is(.lscroll,.mscroll,.rscroll){padding-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.pinb{margin-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}   /* 紀錄的置頂狀況條：實色，接在標題列下面 */
+}
+@media (prefers-reduced-transparency:reduce){
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar,[data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
+  [data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--bg)}
+}
