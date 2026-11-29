@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* 版面量測（開發用，要 Node＋Playwright；來自 Sentinel Layout Review v1.0 的 layout_audit.py，改成這個專案能直接跑的版本）
-   做什麼：照 tools/layout_audit.json 打開每個平台（iOS／Android／電腦）、每一頁，量同一組列裡每個欄位（圖示、名字、狀態、箭頭…）
+   做什麼：照 tools/layout_audit.json 打開每個平台（Android／電腦）、每一頁，量同一組列裡每個欄位（圖示、名字、狀態、箭頭…）
    相對於那一列的位置，差超過容差（預設 1 px）就列出來；也查整頁有沒有左右多出來、主控台有沒有錯誤，每一頁存一張截圖。
    只量幾何位置：看起來好不好、手指好不好點、真機的表現，還是要人看截圖、跑 ui_e2e.js、拿真的手機試。
    找不到的列、只有一筆的群組不算通過，會寫「沒量到」。

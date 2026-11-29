@@ -78,6 +78,7 @@ data/actypes.tsv   國際民航組織的機型分類（ICAO Doc 8643：種類、
 data/apmap.tsv     四個機場的跑道、滑行道、機坪、航廈（OpenStreetMap，ODbL；雷達放大才畫；tools/apmap.py 在 GitHub Actions 的 apmap 產生；同上）
 data/terrain.bin   台灣附近的地形高度（Mapzen Terrain Tiles，雷達畫山；同上，由 tools/terrain.py 產生）
 tools/style_check.py  檢查樣式有沒有照共用規則
+tools/run_tests.py    平行跑全部單元測試（約 45 秒；以前一個一個跑要 230 秒）：最後一行一樣寫「Ran N tests … OK」，有失敗的檔案會印出完整輸出；自動檢查也用它
 tools/check_motion.py 動態效果檢查（Motion Guard v2；掃描全部 css／js／html／svg，鎖定檔雜湊對不上也算失敗；用法見「動態效果規範」）
 MOTION_SPEC.md、SKILL_ROUTING.md  動態效果規範、外部動畫技能調用規則（鎖定，不能改）
 design-system/     動態效果的數值（Carbon）、核准類別、鎖定檔（不能改）
@@ -214,7 +215,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 
 **第 1 級：小改（改文字、小樣式、單一函式）**
 1. `python3 tools/style_check.py`（要顯示「全部符合規則」）
-2. `python3 -m unittest discover -s tests -v`（把哨兵跑起來，確認網頁和主要 API 有回應）
+2. `python3 -m unittest discover -s tests -v`（把哨兵跑起來，確認網頁和主要 API 有回應）；或用 `python3 tools/run_tests.py`（平行跑，約 45 秒，結果相同）
 
 **第 2 級：動到畫面行為（版面、導覽、對話框、選單、清單列、自動更新）**
 - 先跑第 1 級，再加：
