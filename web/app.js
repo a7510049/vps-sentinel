@@ -65,27 +65,27 @@ const P = Object.fromEntries(Object.entries(PMAP).map(([k, v]) => [k, ICONS[v]])
 const I = n => { if (!PMAP[n]) console.error("沒有這個圖示：" + n); return icon(PMAP[n]); };   // 名字打錯：主控台會報錯（ui_e2e 會抓到）
 
 /* ═════════ 個人設定（存在這台裝置） ═════════ */
-const DEF = {theme:"auto", accent:"blue", tone:"soft", motion:true, size:"m", refresh:5, plat:"auto",
+const DEF = {theme:"auto", accent:"blue", tone:"soft", motion:true, size:"m", refresh:5,
   show:{chart:true, net:true, items:true, info:true, flag:true, traffic:true, weather:true, quote:true}};
 let PREF = (() => { try { const p = JSON.parse(store("vps-prefs") || "{}"); if (p.accent === "flag") p.accent = "rainbow";   /* 舊的「旗」換成彩虹 */ return {...DEF, ...p, show:{...DEF.show, ...(p.show||{})}}; } catch(e){ return JSON.parse(JSON.stringify(DEF)); } })();
 const getP = k => k.split(".").reduce((o,x)=>o && o[x], PREF);
 function setP(k, v){ const ks = k.split("."); let o = PREF; while (ks.length > 1) o = o[ks.shift()]; o[ks[0]] = v; store("vps-prefs", JSON.stringify(PREF)); }
 const DARKQ = matchMedia("(prefers-color-scheme: dark)");
-/* 平台介面（自動、iOS、Android、電腦）：照 Telegram 各平台原生版本的版面和手感；跟螢幕寬度分開管（iPad 也是 iOS、電腦視窗拉窄還是電腦）
-   自動：iPhone、iPad 用 iOS，安卓用 Android，其他用電腦。index.html 開頭有一份一樣的判斷，畫面出來前就套好，不會先閃一下別的平台 */
-const UAS = navigator.userAgent, IOSDEV = /iPhone|iPad|iPod/.test(UAS) || (/Macintosh/.test(UAS) && navigator.maxTouchPoints > 1), ANDDEV = /Android/.test(UAS);
-const platOf = p => ["ios", "android", "desktop"].includes(p) ? p : IOSDEV ? "ios" : ANDDEV ? "android" : "desktop";
-let PLAT = platOf(PREF.plat);
+/* 平台介面：手機、平板（iPhone、iPad、安卓）用 Android 的樣子，其他用電腦的樣子；跟螢幕寬度分開管（電腦視窗拉窄還是電腦）。
+   沒有設定可以換；測試才會用 sessionStorage 的 vs-plat 強制指定。index.html 開頭有一份一樣的判斷，畫面出來前就套好，不會先閃一下別的平台 */
+const UAS = navigator.userAgent, MOBDEV = /iPhone|iPad|iPod|Android/.test(UAS) || (/Macintosh/.test(UAS) && navigator.maxTouchPoints > 1);
+const platOf = () => { let f = ""; try { f = sessionStorage.getItem("vs-plat") || ""; } catch(e) {} return f === "android" || f === "desktop" ? f : MOBDEV ? "android" : "desktop"; };
+let PLAT = platOf();
 const SIDE = () => PLAT === "desktop" && DESK.matches;   // 電腦介面、夠寬：左邊是側欄（其他時候下面是分頁列）            // iOS、Android：下面有分頁列（主機、紀錄、設定）；電腦：左上選單
 const ROOTS = ["home", "list", "all", "set"];     // 四個分頁：首頁、主機、紀錄、設定
 function applyPrefs(){
   const h = document.documentElement, dark = PREF.theme === "dark" || (PREF.theme === "auto" && DARKQ.matches);
-  PLAT = platOf(PREF.plat); h.dataset.plat = PLAT;
+  PLAT = platOf(); h.dataset.plat = PLAT;
   h.dataset.mode = dark ? "dark" : "light"; h.dataset.accent = PREF.accent; h.dataset.tone = PREF.tone; h.dataset.motion = PREF.motion ? "on" : "off";
   h.style.setProperty("--zoom", {s:.92, m:1, l:1.1}[PREF.size] || 1);
   let tc = dark ? "#1a1c20" : "#ffffff";                                           // 算不出來時的備用色
   try {                                                                            // 瀏覽器網址列的顏色：跟畫面上的底色一樣（OKLCH 要先畫到 1 像素的小畫布上才拿得到 sRGB）
-    const c = document.createElement("canvas").getContext("2d", {willReadFrequently:true}), o = document.createElement("i"); o.style.background = PLAT === "ios" ? "var(--bg)" : "var(--s1)";
+    const c = document.createElement("canvas").getContext("2d", {willReadFrequently:true}), o = document.createElement("i"); o.style.background = "var(--s1)";
     h.appendChild(o); c.fillStyle = "#000"; c.fillStyle = getComputedStyle(o).backgroundColor; o.remove(); c.fillRect(0, 0, 1, 1);
     const d = c.getImageData(0, 0, 1, 1).data; tc = "#" + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, "0")).join("");
   } catch(e) {}
@@ -683,7 +683,7 @@ const issueN = s => s.online ? (s.problems || []).length + (s.notices || []).len
 let NAVSWT = 0;
 navBoot();
 /* 推進一層時底下那層往左退多少、多暗（iOS NavigationTransitionCoordinator 退 30%、不變暗；telegram-tt 退 20%、.9；Android 往右滑返回時底下不動） */
-const UNDX = () => PLAT === "ios" ? 30 : PLAT === "android" ? 0 : 20, UNDO = () => PLAT === "desktop" ? .9 : 1;
+const UNDX = () => PLAT === "android" ? 0 : 20, UNDO = () => PLAT === "desktop" ? .9 : 1;
 /* 換畫面：Telegram 的疊層（推進：新的從右邊整頁滑進來、舊的往左退 20% 並暗一點；退回反過來；原地換：淡入） */
 /* 每一層捲到哪：退回來、換回這個分頁、電腦換回這台時照原本的位置（推進新的一層從最上面開始） */
 const SCRY = new Map();
@@ -711,7 +711,7 @@ function scrSwap(a, b){
   a._leaving = 1; a.style.pointerEvents = "none"; a.classList.add("gone");
   b.parentNode.insertBefore(a, dir > 0 ? b : b.nextSibling);
   skipIntro(a, true); if (dir < 0) skipIntro(b, true);   // 搬動、退回來的那層：數字卡的進場動畫不要再播一次（會整排閃一下）
-  const o = {duration:PLAT === "ios" ? T.slow : T.mid, easing:DEC, id:"ui"}, top = dir > 0 ? b : a, under = dir > 0 ? a : b;
+  const o = {duration:T.mid, easing:DEC, id:"ui"}, top = dir > 0 ? b : a, under = dir > 0 ? a : b;
   if (dir < 0 && sx > 0 && NAVVEL > 0) o.duration = Math.round(Math.max(T.fast, Math.min(o.duration, (top.offsetWidth - sx) / NAVVEL)));   // 手指甩得越快，剩下的距離滑得越快（順著手放開的速度接下去）
   const tOut = [{transform:`translateX(${sx}px)`}, {transform:"translateX(100%)"}], uOut = [{transform:"none", opacity:1}, {transform:`translateX(-${UNDX()}%)`, opacity:UNDO()}];   // 用手指滑回去的：從手指放開的位置接著滑
   /* 只有要拿掉的那一層停在最後的樣子；留下來的那一層不能 fill（會一直蓋過手指拖曳時寫的 transform，往右滑就滑不動） */
@@ -763,24 +763,17 @@ function sideBar(list, cur){
     + `<div class="sbf" data-key="sbf"><button class="sbi" data-qtheme data-key="sb:th" title="${dark ? "淺色模式" : "夜間模式"}">${I(dark ? "sun" : "moon")}<span>${dark ? "淺色模式" : "夜間模式"}</span></button>`
     + `<button class="sbi" data-refresh data-key="sb:rf" title="重新整理">${I("upd")}<span>重新整理</span></button>${me && me.version ? `<small class="sbv">版本 ${esc(me.version)}</small>` : ""}</div></nav>`;
 }
-/* 每一層上面的標題列
-   iOS（NavigationBar）：左邊「‹ 上一層的名字」、標題置中、頭像在右邊；Android（ActionBar）：← 、頭像、標題靠左、右邊圖示；電腦（tdesktop）：跟 Android 一樣靠左，沒有返回 */
-const SCRN = {home:"首頁", list:"主機", all:"紀錄", set:"設定"};
-function prevName(){
-  const id = STK[STK.length - 2] || "home", s = isHostId(id) && LIST.find(x => keyOf(x) === id.slice(2));
-  return id[0] === "i" ? "資訊" : s ? s.name : SCRN[id] || (SETP[id.slice(4)] || [])[0] || "返回";
-}
+/* 每一層上面的標題列：Android（ActionBar）：← 、頭像、標題靠左、右邊圖示；電腦（tdesktop）：跟 Android 一樣靠左，沒有返回 */
 /* 返回鈕：手機每一層都有；夠寬時只有中間推進來的設定頁（col p）、右邊推進來的主機資訊（col d）有，按了只退那一欄 */
 function backBtn(col){
   if (STK.length < 2 || (DESK.matches && !col)) return "";
-  const c = DESK.matches ? `="${col}"` : "", top = DESK.matches ? [...STK].reverse().find(x => col === "d" ? x[0] === "i" : /^set:/.test(x)) : STK[STK.length - 1];
-  const prev = DESK.matches ? (col === "d" ? "資訊" : SETP[(top || "").slice(4)] ? "設定" : "返回") : prevName();
-  return PLAT === "ios" ? `<button class="nbk" data-navback${c} title="返回" aria-label="返回">${I("chev")}<span>${esc(col === "d" && DESK.matches ? (LIST.find(x => keyOf(x) === MAIN) || {}).name || "返回" : prev)}</span></button>` : `<button class="iconbtn" data-navback${c} title="返回" aria-label="返回">${I("back")}</button>`;
+  const c = DESK.matches ? `="${col}"` : "";
+  return `<button class="iconbtn" data-navback${c} title="返回" aria-label="返回">${I("back")}</button>`;
 }
 function topbar(o){
-  const lead = o.lead != null ? o.lead : backBtn(), av = o.av || "", ios = PLAT === "ios";
+  const lead = o.lead != null ? o.lead : backBtn(), av = o.av || "";
   const tt = `<div class="tbt"${o.attr || ""}><b data-x>${o.title}</b>${o.sub != null ? `<small data-x>${o.sub}</small>` : ""}</div>`;
-  return `<header class="tbar${o.cls ? " " + o.cls : ""}" data-key="tbar"><span class="tbl">${lead}${ios ? "" : av}</span>${tt}<span class="tba">${o.acts || ""}${ios ? av : ""}</span></header>`;
+  return `<header class="tbar${o.cls ? " " + o.cls : ""}" data-key="tbar"><span class="tbl">${lead}${av}</span>${tt}<span class="tba">${o.acts || ""}</span></header>`;
 }
 /* 圓形頭像：國旗或名字第一個字，右下角一個狀態點（Telegram 的上線小綠點） */
 function cav(s, big, nofl){
@@ -1032,7 +1025,7 @@ function hostScreen(s){
   const k = esc(keyOf(s)), D = DESK.matches;
   const fl = PREF.show.flag && s.geo && place(s) ? flag(s.geo.cc) : "";   // 國旗縮小放在地點前面；頭像用名字第一個字（國旗塞進圓圈很突兀，日本只剩一個白圓）
   const sub = s.online ? `${fl}${esc(place(s) || osShort(s.os))}・開機 ${up(s.uptime)}` : `連不上${s.last_seen ? `・${esc(ago(s.last_seen))}` : ""}`;
-  const acts = (D ? `<button class="iconbtn" data-go="i:${k}" title="主機資訊" aria-label="主機資訊">${I("info")}</button>` : "") + (PLAT === "ios" ? "" : moreBtn(s));   // iOS 跟 Telegram 一樣只有頭像（功能都在主機資訊裡），不放 ⋯
+  const acts = (D ? `<button class="iconbtn" data-go="i:${k}" title="主機資訊" aria-label="主機資訊">${I("info")}</button>` : "") + moreBtn(s);
   const head = topbar({av:`<button class="tav" data-go="i:${k}" title="主機資訊">${cav(s, false, true)}</button>`, title:esc(s.name), sub, acts, attr:` data-go="i:${k}" role="button" tabindex="0" aria-label="${esc(s.name)} 主機資訊"`});
   const body = s.online ? alerts(s, 1) + tiles(s) + hostMain(s) : offBox(s);
   return head + `<div class="mscroll" data-key="ms"><div class="mwrap" data-key="mw">${body}</div></div>`;
@@ -1122,7 +1115,6 @@ function setScreen(list, id = "set"){
       <div class="li col"><span class="lab">主題</span>${lkPick("theme", [["auto", "自動"], ["light", "淺色"], ["dark", "深色"]], v => v === "auto" ? `<span class="lkh">${lkMini("light")}${lkMini("dark")}</span>` : lkMini(v))}</div>
       <div class="li col"><span class="lab sw-head"><span>主題色</span><span class="sw-val"><i></i>${esc(accMap[PREF.accent] || "藍")}</span></span><div class="sww"><div class="sw">${sw}</div></div></div>
       <div class="li col"><span class="lab">配色風格</span>${lkPick("tone", [["soft", "柔和"], ["vivid", "鮮明"], ["calm", "素雅"]], v => lkMini(document.documentElement.dataset.mode || "light", v))}</div>
-      <div class="li col"><span class="lab">介面</span>${lkPick("plat", [["auto", "自動"], ["ios", "iOS"], ["android", "Android"], ["desktop", "電腦"]], v => platMini(v === "auto" ? platOf("auto") : v), "l4")}</div>
       <div class="li col"><span class="lab">文字大小</span>${lkPick("size", [["s", "小"], ["m", "中"], ["l", "大"]], v => `<i class="lkz ${v}">字</i>`)}</div>
       <label class="li"><span class="lab">動畫</span>${tog("motion", "動畫")}</label>
       <button class="li" data-shows>${IC("trend", "")}<span class="lab">要顯示的內容<small class="showst">${showSum()}</small></span>${CHEV}</button></div>
@@ -1131,10 +1123,10 @@ function setScreen(list, id = "set"){
   const prof = `<div class="prof" data-key="prof"><span class="cav big brand">${BRAND}</span><b class="pn">哨站</b><small class="ps">${me && me.version ? `版本 ${esc(me.version)}・` : ""}${list.length} 台主機</small></div>`;
   const tgOff = list.some(x => !x.node && x.tg_off);
   const cat = (k, small, badge = "") => `<button class="li" data-go="set:${k}" data-key="c:${k}">${IC(SETP[k][1], "")}<span class="lab">${SETP[k][0]}<small>${small}</small></span>${badge}${CHEV}</button>`;
-  const PLN = {ios:"iOS", android:"Android", desktop:"電腦"}, THN = {light:"淺色", dark:"深色"};
+  const THN = {light:"淺色", dark:"深色"};
   const cats = cat("int", tgOff ? "Telegram 還沒設定" : sky ? "Telegram・OpenSky" : "Telegram", tgOff ? `<span class="stb n warn" aria-label="還沒設定">!</span>` : "")
     + (pk || self ? cat("sec", [pk && "手機金鑰", self && "PIN 碼", self && "登入的裝置"].filter(Boolean).join("・")) : "")
-    + cat("look", `${PREF.theme === "auto" ? "跟著系統" : THN[PREF.theme]}・${PLN[PLAT]}`);   // 寫實際用的介面，不寫兩個「自動」
+    + cat("look", `${PREF.theme === "auto" ? "跟著系統" : THN[PREF.theme]}`);
   const out = `<div class="group" data-key="g-out"><button class="li danger" data-logout><span class="ico bad">${I("logout")}</span><span class="lab">登出</span></button></div>`;
   return head + `<div class="rscroll" data-key="ss">${prof}<div class="group" data-key="g-cat">${cats}</div><div class="lbl" data-key="lo"></div>${out}</div>`;
 }
@@ -1279,8 +1271,6 @@ const showSum = () => { const n = SHOWS.filter(x => PREF.show[x[2]]).length; ret
 const seg = (k, opts) => `<div class="seg" data-slide>${opts.map(([v, l]) => `<button class="${String(getP(k)) === String(v) ? "on" : ""}" data-pref="${k}" data-val="${v}">${l}</button>`).join("")}</div>`;
 /* 外觀的選項用小預覽圖代替字：主題是迷你畫面、配色風格用那個風格算出來的顏色、文字大小是三種大小的「字」 */
 const lkMini = (m, tone) => `<i class="lkp" data-mode="${m}"${tone ? ` data-tone="${tone}"` : ""}><b></b><s></s><u></u></i>`;
-/* 介面的小預覽：iOS 標題置中＋下面整條分頁列；Android 標題靠左＋浮起來的分頁膠囊和圓鈕；電腦左右兩欄 */
-const platMini = v => `<span class="lkp pm ${v}"><b></b><s></s><u></u><i></i></span>`;
 const lkPick = (k, opts, pic, cls = "") => `<div class="lks${cls ? " " + cls : ""}">${opts.map(([v, l]) => `<button class="lkb${String(getP(k)) === String(v) ? " on" : ""}" data-pref="${k}" data-val="${v}" aria-label="${l}"><span class="lkf">${pic(v)}<i class="lkc">${I("check")}</i></span><small>${l}</small></button>`).join("")}</div>`;
 const tog = (k, l) => `<input type="checkbox" class="tog" data-pref="${k}" aria-label="${l}" ${getP(k) ? "checked" : ""}>`;
 let SETC = store("vs-setc") || "";
@@ -2411,7 +2401,7 @@ document.addEventListener("keydown", e => {
 });
 /* 改了設定：馬上套用 */
 function changed(k){
-  const run = () => { applyPrefs(); if (k === "plat") navFix(); if (LIST.length) render(LIST); };   // 換介面：位置照新介面整理（例如電腦介面的設定底下多一層清單）
+  const run = () => { applyPrefs(); if (LIST.length) render(LIST); };
   if (k === "size") sizeShift(run);              // 文字大小：整頁平順地放大／縮小過去
   else if (k === "theme") {                      // 深淺模式：只有真的換了深淺才整頁淡入淡出（避免同色切「自動」也閃一下）
     const next = (PREF.theme === "dark" || (PREF.theme === "auto" && DARKQ.matches)) ? "dark" : "light";
@@ -2425,7 +2415,6 @@ function changed(k){
       if (sv) sv.innerHTML = `<i></i>${esc(lb)}`;
     }
   });
-  else if (k === "plat") { closeMenu(); smooth(run); }   // 換平台：整頁淡入淡出換過去
   else run();
   if (k === "refresh") restart();
   if (k === "show.weather") { if (PREF.show.weather) store(WXK, JSON.stringify({...wxMem(), deny: 0})); wxRun(); }
@@ -4675,7 +4664,7 @@ async function refreshNow(btn){
 /* 按下去的水波紋（照 tweb components/ripple.ts 的做法）：從按下的點長出來，按住不放就停在那裡；
    放開後至少讓它長到一半才淡掉，快點一下也看得到。電腦約 .7 秒、手機約 .4 秒且從 .27 倍開始（用最接近的 T.long／T.slow） */
 (function(){
-  const SEL = ".crow,.tbi,.nbk,.hcard,.li:not(div),.fapc,.ubtn,.iconbtn,.icbtn,.hmenu button,.addhost,.trf,.chats button,.sw button,.rh,.rb,.backbtn,.tbx,.side-icbtn,.tb,.dsb,.lft .fchip,.lbl button";
+  const SEL = ".crow,.tbi,.hcard,.li:not(div),.fapc,.ubtn,.iconbtn,.icbtn,.hmenu button,.addhost,.trf,.chats button,.sw button,.rh,.rb,.backbtn,.tbx,.side-icbtn,.tb,.dsb,.lft .fchip,.lbl button";
   addEventListener("pointerdown", e => {
     if (e.button || !canAnim()) return;
     const el = e.target.closest(SEL);
@@ -4686,7 +4675,7 @@ async function refreshNow(btn){
     const start = () => {
       if (box) return;
       if (touch) el.classList.add("prs");
-      if (el.closest(".sw") || PLAT === "ios") return;              // 主題色球本身會縮一下；iOS 沒有水波紋，按下去只是底色變深（ListViewItemNode 的 highlight）
+      if (el.closest(".sw")) return;              // 主題色球本身會縮一下
       const r = el.getBoundingClientRect(), z = ZM(), w = el.offsetWidth, h = el.offsetHeight;
       const x = (x0 - r.left) / z, y = (y0 - r.top) / z, R = Math.hypot(Math.max(x, w - x), Math.max(y, h - y));
       box = document.createElement("span"); box.className = "rip"; box._leaving = 1;

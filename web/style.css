@@ -6,10 +6,10 @@
   /* 圓角（telegram-tt _variables.scss）：tiny .375rem、small .625rem、compact 選單項 .75rem、清單列／選單／通知 1rem、區塊 island 1.5rem、對話框 2rem */
   --r-xs:6px; --r-sm:10px; --r-md:12px; --r-lg:16px; --r-xl:24px; --r-2xl:32px; --r-pill:999px; --r-full:20px;
   --fs-xs:12px; --fs-s:13px; --fs-m:14px; --fs-l:16px; --fs-xl:20px; --fs-2xl:24px; --fs-3xl:28px; --fs-4xl:32px;
-  --fs-2xs:10px; --fs-m2:15px; --fs-l2:17px; --fs-l3:18px;   /* 平台介面用：iOS 分頁字 10、內文 15、標題 17；Android 清單名字 17、標題 18 */
-  --r-btn:4px; --r-box:8px; --r-ico:7px; --r-alert:14px; --r-glass:26px; --r-and:28px;   /* 電腦按鈕 4、對話框與選單 8；iOS 設定圖示 7、提示框 14、清單區塊 26；Android 選單 28 */
+  --fs-2xs:10px; --fs-m2:15px; --fs-l2:17px; --fs-l3:18px;   /* 平台介面用：Android 清單名字 17、標題 18 */
+  --r-btn:4px; --r-box:8px; --r-ico:7px; --r-alert:14px; --r-glass:26px; --r-and:28px;   /* 電腦按鈕 4、對話框與選單 8；Android 選單 28 */
   --fs-input:16px;                                       /* 手機輸入框最小字級：小於這個 iPhone 一點輸入框就會自己放大畫面 */
-  /* 時間：.15s 淡入淡出（.opacity-transition）、.3s 換頁滑動（--slide-transition）、.45s 疊層（--top-stack-transition）、.65s iOS 疊層 */
+  /* 時間：.15s 淡入淡出（.opacity-transition）、.3s 換頁滑動（--slide-transition）、.45s 疊層（--top-stack-transition） */
   --t-fast:.15s; --t-mid:.3s; --t-slow:.45s; --t-long:.65s;
   /* 曲線：--ease＝telegram-tt --slide-transition、--dec＝--layer-transition、--std＝tweb 標準曲線、--exit＝選單收起的 ease-in */
   --ease:cubic-bezier(.25,1,.5,1); --dec:cubic-bezier(.33,1,.68,1); --std:cubic-bezier(.4,0,.2,1); --exit:cubic-bezier(.42,0,1,1);
@@ -970,7 +970,7 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .rscroll>.group,.rscroll>.cc{border-radius:0;box-shadow:none;background:var(--s1)}
 .rscroll>.group{padding:4px 0 8px}
 .rscroll>.lbl+.group{padding-top:0}
-.rscroll>.group:first-child,.rscroll>.group+.group{border-top:10px solid var(--bg)}   /* 第一塊就是清單、兩塊清單相連：一律留空（iOS 在平台介面那段另外寫） */
+.rscroll>.group:first-child,.rscroll>.group+.group{border-top:10px solid var(--bg)}   /* 第一塊就是清單、兩塊清單相連：一律留空 */
 .rscroll>.cc{border-top:10px solid var(--bg);padding:14px 16px 12px}
 .rscroll>.cc .cch{margin-bottom:6px}
 .rscroll>.cc .cch .ct2{font-size:var(--fs-l);color:var(--p)}
@@ -1587,7 +1587,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .abd .abst .ubtn svg{width:16px;height:16px}
 .abjob{display:flex;align-items:center;justify-content:center;gap:10px;padding:18px;color:var(--tx2);font-size:var(--fs-m)}
 /* ═════════ 平台介面：iOS／Android／電腦各照 Telegram 原生版本（html 的 data-plat；數值出處見 DESIGN.md 第 15 節） ═════════ */
-/* 共用：分頁列（iOS、Android 的主機／紀錄／設定）、設定那一層、主選單側欄 */
+/* 共用：分頁列（Android 的主機／紀錄／設定）、設定那一層、主選單側欄 */
 .tabbar{position:absolute;z-index:2;display:flex}
 .tbi{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;color:var(--tx3);overflow:hidden;transition:color var(--t-fast) var(--ease)}
 .tbi.on{color:var(--p)}
@@ -1599,19 +1599,12 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .tbl:empty{display:none}
 .pcol.tabs>.scr :is(.lscroll,.mscroll,.rscroll){padding-bottom:calc(var(--tabh) + 24px + env(safe-area-inset-bottom))}
 .scr.root>:is(.lscroll,.mscroll,.rscroll){padding-bottom:calc(var(--tabh) + env(safe-area-inset-bottom))}
-.nbk{display:inline-flex;align-items:center;gap:0;height:44px;padding:0 8px 0 2px;max-width:140px;color:var(--p);font-size:var(--fs-l2);white-space:nowrap;transition:opacity var(--t-fast) var(--ease)}
-.nbk svg{width:28px;height:28px;flex:none;transform:rotate(90deg);stroke-width:2.4}
-.nbk span{overflow:hidden;text-overflow:ellipsis}
-.nbk.prs,.nbk:active{opacity:.4}
 /* 外觀的「介面」預覽圖 */
 .lks.l4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .lkp.pm b{left:0;right:0;top:0;height:22%;border-radius:0}
 .lkp.pm s{left:auto;right:auto;top:6%;width:34%;height:10%;aspect-ratio:auto;border-radius:var(--r-pill);background:var(--tx3);opacity:.6}
 .lkp.pm s::after{display:none}
 .lkp.pm u,.lkp.pm i{position:absolute;display:block}
-.lkp.pm.ios s{left:33%}
-.lkp.pm.ios u{left:0;right:0;bottom:0;width:auto;height:18%;border-radius:0;background:var(--s1);box-shadow:0 -1px 0 var(--line)}
-.lkp.pm.ios i{left:44%;bottom:5%;width:12%;height:8%;border-radius:var(--r-pill);background:var(--p)}
 .lkp.pm.android s{left:10%}
 .lkp.pm.android u{left:8%;right:8%;bottom:7%;width:auto;height:18%;border-radius:var(--r-pill);background:var(--s1);box-shadow:var(--sh-2)}
 .lkp.pm.android i{right:10%;bottom:31%;width:18%;aspect-ratio:1;border-radius:50%;background:var(--p)}
@@ -1619,125 +1612,31 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .lkp.pm.desktop s{left:44%;top:12%}
 .lkp.pm.desktop u{left:44%;right:8%;top:32%;bottom:auto;width:auto;height:24%;border-radius:var(--r-xs);background:var(--s1)}
 .lkp.pm.desktop i{left:6%;top:30%;width:22%;height:12%;border-radius:var(--r-xs);background:var(--p)}
-/* 設定、主機資訊裡的圖示方塊：三個平台的 Telegram 都是實心彩色方塊配白圖案（iOS SettingsController、Android TextCell.setColorfulIcon、tdesktop settingsIconRadius）
+/* 設定、主機資訊裡的圖示方塊：三個平台的 Telegram 都是實心彩色方塊配白圖案（Android TextCell.setColorfulIcon、tdesktop settingsIconRadius）
    用同一套角色（主題色、配角色、灰、注意、異常），只把淡底換成實心 */
 .rscroll :is(.li,.cl2)>.ico,.sbar .ico{--pc:var(--pf);--on-pc:#fff;--tc-bg:oklch(.5 calc(var(--ac) * var(--vc)) calc(var(--h) + 60));--on-tc:#fff;--sc:var(--ico-gray);--on-sc:#fff;--warnc:var(--warn);--on-warnc:#fff;--badc:var(--bad);--on-badc:#fff}
 
-/* ── iOS（Telegram-iOS）── */
-[data-plat="ios"]{--tabh:49px; --hh:44px}
-[data-plat="ios"][data-mode="light"]{--lbg:var(--s1); --rip:transparent; --sw-on:oklch(.76 .19 148); --sw-off:var(--s3); --bar-bg:color-mix(in oklab,var(--bg) 82%,transparent); --disc:color-mix(in oklab,var(--tx3) 55%,transparent); --ios-sub:var(--tx3)}
-[data-plat="ios"][data-mode="dark"]{--lbg:var(--bg); --rip:transparent; --sw-on:oklch(.78 .18 148); --sw-off:var(--s3); --bar-bg:color-mix(in oklab,var(--bg) 82%,transparent); --disc:color-mix(in oklab,var(--tx3) 55%,transparent); --ios-sub:var(--tx3)}
-[data-plat="ios"] body{font-family:-apple-system,"SF Pro Text",BlinkMacSystemFont,"PingFang TC","Helvetica Neue",sans-serif}
 /* 標題列（NavigationBar）：44 高、毛玻璃、標題 17 粗體置中；左邊「‹ 上一層」主題色字；頭像在右邊 */
-[data-plat="ios"] .tbar{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,max-content) minmax(max-content,1fr);align-items:center;gap:4px;min-height:44px;padding-left:4px;padding-right:8px;background:var(--bar-bg);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar);box-shadow:0 .5px 0 var(--line)}
-[data-plat="ios"] .tbl{justify-self:start}
-[data-plat="ios"] .tbl:empty{display:flex}
-[data-plat="ios"] .tba{justify-self:end}
-[data-plat="ios"] .tbt{align-items:center;text-align:center;padding:0}
-[data-plat="ios"] .tbt b{font-size:var(--fs-l2);font-weight:600}
-[data-plat="ios"] .tbt small{font-size:var(--fs-s);color:var(--tx3)}
-[data-plat="ios"] .tbar .iconbtn{color:var(--p)}
-[data-plat="ios"] .tav{position:relative}
-[data-plat="ios"] .tav::before{content:"";position:absolute;inset:-4px}
-[data-plat="ios"] .tav .cav{width:37px;height:37px;font-size:var(--fs-m)}
-[data-plat="ios"] .tav .cav img.flag{width:37px;height:37px}
-[data-plat="ios"] .tav .cdot{width:11px;height:11px}
-[data-plat="ios"] .tbar .cav.brand.sm{width:37px;height:37px;margin:0}
-[data-plat="ios"] .ltabs{padding:0 8px;background:var(--s1);box-shadow:inset 0 -.5px 0 var(--line)}
-[data-plat="ios"] .ltb{height:44px;font-size:var(--fs-m2);font-weight:600}
-[data-plat="ios"] .lscroll,[data-plat="ios"] .pcol>.scr:has(>.lscroll),[data-plat="ios"] .stage>.scr:has(>.lscroll){background:var(--lbg)}
-[data-plat="ios"] .ltabs{background:var(--lbg)}
-[data-plat="ios"] .crow .cdot{box-shadow:0 0 0 2px var(--lbg)}
+
 /* 聊天清單的列（ChatListItem）：76 高、頭像 60、字從 84 開始、名字 16 粗、狀態 15、時間 14；按下去灰底，沒有水波紋，分隔線從字開頭畫到最右邊 */
-[data-plat="ios"] .clist{padding:0 0 24px}
-[data-plat="ios"] .crow{min-height:76px;padding:0 16px 0 10px;gap:14px;border-radius:0}
-[data-plat="ios"] .crow+.crow::after{content:"";position:absolute;top:0;left:84px;right:0;height:.5px;background:var(--div)}
-[data-plat="ios"] .crow .cav{width:60px;height:60px;font-size:var(--fs-2xl)}
-[data-plat="ios"] .crow .cav img.flag{width:60px;height:60px}
-[data-plat="ios"] .crow .cav.ic svg{width:30px;height:30px}
-[data-plat="ios"] .ct1 b{font-size:var(--fs-l);font-weight:600}
-[data-plat="ios"] .ct1 time,[data-plat="ios"] .cmt{font-size:var(--fs-m);color:var(--ios-sub)}
-[data-plat="ios"] .cst{font-size:var(--fs-m2);color:var(--ios-sub)}
-[data-plat="ios"] .cbg{min-width:20px;height:20px;padding:0 6px;font-size:var(--fs-xs);font-weight:600}
-[data-plat="ios"] .crow.prs,[data-plat="ios"] .crow:active{background:var(--hov)}
-[data-plat="ios"] .crow.on{background:var(--hov);color:var(--tx)}
-[data-plat="ios"] .crow.on :is(.ct1 time,.cmt,.cst){color:var(--ios-sub)}
-[data-plat="ios"] .crow.on .cst.bad{color:var(--bad)}[data-plat="ios"] .crow.on .cst.warn{color:var(--warn)}
-[data-plat="ios"] .crow.on .cbg{background:var(--s4);color:var(--s1)}
-[data-plat="ios"] .crow.on .cbg.bad{background:var(--bad);color:var(--on-bad)}[data-plat="ios"] .crow.on .cbg.warn{background:var(--warn);color:var(--on-warn)}
-[data-plat="ios"] .crow.on .cdot{box-shadow:0 0 0 2px var(--hov)}
+
 /* 下面的分頁列（TabBarNode）：49 高＋底部安全區、毛玻璃、上面一條細線；圖示上、字 10 在下 */
-[data-plat="ios"] .tabbar{left:0;right:0;bottom:0;height:calc(49px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--bar-bg);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar);box-shadow:0 -.5px 0 var(--line);--tbar-bg:var(--s1)}
-[data-plat="ios"] .pcol.tabs .tabbar{height:calc(49px + env(safe-area-inset-bottom))}
-[data-plat="ios"] .tbi.prs,[data-plat="ios"] .tbi:active{opacity:.5}
-/* 設定、主機資訊（ItemListUI 的 blocks 樣式、iOS 26 玻璃版）：灰底上左右留 16 的圓角區塊（26），列 52 高、17 字，
-   段落標題 13 灰字在區塊外面，分隔線從字開頭到離右邊 16 */
-[data-plat="ios"] .rscroll{background:var(--bg);padding:0 0 24px}
-[data-plat="ios"] .rscroll>.prof{background:none;padding:20px 16px 8px}
-[data-plat="ios"] .rscroll>.lbl{margin:0;padding:24px 32px 7px;border:0;background:none;color:var(--tx3);font-size:var(--fs-s);font-weight:400}
-[data-plat="ios"] .rscroll>.lbl:empty{padding:16px 0 0}
-[data-plat="ios"] .rscroll>.lbl button{color:var(--p);font-size:var(--fs-s)}
-[data-plat="ios"] .rscroll>:is(.group,.cc,.selfsum,.gx){margin:0 16px;border:0;border-radius:var(--r-glass);background:var(--s1);box-shadow:none}
-[data-plat="ios"] .rscroll>.group{padding:0}
-[data-plat="ios"] .rscroll>.cc,[data-plat="ios"] .rscroll>.gx,[data-plat="ios"] .rscroll>.prof+.group{margin-top:16px}
-[data-plat="ios"] .rscroll>.selfsum+.group{margin-top:8px}
-[data-plat="ios"] .rscroll>.group:first-child,[data-plat="ios"] .rscroll>.group+.group{margin-top:16px}   /* 第一塊就是清單、兩塊清單相連：一律留空，不貼著標題列（不靠每頁自己補） */
-[data-plat="ios"] .rscroll .li{min-height:52px;padding:6px 16px;gap:13px}
-[data-plat="ios"] .rscroll .li .lab{font-size:var(--fs-l2)}
-[data-plat="ios"] .rscroll .li .lab small{font-size:var(--fs-m2);color:var(--tx3)}
-[data-plat="ios"] .rscroll .group:not(.pane)>*+*::before{left:var(--dx,16px);right:16px;height:.5px}
-[data-plat="ios"] .rscroll .group:not(.pane)>:has(>.ico)+*,[data-plat="ios"] .rscroll .group:not(.pane)>*+:has(>.ico){--dx:59px}
-[data-plat="ios"] .rscroll .li>.ico{width:30px;height:30px;border-radius:var(--r-ico)}
-[data-plat="ios"] .rscroll .li>.ico svg{width:18px;height:18px}
-[data-plat="ios"] .rscroll .cl2{gap:13px}   /* 維護那一塊：哨站、雲端硬碟、系統三列跟下面的列用同一欄（圖示 30、文字同一條線） */
-[data-plat="ios"] .rscroll .cl2>.ico{width:30px;height:30px;border-radius:var(--r-ico)}
-[data-plat="ios"] .rscroll .cl2>.ico svg{width:18px;height:18px}
-[data-plat="ios"] .rscroll .group:not(.pane)>:has(.cl2>.ico)+*,[data-plat="ios"] .rscroll .group:not(.pane)>*+:has(.cl2>.ico){--dx:59px}
-[data-plat="ios"] .rscroll .li>.chev{width:22px;height:22px;color:var(--disc)}
-[data-plat="ios"] button.li.prs,[data-plat="ios"] a.li.prs,[data-plat="ios"] button.li:active{background:var(--hov)}
-[data-plat="ios"] .cav.big{width:100px;height:100px}
-[data-plat="ios"] .cav.big img.flag{width:100px;height:100px}
-[data-plat="ios"] .pn{font-size:var(--fs-2xl);font-weight:600}
+
+   /* 第一塊就是清單、兩塊清單相連：一律留空，不貼著標題列（不靠每頁自己補） */
+
+   /* 維護那一塊：哨站、雲端硬碟、系統三列跟下面的列用同一欄（圖示 30、文字同一條線） */
+
 /* 主機資訊的快捷鍵（PeerInfoHeader 的按鈕）：一格一格白色圓角塊，圖示和字都是主題色 */
-[data-plat="ios"] .qas{gap:8px;max-width:none;margin-top:18px}
-[data-plat="ios"] .qa{height:58px;border-radius:var(--r-md);background:var(--s1);font-size:var(--fs-xs)}
-[data-plat="ios"] .qa span{color:var(--p)}
-[data-plat="ios"] .qa.warn span{color:var(--warn)}
-[data-plat="ios"] .qa.prs,[data-plat="ios"] .qa:active{opacity:.6}
+
 /* 開關（UISwitch，Telegram 的 switch 顏色：綠）51×31 */
-[data-plat="ios"] .tog{width:51px;height:31px;margin:0;background:var(--sw-off)}
-[data-plat="ios"] .tog::after{top:2px;left:2px;width:27px;height:27px;border:0;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16)}
-[data-plat="ios"] .tog:checked{background:var(--sw-on)}
-[data-plat="ios"] .tog:checked::after{transform:translateX(20px);border:0}
-[data-plat="ios"] [data-accent="rainbow"] .tog:checked{background-image:none}
+
 /* 選單（ContextControllerActionsStackNode）：玻璃、圓角 26、每一項 44 高 17 字，圖示在右邊；按下去整列一塊圓角底 */
-[data-plat="ios"] .lmenu{min-width:250px;max-width:280px;padding:6px 0;border-radius:var(--r-glass)}
-[data-plat="ios"] .hmenu button{flex-direction:row-reverse;justify-content:space-between;gap:16px;min-height:44px;margin:0 6px;padding:0 14px;border-radius:var(--r-full);font-size:var(--fs-l2);font-weight:400}
-[data-plat="ios"] .hmenu button span{flex:1}
-[data-plat="ios"] .hmenu button svg{color:var(--tx)}
-[data-plat="ios"] .hmenu button:active,[data-plat="ios"] .hmenu button.prs{transform:none;background:var(--act)}
-[data-plat="ios"] .mmenu button .tog{margin:0;transform:scale(.8)}
+
 /* 確認視窗（TextAlertController）：寬 270、圓角 14、毛玻璃；標題 17 粗、說明 13 置中；按鈕 44 高整排、上面一條細線 */
-[data-plat="ios"] .dialog.dlga{max-width:270px;padding:0;border-radius:var(--r-alert);background:var(--menu-bg);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar);animation:iosAlert var(--sp-fast) backwards}
-[data-plat="ios"] .closing .dialog.dlga{animation:fadeOut var(--t-fast) var(--ease) forwards}
-@keyframes iosAlert{from{opacity:0;transform:scale(1.15)}}
-[data-plat="ios"] .dialog.dlga>.ico.big{display:none}
-[data-plat="ios"] .dialog.dlga h3{padding:19px 16px 0;font-size:var(--fs-l2);font-weight:600}
-[data-plat="ios"] .dialog.dlga p{padding:0 16px;margin-top:2px;font-size:var(--fs-s);color:var(--tx)}
-[data-plat="ios"] .dialog.dlga>.field{width:calc(100% - 32px);margin:14px 16px 0;height:36px;border-radius:var(--r-xs);font-size:var(--fs-s)}
-[data-plat="ios"] .dialog.dlga .btns{margin-top:19px;gap:0;box-shadow:inset 0 .5px 0 var(--line)}
-[data-plat="ios"] .dialog.dlga .btns .ubtn{flex:1;height:44px;border-radius:0;background:none;color:var(--p);font-size:var(--fs-l2);font-weight:600}
-[data-plat="ios"] .dialog.dlga .btns .ubtn.bad{color:var(--bad)}[data-plat="ios"] .dialog.dlga .btns .ubtn.warn{color:var(--warn)}
-[data-plat="ios"] .dialog.dlga .btns .ubtn:active{background:var(--hov)}
-[data-plat="ios"] .dialog.dlga .btns .ubtn+.ubtn{box-shadow:inset .5px 0 0 var(--line)}[data-plat="ios"] .dialog.dlga .btns .ubtn.ghost{font-weight:400}   /* 取消在左、動作在右，中間一條線（UIAlertController） */
-[data-plat="ios"] .dialog.dlga .dx{display:none}
+
+   /* 取消在左、動作在右，中間一條線（UIAlertController） */
+
 /* 其他視窗：手機上一律從下面滑上來的面板（圓角 26，上面拉桿） */
-[data-plat="ios"] .dialog:not(.dlga){border-radius:var(--r-glass)}
-@media (max-width:599px){[data-plat="ios"] .veil:has(.form) .dialog{border-radius:var(--r-glass) var(--r-glass) 0 0}}
-/* 主要按鈕：iOS 26 的膠囊按鈕，按下去變淡（沒有水波紋） */
-[data-plat="ios"] .ubtn{font-weight:600}
-[data-plat="ios"] :is(.ubtn,.iconbtn,.icbtn,.fab).prs,[data-plat="ios"] :is(.ubtn,.iconbtn,.icbtn):active{opacity:.6}
-[data-plat="ios"] .mscroll{background:var(--bg)}
 
 /* ── Android（Telegram for Android）── */
 [data-plat="android"]{--tabh:72px; --hh:56px}
@@ -1837,28 +1736,16 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 [data-plat="desktop"] .hmenu button{min-height:34px;margin:0;padding:0 17px;gap:16px;border-radius:0;font-size:var(--fs-m);font-weight:400}
 [data-plat="desktop"] .hmenu button:active{transform:none}
 [data-plat="desktop"] .ubtn{border-radius:var(--r-btn);font-weight:600}
-/* 底部通知：iOS UndoOverlay 圓角 14、Android Bulletin 圓角 12、電腦 toast 圓角 8 */
-[data-plat="ios"] .toast{border-radius:var(--r-alert)}
+/* 底部通知：Android Bulletin 圓角 12、電腦 toast 圓角 8 */
+
 [data-plat="android"] .toast{border-radius:var(--r-md)}
 [data-plat="desktop"] .toast{border-radius:var(--r-box)}
-[data-plat="ios"] .toasts{bottom:calc(env(safe-area-inset-bottom) + 24px + var(--tabh))}
+
 [data-plat="android"] .toasts{bottom:calc(env(safe-area-inset-bottom) + 16px + var(--tabh))}
 /* 要填東西的視窗、工具視窗（全站）
-   iOS：灰底沒有框的輸入框、白色滑塊的分段控制（UISegmentedControl）、50 高的膠囊主要鈕；
    Android：從下面滑上來的面板、標題靠左（BottomSheet）；
    電腦：tdesktop 的方塊（BoxContent）：標題靠左、輸入框只有底線（defaultInputField）、按鈕是右下的主題色字 */
-[data-plat="ios"][data-mode="light"]{--seg-bg:var(--s3)}
-[data-plat="ios"][data-mode="dark"]{--seg-bg:var(--s2)}
-[data-plat="ios"] .dialog .field{background:var(--s2);box-shadow:none;border-radius:var(--r-md)}
-[data-plat="ios"] .dialog .field:focus{box-shadow:none}
-[data-plat="ios"] .seg{background:var(--seg-bg);border-radius:var(--r-sm);padding:2px}
-[data-plat="ios"] .seg button{border-radius:var(--r-xs);color:var(--tx);--pill-bg:var(--s1)}
-[data-plat="ios"] .seg button::before{box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04)}
-[data-plat="ios"] .seg button.on{color:var(--tx);font-weight:600}
-[data-plat="ios"][data-mode="dark"] .seg button{--pill-bg:var(--s4)}
-[data-plat="ios"] .dialog:not(.dlga) h3{font-size:var(--fs-l2);font-weight:600}
-[data-plat="ios"] .dialog:not(.dlga) .btns .ubtn:not(.ghost){--h:50px;flex:1;font-size:var(--fs-l2)}
-[data-plat="ios"] .dialog:not(.dlga) .btns .ubtn.ghost{--h:50px;font-size:var(--fs-l2);font-weight:400}
+
 [data-plat="android"] .veil:has(.form) .dialog,[data-plat="android"] .dialog.tdlg{text-align:left}
 [data-plat="android"] .veil:has(.form) .dialog>.ico.big{margin:0 0 12px}
 [data-plat="android"] .veil:has(.form) .dialog h3{font-size:var(--fs-xl);font-weight:500}
@@ -1955,23 +1842,8 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .pinr .iconbtn{color:var(--p)}
 .pinr+.pinr{box-shadow:inset 0 1px 0 var(--div)}
 
-/* ── 首頁、主機分頁：iOS（密集清單、分隔線，頭像小一點放得下三條） ── */
-[data-plat="ios"] .hbr b{font-size:var(--fs-4xl)}
-[data-plat="ios"] .app2 .tbar.hhd{background:var(--lbg);-webkit-backdrop-filter:none;backdrop-filter:none}
-[data-plat="ios"] .hscr .clist{padding:0}
-[data-plat="ios"] .crow.hrw .cav{width:52px;height:52px}
-[data-plat="ios"] .crow.hrw .cav img.flag{width:52px;height:52px}
-[data-plat="ios"] .crow.hrw{min-height:0;padding-top:12px;padding-bottom:12px}
-[data-plat="ios"] .crow.hrw+.crow::after{left:76px}
-[data-plat="ios"] .crow.svr{min-height:60px}
-[data-plat="ios"]{--lead:52px; --svi:36px; --qki:52px}
-[data-plat="ios"] .crow.svr+.crow::after{left:76px}   /* 10 留白＋52 起始欄＋14 間距：跟主機列的分隔線同一條 */
-[data-plat="ios"] .crow.svr>.svi{border-radius:var(--r-sm)}
-[data-plat="ios"] .qgrid .qk .svi{border-radius:var(--r-md)}
-[data-plat="ios"] .hsec{padding-left:20px;padding-right:20px}
-[data-plat="ios"] .hsec h2{text-transform:none;font-size:var(--fs-s);font-weight:400}
-[data-plat="ios"] .hlth{margin-left:16px;margin-right:16px}
-[data-plat="ios"] .qk:active,[data-plat="ios"] .qk.prs{background:none;opacity:.5}
+   /* 10 留白＋52 起始欄＋14 間距：跟主機列的分隔線同一條 */
+
 /* ── Android（Material：主機一張一張卡片、圓角大一點，選到的分頁一塊膠囊底） ── */
 [data-plat="android"] .hscr,[data-plat="android"] .pcol>.scr:has(>.lscroll) .lscroll,[data-plat="android"] .stage>.scr>.lscroll{background:var(--bg)}
 [data-plat="android"] .app2 .tbar.hhd{background:var(--bg)}
@@ -1999,7 +1871,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 [data-plat="desktop"] .crow.svr>.svi{border-radius:var(--r-sm)}
 [data-plat="desktop"] .crow.svr>.svi svg{width:20px;height:20px}
 .hscr>.lban{width:calc(100% - 24px);margin:8px 12px 0;border-radius:var(--r-lg)}
-[data-plat="ios"] .hscr>.lban{width:calc(100% - 32px);margin:8px 16px 0}
+
 [data-plat="android"] .hscr>.lban{border-radius:var(--r-xl)}
 /* 電腦介面但視窗不夠寬（1024 以下）：跟手機一樣一欄，下面一條分頁列 */
 @media (max-width:1023px){[data-plat="desktop"]{--tabh:56px}}
@@ -2008,9 +1880,6 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 [data-plat="desktop"] .tbg svg{width:22px;height:22px}
 [data-plat="desktop"] .tbn{font-size:var(--fs-xs)}
 @media (hover:hover){[data-plat="desktop"] .tbi:not(.on):hover{background:var(--hov);color:var(--tx)}}
-/* iOS 選到的那台只是淡灰底：三條照平常的顏色 */
-[data-plat="ios"] .crow.on .mbl{color:var(--tx3)}[data-plat="ios"] .crow.on .mbl .num{color:var(--tx2)}
-[data-plat="ios"] .crow.on .mbt{background:var(--s3)}[data-plat="ios"] .crow.on .mbt>i{background:var(--p)}
-[data-plat="ios"] .crow.on .mb.w .mbt>i{background:var(--warn)}[data-plat="ios"] .crow.on .mb.b .mbt>i{background:var(--bad)}
+
 .tbi:focus-visible{outline:2px solid var(--p);outline-offset:-4px}
 @media (pointer:coarse){.rng button{min-height:36px}}   /* 平板手指點：時間範圍鈕不要太矮 */

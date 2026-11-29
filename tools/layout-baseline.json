@@ -7,11 +7,6 @@
    "--svi": "40px",
    "--qki": "50px"
   },
-  "ios": {
-   "--lead": "52px",
-   "--svi": "36px",
-   "--qki": "52px"
-  },
   "android": {
    "--lead": "54px",
    "--svi": "40px",
@@ -28,16 +23,13 @@
  "audit": {
   "tolerance_css_px": 1,
   "profiles": [
-   "ios-320",
-   "ios-390",
-   "ios-430-大字",
    "android-360",
    "android-412-深色",
    "desktop-900",
    "desktop-1100",
    "desktop-1440",
    "desktop-1440-大字",
-   "ipad-1180"
+   "android-1180"
   ],
   "groups": [
    "home/主機列",
