@@ -69,6 +69,7 @@ const GM = (() => {
   }
   function rise(root, delay = 0){
     if (!ok() || !root) return -1;
+    root.querySelectorAll(".tlb").forEach(sc => { if (!sc._tl) sc.scrollTop = sc.scrollHeight; });   // 紀錄停在最新：先捲到最下面再挑要動的，不然動的是看不到的舊紀錄
     const els = targets(root), n = els.length;
     if (!n) return -1;
     const gap = Math.min(28, 320 / n);
