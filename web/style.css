@@ -155,11 +155,11 @@
   --ig-gray:linear-gradient(oklch(.62 .01 255),oklch(.52 .012 255));
 }
 :is(.ico,.svi){background:var(--ig,var(--ig-gray));color:#fff}
-:is(.ico,.svi):is(.cpu,.archive,.theme,.look,.trend){--ig:var(--ig-blue)}
+:is(.ico,.svi):is(.cpu,.archive,.theme,.look,.trend,.keep){--ig:var(--ig-blue)}
 :is(.ico,.svi):is(.load,.down,.net,.cloud,.sky,.sun){--ig:var(--ig-sky)}
 :is(.ico,.svi):is(.disk,.dl,.fly,.pin,.safe,.box){--ig:var(--ig-teal)}
 :is(.ico,.svi):is(.mem,.note,.finger,.link,.info){--ig:var(--ig-indigo)}
-:is(.ico,.svi):is(.up,.month,.dnsf,.keep,.intg){--ig:var(--ig-purple)}
+:is(.ico,.svi):is(.up,.month,.dnsf,.intg){--ig:var(--ig-purple)}
 :is(.ico,.svi):is(.album,.key,.flag,.bell){--ig:var(--ig-pink)}
 :is(.ico,.svi):is(.acct,.devices,.sys,.quote){--ig:var(--ig-gray)}
 .ico.warn{background:var(--warn);color:var(--on-warn)}

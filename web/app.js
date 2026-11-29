@@ -58,7 +58,7 @@ const PMAP = {
   share:"share", link:"link", chev:"chevron-down", back:"arrow-back", check:"check", home:"home", tools:"grid", log:"history", x:"close",
   warn:"alert", ok:"check-circle", chk:"check", bang:"exclaim", upd:"refresh-sync", shield:"shield-check", dl:"remote-download", upl:"upload",
   qr:"qr-code", plug:"plug", clock:"clock", lock:"lock", reset:"reset", radar:"radar", user:"user", ban:"ban", lockok:"lock-check", power:"power",
-  loc:"locate", mpin:"map-pin", plane:"plane", tack:"pin", noad:"ad-block", album:"photo-album", folder:"folder", chat:"chat", heart:"heart",
+  loc:"locate", mpin:"map-pin", plane:"plane", tack:"pin", noad:"ad-block", anchor:"anchor", album:"photo-album", folder:"folder", chat:"chat", heart:"heart",
   look:"palette", music:"music", note:"encrypted-notes", off:"dot-offline", server:"servers", palette:"palette", copy:"copy", srv:"servers",
   moon:"moon", menu:"menu", filter:"filter", hostadd:"host-add", stop:"stop", play:"play", pause:"pause"};
 const P = Object.fromEntries(Object.entries(PMAP).map(([k, v]) => [k, ICONS[v]]));
@@ -442,7 +442,7 @@ const COL = {cpu:"var(--c-cpu)", mem:"var(--c-mem)", rx:"var(--c-rx)", tx:"var(-
 /* 概念 → [顏色樣式, 圖示] */
 const ICO = {cpu:["cpu","cpu"], mem:["mem","mem"], disk:["disk","disk"], load:["load","gauge"], down:["down","down"], up:["up","up"],
   net:["net","net"], trend:["trend","trend"], month:["month","month"], box:["box","box"], bell:["bell","bell"], info:["info","info"],
-  flag:["flag","flag"], keep:["keep","shield"], key:["key","key"], finger:["finger","finger"], pin:["pin","pin"], link:["link","link"], archive:["archive","archive"], sun:["sun","sun"], quote:["quote","quote"], dl:["dl","dl"], cloud:["cloud","cloud"], fly:["fly","plane"], devices:["devices","devices"], safe:["safe","lockok"], sky:["sky","radar"], note:["note","note"], dnsf:["dnsf","noad"], album:["album","album"], intg:["intg","plug"], acct:["acct","user"], look:["look","look"]};
+  flag:["flag","flag"], keep:["keep","anchor"], key:["key","key"], finger:["finger","finger"], pin:["pin","pin"], link:["link","link"], archive:["archive","archive"], sun:["sun","sun"], quote:["quote","quote"], dl:["dl","dl"], cloud:["cloud","cloud"], fly:["fly","plane"], devices:["devices","devices"], safe:["safe","lockok"], sky:["sky","radar"], note:["note","note"], dnsf:["dnsf","noad"], album:["album","album"], intg:["intg","plug"], acct:["acct","user"], look:["look","look"]};
 const IC = (k, cls="sm") => `<span class="ico ${cls} ${ICO[k][0]}">${I(ICO[k][1])}</span>`;
 
 /* ═════════ 共用的小元件 ═════════ */
