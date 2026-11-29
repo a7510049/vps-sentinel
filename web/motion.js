@@ -4,6 +4,7 @@
    做法照 GSAP 技能：只動位置和透明度（交給顯示卡）、一組畫面用一個節拍編排先後、動到一半可以被打斷接續（數字從現在顯示的值接著滾）、
    看不到的不跑、網頁在背景不跑、系統設了減少動態或設定裡關掉動畫就直接換。
    不用任何外部程式庫：全部是瀏覽器內建的動畫介面和一個共用的畫面計時（GSAP 的授權和大小沒查，先不引進）。
+   單一關鍵影格一定要寫 offset:0（不寫會被當成「終點」，條會從現在的長度縮到 0 再彈回來）。
    每 5 秒的自動更新只做三件輕的事：數字滾到新值、條和儀表滑到新長度、狀態變差或恢復時那一列亮一下；其他一律直接換，不閃。 */
 const GM = (() => {
   const D = {fast:110, base:150, mid:240, slow:400};
@@ -83,9 +84,9 @@ const GM = (() => {
     let n = 0;
     all(root, ".num[data-v]").forEach(e => { if (n < 16 && seen(e)) { n++; set(e, +e.dataset.v || 0, +e.dataset.d || 0, {from:0, delay, dur}); } });
     all(root, ".mbl .num").forEach(e => { const m = PN.exec(e.textContent.trim()); if (m && n < 16 && seen(e)) { n++; set(e, +m[1], 0, {from:0, suf:m[2], delay, dur}); } });
-    all(root, ".mbt>i,.wv>i").forEach(e => { if (seen(e)) e.animate([{transform:"scaleX(0)"}], {duration:dur, delay, easing:C.xenter, fill:"backwards"}); });
-    all(root, ".lgn").forEach(e => { if (seen(e)) e.animate([{transform:"rotate(-90deg)"}], {duration:dur, delay, easing:C.xenter, fill:"backwards"}); });
-    all(root, ".lgv").forEach(e => { if (seen(e)) e.animate([{strokeDasharray:"0 100"}], {duration:dur, delay, easing:C.xenter, fill:"backwards"}); });
+    all(root, ".mbt>i,.wv>i").forEach(e => { if (seen(e)) e.animate([{transform:"scaleX(0)", offset:0}], {duration:dur, delay, easing:C.xenter, fill:"backwards"}); });
+    all(root, ".lgn").forEach(e => { if (seen(e)) e.animate([{transform:"rotate(-90deg)", offset:0}], {duration:dur, delay, easing:C.xenter, fill:"backwards"}); });
+    all(root, ".lgv").forEach(e => { if (seen(e)) e.animate([{strokeDasharray:"0 100", offset:0}], {duration:dur, delay, easing:C.xenter, fill:"backwards"}); });
     let k = 0;
     all(root, "svg.chart").forEach(e => { if (seen(e)) e.animate([{clipPath:"inset(0 100% 0 0)"}, {clipPath:"inset(0 0 0 0)"}], {duration:D.slow + 120, delay:chartAt + (k++) * 80, easing:C.xenter, fill:"backwards"}); });
   }
@@ -95,7 +96,7 @@ const GM = (() => {
   function ping(el, lv){
     if (!ok() || !el || !el.animate || !seen(el)) return;
     const c = lv === "bad" ? "--bad" : lv === "warn" ? "--warn" : "--ok";
-    el.animate([{backgroundColor:`color-mix(in srgb, var(${c}) 26%, transparent)`}], {duration:700, easing:C.std});
+    el.animate([{backgroundColor:`color-mix(in srgb, var(${c}) 26%, transparent)`, offset:0}], {duration:700, easing:C.std});
   }
 
   /* ── 圖示的線條一筆一筆畫出來（成功打勾、提醒圖示） ── */
