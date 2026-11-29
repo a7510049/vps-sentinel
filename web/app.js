@@ -792,12 +792,14 @@ function hostRow(s, on){
   return `<button class="crow hrw${on ? " on" : ""}" data-go="h:${esc(k)}" data-key="r:${esc(k)}"${on ? ' aria-current="true"' : ""}>${cav(s)}<span class="cbd"><span class="ct1"><b>${esc(s.name)}</b>${meta}</span>`
     + `${line || bg ? `<span class="ct2">${line}${bg}</span>` : ""}${mbars(s)}</span></button>`;
 }
-/* 連線摘要：只講連不連得上（在線不等於資源正常，資源的狀況另外寫幾件事要留意）；這個網頁連不上主機時寫資料停在幾點 */
+/* 狀況摘要：先講最嚴重的（連不上＞異常＞要注意＞全部在線），其他的寫在下面一行；這個網頁連不上主機時寫資料停在幾點 */
 function healthCard(list){
   const n = list.length, on = list.filter(s => s.online).length, is = issuesOf(list).filter(x => x.t), off = n - on;
   const lv = LOST || off || list.some(s => s.online && lvOf(s) === "bad") ? "bad" : is.length ? "warn" : "ok";
-  const t = LOST ? "連不上主機" : off ? `${off} 台連不上` : n > 1 ? "全部在線" : "在線";
-  const sub = LOST ? `資料停在 ${hm(LOST0 / 1000)}` : is.length ? `${is.length} 件事要留意` : "";
+  const nb = list.filter(s => s.online && lvOf(s) === "bad").length, nw = list.filter(s => s.online && lvOf(s) !== "bad" && isBad(s)).length;   // 異常（紅）、要注意（橘）的台數；連不上的另外算
+  const t = LOST ? "連不上主機" : off ? `${off} 台連不上` : nb ? `${nb} 台異常` : nw ? `${nw} 台要注意` : n > 1 ? "全部在線" : "在線";
+  const more = (off ? nb + nw : nb ? nw : 0);
+  const sub = LOST ? `資料停在 ${hm(LOST0 / 1000)}` : more ? `另有 ${more} 台要留意` : "";
   const first = !LOST && (list.find(s => !s.online) || (is[0] || {}).s);
   const go = first ? ` data-go="h:${esc(keyOf(first))}" role="button" tabindex="0"` : "";
   return `<div class="hlth ${lv}" data-key="hlth"${go}><i class="hld"></i><span class="hlt"><b data-x>${t}</b>${sub ? `<small data-x>${esc(sub)}</small>` : ""}</span>`
@@ -1168,7 +1170,7 @@ let NAVVEL = 0;                                     // 往右滑放開時手指�
   addEventListener("touchstart", e => {
     if (DESK.matches || STK.length < 2 || e.touches.length > 1 || $("#fly") || window._menu || document.querySelector("#layer .veil")) return;
     const t = e.touches[0];
-    if (t.clientX < 16 || e.target.closest("input,textarea,canvas,.cbox,[data-noswipe],.hpick,.sw")) return;
+    if (t.clientX < 16 || e.target.closest("input,textarea,canvas,[data-noswipe],.hpick,.sw")) return;
     const st = $("#app .stage"), cur = st && st.querySelector(":scope>.scr:not(.gone,.under)"); if (!cur) return;
     if (under) under.remove();
     x0 = t.clientX; y0 = t.clientY; t0 = performance.now(); lock = 0; top = cur; under = null;
