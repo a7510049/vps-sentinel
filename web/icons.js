@@ -16,7 +16,7 @@ const ICONS = {
   "remote-download": '<path d="M12 3v13m-5-5 5 5 5-5M4 21h16"/>',
   "backup-archive": '<rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v13h14V8m-9 5h4"/>',
   "encrypted-notes": '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M3 7h4M3 12h4M3 17h4m4-8h5m-5 4h5"/>',
-  "ad-block": '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m6 18 12-12"/>',
+  "ad-block": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m6 18 12-12"/>',
   "anchor": '<circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21M8 11h8M4 14c0 4 3.5 7 8 7s8-3 8-7"/>',
   "photo-album": '<rect x="3" y="6" width="15" height="15" rx="2"/><path d="M7 3h14v14M3 17l5-5 4 4 3-3 3 3"/><circle cx="13" cy="10" r="1"/>',
   "refresh-sync": '<path d="M20 8a8 8 0 0 0-14-2L3 10m0-6v6h6m-5 6a8 8 0 0 0 14 2l3-4m0 6v-6h-6"/>',
