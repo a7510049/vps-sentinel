@@ -2640,7 +2640,7 @@ function selfRowHtml(h){
 }
 function selfPaint(root){
   const box = root.querySelector(".selfbox"), sum = root.querySelector(".selfsum"); if (!box) return;
-  if (sum) { const was = !sum.firstElementChild; swapHTML(sum, selfSumHtml()); if (was && sum.firstElementChild) GM.lift(sum); }   // 「2 項有新版」是背景讀完才冒出來的：浮上來，不要直接彈出
+  if (sum) swapHTML(sum, selfSumHtml());   // 「2 項有新版」是背景讀完才冒出來的：swapHTML 會從 0 撐開再淡入（不能再疊一個 GM.lift：兩個動畫搶透明度，會先亮後暗）
   const h = LIST.find(x => (x.node || "") === box.dataset.n);
   if (!h || !SELFST[keyOf(h)]) return;
   swapHTML(box, selfRowHtml(h));
