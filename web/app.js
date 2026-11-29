@@ -887,9 +887,9 @@ function listScreen(list, sel){
   if (QF && (!many || !list.some(s => sev(s) === QF))) QF = "";   // 主機變少、那一種都好了：篩選自己拿掉
   const rows = byOrder(list).filter(s => !QF || sev(s) === QF);
   const add = `<button class="iconbtn nbt" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`;
-  const head = PLAT === "android"                    // Telegram Android DialogsActivity：標題靠左，右邊 ⋮；新增是右下圓鈕
-    ? topbar({lead:"", title:"主機", acts:`<button class="iconbtn" data-mainmenu title="更多" aria-label="更多">${I("more")}</button>`, cls:"lhd"})
-    : topbar({lead:"", title:"主機", acts:add, cls:"lhd"});   // iOS 標題置中、電腦靠左，右上新增
+  const head = PLAT === "android"                    // Telegram Android DialogsActivity：標題靠左，右邊沒有選單；新增是右下圓鈕
+    ? topbar({lead:"", title:"主機", acts:"", cls:"lhd"})
+    : topbar({lead:"", title:"主機", acts:add, cls:"lhd"});   // 電腦靠左，右上新增
   /* 有狀況的主機：5 台以下不放（每台旁邊的數字就夠了）；多的時候一排小膠囊「🔴 1 異常」「🟠 2 要注意」，點了只看那幾台、再點一次回到全部；都正常不放 */
   const chip = (k, emo, n, l) => n ? `<button class="lfc ${k}${QF === k ? " on" : ""}" data-qf="${QF === k ? "" : k}" data-key="qf:${k}" aria-pressed="${QF === k}">${emo}<b class="num">${n}</b><span>${l}</span></button>` : "";
   const tabs = many && (nb || nw) ? `<div class="lfcs" data-key="lfcs">${chip("bad", "🔴", nb, "異常")}${chip("warn", "🟠", nw, "要注意")}</div>` : "";
@@ -898,20 +898,6 @@ function listScreen(list, sel){
     + (PLAT === "android" ? `<button class="fab" data-addhost data-key="fab" title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "");   // 新增的圓鈕只有 Android 有（iOS、電腦在右上角）
 }
 const tsShort = t => { const d = new Date(t * 1000), n = new Date(); return d.toDateString() === n.toDateString() ? hm(t) : `${d.getMonth() + 1}/${d.getDate()}`; };
-/* 主選單（Android 右上 ⋮，DialogsActivity）：從按鈕長出來；iOS、電腦沒有（夜間模式、重新整理在電腦的側欄） */
-function mainMenu(btn){
-  closeMenu();
-  const dark = document.documentElement.dataset.mode === "dark", me = LIST.find(x => !x.node), v = me && me.version;
-  const m = document.createElement("div");
-  m.className = "lmenu hmenu mmenu";
-  m.innerHTML = `<button data-fly>${I("plane")}<span>機場起降</span></button><button data-qtheme>${I("moon")}<span>夜間模式</span><input type="checkbox" class="tog" tabindex="-1" aria-hidden="true" ${dark ? "checked" : ""}></button><button data-refresh>${I("upd")}<span>重新整理</span></button>`
-    + `<div class="mfoot">哨站${v ? ` ${esc(v)}` : ""}</div>`;
-  document.body.appendChild(m);
-  placeMenu(m, btn, r => r.right - m.offsetWidth);
-  menuIn(m);
-  window._menu = m; window._menu._by = btn; histMark(m);
-  setTimeout(() => m.addEventListener("click", e => { if (!e.target.closest("[data-qtheme]") && e.target.closest("button")) closeMenu(); }), 0);
-}
 /* ── 中間：全部主機（重點數字＋所有主機的紀錄，像一個群組的訊息） ── */
 function allScreen(list, time){
   const on = list.filter(s => s.online);
@@ -4282,7 +4268,6 @@ async function pageClick(e){
   if (t.closest("[data-pinedit]")) { PINED = !PINED; return render(LIST); }
   const pu = t.closest("[data-pinup]");
   if (pu) return pinUp(pu.dataset.pinup);
-  if (t.closest("[data-mainmenu]")) { const b = t.closest("[data-mainmenu]"); if (window._menu && window._menu._by === b) return closeMenu(); return mainMenu(b); }
   if (t.closest("[data-logmenu]")) { const b = t.closest("[data-logmenu]"); if (window._menu && window._menu._by === b) return closeMenu(); return logMenu(b); }
   if (t.closest("[data-logclear]")) { LOGF = ""; LOGH = ""; return render(LIST); }
   const la = t.closest("[data-logall]");
