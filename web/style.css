@@ -17,7 +17,7 @@
   --sp-fast:.32s cubic-bezier(.32,1.18,.6,1); --sp:.44s cubic-bezier(.24,1.08,.52,1); --sp-slow:.6s cubic-bezier(.2,1.04,.5,1);
   --z-bar:5; --z-det:20; --z-fade:45; --z-veil:50; --z-toast:60; --z-menu:70;
   --zoom:1;
-  --ico-gray:#7c7c82; --layer-bg:rgba(0,0,0,.5);   /* 設定裡灰色的實心圖示方塊（白圖案對比 4:1）；電腦設定那層、主選單後面的暗色（tdesktop layerBg） */
+  --ico-gray:oklch(.56 .012 var(--h)); --layer-bg:rgba(0,0,0,.5);   /* 設定裡灰色的實心圖示方塊（白圖案對比 4:1）；電腦設定那層、主選單後面的暗色（tdesktop layerBg） */
   /* 毛玻璃只用在浮在內容上面的東西（選單、通知、捲動時的標題列），內容本身一律實色 */
   --blur-bar:blur(12px) saturate(180%);
   --blur-menu:blur(10px);
@@ -33,50 +33,56 @@
   --sp-slow:.6s linear(0,.0169 2.4%,.0928 6%,.2265 10.4%,.3926 15.4%,.5614 20.8%,.7104 26.6%,.8272 32.8%,.9095 39.2%,.9614 46%,.9901 53%,1.0033 60.3%,1.0075 67.8%,1.0072 75.6%,1.0053 83.5%,1.0033 91.7%,1)}}
 
 /* ═════════ 顏色：動態主題色 × Apple Liquid Glass 分層材質 ═════════ */
-:root{--seed:#007aff}
-[data-accent="red"]{--seed:#ff3b30;--gh:-30}
-[data-accent="orange"]{--seed:#ff9500;--gh:-35}
-[data-accent="amber"]{--seed:#e5a000;--gh:-35}
-[data-accent="lime"]{--seed:#7bc62d;--gh:45}
-[data-accent="green"]{--seed:#34c759;--gh:45}
-[data-accent="teal"]{--seed:#0fb5ae;--gh:45}
-[data-accent="cyan"]{--seed:#32ade6;--gh:45}
-[data-accent="blue"]{--seed:#007aff;--gh:45}
-[data-accent="indigo"]{--seed:#5856d6;--gh:45}
-[data-accent="purple"]{--seed:#af52de;--gh:45}
-[data-accent="pink"]{--seed:#ff2d55;--gh:-45}
-[data-accent="rainbow"]{--seed:#5856d6;--gh:45}
+/* 色相（OKLCH 度數）和主色的彩度：每個主題色只有這兩個數字，其他顏色全部從它們算出來 */
+:root{--h:255; --ac:.19}
+[data-accent="red"]{--h:27; --ac:.2}
+[data-accent="orange"]{--h:55; --ac:.16}
+[data-accent="amber"]{--h:82; --ac:.14}
+[data-accent="lime"]{--h:125; --ac:.16}
+[data-accent="green"]{--h:150; --ac:.16}
+[data-accent="teal"]{--h:188; --ac:.11}
+[data-accent="cyan"]{--h:225; --ac:.12}
+[data-accent="blue"]{--h:255; --ac:.19}
+[data-accent="indigo"]{--h:277; --ac:.2}
+[data-accent="purple"]{--h:308; --ac:.2}
+[data-accent="pink"]{--h:353; --ac:.21}
+[data-accent="rainbow"]{--h:277; --ac:.2}
+/* 色票和雷達用的代表色（亮度固定，彩度跟著主題色） */
+:root,.sw [data-accent]{--seed:oklch(.66 var(--ac) var(--h)); --tseed:oklch(.66 var(--ac) calc(var(--h) + 60))}
 :root{--pride:conic-gradient(from 180deg,#ff3b30,#ff9500,#ffcc00,#34c759,#32ade6,#007aff,#5856d6,#af52de,#ff2d55,#ff3b30)}
-[data-accent="rainbow"]{--rbl:.8; --on-rbw:color-mix(in oklab,var(--seed) 22%,#000);
+[data-accent="rainbow"]{--rbl:.8; --on-rbw:oklch(.28 .06 var(--h));
   --rbw:linear-gradient(90deg,oklch(var(--rbl) calc(.13 * var(--vc)) 25),oklch(var(--rbl) calc(.13 * var(--vc)) 65),oklch(var(--rbl) calc(.13 * var(--vc)) 100),
     oklch(var(--rbl) calc(.13 * var(--vc)) 150),oklch(var(--rbl) calc(.13 * var(--vc)) 245),oklch(var(--rbl) calc(.13 * var(--vc)) 310))}
 [data-mode="light"][data-accent="rainbow"]{--rbl:.83}
-:root,[data-tone="soft"]{--vs:1; --vc:1; --mute:0%}
-[data-tone="vivid"]{--vs:2.1; --vc:1.35; --mute:0%}
-[data-tone="calm"]{--vs:.15; --vc:.55; --mute:55%}
-:root{--tseed:var(--seed)}
-@supports (color:oklch(from red l c h)){:root{--tseed:oklch(from var(--seed) l c calc(h + 48))}}
+/* 配色風格：--vc 主色和容器的彩度倍率、--vs 底色帶的主題色倍率 */
+:root,[data-tone="soft"]{--vs:1; --vc:1}
+[data-tone="vivid"]{--vs:2; --vc:1.3}
+[data-tone="calm"]{--vs:.35; --vc:.45}
 
-/* 深色（telegram-tt themes.json 深色欄、tweb themeController）：底 #0F0F0F、面 #212121、指著 #2C2C2C、次要字 #AAAAAA、框線 #303030 */
+/* 色彩系統（照 Material 3 的做法，用 OKLCH 算，不用現成色票）：
+   · 一個主題色分出三組：主色（--h）、配角色（--h 轉 60 度）、中性（同色相、彩度很低），每組都有固定的「明度階」（L 是明度，0 黑 1 白）
+   · 底色和字、容器和容器上的字成對設計，明度差固定，對比自然夠（tests/test_colors.py 逐組量，淺深兩種模式、十二個主題色、三種風格都要過）
+   · 狀態色（正常、注意、異常）色相固定，不跟主題色走；深色模式不是把淺色反過來，而是把面調暗、字調亮、主色提亮 */
 [data-mode="dark"],[data-mode="dark"] .sw [data-accent]{
   color-scheme:dark;
-  --bg:color-mix(in oklab,var(--seed) calc(2% * var(--vs)),#0f0f0f);
-  --s1:color-mix(in oklab,var(--seed) calc(2.5% * var(--vs)),#212121);
-  --s2:color-mix(in oklab,var(--seed) calc(3% * var(--vs)),#2c2c2c);
-  --s3:color-mix(in oklab,var(--seed) calc(3.5% * var(--vs)),#3b3b3d);
-  --s4:color-mix(in oklab,var(--seed) calc(4% * var(--vs)),#5b5b5a);
-  --tx:#fff; --tx2:#cfcfcf; --tx3:#aaaaaa; --line:#303030; --div:rgba(255,255,255,.07); --scrim:rgba(0,0,0,.5);
-  --hov:rgba(170,170,170,.08); --act:rgba(170,170,170,.16); --rip:rgba(255,255,255,.08);
-  --p:color-mix(in oklab,color-mix(in oklab,var(--seed) 86%,#fff),#aaaaaa var(--mute)); --on-p:#fff;
-  --pf:color-mix(in oklab,color-mix(in oklab,var(--seed) 84%,#000),#5b5b5a var(--mute)); --p-sh:color-mix(in oklab,var(--pf) 88%,#000);
-  --pc:color-mix(in oklab,var(--seed) calc(20% * var(--vc)),#212121); --on-pc:color-mix(in oklab,var(--seed) 22%,#fff);
-  --sc:rgba(170,170,170,.12); --on-sc:#d6d6d6;
-  --tc-bg:color-mix(in oklab,var(--tseed) calc(20% * var(--vc)),#212121); --on-tc:color-mix(in oklab,var(--tseed) 22%,#fff);
-  --ok:#5cc85e; --on-ok:#06240b; --okc:rgba(92,200,94,.14); --on-okc:#9be39c;
-  --warn:#fb8c00; --on-warn:#2b1700; --warnc:rgba(251,140,0,.15); --on-warnc:#ffc27a;
-  --bad:#ff595a; --on-bad:#fff; --badc:rgba(255,89,90,.15); --on-badc:#ffb3b3;
-  --inv:rgba(0,0,0,.8); --on-inv:#fff; --inv-ok:#5cc85e; --inv-bad:#ff595a;
-  --in-b:#5b5b5a;
+  --bg:oklch(.16 calc(.008 * var(--vs)) var(--h));
+  --s1:oklch(.205 calc(.01 * var(--vs)) var(--h));
+  --s2:oklch(.25 calc(.012 * var(--vs)) var(--h));
+  --s3:oklch(.3 calc(.014 * var(--vs)) var(--h));
+  --s4:oklch(.42 calc(.014 * var(--vs)) var(--h));
+  --tx:oklch(.97 .004 var(--h)); --tx2:oklch(.84 .008 var(--h)); --tx3:oklch(.7 .01 var(--h));
+  --line:oklch(.32 .01 var(--h)); --div:oklch(1 0 0 / .08); --scrim:rgba(0,0,0,.5);
+  --hov:color-mix(in oklab,var(--tx3) 9%,transparent); --act:color-mix(in oklab,var(--tx3) 17%,transparent); --rip:rgba(255,255,255,.08);
+  --p:oklch(.79 calc(var(--ac) * var(--vc) * .8) var(--h)); --on-p:#fff;
+  --pf:oklch(.5 calc(var(--ac) * var(--vc)) var(--h)); --p-sh:oklch(.45 calc(var(--ac) * var(--vc)) var(--h));
+  --pc:oklch(.32 calc(.07 * var(--vc)) var(--h)); --on-pc:oklch(.9 calc(.05 * var(--vc)) var(--h));
+  --sc:oklch(.3 calc(.016 * var(--vs)) var(--h)); --on-sc:oklch(.88 .012 var(--h));
+  --tc-bg:oklch(.32 calc(.07 * var(--vc)) calc(var(--h) + 60)); --on-tc:oklch(.9 calc(.05 * var(--vc)) calc(var(--h) + 60));
+  --ok:oklch(.78 .17 150); --on-ok:oklch(.2 .05 150); --okc:oklch(.3 .06 150); --on-okc:oklch(.88 .1 150);
+  --warn:oklch(.8 .15 65); --on-warn:oklch(.2 .05 65); --warnc:oklch(.32 .07 65); --on-warnc:oklch(.9 .09 65);
+  --bad:oklch(.72 .18 25); --on-bad:oklch(.17 .04 25); --badc:oklch(.32 .09 25); --on-badc:oklch(.9 .06 25);
+  --inv:rgba(0,0,0,.8); --on-inv:#fff; --inv-ok:oklch(.78 .17 150); --inv-bad:oklch(.72 .18 25);
+  --in-b:var(--s4);
   --glass:var(--s1); --glass-card:var(--s1); --glass-modal:var(--s1); --glass-sub:var(--hov); --glass-b:transparent;
   --menu-bg:color-mix(in oklab,var(--s1) 87%,transparent);
   --hl:0 0 0 0 transparent;
@@ -84,28 +90,28 @@
   --sh-card:0 0 0 0 transparent;
   --sh-float:0 4px 8px 2px rgba(16,16,16,.61);
   --sh-seg:var(--sh-card);
-  --c-cpu:#38bdf8; --c-mem:#60a5fa; --c-rx:#2dd4bf; --c-tx:#fbbf24;
+  --c-cpu:oklch(.74 .14 250); --c-mem:oklch(.74 .14 310); --c-rx:oklch(.78 .12 185); --c-tx:oklch(.82 .15 85);
 }
-/* 淺色：底 #F4F4F5、面 #FFFFFF、指著＝次要字色 8%、按下 16%、次要字 #707579、框線 #DADCE0、分隔線 #E7E7E7 */
 [data-mode="light"],[data-mode="light"] .sw [data-accent]{
   color-scheme:light;
-  --bg:color-mix(in oklab,var(--seed) calc(1.5% * var(--vs)),#f4f4f5);
-  --s1:#fff;
-  --s2:color-mix(in oklab,var(--seed) calc(1.5% * var(--vs)),#f4f4f5);
-  --s3:color-mix(in oklab,var(--seed) calc(2% * var(--vs)),#e4e4e5);
-  --s4:color-mix(in oklab,var(--seed) calc(3% * var(--vs)),#c4c9cc);
-  --tx:#000; --tx2:#4c5155; --tx3:#686c72; --line:#dadce0; --div:#e7e7e7; --scrim:rgba(0,0,0,.25);
-  --hov:rgba(112,117,121,.08); --act:rgba(112,117,121,.16); --rip:rgba(0,0,0,.08);
-  --p:color-mix(in oklab,color-mix(in oklab,var(--seed) 86%,#000),#686c72 var(--mute)); --on-p:#fff;
-  --pf:var(--p); --p-sh:color-mix(in oklab,var(--pf) 90%,#000);
-  --pc:color-mix(in oklab,var(--seed) calc(11% * var(--vc)),#fff); --on-pc:color-mix(in oklab,var(--seed) 78%,#000);
-  --sc:rgba(112,117,121,.1); --on-sc:#3c4044;
-  --tc-bg:color-mix(in oklab,var(--tseed) calc(11% * var(--vc)),#fff); --on-tc:color-mix(in oklab,var(--tseed) 72%,#000);
-  --ok:color-mix(in oklab,#4fae4e 72%,#000); --on-ok:#fff; --okc:rgba(79,174,78,.13); --on-okc:#2d6b2c;
-  --warn:color-mix(in oklab,#fb8c00 70%,#000); --on-warn:#fff; --warnc:rgba(251,140,0,.14); --on-warnc:#8a4b00;
-  --bad:color-mix(in oklab,#e53935 86%,#000); --on-bad:#fff; --badc:rgba(229,57,53,.11); --on-badc:#a3201c;
-  --inv:rgba(32,32,32,.8); --on-inv:#fff; --inv-ok:#7fd67e; --inv-bad:#ff8a80;
-  --in-b:#dadce0;
+  --bg:oklch(.968 calc(.006 * var(--vs)) var(--h));
+  --s1:oklch(1 0 0);
+  --s2:oklch(.955 calc(.007 * var(--vs)) var(--h));
+  --s3:oklch(.915 calc(.009 * var(--vs)) var(--h));
+  --s4:oklch(.82 calc(.011 * var(--vs)) var(--h));
+  --tx:oklch(.2 .01 var(--h)); --tx2:oklch(.4 .012 var(--h)); --tx3:oklch(.5 .012 var(--h));
+  --line:oklch(.88 .008 var(--h)); --div:oklch(.92 .006 var(--h)); --scrim:rgba(0,0,0,.25);
+  --hov:color-mix(in oklab,var(--tx3) 8%,transparent); --act:color-mix(in oklab,var(--tx3) 16%,transparent); --rip:rgba(0,0,0,.08);
+  --p:oklch(.5 calc(var(--ac) * var(--vc)) var(--h)); --on-p:#fff;
+  --pf:var(--p); --p-sh:oklch(.45 calc(var(--ac) * var(--vc)) var(--h));
+  --pc:oklch(.93 calc(.05 * var(--vc)) var(--h)); --on-pc:oklch(.32 calc(.09 * var(--vc)) var(--h));
+  --sc:oklch(.93 calc(.012 * var(--vs)) var(--h)); --on-sc:oklch(.32 .014 var(--h));
+  --tc-bg:oklch(.93 calc(.05 * var(--vc)) calc(var(--h) + 60)); --on-tc:oklch(.32 calc(.09 * var(--vc)) calc(var(--h) + 60));
+  --ok:oklch(.5 .14 150); --on-ok:#fff; --okc:oklch(.94 .05 150); --on-okc:oklch(.36 .09 150);
+  --warn:oklch(.52 .13 60); --on-warn:#fff; --warnc:oklch(.94 .05 70); --on-warnc:oklch(.4 .09 60);
+  --bad:oklch(.52 .2 27); --on-bad:#fff; --badc:oklch(.94 .04 25); --on-badc:oklch(.42 .15 27);
+  --inv:rgba(32,32,32,.8); --on-inv:#fff; --inv-ok:oklch(.82 .15 150); --inv-bad:oklch(.78 .13 25);
+  --in-b:var(--line);
   --glass:var(--s1); --glass-card:var(--s1); --glass-modal:var(--s1); --glass-sub:var(--hov); --glass-b:transparent;
   --menu-bg:color-mix(in oklab,var(--s1) 73%,transparent);
   --hl:0 0 0 0 transparent;
@@ -113,7 +119,7 @@
   --sh-card:var(--sh-1);
   --sh-float:var(--sh-3);
   --sh-seg:var(--sh-card);
-  --c-cpu:#3390ec; --c-mem:#0ea5e9; --c-rx:#0d9488; --c-tx:#f59e0b;
+  --c-cpu:oklch(.6 .16 250); --c-mem:oklch(.58 .17 310); --c-rx:oklch(.6 .1 185); --c-tx:oklch(.72 .15 80);
 }
 :root{--card:var(--glass-card); --chip:var(--glass-sub); --cs:var(--sh-card); --cseg:var(--sh-seg); --grad:none}
 /* 頭像顏色（tweb base.scss avatar-color：紅、橘、紫、綠、青、藍、粉，上淺下深） */
@@ -657,6 +663,26 @@ button.li.prs,a.li.prs{background:var(--hov)}
 .sw-val{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);font-weight:500;color:var(--tx2);padding:3px 10px 3px 8px;border-radius:var(--r-pill);background:var(--glass-sub)}
 .sw-val i{width:8px;height:8px;border-radius:50%;background:var(--seed);box-shadow:0 0 0 2px color-mix(in oklab,var(--seed) 24%,transparent);flex:none}
 [data-accent="rainbow"] .sw-val i{background:var(--pride);box-shadow:0 0 0 2px color-mix(in oklab,var(--p) 24%,transparent)}
+/* 外觀最上面的預覽：用現在選的主題直接畫一張卡和六個顏色角色（主色、容器、配角、三個狀態） */
+.thpw{gap:12px}
+.thp{width:100%;display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:var(--r-lg);background:var(--bg)}
+.thp-top{display:flex;align-items:center;gap:12px;padding:12px;border-radius:var(--r-md);background:var(--s1);box-shadow:var(--sh-card)}
+.thp-av{width:36px;height:36px;border-radius:50%;background:var(--pf);flex:none}
+.thp-nm{flex:1;display:flex;flex-direction:column;gap:6px}
+.thp-nm b{display:block;width:46%;height:8px;border-radius:var(--r-pill);background:var(--tx2)}
+.thp-nm s{display:block;width:70%;height:6px;border-radius:var(--r-pill);background:var(--s4)}
+.thp-top u{text-decoration:none;font-size:var(--fs-xs);font-weight:500;padding:3px 10px;border-radius:var(--r-pill);background:var(--okc);color:var(--on-okc)}
+.thp-bars{display:flex;flex-direction:column;gap:8px;padding:0 4px}
+.thp-bars i{display:block;height:6px;border-radius:var(--r-pill);background:var(--s3);position:relative;overflow:hidden}
+.thp-bars i::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--p);transform:scaleX(var(--v));transform-origin:left}
+.thp-roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
+.thp-roles span{display:grid;place-items:center;height:36px;border-radius:var(--r-md);font-size:var(--fs-s);font-weight:500}
+.thp-roles .r-p{background:var(--pf);color:var(--on-p)}
+.thp-roles .r-pc{background:var(--pc);color:var(--on-pc)}
+.thp-roles .r-tc{background:var(--tc-bg);color:var(--on-tc)}
+.thp-roles .r-ok{background:var(--okc);color:var(--on-okc)}
+.thp-roles .r-warn{background:var(--warnc);color:var(--on-warnc)}
+.thp-roles .r-bad{background:var(--badc);color:var(--on-badc)}
 .sww{width:100%;container-type:inline-size}
 .sw{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));place-items:center;gap:14px 6px;padding:14px 10px;width:100%;
   border-radius:var(--r-lg);background:var(--glass-sub)}
@@ -1595,12 +1621,12 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .lkp.pm.desktop i{left:6%;top:30%;width:22%;height:12%;border-radius:var(--r-xs);background:var(--p)}
 /* 設定、主機資訊裡的圖示方塊：三個平台的 Telegram 都是實心彩色方塊配白圖案（iOS SettingsController、Android TextCell.setColorfulIcon、tdesktop settingsIconRadius）
    用同一套角色（主題色、配角色、灰、注意、異常），只把淡底換成實心 */
-.rscroll .li>.ico,.sbar .ico{--pc:var(--pf);--on-pc:#fff;--tc-bg:color-mix(in oklab,var(--tseed) 72%,#000);--on-tc:#fff;--sc:var(--ico-gray);--on-sc:#fff;--warnc:var(--warn);--on-warnc:#fff;--badc:var(--bad);--on-badc:#fff}
+.rscroll :is(.li,.cl2)>.ico,.sbar .ico{--pc:var(--pf);--on-pc:#fff;--tc-bg:oklch(.5 calc(var(--ac) * var(--vc)) calc(var(--h) + 60));--on-tc:#fff;--sc:var(--ico-gray);--on-sc:#fff;--warnc:var(--warn);--on-warnc:#fff;--badc:var(--bad);--on-badc:#fff}
 
 /* ── iOS（Telegram-iOS）── */
 [data-plat="ios"]{--tabh:49px; --hh:44px}
-[data-plat="ios"][data-mode="light"]{--lbg:#fff; --bg:#efeff4; --s2:#f2f2f7; --div:#c8c7cc; --line:#c8c7cc; --tx3:#6a6a6f; --hov:#e5e5ea; --act:#d1d1d6; --rip:transparent; --sw-on:#35c759; --sw-off:#e9e9ea; --bar-bg:rgba(247,247,247,.82); --disc:#bab9be; --ios-sub:#8e8e93}
-[data-plat="ios"][data-mode="dark"]{--lbg:#000; --bg:#000; --s1:#1c1c1d; --s2:#2c2c2e; --div:rgba(84,84,88,.55); --line:rgba(84,84,88,.55); --tx3:#98989e; --hov:#313135; --act:#3a3a3c; --rip:transparent; --sw-on:#67ce67; --sw-off:#39393d; --bar-bg:rgba(29,29,29,.82); --disc:rgba(255,255,255,.28); --ios-sub:#98989e}
+[data-plat="ios"][data-mode="light"]{--lbg:var(--s1); --rip:transparent; --sw-on:oklch(.76 .19 148); --sw-off:var(--s3); --bar-bg:color-mix(in oklab,var(--bg) 82%,transparent); --disc:color-mix(in oklab,var(--tx3) 55%,transparent); --ios-sub:var(--tx3)}
+[data-plat="ios"][data-mode="dark"]{--lbg:var(--bg); --rip:transparent; --sw-on:oklch(.78 .18 148); --sw-off:var(--s3); --bar-bg:color-mix(in oklab,var(--bg) 82%,transparent); --disc:color-mix(in oklab,var(--tx3) 55%,transparent); --ios-sub:var(--tx3)}
 [data-plat="ios"] body{font-family:-apple-system,"SF Pro Text",BlinkMacSystemFont,"PingFang TC","Helvetica Neue",sans-serif}
 /* 標題列（NavigationBar）：44 高、毛玻璃、標題 17 粗體置中；左邊「‹ 上一層」主題色字；頭像在右邊 */
 [data-plat="ios"] .tbar{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,max-content) minmax(max-content,1fr);align-items:center;gap:4px;min-height:44px;padding-left:4px;padding-right:8px;background:var(--bar-bg);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar);box-shadow:0 .5px 0 var(--line)}
@@ -1683,7 +1709,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 [data-plat="ios"] .tog::after{top:2px;left:2px;width:27px;height:27px;border:0;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16)}
 [data-plat="ios"] .tog:checked{background:var(--sw-on)}
 [data-plat="ios"] .tog:checked::after{transform:translateX(20px);border:0}
-[data-plat="ios"] .rbsw,[data-plat="ios"] [data-accent="rainbow"] .tog:checked{background-image:none}
+[data-plat="ios"] [data-accent="rainbow"] .tog:checked{background-image:none}
 /* 選單（ContextControllerActionsStackNode）：玻璃、圓角 26、每一項 44 高 17 字，圖示在右邊；按下去整列一塊圓角底 */
 [data-plat="ios"] .lmenu{min-width:250px;max-width:280px;padding:6px 0;border-radius:var(--r-glass)}
 [data-plat="ios"] .hmenu button{flex-direction:row-reverse;justify-content:space-between;gap:16px;min-height:44px;margin:0 6px;padding:0 14px;border-radius:var(--r-full);font-size:var(--fs-l2);font-weight:400}
@@ -1715,7 +1741,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 
 /* ── Android（Telegram for Android）── */
 [data-plat="android"]{--tabh:72px; --hh:56px}
-[data-plat="android"][data-mode="light"]{--bg:#f1f1f3; --div:#d9d9d9; --rip:rgba(0,0,0,.06)}
+[data-plat="android"][data-mode="light"]{--rip:rgba(0,0,0,.06)}
 [data-plat="android"] body{font-family:Roboto,"Noto Sans TC","Noto Sans CJK TC",system-ui,sans-serif}
 /* 標題列（ActionBar）：56 高、白底；標題靠左 20、粗；返回是 ← */
 [data-plat="android"] .tbar{min-height:56px;padding-left:4px;padding-right:4px;gap:2px;box-shadow:none}
@@ -1821,15 +1847,15 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
    iOS：灰底沒有框的輸入框、白色滑塊的分段控制（UISegmentedControl）、50 高的膠囊主要鈕；
    Android：從下面滑上來的面板、標題靠左（BottomSheet）；
    電腦：tdesktop 的方塊（BoxContent）：標題靠左、輸入框只有底線（defaultInputField）、按鈕是右下的主題色字 */
-[data-plat="ios"][data-mode="light"]{--seg-bg:#e3e3e8}
-[data-plat="ios"][data-mode="dark"]{--seg-bg:#2c2c2e}
+[data-plat="ios"][data-mode="light"]{--seg-bg:var(--s3)}
+[data-plat="ios"][data-mode="dark"]{--seg-bg:var(--s2)}
 [data-plat="ios"] .dialog .field{background:var(--s2);box-shadow:none;border-radius:var(--r-md)}
 [data-plat="ios"] .dialog .field:focus{box-shadow:none}
 [data-plat="ios"] .seg{background:var(--seg-bg);border-radius:var(--r-sm);padding:2px}
 [data-plat="ios"] .seg button{border-radius:var(--r-xs);color:var(--tx);--pill-bg:var(--s1)}
 [data-plat="ios"] .seg button::before{box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04)}
 [data-plat="ios"] .seg button.on{color:var(--tx);font-weight:600}
-[data-plat="ios"][data-mode="dark"] .seg button{--pill-bg:#636366}
+[data-plat="ios"][data-mode="dark"] .seg button{--pill-bg:var(--s4)}
 [data-plat="ios"] .dialog:not(.dlga) h3{font-size:var(--fs-l2);font-weight:600}
 [data-plat="ios"] .dialog:not(.dlga) .btns .ubtn:not(.ghost){--h:50px;flex:1;font-size:var(--fs-l2)}
 [data-plat="ios"] .dialog:not(.dlga) .btns .ubtn.ghost{--h:50px;font-size:var(--fs-l2);font-weight:400}

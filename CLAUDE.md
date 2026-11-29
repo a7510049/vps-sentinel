@@ -150,7 +150,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
   - 曲線：`--ease/--dec/--exit`；彈簧（Google 官方數值，時間和曲線一起）：`--sp-fast/--sp/--sp-slow`
   - 陰影：`--sh-1/2/3`
   - 疊放順序：`--z-bar/det/ptr/fade/veil/toast/menu`
-  - 顏色全部從主題色 `--seed` 算出來（`--bg`、`--s1`～`--s4`、`--p`、`--pc`、狀態色 `--warnc/--badc`…），深淺模式在 `[data-mode]` 換值
+  - 顏色全部用 OKLCH 從主題色的色相 `--h`、彩度 `--ac` 算出來（`--bg`、`--s1`～`--s4`、`--p`、`--pc`、狀態色 `--warnc/--badc`…），深淺模式在 `[data-mode]` 換值；字和底的對比由 `tests/test_colors.py` 量（2026-11-29 全面改寫，規則見 DESIGN.md 第 2 節）
 
   不要寫死 px 圓角、px 字級、cubic-bezier、linear()、毫秒數、z-index 或顏色（顏色只能寫在 `--變數:` 和 `.ico.名稱` 裡，白色、黑色例外）。
 - **圖示一律用共用圖示系統 `web/icons.js`**（使用者給的 Sentinel Icon Kit；不能混用別的圖示庫或另外畫一套，缺的照 DESIGN.md 第 8 節的規格補進 `ICONS`）。

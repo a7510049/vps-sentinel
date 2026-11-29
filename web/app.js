@@ -83,7 +83,13 @@ function applyPrefs(){
   PLAT = platOf(PREF.plat); h.dataset.plat = PLAT;
   h.dataset.mode = dark ? "dark" : "light"; h.dataset.accent = PREF.accent; h.dataset.tone = PREF.tone; h.dataset.motion = PREF.motion ? "on" : "off";
   h.style.setProperty("--zoom", {s:.92, m:1, l:1.1}[PREF.size] || 1);
-  document.querySelector('meta[name="theme-color"]').content = {ios:dark ? "#000000" : "#f7f7f7", android:dark ? "#212121" : "#ffffff"}[PLAT] || (dark ? "#212121" : "#ffffff");
+  let tc = dark ? "#1a1c20" : "#ffffff";                                           // 算不出來時的備用色
+  try {                                                                            // 瀏覽器網址列的顏色：跟畫面上的底色一樣（OKLCH 要先畫到 1 像素的小畫布上才拿得到 sRGB）
+    const c = document.createElement("canvas").getContext("2d", {willReadFrequently:true}), o = document.createElement("i"); o.style.background = PLAT === "ios" ? "var(--bg)" : "var(--s1)";
+    h.appendChild(o); c.fillStyle = "#000"; c.fillStyle = getComputedStyle(o).backgroundColor; o.remove(); c.fillRect(0, 0, 1, 1);
+    const d = c.getImageData(0, 0, 1, 1).data; tc = "#" + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, "0")).join("");
+  } catch(e) {}
+  document.querySelector('meta[name="theme-color"]').content = tc;
 }
 DARKQ.addEventListener("change", applyPrefs);
 applyPrefs();
@@ -1109,7 +1115,10 @@ function setScreen(list, id = "set"){
     const accMap = Object.fromEntries([...ACCENTS, ["rainbow", "彩色"]]);
     const sw = ACCENTS.map(([v, l]) => `<button class="${PREF.accent === v ? "on" : ""}" data-pref="accent" data-val="${v}" data-accent="${v}" title="${l}" aria-label="${l}">${I("check")}</button>`).join("")
       + `<button class="rbsw${PREF.accent === "rainbow" ? " on" : ""}" data-pref="accent" data-val="rainbow" title="彩色" aria-label="彩色">${I("check")}</button>`;
-    return head + `<div class="rscroll" data-key="ss"><div class="group" data-key="g-look">
+    const thp = `<div class="li col thpw" data-key="thp"><div class="thp" aria-hidden="true"><div class="thp-top"><span class="thp-av"></span><span class="thp-nm"><b></b><s></s></span><u>正常</u></div>
+      <div class="thp-bars"><i style="--v:.62"></i><i style="--v:.38"></i><i style="--v:.8"></i></div></div>
+      <div class="thp-roles" aria-hidden="true"><span class="r-p">主色</span><span class="r-pc">容器</span><span class="r-tc">配角</span><span class="r-ok">正常</span><span class="r-warn">注意</span><span class="r-bad">異常</span></div></div>`;
+    return head + `<div class="rscroll" data-key="ss"><div class="group" data-key="g-look">${thp}
       <div class="li col"><span class="lab">主題</span>${lkPick("theme", [["auto", "自動"], ["light", "淺色"], ["dark", "深色"]], v => v === "auto" ? `<span class="lkh">${lkMini("light")}${lkMini("dark")}</span>` : lkMini(v))}</div>
       <div class="li col"><span class="lab sw-head"><span>主題色</span><span class="sw-val"><i></i>${esc(accMap[PREF.accent] || "藍")}</span></span><div class="sww"><div class="sw">${sw}</div></div></div>
       <div class="li col"><span class="lab">配色風格</span>${lkPick("tone", [["soft", "柔和"], ["vivid", "鮮明"], ["calm", "素雅"]], v => lkMini(document.documentElement.dataset.mode || "light", v))}</div>
