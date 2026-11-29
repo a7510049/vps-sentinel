@@ -969,7 +969,7 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 /* 手機：要填東西的視窗從下面滑上來（上面有拉桿，往下拉就關掉；減速滑入避免彈簧過衝在底邊露縫） */
 @media (max-width:599px){
   .dialog .btns>.ubtn:only-child{flex:1}
-  .veil:has(.form){align-items:flex-end;padding:max(48px,calc(env(safe-area-inset-top) + 8px)) 0 0}   /* 有動態島的 iPhone 從主畫面打開：拉桿不要落在狀態列裡 */
+  .veil:has(.form){align-items:flex-end;overflow:clip;padding:max(48px,calc(env(safe-area-inset-top) + 8px)) 0 0}   /* 裁掉滑出版面的部分：iPhone Safari 底部浮動工具列那一帶不會再畫到滑走的面板（往下拉關掉時殘留閃一下） */   /* 有動態島的 iPhone 從主畫面打開：拉桿不要落在狀態列裡 */
   .veil:has(.form) .dialog{max-width:none;max-height:calc((100dvh - max(48px,calc(env(safe-area-inset-top) + 8px))) / var(--zoom));border-radius:var(--r-xl) var(--r-xl) 0 0;border-bottom:0;
     padding:30px 20px calc(env(safe-area-inset-bottom) + 20px);animation:sheetIn var(--t-mid) var(--dec) backwards;touch-action:pan-y pinch-zoom}
   .veil:has(.form) .dialog::before{content:"";position:absolute;top:10px;left:50%;width:32px;height:4px;margin-left:-16px;border-radius:var(--r-pill);background:var(--tx3);opacity:.5}
@@ -1783,6 +1783,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .ovwx i{font-style:normal;font-size:var(--fs-3xl);line-height:1}
 .ovwx b{font-size:var(--fs-2xl);font-weight:500;line-height:1}
 .ovtip{margin:-6px 0 0;font-size:var(--fs-s);color:var(--tx2)}
+.ovpl{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;vertical-align:bottom}.ovpl svg{flex:none;width:14px;height:14px}
 .ovs{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:var(--r-md);background:var(--okc)}
 .ovc.warn .ovs{background:var(--warnc)}.ovc.bad .ovs{background:var(--badc)}
 .ovs[data-go]{cursor:pointer}
@@ -1890,3 +1891,17 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 
 .tbi:focus-visible{outline:2px solid var(--p);outline-offset:-4px}
 @media (pointer:coarse){.rng button{min-height:36px}}   /* 平板手指點：時間範圍鈕不要太矮 */
+
+/* ═════════ 毛玻璃標題列：手機每一頁、電腦中間和右邊兩欄 ═════════
+   標題浮在內容上面，內容捲過去時隱約透出來。標題列高度不寫死（文字大小、瀏覽器頂端安全距離都會變），
+   由 app.js 的 tbhSync 量好放在 .scr 的 --tbh，內容的起點留出一樣高，所以列表的位置跟以前一樣 */
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar{position:absolute;top:0;left:0;right:0;background:color-mix(in srgb,var(--s1) 72%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}
+  [data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:color-mix(in srgb,var(--bg) 72%,transparent)}
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+:is(.lscroll,.mscroll,.rscroll){padding-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.pinb{margin-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}   /* 紀錄的置頂狀況條：實色，接在標題列下面 */
+}
+@media (prefers-reduced-transparency:reduce){
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar,[data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
+  [data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--bg)}
+}
