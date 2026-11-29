@@ -1215,7 +1215,8 @@ function slideSel(change){
   }).filter(Boolean) : [];
   change();
   was.forEach(([b0, k, from]) => {
-    const b = b0.isConnected ? b0 : k && document.querySelector(`[data-slide][data-key="${CSS.escape(k)}"]`), on = b && selOf(b);
+    const alive = e => e.isConnected && !(e.closest("[data-scr]") || {})._leaving;   // 換畫面時舊的那一層還留著淡出：要滑的是新畫面裡同一個位置的那一個
+    const b = alive(b0) ? b0 : k && [...document.querySelectorAll(`[data-slide][data-key="${CSS.escape(k)}"]`)].find(alive), on = b && selOf(b);
     if (!from || !on || !b.offsetWidth) return;
     const old = b.querySelector(":scope>.slide"); if (old) { old._stop = 1; old.remove(); }
     const to0 = boxIn(b, on, z);
@@ -4652,8 +4653,8 @@ function busy(btn){
   }
   const svg = btn.querySelector("svg");
   if (!svg) return () => {};
-  const an = svg.animate([{transform: "rotate(0)"}, {transform: "rotate(360deg)"}], {duration: T.long, iterations: Infinity, easing: EASE});
-  return () => { const ang = angOf(svg); an.cancel(); svg.animate([{transform: `rotate(${ang}deg)`}, {transform: "rotate(360deg)"}], {duration: T.sp, easing: SPRING}); };
+  const an = svg.animate([{transform: "rotate(0)"}, {transform: "rotate(-360deg)"}], {duration: T.long, iterations: Infinity, easing: EASE});   // 轉圈箭頭本來就是逆時針，往逆時針轉才是箭頭指的方向
+  return () => { const ang = angOf(svg) - 360; an.cancel(); svg.animate([{transform: `rotate(${ang}deg)`}, {transform: "rotate(-360deg)"}], {duration: T.sp, easing: SPRING}); };
 }
 /* 手動重新整理（按鈕或下拉） */
 async function refreshNow(btn){
