@@ -1657,9 +1657,18 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 [data-plat="android"] .tbi.on .tbn{font-weight:700}
 [data-plat="android"] .fab{right:16px;bottom:calc(16px + var(--tabh) + env(safe-area-inset-bottom));background:var(--pf);border-radius:var(--r-lg)}
 [data-plat="android"] .pcol .fab{bottom:calc(16px + var(--tabh) + env(safe-area-inset-bottom))}
-/* 設定、主機資訊（ProfileActivity）：整片白色段落，段落之間一條灰帶；段落標題主題色 15 粗，列 50 高、16 字 */
-[data-plat="android"] .rscroll>.lbl{padding:15px 21px 4px;font-size:var(--fs-m2);font-weight:500;border-top-width:12px}
-[data-plat="android"] .rscroll>.group:first-child,[data-plat="android"] .rscroll>.group+.group{border-top-width:12px}
+/* 設定、主機資訊：照 Telegram 的大圓角設計——一塊清單就是一張左右留 16、圓角 26 的卡片，段落標題在卡片外面；列 50 高、16 字 */
+[data-plat="android"] .rscroll{padding:0 0 24px}
+[data-plat="android"] .rscroll>.prof{background:none}
+[data-plat="android"] .rscroll>.lbl{margin:0;padding:24px 32px 7px;border:0;background:none;color:var(--tx3);font-size:var(--fs-s);font-weight:500}
+[data-plat="android"] .rscroll>.lbl:empty{padding:16px 0 0}
+[data-plat="android"] .rscroll>.lbl button{color:var(--p);font-size:var(--fs-s)}
+[data-plat="android"] .rscroll>:is(.group,.cc,.selfsum,.gx){margin:0 16px;border:0;border-radius:var(--r-glass)}
+[data-plat="android"] .rscroll>.group{padding:0}
+[data-plat="android"] .rscroll>.cc,[data-plat="android"] .rscroll>.gx,[data-plat="android"] .rscroll>.prof+.group,[data-plat="android"] .rscroll>.selfsum+.group{margin-top:16px}
+[data-plat="android"] .rscroll>.group:first-child,[data-plat="android"] .rscroll>.group+.group{margin-top:16px}
+[data-plat="android"] .rscroll>.lbl+.group,[data-plat="android"] .rscroll>.lbl+.cc{margin-top:0}
+[data-plat="android"] .rscroll .group:not(.pane)>*+*::before{right:16px}
 [data-plat="android"] .rscroll .li{min-height:50px;padding:6px 21px;gap:24px}
 [data-plat="android"] .rscroll .group:not(.pane)>*+*::before{left:var(--dx,21px)}
 [data-plat="android"] .rscroll .group:not(.pane)>:has(>.ico)+*,[data-plat="android"] .rscroll .group:not(.pane)>*+:has(>.ico){--dx:73px}
