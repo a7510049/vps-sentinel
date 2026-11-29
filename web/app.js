@@ -867,8 +867,7 @@ function pinSec(sv){
 const HOMEN = 5;
 function homeScreen(list){
   const me = list.find(x => !x.node), sv = svcs(me);
-  const acts = `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`
-    + (PLAT === "android" ? `<button class="iconbtn" data-mainmenu title="更多" aria-label="更多">${I("more")}</button>` : "");
+  const acts = `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`;
   const head = `<header class="tbar hhd" data-key="tbar"><div class="hbr"><small>SENTINEL</small><b>哨站</b></div><span class="tba">${acts}</span></header>`;
   const sec = (k, t, btn = "") => `<div class="hsec" data-key="hs:${k}"><h2>${t}</h2>${btn}</div>`;
   const shown = byOrder(list).slice(0, HOMEN);
