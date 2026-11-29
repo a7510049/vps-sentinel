@@ -396,6 +396,12 @@ function chart(id, series, o={}){
 }
 let RANGE = ["30m","24h","7d"].includes(store("vps-range")) ? store("vps-range") : "30m";
 const HCACHE = {}, SHOWN = {};
+let RGDRAW = 0;                                   // 剛切換時間範圍：新的圖都到了就從左邊畫一次（還在讀取時不畫舊的；超過 8 秒放棄）
+function rgDraw(){
+  if (Date.now() - RGDRAW > 8000) { RGDRAW = 0; return; }
+  if (RANGE !== "30m" && Object.values(HCACHE).some(c => c.loading)) return;
+  RGDRAW = 0; GM.draw($("#app"));
+}
 function rangeSeg(){
   return `<span class="rng" data-slide style="--k:${["30m","24h","7d"].indexOf(RANGE)}">${[["30m","30分"],["24h","24時"],["7d","7天"]].map(([v,l])=>`<button class="${RANGE===v?"on":""}" data-range="${v}">${l}</button>`).join("")}</span>`;
 }
@@ -2290,6 +2296,7 @@ function render(list){
   list.forEach(s => { const was = lvBefore.get(keyOf(s)), now = s.online ? lvOf(s) : "bad";
     if (was && was !== now) document.querySelectorAll(`[data-key="r:${CSS.escape(keyOf(s))}"]`).forEach(el => GM.ping(el, now)); });   // 變差亮橘紅、恢復亮綠
   tlStick(tl0); logSelSync();
+  if (RGDRAW) rgDraw();
   if (TIPX) drawTip(...TIPX);
   loadStatus();
 }
@@ -4292,7 +4299,7 @@ async function pageClick(e){
   }
   if (t.closest("[data-addhost]")) return addHostModal();
   const rg = t.closest("[data-range]");
-  if (rg) { if (RANGE !== rg.dataset.range) { RANGE = rg.dataset.range; store("vps-range", RANGE); slideSel(() => render(LIST)); } return; }
+  if (rg) { if (RANGE !== rg.dataset.range) { RANGE = rg.dataset.range; store("vps-range", RANGE); RGDRAW = Date.now(); slideSel(() => render(LIST)); } return; }
   const tf = t.closest("[data-traffic]");
   if (tf) return trafficModal(tf.dataset.traffic, tf.dataset.label);
   if (t.closest("[data-refresh]")) return refreshNow(t.closest("[data-refresh]"));

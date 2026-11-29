@@ -87,8 +87,13 @@ const GM = (() => {
     all(root, ".mbt>i,.wv>i").forEach(e => { if (seen(e)) e.animate([{transform:"scaleX(0)", offset:0}], {duration:dur, delay, easing:C.xenter, fill:"backwards"}); });
     all(root, ".lgn").forEach(e => { if (seen(e)) e.animate([{transform:"rotate(-90deg)", offset:0}], {duration:dur, delay, easing:C.xenter, fill:"backwards"}); });
     all(root, ".lgv").forEach(e => { if (seen(e)) e.animate([{strokeDasharray:"0 100", offset:0}], {duration:dur, delay, easing:C.xenter, fill:"backwards"}); });
+    draw(root, chartAt);
+  }
+  /* 圖表由左往右畫出來（第一次出現、切換 30分／24時／7天；每 5 秒的更新不畫） */
+  function draw(root, delay = 0){
+    if (!ok() || !root) return;
     let k = 0;
-    all(root, "svg.chart").forEach(e => { if (seen(e)) e.animate([{clipPath:"inset(0 100% 0 0)"}, {clipPath:"inset(0 0 0 0)"}], {duration:D.slow + 120, delay:chartAt + (k++) * 80, easing:C.xenter, fill:"backwards"}); });
+    all(root, "svg.chart").forEach(e => { if (seen(e)) e.animate([{clipPath:"inset(0 100% 0 0)"}, {clipPath:"inset(0 0 0 0)"}], {duration:D.slow + 120, delay:delay + (k++) * 80, easing:C.xenter, fill:"backwards"}); });
   }
   const enter = (root, delay = 0) => { const end = rise(root, delay); if (end < 0) return false; fill(root, delay + 60, Math.max(delay + 120, end - D.mid)); return true; };
 
@@ -107,5 +112,5 @@ const GM = (() => {
       x.animate([{strokeDasharray:"1 1", strokeDashoffset:1}, {strokeDasharray:"1 1", strokeDashoffset:0}], {duration:D.mid + 80, delay:delay + i * 60, easing:C.xenter, fill:"backwards"});
     });
   }
-  return {D, C, ok, rise, fill, enter, set, text, ping, stroke};
+  return {D, C, ok, rise, fill, draw, enter, set, text, ping, stroke};
 })();
