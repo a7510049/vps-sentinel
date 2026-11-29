@@ -153,9 +153,7 @@ function tabGo(id){
     const was = STK;
     STK = navNorm([id]); navDerive(); stkSave();
     if (id !== "home" && !st.tb) hPush({tb:1}); else hReplace();
-    navPaint(navDirOf(was, STK));
-    const b = $("#app .tabbar .tbi.on");   // 分頁列是新畫的：選到的那塊底自己撐開（Android 的選取）
-    if (b && PLAT === "android" && canAnim()) try { b.animate([{opacity:0, transform:"scale(.7)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC, pseudoElement:"::before"}); } catch(e) {}
+    slideSel(() => navPaint(navDirOf(was, STK)));   // 分頁列（手機）、側欄（電腦）選到的那塊底左右滑過去
   });
 }
 /* 換了介面（iOS／Android／電腦）、寬窄互換、主機變少：位置整理一次，改寫現在這一筆 */
