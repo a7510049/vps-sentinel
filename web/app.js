@@ -274,12 +274,12 @@ function quoteOf(h){
 }
 
 /* ═════════ 天氣：問候旁邊顯示目前位置的天氣和小提醒 ═════════ */
-// 位置用瀏覽器定位（只取到小數點後 2 位，約 1 公里），天氣問 Open-Meteo（免費、不用帳號）。
+// 位置用瀏覽器定位（只取到小數點後 2 位，約 1 公里）；天氣問 Open-Meteo、縣市名稱問 BigDataCloud 的反查地名，都是免費、不用帳號，同一個位置的縣市只問一次。
 // 不給定位、抓不到或網路不通，就安靜地不顯示；位置記 6 小時、天氣記 30 分鐘，不會每次打開都問。
 const WXK = "vps-wx";
 let WX = null, wxTimer = 0;
 const wxMem = () => { try { return JSON.parse(store(WXK) || "{}"); } catch(e) { return {}; } };
-const WXV = 2;                                   // 提醒的寫法改過：舊版存的天氣不用，重新抓
+const WXV = 3;                                   // 加了縣市、提醒的寫法改過：舊版存的天氣不用，重新抓
 (() => { const m = wxMem(); if (m.data && m.data.v === WXV && Date.now() - m.dt < 3 * 3600e3) WX = m.data; })();
 function wxWord(c, day){
   const W = [[0, day ? "☀️" : "🌙", "晴朗"], [1, day ? "🌤️" : "🌙", "大致晴朗"], [2, "⛅", "多雲"], [3, "☁️", "陰天"], [48, "🌫️", "有霧"],
@@ -307,6 +307,15 @@ function wxTip(d){
   if (hi - lo >= 10) return "早晚溫差大，帶件外套";
   return `今天 ${lo}–${hi}°，適合出門`;              // 沒有要特別注意的：至少給今天的溫度範圍
 }
+/* 縣市：用同一組座標（小數點後 2 位）問免費的反查地名服務，取第一層行政區（台灣是縣市、日本是都道府縣、美國是州）；查不到就不顯示 */
+async function wxPlace(lat, lon){
+  try {
+    const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=zh-Hant`, {signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined});
+    if (!r.ok) return "";
+    const d = await r.json();
+    return String(d.principalSubdivision || d.city || d.countryName || "").slice(0, 24);
+  } catch(e) { return ""; }
+}
 function wxRun(){
   clearTimeout(wxTimer);
   if (!PREF.show.weather || !navigator.geolocation) return;
@@ -321,8 +330,9 @@ function wxRun(){
       const r = await fetch("https://api.open-meteo.com/v1/forecast?" + q, {signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined});
       if (!r.ok) return;
       const d = await r.json(), c = d.current, [, icon, word] = wxWord(c.weather_code, c.is_day);
-      WX = {icon, word, t: Math.round(c.temperature_2m), tip: wxTip(d), v: WXV};
-      store(WXK, JSON.stringify({lat, lon, at: m.lat === lat && m.lon === lon && m.at ? m.at : now, data: WX, dt: Date.now()}));
+      const place = (m.lat === lat && m.lon === lon && m.place) || await wxPlace(lat, lon);   // 同一個位置已經查過就不再問
+      WX = {icon, word, t: Math.round(c.temperature_2m), tip: wxTip(d), place, v: WXV};
+      store(WXK, JSON.stringify({lat, lon, place, at: m.lat === lat && m.lon === lon && m.at ? m.at : now, data: WX, dt: Date.now()}));
       if (LIST.length) render(LIST);
     } catch(e) {}
   };
@@ -821,7 +831,7 @@ function homeCard(list){
   return `<section class="ovc ${lv}" data-key="ovc">`
     + `<div class="ovh"><span class="ovg"><b data-x>${hi.hi}</b><small data-x>${hi.date}</small></span>`
     + (wx ? `<span class="ovwx" data-key="ovwx"><i aria-hidden="true">${wx.icon}</i><b class="num" data-x>${wx.t}°</b></span>` : "") + `</div>`
-    + (wx ? `<p class="ovtip" data-key="ovtip" data-x>${esc(wx.word)}${wx.tip ? `・${esc(wx.tip)}` : ""}</p>` : "")
+    + (wx ? `<p class="ovtip" data-key="ovtip" data-x>${wx.place ? `<span class="ovpl">${I("mpin")}${esc(wx.place)}</span>・` : ""}${esc(wx.word)}${wx.tip ? `・${esc(wx.tip)}` : ""}</p>` : "")
     + `<div class="ovs" data-key="ovs"${go}><i class="hld"></i><span class="hlt"><b data-x>${t}</b>${sub ? `<small data-x>${esc(sub)}</small>` : ""}</span>`
     + `<span class="hlr"><b class="num" data-x>${LOST ? "—" : on}<em>／${n}</em></b><small>台在線</small></span>${first ? CHEV : ""}</div>`
     + `<div class="ovkk">${tile("d", "down", "下載", rate(rx), `上傳 ${rate(tx)}`)}${tr.length ? tile("m", "month", "本月流量", size(used), pj ? `預估 ${size(pj)}` : "　") : ""}${ua != null ? tile("u", "trend", "可用率", upPct(ua), "近 30 天") : ""}</div>`
@@ -866,19 +876,22 @@ function pinUp(id){
   if (i > 0) { [cur[i - 1], cur[i]] = [cur[i], cur[i - 1]]; PINS = cur; store("vs-pins", JSON.stringify(cur)); render(LIST); }
 }
 function pinSec(sv){
-  const pins = pinsOf(sv), get = id => sv.find(x => x.id === id);
   const head = `<div class="hsec" data-key="hs:pin"><h2>常用工具</h2><button class="hsb" data-pinedit aria-pressed="${PINED}">${PINED ? "完成" : "編輯"}</button></div>`;
+  return head + `<div class="pinbody" data-key="pinbody" data-keyed>${pinBody(sv)}</div>`;   // 圖示格子和編輯清單包在同一塊：按「編輯」「完成」時整塊換內容（高度平滑變化、新的淡入）
+}
+function pinBody(sv){
+  const pins = pinsOf(sv), get = id => sv.find(x => x.id === id);
   if (PINED) {
     const full = pins.length >= PINMAX;
     const row = x => { const i = pins.indexOf(x.id), on = i >= 0;
       return `<div class="pinr" data-key="pe:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><label class="lab" for="pin-${x.id}">${x.t}${on ? `<small>第 ${i + 1} 個</small>` : ""}</label>`
         + (on && i > 0 ? `<button class="iconbtn" data-pinup="${x.id}" title="往前移" aria-label="${x.t} 往前移">${I("up")}</button>` : "")
         + `<input type="checkbox" class="tog" id="pin-${x.id}" data-pinsv="${x.id}" aria-label="把 ${x.t} 放進常用工具"${on ? " checked" : full ? " disabled" : ""}></div>`; };
-    return head + `<div class="pinl" data-key="pinl" data-keyed>${[...pins.map(get), ...sv.filter(x => !pins.includes(x.id))].map(row).join("")}</div>`
+    return `<div class="pinl" data-key="pinl" data-keyed>${[...pins.map(get), ...sv.filter(x => !pins.includes(x.id))].map(row).join("")}</div>`
       + `<p class="hnote" data-key="pinn">${full ? `已放滿 ${PINMAX} 個，先關掉一個再換` : `最多 ${PINMAX} 個`}</p>`;
   }
   const q = x => `<${x.tag} class="qk" ${x.attrs} data-key="q:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="qkn">${x.t}</span></${x.tag}>`;
-  return head + (pins.length ? `<div class="qgrid" data-key="qg" data-keyed>${pins.map(get).map(q).join("")}</div>` : `<p class="hnote" data-key="pinn">按「編輯」把常用的工具放這裡</p>`);
+  return (pins.length ? `<div class="qgrid" data-key="qg" data-keyed>${pins.map(get).map(q).join("")}</div>` : `<p class="hnote" data-key="pinn">按「編輯」把常用的工具放這裡</p>`);
 }
 /* ── 首頁（總覽）：總覽卡（問候、天氣、連線、重點數字、心情小語）、常用工具、所有工具；右上新增主機（主機列表在「主機」分頁） ── */
 function homeScreen(list){
@@ -3573,7 +3586,8 @@ function dlModal(node, name){
           <small>被網站擋住時才會用到；建議使用備用帳號；不同網站可分開貼上</small>
           <div class="dlnew"><button type="button" class="ubtn sm ghost" data-ckdel>清除</button><button type="button" class="ubtn sm" data-cksave>儲存</button></div></div></div></div>
     </div>`;
-  $("#layer").appendChild(v);
+  /* 資料很快讀到就一次帶著內容開出來（不先開空視窗再一塊一塊冒出來，那樣會彈一下）；讀得慢（250 毫秒）才先開 */
+  const mount = () => { if (v.isConnected || v._d) return; $("#layer").appendChild(v); if (!matchMedia("(hover:none)").matches) setTimeout(() => inp.focus(), 60); };   // 手機不自動跳出鍵盤
   const inp = v.querySelector("input"), msg = v.querySelector(".msg"), go = v.querySelector("[data-go]"), list = v.querySelector(".dllist"), room = v.querySelector(".dlroom");
   const bar = v.querySelector(".dlbar"), sum = v.querySelector(".dlsum"), clean = v.querySelector("[data-dlclean]"), empty = v.querySelector(".dlempty");
   const call = body => pkCall("/api/download" + (node ? "?node=" + encodeURIComponent(node) : ""), body, 1).catch(err => ({message:err.message}));
@@ -3614,7 +3628,7 @@ function dlModal(node, name){
       }
       const now = [...list.children].filter(x => !x._leaving);
       if (now[i] !== r) list.insertBefore(r, now[i] || null);
-      if (r._new) { r._new = 0; if (canAnim()) enterBlock(r, 0); }
+      if (r._new) { r._new = 0; if (canAnim() && v.isConnected) enterBlock(r, 0); }
       const set = (el, t) => { if (el.textContent !== t) el.textContent = t; };
       set(r.querySelector("b"), j.name || j.label || "檔案");
       const fk = dlKind(j.name || j.url || ""), ki = r.querySelector(".dlk");
@@ -3633,6 +3647,7 @@ function dlModal(node, name){
     [...list.children].forEach(r => { if (!seen.has(r.dataset.id) && !r._leaving) { r._leaving = 1; canAnim() ? leaveBlock(r) : r.remove(); } });
     clearTimeout(timer);
     if (!v._d) timer = setTimeout(load, d.list.some(j => j.st === "run" || j.st === "wait") ? 1000 : 5000);
+    mount();
   };
   const load = async () => { const d = await call({action:"list"}); if (!v._d) { if (d.list) draw(d); else { say(d.message || d.error || "讀取失敗", 1); timer = setTimeout(load, 5000); } } };
   return new Promise(res => {
@@ -3684,9 +3699,8 @@ function dlModal(node, name){
       if (!d.ok) say(d.message || "沒有成功", 1);
       draw(d);
     });
-    if (TOOLCACHE[ck]) draw(TOOLCACHE[ck]);
+    if (TOOLCACHE[ck]) draw(TOOLCACHE[ck]); else setTimeout(mount, 250);
     load();
-    if (!matchMedia("(hover:none)").matches) setTimeout(() => inp.focus(), 60);   // 手機不自動跳出鍵盤
   });
 }
 async function addHostModal(){
@@ -4269,7 +4283,15 @@ async function pageClick(e){
   if (tb) { if ($("#fly") && !tb.closest("#fly")) flyClose(); return ROOTS.includes(tb.dataset.tab) ? tabGo(tb.dataset.tab) : setTab(tb.dataset.tab); }   // iOS、Android 的分頁列（機場起降開著時先關掉）
   if (t.closest("[data-settings]")) return navGo("set");
   if (t.closest("[data-back],[data-navback]")) { const nb = t.closest("[data-navback]"); return navBack(nb && nb.dataset.navback); }
-  if (t.closest("[data-pinedit]")) { PINED = !PINED; return render(LIST); }
+  const pinEd = t.closest("[data-pinedit]");
+  if (pinEd) {
+    PINED = !PINED;
+    const w = $('#app [data-key="pinbody"]'), me = LIST.find(x => !x.node);
+    if (!w || !me || !canAnim()) return render(LIST);
+    pinEd.setAttribute("aria-pressed", PINED); txt(pinEd, PINED ? "完成" : "編輯");   // 不整頁重畫：只換這一塊（swapHTML 會讓高度平滑變化、新的淡入）
+    swapHTML(w, pinBody(svcs(me))); fbMark(w);
+    return;
+  }
   const pu = t.closest("[data-pinup]");
   if (pu) return pinUp(pu.dataset.pinup);
   if (t.closest("[data-logmenu]")) { const b = t.closest("[data-logmenu]"); if (window._menu && window._menu._by === b) return closeMenu(); return logMenu(b); }
@@ -4702,6 +4724,8 @@ async function refreshNow(btn){
     if (!on) return; on = false;
     if (!IOSW) removeEventListener("touchmove", onMove); removeEventListener("touchend", onEnd); removeEventListener("touchcancel", snap);
   };
+  /* 手指按的位置往上、視窗裡面有沒有自己會上下捲的區塊（例如擋廣告的清單）：它沒捲到最上面時，往下滑是在捲它，不是在拉視窗 */
+  const inner = (t, dl) => { for (let e = t; e && e !== dl; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e; return null; };
   const snap = () => {
     unbind();
     if (!d) return; const {dl, dy, on:drag} = d; d = null;
@@ -4712,7 +4736,7 @@ async function refreshNow(btn){
   const onMove = e => {
     if (!d) return unbind();
     d.dy = (e.touches[0].clientY - d.y0) / ZM();
-    if (!d.on && (d.dy < 0 || d.dl.scrollTop > 0)) { d = null; return unbind(); }      // 往上滑：是要捲動內容
+    if (!d.on && (d.dy < 0 || d.dl.scrollTop > 0 || (d.sc && d.sc.scrollTop > 0))) { d = null; return unbind(); }      // 往上滑：是要捲動內容
     if (d.dy > 6) d.on = true;
     if (d.on) { if (e.cancelable) e.preventDefault(); d.dl.style.transform = `translateY(${Math.max(0, d.dy)}px)`; }
   };
@@ -4727,7 +4751,9 @@ async function refreshNow(btn){
   L.addEventListener("touchstart", e => {
     const dl = e.target.closest("#layer .veil .dialog"), v = dl && dl.parentNode;
     if (!SHEET.matches || !dl || dl.scrollTop > 0 || !dl.querySelector(".form") || v.classList.contains("closing") || e.target.closest("input,textarea,select")) return;
-    d = {dl, v, y0:e.touches[0].clientY, t0:performance.now(), dy:0, on:false}; on = true;
+    const sc = inner(e.target, dl);
+    if (sc && sc.scrollTop > 0) return;                                   // 裡面的清單已經捲下去了：這次往下滑是捲清單
+    d = {dl, v, sc, y0:e.touches[0].clientY, t0:performance.now(), dy:0, on:false}; on = true;
     if (!IOSW) addEventListener("touchmove", onMove, {passive:false});
     addEventListener("touchend", onEnd, {passive:true});
     addEventListener("touchcancel", snap, {passive:true});

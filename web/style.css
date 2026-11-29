@@ -969,7 +969,7 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 /* 手機：要填東西的視窗從下面滑上來（上面有拉桿，往下拉就關掉；減速滑入避免彈簧過衝在底邊露縫） */
 @media (max-width:599px){
   .dialog .btns>.ubtn:only-child{flex:1}
-  .veil:has(.form){align-items:flex-end;padding:max(48px,calc(env(safe-area-inset-top) + 8px)) 0 0}   /* 有動態島的 iPhone 從主畫面打開：拉桿不要落在狀態列裡 */
+  .veil:has(.form){align-items:flex-end;overflow:clip;padding:max(48px,calc(env(safe-area-inset-top) + 8px)) 0 0}   /* 裁掉滑出版面的部分：iPhone Safari 底部浮動工具列那一帶不會再畫到滑走的面板（往下拉關掉時殘留閃一下） */   /* 有動態島的 iPhone 從主畫面打開：拉桿不要落在狀態列裡 */
   .veil:has(.form) .dialog{max-width:none;max-height:calc((100dvh - max(48px,calc(env(safe-area-inset-top) + 8px))) / var(--zoom));border-radius:var(--r-xl) var(--r-xl) 0 0;border-bottom:0;
     padding:30px 20px calc(env(safe-area-inset-bottom) + 20px);animation:sheetIn var(--t-mid) var(--dec) backwards;touch-action:pan-y pinch-zoom}
   .veil:has(.form) .dialog::before{content:"";position:absolute;top:10px;left:50%;width:32px;height:4px;margin-left:-16px;border-radius:var(--r-pill);background:var(--tx3);opacity:.5}
@@ -1783,6 +1783,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .ovwx i{font-style:normal;font-size:var(--fs-3xl);line-height:1}
 .ovwx b{font-size:var(--fs-2xl);font-weight:500;line-height:1}
 .ovtip{margin:-6px 0 0;font-size:var(--fs-s);color:var(--tx2)}
+.ovpl{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;vertical-align:bottom}.ovpl svg{flex:none;width:14px;height:14px}
 .ovs{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:var(--r-md);background:var(--okc)}
 .ovc.warn .ovs{background:var(--warnc)}.ovc.bad .ovs{background:var(--badc)}
 .ovs[data-go]{cursor:pointer}

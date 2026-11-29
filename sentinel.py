@@ -4549,7 +4549,7 @@ def html_csp(data):
         if len(HTML_CSP) > 8:
             HTML_CSP.clear()
         HTML_CSP[key] = ("; default-src 'self'; script-src 'self' " + hs + "; style-src 'self' 'unsafe-inline'"
-                         "; img-src 'self' data: blob: https:; connect-src 'self' https://api.open-meteo.com"
+                         "; img-src 'self' data: blob: https:; connect-src 'self' https://api.open-meteo.com https://api.bigdatacloud.net"
                          "; font-src 'self' data:; object-src 'none'; base-uri 'none'")
     return HTML_CSP[key]
 
