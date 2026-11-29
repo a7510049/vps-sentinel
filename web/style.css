@@ -22,6 +22,7 @@
   --blur-bar:blur(12px) saturate(180%);
   --blur-menu:blur(10px);
   --blur-toast:blur(8px);
+  --blur-dialog:blur(20px) saturate(160%);
   /* 陰影：island 0 1px 4px #0000000D、pane 0 1px 5px -1px rgba(0,0,0,.21)、選單 0 .25rem .5rem .125rem（telegram-tt） */
   --sh-1:0 1px 4px 0 rgba(0,0,0,.05);
   --sh-2:0 1px 5px -1px rgba(0,0,0,.21);
@@ -957,7 +958,7 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 
 /* ═════════ 對話框 ═════════ */
 .veil{position:fixed;inset:0;z-index:var(--z-veil);display:flex;align-items:center;justify-content:center;padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom));touch-action:none}
-/* 只有後面那層暗色淡入淡出；視窗本身不跟著變透明（面板關掉時是整片滑下去，不是化開） */
+/* 後面那層暗色淡入淡出；視窗本身落下來＋淡入，關掉時往下一點淡出 */
 .veil::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--scrim);animation:fadeIn var(--t-fast) var(--dec) backwards}
 .veil.closing{pointer-events:none}
 .veil.closing::before{animation:fadeOut var(--t-fast) var(--ease) forwards}   /* 要在 360ms 移除前跑完 */
@@ -966,19 +967,8 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
   --card:var(--s2);--chip:var(--s2);--cs:0 0 0 0 transparent;--cseg:none}
 .closing .dialog{animation:dlgout var(--t-fast) var(--std) forwards}
 @keyframes dlgin{from{opacity:0;transform:translate3d(0,-16px,0)}}
-/* 手機：要填東西的視窗從下面滑上來（上面有拉桿，往下拉就關掉；減速滑入避免彈簧過衝在底邊露縫） */
-@media (max-width:599px){
-  .dialog .btns>.ubtn:only-child{flex:1}
-  .veil:has(.form){align-items:flex-end;overflow:clip;padding:max(48px,calc(env(safe-area-inset-top) + 8px)) 0 0}   /* 裁掉滑出版面的部分：iPhone Safari 底部浮動工具列那一帶不會再畫到滑走的面板（往下拉關掉時殘留閃一下） */   /* 有動態島的 iPhone 從主畫面打開：拉桿不要落在狀態列裡 */
-  .veil:has(.form) .dialog{max-width:none;max-height:calc((100dvh - max(48px,calc(env(safe-area-inset-top) + 8px))) / var(--zoom));border-radius:var(--r-xl) var(--r-xl) 0 0;border-bottom:0;
-    padding:30px 20px calc(env(safe-area-inset-bottom) + 20px);animation:sheetIn var(--t-mid) var(--dec) backwards;touch-action:pan-y pinch-zoom}
-  .veil:has(.form) .dialog::before{content:"";position:absolute;top:10px;left:50%;width:32px;height:4px;margin-left:-16px;border-radius:var(--r-pill);background:var(--tx3);opacity:.5}
-  .veil:has(.form) .dialog{position:relative}
-  .veil.closing:has(.form) .dialog{animation:sheetOut var(--t-fast) var(--exit) forwards}
-  .veil.closing.flung:has(.form) .dialog{animation-timing-function:var(--dec)}   /* 往下拉放手：順著手指的速度滑走，不會先停一下 */
-}
-@keyframes sheetIn{from{transform:translate3d(0,100%,0)}}
-@keyframes sheetOut{to{transform:translate3d(0,100%,0)}}
+/* 手機：只剩一顆鈕就撐滿整排 */
+@media (max-width:599px){.dialog .btns>.ubtn:only-child{flex:1}}
 @keyframes dlgout{to{opacity:0;transform:translate3d(0,16px,0)}}
 .dialog .ico.big{margin:0 auto 14px}
 .dialog h3{font-size:var(--fs-xl);font-weight:500;line-height:1.3}
@@ -1068,7 +1058,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .dlempty .ubtn{margin-top:8px}
 @keyframes indet{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
 .track.indet .fill{width:35%;animation:indet 1.4s ease-in-out infinite}
-@media (max-width:599px){.veil:has(.form) .dialog.tdlg{padding:26px 16px calc(env(safe-area-inset-bottom) + 18px)}}
+@media (max-width:599px){.dialog.tdlg{padding:24px 16px}}
 /* 遠端下載 */
 .dld{max-width:540px}
 .dlnew{display:flex;gap:8px;align-items:center}
@@ -1322,15 +1312,13 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
   .fmini,.rbox .rfull,.frtop .icbtn,.frzm .icbtn,.frchips{-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}
   .dialog .frcard,.frcard,.frlist{-webkit-backdrop-filter:var(--blur-menu);backdrop-filter:var(--blur-menu)}
 }
-/* 毛玻璃標題列：手機進到裡面的頁面、電腦右邊那一欄。標題浮在內容上面，內容捲過去時隱約透出來；高度固定（一般高度加上瀏覽器頂端的安全距離），內容的起點留出同樣的高度，所以列表的位置跟以前一樣 */
+/* 彈出的對話框（所有 .dialog：確認視窗、工具視窗、進度視窗）：半透明加模糊，後面的畫面隱約透出來；底色跟選單同一個 --menu-bg（深淺模式各自調好） */
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  :is(.dash.m .scr:not(.root),.dcol .scr)>.tbar{position:absolute;top:0;left:0;right:0;height:calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1));background:color-mix(in srgb,var(--s1) 72%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar);box-shadow:0 1px 0 var(--line)}
-  :is(.dash.m .scr:not(.root),.dcol .scr)>.tbar~:is(.lscroll,.mscroll,.rscroll){padding-top:calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1))}
+  .dialog{background:var(--menu-bg);-webkit-backdrop-filter:var(--blur-dialog);backdrop-filter:var(--blur-dialog)}
 }
 @media (prefers-reduced-transparency:reduce){
   [data-mode]{--menu-bg:var(--s1);--inv:var(--tx)}
-  .fmini,.rbox .rfull,.frtop .icbtn,.frzm .icbtn,.frchips,.frcard,.frlist,.lmenu,#ctip,.toast{-webkit-backdrop-filter:none;backdrop-filter:none}
-  :is(.dash.m .scr:not(.root),.dcol .scr)>.tbar{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
+  .fmini,.rbox .rfull,.frtop .icbtn,.frzm .icbtn,.frchips,.frcard,.frlist,.lmenu,#ctip,.toast,.dialog{-webkit-backdrop-filter:none;backdrop-filter:none}
 }
 /* PIN 碼數字鍵盤（web/pin.js）：每次打開數字位置都打亂；圓點顯示打了幾碼 */
 .ppad{display:flex;flex-direction:column;align-items:center;gap:22px;margin:14px auto 0;transition:opacity var(--t-fast) var(--ease)}
@@ -1609,7 +1597,6 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 
    /* 取消在左、動作在右，中間一條線（UIAlertController） */
 
-/* 其他視窗：手機上一律從下面滑上來的面板（圓角 26，上面拉桿） */
 
 /* ── Android（Telegram for Android）── */
 [data-plat="android"]{--tabh:72px; --hh:56px}
@@ -1713,7 +1700,6 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 @media (hover:hover){[data-plat="desktop"] .dialog.dlga .btns .ubtn:hover{background:var(--hov)}}
 [data-plat="desktop"] .dialog.dlga .dx{display:none}
 [data-plat="desktop"] .dialog:not(.dlga){border-radius:var(--r-box)}
-@media (max-width:599px){[data-plat="desktop"] .veil:has(.form) .dialog{border-radius:var(--r-box) var(--r-box) 0 0}}
 /* 選單（defaultPopupMenu）：圓角 8、項目左右 17、上下 8，最窄 156 */
 [data-plat="desktop"] .lmenu{min-width:180px;padding:8px 0;border-radius:var(--r-box)}
 [data-plat="desktop"] .hmenu button{min-height:34px;margin:0;padding:0 17px;gap:16px;border-radius:0;font-size:var(--fs-m);font-weight:400}
@@ -1726,13 +1712,12 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 
 [data-plat="android"] .toasts{bottom:calc(env(safe-area-inset-bottom) + 16px + var(--tabh))}
 /* 要填東西的視窗、工具視窗（全站）
-   Android：從下面滑上來的面板、標題靠左（BottomSheet）；
+   Android：標題靠左；
    電腦：tdesktop 的方塊（BoxContent）：標題靠左、輸入框只有底線（defaultInputField）、按鈕是右下的主題色字 */
 
 [data-plat="android"] .veil:has(.form) .dialog,[data-plat="android"] .dialog.tdlg{text-align:left}
 [data-plat="android"] .veil:has(.form) .dialog>.ico.big{margin:0 0 12px}
 [data-plat="android"] .veil:has(.form) .dialog h3{font-size:var(--fs-xl);font-weight:500}
-@media (max-width:599px){[data-plat="android"] .veil:has(.form) .dialog{border-radius:var(--r-lg) var(--r-lg) 0 0}}
 [data-plat="desktop"] .dialog:not(.dlga,.upd){text-align:left}
 [data-plat="desktop"] .dialog:not(.dlga,.tdlg)>.ico.big{display:none}
 [data-plat="desktop"] .dialog:not(.dlga) h3{font-size:var(--fs-l);font-weight:600}

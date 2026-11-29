@@ -901,7 +901,7 @@ function homeScreen(list){
   const pins = pinsOf(sv);                          // 已經在常用工具的不再列一次
   const sf = sv.filter(x => !pins.includes(x.id));
   const ssec = sf.length ? sec("s", pins.length ? "其他工具" : "所有工具", `<span class="hsn num">${sf.length} 項</span>`) + `<div class="clist slist" data-key="sl" data-keyed>${sf.map(svcRow).join("")}</div>` : "";
-  const body = homeCard(list) + tgBan(list) + pinSec(sv) + ssec;
+  const body = homeCard(list) + tgBan(list) + pinSec(sv) + `<div class="othw" data-key="othw"${PINED ? " hidden" : ""}>${ssec}</div>`;   // 編輯常用工具時，上面已經列出全部工具：下面的「其他工具」收起來（同一個工具不要兩個入口）
   return head + `<div class="lscroll hscr" data-key="hs">${body}</div>`;
 }
 /* ── 主機分頁：連線摘要＋全部主機（有狀況的篩選、新增） ── */
@@ -3049,7 +3049,7 @@ async function newToken(node, label){
 }
 function restart(){ clearTimeout(timer); timer = setTimeout(tick, (PREF.refresh || 5) * 1000); }
 addEventListener("keydown", e => { if (e.key === "Escape") { const v = [...document.querySelectorAll("#layer .veil")].pop(); if (v && v._esc) v._esc(); } });
-/* 對話框：點旁邊、往下滑、Esc 都會關；電腦上右上角一個 ×；要小心的動作（刪除、重開機、換密碼）另外有「取消」鈕。
+/* 對話框：點旁邊、Esc 都會關；電腦上右上角一個 ×；要小心的動作（刪除、重開機、換密碼）另外有「取消」鈕。
    打開時記一筆瀏覽紀錄（nav.js 的 histMark），返回手勢先關最上面的視窗，不會整頁退出；
    鍵盤：焦點放進視窗、Tab 只在視窗裡面轉、關掉後回到打開它的那顆按鈕。 */
 const FINEP = matchMedia("(pointer:fine)");
@@ -4290,6 +4290,7 @@ async function pageClick(e){
     if (!w || !me || !canAnim()) return render(LIST);
     pinEd.setAttribute("aria-pressed", PINED); txt(pinEd, PINED ? "完成" : "編輯");   // 不整頁重畫：只換這一塊（swapHTML 會讓高度平滑變化、新的淡入）
     swapHTML(w, pinBody(svcs(me))); fbMark(w);
+    reveal($('#app [data-key="othw"]'), !PINED);   // 「其他工具」跟著收起來、展開
     return;
   }
   const pu = t.closest("[data-pinup]");
@@ -4478,7 +4479,7 @@ function preloadFlags(list){
 /* 背景讀到的資料（24 小時／7 天的曲線）：等畫面空下來再換上去 */
 async function whenIdle(){ await settle(); if (LIST.length) render(LIST); }
 /* 等介面動畫（收起、展開、移位）播完再更新畫面，最多等 0.9 秒，避免兩邊搶著動 */
-const UIIN = new Set(["slideR", "slideL", "sheetIn", "sheetOut"]);   // 換分頁、換主機、開啟／收合整頁時的 CSS 動畫
+const UIIN = new Set(["slideR", "slideL"]);   // 換分頁、換主機、開啟／收合整頁時的 CSS 動畫
 function uiBusy(){ return document.getAnimations().some(a => (a.id === "ui" || UIIN.has(a.animationName)) && a.playState === "running"); }
 /* 手指還在畫面上、或頁面還在滑：新資料先等一下，滑停了才換上去，捲動時不會卡一下 */
 let SCRT = 0, TOUCH = 0;
@@ -4713,52 +4714,6 @@ async function refreshNow(btn){
     addEventListener("pointerup", end); addEventListener("pointercancel", end);
     if (touch) addEventListener("pointermove", move, {passive:true});
   }, {passive:true});
-})();
-/* 手機：從下面滑上來的面板，從頂端往下拉就關掉（綁在 #layer 且動態掛載 touchmove，平時不干擾全域捲動） */
-(function(){
-  const SHEET = matchMedia("(max-width:599px)"), L = $("#layer");
-  if (!L) return;
-  let d = null, on = false;
-  const IOSW = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);   // iPhone：一開始就掛好（按下才掛的擋不住捲動）
-  const unbind = () => {
-    if (!on) return; on = false;
-    if (!IOSW) removeEventListener("touchmove", onMove); removeEventListener("touchend", onEnd); removeEventListener("touchcancel", snap);
-  };
-  /* 手指按的位置往上、視窗裡面有沒有自己會上下捲的區塊（例如擋廣告的清單）：它沒捲到最上面時，往下滑是在捲它，不是在拉視窗 */
-  const inner = (t, dl) => { for (let e = t; e && e !== dl; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e; return null; };
-  const snap = () => {
-    unbind();
-    if (!d) return; const {dl, dy, on:drag} = d; d = null;
-    if (!drag) return;
-    dl.style.transform = "";
-    if (canAnim() && dy > 0) dl.animate([{transform:`translateY(${dy}px)`}, {transform:"none"}], {duration:T.spf, easing:SPRING_F});
-  };
-  const onMove = e => {
-    if (!d) return unbind();
-    d.dy = (e.touches[0].clientY - d.y0) / ZM();
-    if (!d.on && (d.dy < 0 || d.dl.scrollTop > 0 || (d.sc && d.sc.scrollTop > 0))) { d = null; return unbind(); }      // 往上滑：是要捲動內容
-    if (d.dy > 6) d.on = true;
-    if (d.on) { if (e.cancelable) e.preventDefault(); d.dl.style.transform = `translateY(${Math.max(0, d.dy)}px)`; }
-  };
-  const onEnd = () => {
-    unbind();
-    if (!d) return; const {dl, v, dy, t0, on:drag} = d; d = null;
-    if (!drag) return;
-    if (dy > 110 || dy / (performance.now() - t0) > .6) { if (v._esc) { v.classList.add("flung"); return v._esc(); } }   // 拉得夠遠或甩得夠快：關掉
-    dl.style.transform = "";
-    if (canAnim()) dl.animate([{transform:`translateY(${dy}px)`}, {transform:"none"}], {duration:T.spf, easing:SPRING_F});
-  };
-  L.addEventListener("touchstart", e => {
-    const dl = e.target.closest("#layer .veil .dialog"), v = dl && dl.parentNode;
-    if (!SHEET.matches || !dl || dl.scrollTop > 0 || !dl.querySelector(".form") || v.classList.contains("closing") || e.target.closest("input,textarea,select")) return;
-    const sc = inner(e.target, dl);
-    if (sc && sc.scrollTop > 0) return;                                   // 裡面的清單已經捲下去了：這次往下滑是捲清單
-    d = {dl, v, sc, y0:e.touches[0].clientY, t0:performance.now(), dy:0, on:false}; on = true;
-    if (!IOSW) addEventListener("touchmove", onMove, {passive:false});
-    addEventListener("touchend", onEnd, {passive:true});
-    addEventListener("touchcancel", snap, {passive:true});
-  }, {passive:true});
-  if (IOSW) L.addEventListener("touchmove", e => { if (on) onMove(e); }, {passive:false});
 })();
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden && LIST.length && getTok()) tick(); });   // 登入、還原畫面不要重畫（打到一半的密碼、選好的檔案會不見）
 SHARE ? flyLib().then(() => shareBoot(), () => setTimeout(() => location.reload(), 3000)) : tick();
