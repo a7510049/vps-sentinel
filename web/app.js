@@ -1170,7 +1170,7 @@ let NAVVEL = 0;                                     // 往右滑放開時手指�
   addEventListener("touchstart", e => {
     if (DESK.matches || STK.length < 2 || e.touches.length > 1 || $("#fly") || window._menu || document.querySelector("#layer .veil")) return;
     const t = e.touches[0];
-    if (t.clientX < 16 || e.target.closest("input,textarea,canvas,.cbox,[data-noswipe],.hpick,.sw")) return;
+    if (t.clientX < 16 || e.target.closest("input,textarea,canvas,[data-noswipe],.hpick,.sw")) return;
     const st = $("#app .stage"), cur = st && st.querySelector(":scope>.scr:not(.gone,.under)"); if (!cur) return;
     if (under) under.remove();
     x0 = t.clientX; y0 = t.clientY; t0 = performance.now(); lock = 0; top = cur; under = null;
