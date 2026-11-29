@@ -1376,7 +1376,7 @@ function notesModal(node, name){
     if (init) body.innerHTML = h; else swapHTML(body, h);
   };
   if (D) draw(true);
-  $("#layer").appendChild(v);
+  mountLate(v);
   const call = async b => {
     const r = await api("/api/notes" + q, {method:"POST", headers:{"X-Token":getTok(), "Content-Type":"application/json"}, body:JSON.stringify(b)});
     const x = await r.json().catch(() => ({}));
@@ -1549,7 +1549,7 @@ function albumModal(node, name){
   const goDir = async d => { const x = await run({action:"folders", dir:d}); if (x) { F = x; dir = x.dir; view = "pick"; draw(); } };
   const side = (k, t) => { const s = v.querySelector(`[data-side="${k}"]`); if (s) s.textContent = t; };
   if (D && D.cloud) draw(true);
-  $("#layer").appendChild(v);
+  mountLate(v);
   run({action:"list"}).then(x => { if (!x || v._d) return; if (!x.cloud) { paintHead(); swapHTML(body, `<p class="ntx">這台沒有雲端硬碟</p>`); return; } if (view === "list") draw(); });
   return new Promise(res => {
     const done = () => { if (v._d) return; v._d = 1; v.classList.add("closing"); setTimeout(() => { v.remove(); res(); }, 360); };
@@ -1866,7 +1866,7 @@ function abModal(node, name){
     swapHTML(body, h);
   };
   if (D) draw(true);
-  $("#layer").appendChild(v);
+  mountLate(v);
   const call = async b => {
     const r = await api("/api/adblock" + q, {method:"POST", headers:{"X-Token":getTok(), "Content-Type":"application/json"}, body:JSON.stringify(b)});
     const x = await r.json().catch(() => ({}));
@@ -2576,6 +2576,14 @@ function swapHTML(el, html){
       c.animate([{opacity:0, transform:"translateY(4px)"}, {opacity:1, transform:"none"}], o); }); };
   fade(olds, [...el.children]);
   if (Math.abs(h1 - h0) > 1) el.animate([{height:h0 + "px", overflow:"hidden"}, {height:h1 + "px", overflow:"hidden"}], o);
+}
+/* 工具視窗：資料很快就讀到的話，一次帶著內容開出來（不先開個「讀取中」再整塊換掉，那樣會彈一下）；讀得慢才先開出來顯示「讀取中」 */
+function mountLate(v, ms = 250){
+  const put = () => { if (!v.isConnected) $("#layer").appendChild(v); }, sp = v.querySelector(".abjob");
+  if (!sp || !canAnim()) return put();
+  const mo = new MutationObserver(() => { if (!v.contains(sp)) { mo.disconnect(); clearTimeout(t); put(); } });
+  mo.observe(v, {childList:true, subtree:true});
+  const t = setTimeout(() => { mo.disconnect(); put(); }, ms);
 }
 /* 彈窗分頁切換（每日備份、擋廣告、相簿詳細設定）：同格 1×1 Grid 疊放所有分頁（.dialog 高度永不變動，徹底杜絕 iOS 毛玻璃重繪閃爍），純 GPU 水平滑換，零複製、零重疊、零空白 */
 function slidePane(wrap, nextKey, dir = 1){
@@ -3857,7 +3865,7 @@ function bkModal(node, label){
       <div class="msg"></div>
       <div class="tfootbar"><button type="button" class="ubtn ghost" data-dl${d ? "" : " disabled"}>${I("dl")}下載最新</button><button type="button" class="ubtn" data-run${d ? "" : " disabled"}>立即備份</button></div>
     </div></div>`;
-  $("#layer").appendChild(v);
+  mountLate(v);
   const mbody = v.querySelector(".bkmbody"), msg = v.querySelector(".msg"), runb = v.querySelector("[data-run]"), dlb = v.querySelector("[data-dl]"), mst = v.querySelector(".bkmst");
   const say = (t, c = "") => { msg.className = "msg " + c; sayTo(msg, t); };
   const syncBdg = () => { const [t, c] = bdgOf(d); mst.textContent = t; mst.className = "tbadge bkmst" + (c ? " " + c : ""); };
