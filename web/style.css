@@ -867,7 +867,10 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .tldn svg{width:22px;height:22px}
 .tlup .tldn{opacity:1;transform:none;pointer-events:auto}
 .scr.root .tldn{bottom:calc(var(--tabh) + env(safe-area-inset-bottom) + 12px)}   /* 分頁列蓋在捲動區上面：鈕放在它上方 */
-.fchipbar{display:flex;justify-content:center}
+.fchipbar{flex:none;background:var(--bg);display:flex;gap:8px;padding:8px 12px;overflow-x:auto;scrollbar-width:none}
+.fchipbar::-webkit-scrollbar{display:none}
+.fchipbar>*{flex:none}
+.fchipbar .lfc.on{background:var(--pc);color:var(--on-pc);box-shadow:none}
 .fpill{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px 0 14px;border-radius:var(--r-pill);background:var(--pc);color:var(--on-pc);font-size:var(--fs-m);font-weight:500}
 .fpill svg{width:16px;height:16px}
 /* 紀錄：日期是置中的小膠囊（Telegram 的日期提示，捲動時停在上面），每一筆是泡泡 */
@@ -897,10 +900,11 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .ebn .eh{color:inherit;margin:0}
 .ebt{font-size:var(--fs-l);line-height:1.35;overflow-wrap:anywhere}
 .ebt .emo{font-size:1.05em}
-.ebm{float:right;position:relative;top:7px;margin:0 -2px 0 10px;font-size:var(--fs-xs);color:var(--tx3);white-space:nowrap;line-height:1}
+.ebm{position:absolute;right:10px;bottom:8px;font-size:var(--fs-xs);color:var(--tx3);white-space:nowrap;line-height:1.6}
+.ebs{display:inline-block;visibility:hidden;margin-left:12px;font-size:var(--fs-xs);white-space:nowrap;line-height:1}   /* 時間的看不見分身：留好位子，文字換行時不會壓到右下角的時間 */
 /* 要注意的那幾則：泡泡下面一顆小膠囊（表情＋次數＋哪幾台），時間在同一排右邊 */
 .erw{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:5px}
-.erw .ebm{float:none;top:2px;margin:0 -2px 0 0}
+.erw .ebm{position:static;line-height:1}
 .erx{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 6px 0 9px;border-radius:var(--r-pill);font-size:var(--fs-m)}
 .erx:not(:has(.hst)){padding-right:10px}
 .erx.bad{background:var(--bad);color:var(--on-bad)}
@@ -1884,7 +1888,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
   :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar{position:absolute;top:0;left:0;right:0;background:color-mix(in srgb,var(--s1) 72%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}
   [data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:color-mix(in srgb,var(--bg) 72%,transparent)}
   :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+:is(.lscroll,.mscroll,.rscroll){padding-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.pinb{margin-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}   /* 紀錄的置頂狀況條：實色，接在標題列下面 */
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+:is(.pinb,.fchipbar){margin-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}   /* 紀錄的置頂狀況條：實色，接在標題列下面 */
 }
 @media (prefers-reduced-transparency:reduce){
   :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar,[data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}

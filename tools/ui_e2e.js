@@ -249,7 +249,8 @@ async function phoneFlow(o, engine, plat, url){
     await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p); s = await look(p);
     const y2 = await p.locator(".scr:not(.gone) .mscroll").evaluate(e => e.scrollTop);
     ok("U02", "返回：篩選還在、捲到的位置還在", s.title === "紀錄" && await p.locator(".scr:not(.gone) .fchipbar").isVisible() && Math.abs(y2 - y1) < 40, `${s.title} ${y0}/${y1}→${y2}`);
-    await tap(p, ".scr:not(.gone) [data-logclear]", true); await settle(p);
+    await tap(p, '.scr:not(.gone) .fchipbar [data-logf=""]', true); await settle(p);   // 種類的篩選改成上面一排切換鈕：點「全部」就回到沒篩選
+    ok("U02", "點「全部」：回到沒篩選", await p.locator('.scr:not(.gone) .fchipbar [data-logf=""].on').count() === 1);
     await tap(p, '[data-tab="home"]', true); await settle(p);
   }
   if (want("U03")) {
