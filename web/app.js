@@ -928,8 +928,8 @@ const tsShort = t => { const d = new Date(t * 1000), n = new Date(); return d.to
 function allScreen(list, time){
   const on = list.filter(s => s.online);
   const sub = LOST ? "連線中斷，重試中…" : `${on.length}／${list.length} 台在線`;   // 跟 Telegram 群組一樣只寫在線幾個；天氣移到下面的總覽那排
-  const fl = LOGF || LOGH;
-  const acts = COARSE.matches   // 手機：用系統自己的選擇器（iPhone 的選項清單、安卓的對話框）；電腦照舊用網頁選單
+  const fl = LOGH;   // 右上角只挑「哪一台」；種類用下面那排切換鈕
+  const acts = LIST.length < 2 ? "" : COARSE.matches   // 手機：用系統自己的選擇器（iPhone 的選項清單、安卓的對話框）；電腦照舊用網頁選單
     ? `<label class="iconbtn natsel${fl ? " act" : ""}" title="篩選紀錄">${I("filter")}<select data-logsel data-keep aria-label="篩選紀錄"></select></label>`
     : `<button class="iconbtn${fl ? " act" : ""}" data-logmenu title="篩選紀錄">${I("filter")}</button>`;
   const head = topbar({lead:"", title:"紀錄", sub, acts});
@@ -947,11 +947,10 @@ function logSelSync(){
   document.querySelectorAll("#app select[data-logsel]").forEach(sel => {
     if (sel === document.activeElement) return;
     const o = (v, l) => `<option value="${esc(v)}">${esc(l)}</option>`;
-    const html = `<optgroup label="種類">${Object.keys(LOGL).map(k => o("f:" + k, LOGL[k])).join("")}</optgroup>`
-      + (LIST.length > 1 ? `<optgroup label="主機">${o("h:", "全部主機")}${LIST.map(x => o("h:" + keyOf(x), x.name)).join("")}</optgroup>` : "");
+    const html = o("h:", "全部主機") + LIST.map(x => o("h:" + keyOf(x), x.name)).join("");
     if (sel._h !== html) { sel._h = html; sel.innerHTML = html; }
-    sel.value = LOGH ? "h:" + LOGH : "f:" + LOGF;
-    if (!sel._on) { sel._on = 1; sel.addEventListener("change", () => { const v = sel.value; if (v[0] === "h") LOGH = v.slice(2); else LOGF = v.slice(2); sel.blur(); render(LIST); }); }
+    sel.value = "h:" + LOGH;
+    if (!sel._on) { sel._on = 1; sel.addEventListener("change", () => { const v = sel.value; LOGH = v.slice(2); sel.blur(); render(LIST); }); }
   });
 }
 /* 紀錄捲動：第一次打開停在最下面（最新的）；本來就在最下面的，新的進來跟著到底；不在最下面時右下角出現「↓」 */
@@ -1005,8 +1004,7 @@ function logMenu(btn){
   closeMenu();
   const it = (a, v, on, l) => `<button ${a}="${esc(v)}"${on ? ` class="on"` : ""}>${on ? I("check") : `<span class="ckh"></span>`}<span>${l}</span></button>`;
   const m = document.createElement("div"); m.className = "lmenu hmenu hlist";
-  m.innerHTML = Object.keys(LOGL).map(k => it("data-logf", k, LOGF === k, LOGL[k])).join("")
-    + (LIST.length > 1 ? `<i class="msep"></i>` + it("data-logh", "", !LOGH, "全部主機") + LIST.map(x => it("data-logh", keyOf(x), LOGH === keyOf(x), esc(x.name))).join("") : "");
+  m.innerHTML = it("data-logh", "", !LOGH, "全部主機") + LIST.map(x => it("data-logh", keyOf(x), LOGH === keyOf(x), esc(x.name))).join("");
   document.body.appendChild(m);
   placeMenu(m, btn, r => r.right - m.offsetWidth);
   menuIn(m); window._menu = m; window._menu._by = btn; histMark(m);
