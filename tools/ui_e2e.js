@@ -237,8 +237,8 @@ async function phoneFlow(o, engine, plat, url){
   }
   if (want("U02") && plat !== "desktop") {
     await tap(p, '[data-tab="all"]', true); await settle(p);
-    await p.locator(".scr:not(.gone) select[data-logsel]").selectOption("f:bad"); await settle(p);   // 手機是系統選擇器：系統畫面測不到，直接選
-    ok("U02", "紀錄篩選（系統選擇器）選「有狀況」", await p.locator(".scr:not(.gone) .fchipbar").isVisible());
+    await tap(p, '.scr:not(.gone) .fchipbar [data-logf="bad"]', true); await settle(p);   // 種類用上面一排切換鈕（右上角的系統選擇器只挑哪一台）
+    ok("U02", "紀錄篩選：點「有狀況」", await p.locator('.scr:not(.gone) .fchipbar [data-logf="bad"].on').count() === 1);
     const sc = p.locator(".scr:not(.gone) .mscroll");
     await sc.evaluate(e => e.scrollTo(0, 300)); await p.waitForTimeout(250);
     const y0 = await sc.evaluate(e => e.scrollTop);

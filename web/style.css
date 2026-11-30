@@ -867,7 +867,7 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .tldn svg{width:22px;height:22px}
 .tlup .tldn{opacity:1;transform:none;pointer-events:auto}
 .scr.root .tldn{bottom:calc(var(--tabh) + env(safe-area-inset-bottom) + 12px)}   /* 分頁列蓋在捲動區上面：鈕放在它上方 */
-.fchipbar{flex:none;background:var(--bg);display:flex;gap:8px;padding:8px 12px;overflow-x:auto;scrollbar-width:none}
+.fchipbar{flex:none;background:var(--s1);display:flex;gap:8px;padding:8px 12px;overflow-x:auto;scrollbar-width:none}
 .fchipbar::-webkit-scrollbar{display:none}
 .fchipbar>*{flex:none}
 .fchipbar .lfc.on{background:var(--pc);color:var(--on-pc);box-shadow:none}
@@ -1888,7 +1888,10 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
   :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar{position:absolute;top:0;left:0;right:0;background:color-mix(in srgb,var(--s1) 72%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}
   [data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:color-mix(in srgb,var(--bg) 72%,transparent)}
   :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+:is(.lscroll,.mscroll,.rscroll){padding-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+:is(.pinb,.fchipbar){margin-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}   /* 紀錄的置頂狀況條：實色，接在標題列下面 */
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.pinb{margin-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}   /* 紀錄的置頂狀況條：實色，接在標題列下面 */
+  /* 紀錄上面的種類切換鈕：跟標題列同一塊毛玻璃（置頂狀況條在的時候改接在它下面、實色） */
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.fchipbar{position:absolute;top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)));left:0;right:0;z-index:1;background:color-mix(in srgb,var(--s1) 72%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.fchipbar+.mscroll{padding-top:calc(var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1))) + 48px)}
 }
 @media (prefers-reduced-transparency:reduce){
   :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar,[data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
