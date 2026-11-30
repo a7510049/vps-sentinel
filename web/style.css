@@ -870,6 +870,7 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .fchipbar{flex:none;background:var(--s1);display:flex;gap:8px;padding:8px 12px;overflow-x:auto;scrollbar-width:none}
 .fchipbar::-webkit-scrollbar{display:none}
 .fchipbar>*{flex:none}
+.fchipbar .lfc{padding:0 14px;justify-content:center}   /* 純文字的鈕：左右一樣寬，字才在正中間（原本的內距是留給前面的圖示） */
 .fchipbar .lfc.on{background:var(--pc);color:var(--on-pc);box-shadow:none}
 .fpill{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px 0 14px;border-radius:var(--r-pill);background:var(--pc);color:var(--on-pc);font-size:var(--fs-m);font-weight:500}
 .fpill svg{width:16px;height:16px}
