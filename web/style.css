@@ -1890,10 +1890,10 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
   [data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:color-mix(in srgb,var(--bg) 72%,transparent)}
   :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+:is(.lscroll,.mscroll,.rscroll){padding-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}
   :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.pinb{margin-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}   /* 紀錄的置頂狀況條：實色，接在標題列下面 */
-  /* 紀錄上面的種類切換鈕：跟標題列同一塊毛玻璃（置頂狀況條在的時候改接在它下面、實色） */
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar:has(+.fchipbar){box-shadow:none}   /* 標題列跟下面的切換鈕是同一塊玻璃：中間不畫線，線畫在切換鈕的下面 */
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.fchipbar{position:absolute;top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)));left:0;right:0;z-index:1;background:color-mix(in srgb,var(--s1) 72%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar);box-shadow:0 1px 0 var(--line)}
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.fchipbar+.mscroll{padding-top:calc(var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1))) + 48px)}
+  /* 紀錄上面的種類切換鈕：標題列自己長高 48 讓出位子，切換鈕疊在那塊上面；整塊是同一片玻璃，不會有縫（兩片玻璃接在一起，邊緣會透出一條縫） */
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar:has(+.fchipbar){padding-bottom:48px;min-height:calc(var(--hh) + 48px)}
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.fchipbar{position:absolute;top:calc(var(--tbh,0px) - 48px);left:0;right:0;z-index:var(--z-bar);background:none}
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.fchipbar+.mscroll{padding-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}
 }
 @media (prefers-reduced-transparency:reduce){
   :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar,[data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
