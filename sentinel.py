@@ -1676,7 +1676,7 @@ SELF = {"checked": 0, "has": None, "changes": [], "err": "", "lock": threading.L
 
 def git_raw(d, *args, timeout=30):
     try:
-        r = subprocess.run(["git", "-c", "safe.directory=*", "-C", d, *args], capture_output=True, timeout=timeout,
+        r = subprocess.run(["git", "-C", d, *args], capture_output=True, timeout=timeout,
                            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
         return r.stdout if r.returncode == 0 else b""
     except (OSError, subprocess.SubprocessError):
@@ -1685,7 +1685,7 @@ def git_raw(d, *args, timeout=30):
 
 def git(d, *args, timeout=30):
     try:
-        r = subprocess.run(["git", "-c", "safe.directory=*", "-C", d, *args], capture_output=True,
+        r = subprocess.run(["git", "-C", d, *args], capture_output=True,
                            encoding="utf-8", errors="replace", timeout=timeout,
                            env={**os.environ, "LANG": "C.UTF-8", "GIT_TERMINAL_PROMPT": "0"})
         return r.returncode, r.stdout, r.stderr
@@ -1693,23 +1693,47 @@ def git(d, *args, timeout=30):
         return -1, "", str(e)
 
 
+UPDATE_SOURCE_ERR = "找不到安全的安裝目錄，請用 root 在 /root/vps-sentinel 重新下載並執行 bash install.sh"
+
+
+def trusted_checkout(d):
+    """root 執行更新前，確認整條路徑、專案檔案和 Git 資料都不能由一般帳號更改。"""
+    parents = []
+    parent = d
+    while parent != "/":
+        parent = os.path.dirname(parent)
+        parents.append(parent)
+    try:
+        for path in reversed(parents):
+            st = os.lstat(path)
+            if st.st_uid != 0 or st.st_mode & 0o022 or not stat.S_ISDIR(st.st_mode):
+                return False
+        pending = [d]
+        while pending:
+            path = pending.pop()
+            st = os.lstat(path)
+            if st.st_uid != 0 or st.st_mode & 0o022:
+                return False
+            if stat.S_ISDIR(st.st_mode):
+                with os.scandir(path) as entries:
+                    pending.extend(entry.path for entry in entries)
+            elif not stat.S_ISREG(st.st_mode):  # 包括捷徑
+                return False
+        metadata = os.path.join(d, ".git")
+        return (os.path.isdir(metadata) and os.path.isfile(os.path.join(d, "install.sh"))
+                and not os.path.exists(os.path.join(metadata, "commondir"))
+                and not os.path.exists(os.path.join(metadata, "objects", "info", "alternates")))
+    except OSError:
+        return False
+
+
 def src_dir():
-    """找安裝來源資料夾（git clone 下來的那個）"""
-    conf_d = C.get("SRC_DIR", "")
-    for idx, d in enumerate([conf_d, "/root/vps-sentinel"]):
-        if not d:
-            continue
-        # 設定檔（root 0600）明確記的 SRC_DIR 保留相容 ~/vps-sentinel（仍拒絕對外可寫或捷徑）；未設定時只認 root 擁有的 /root/vps-sentinel
-        try:
-            st = os.lstat(d)
-        except OSError:
-            continue
-        if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) or (st.st_mode & 0o002):
-            continue
-        if idx > 0 and os.geteuid() == 0 and (st.st_uid != 0 or (st.st_mode & 0o022)):
-            continue
-        if os.path.isdir(os.path.join(d, ".git")) and os.path.isfile(os.path.join(d, "install.sh")):
-            return d
+    """找可以交給 root 的安裝來源；舊設定不安全時，改找預設目錄。"""
+    for path in (C.get("SRC_DIR", ""), "/root/vps-sentinel"):
+        if os.path.isabs(path):
+            d = "/" + os.path.normpath(path).lstrip("/")
+            if d != "/" and trusted_checkout(d):
+                return d
     return ""
 
 
@@ -1749,9 +1773,10 @@ def self_check(force=False):
     last, stage = self_last()
     run_ = self_running()
     base = {"build": BUILD, "version": VERSION, "running": run_, "last": last, "stage": stage if run_ else ""}
-    if not d or not shutil.which("git") or not shutil.which("systemd-run"):
-        return {**base, "supported": False,
-                "err": "找不到安裝資料夾，請先照說明手動更新一次（git pull 後執行 bash install.sh）"}
+    if not d:
+        return {**base, "supported": False, "err": UPDATE_SOURCE_ERR}
+    if not shutil.which("git") or not shutil.which("systemd-run"):
+        return {**base, "supported": False, "err": "缺少 Git 或 systemd-run，請在主機上手動更新"}
     with SELF["lock"]:
         if force or time.time() - SELF["checked"] > 3 * 3600:
             code, _, err = git(d, "fetch", "--quiet", "origin")
@@ -1771,14 +1796,14 @@ def self_check(force=False):
 def self_update():
     d = src_dir()
     if not d:
-        return False, "找不到安裝資料夾，請先照說明手動更新一次"
+        return False, UPDATE_SOURCE_ERR
     if self_running():
         return False, "已經在更新中了"
     q = shlex.quote(d)
     script = f"""set -u
 echo "=== 開始更新哨兵 $(date '+%F %T') ==="
 res=fail
-cd {q} && git -c safe.directory='*' fetch origin && git -c safe.directory='*' reset --hard '@{{u}}' && echo "__STEP__ inst" && bash install.sh && res=ok
+cd {q} && git fetch origin && git reset --hard '@{{u}}' && echo "__STEP__ inst" && bash install.sh && res=ok
 echo "__RESULT__ $res $(date +%s)"
 """
     try:
@@ -1883,8 +1908,10 @@ def cloud_update():
     d = src_dir()
     if not CLOUD_URL:
         return False, "這台還沒安裝雲端硬碟"
-    if not d or not os.path.isfile(os.path.join(d, "cloud.sh")):
-        return False, "找不到安裝資料夾，請先更新哨站"
+    if not d:
+        return False, UPDATE_SOURCE_ERR
+    if not os.path.isfile(os.path.join(d, "cloud.sh")):
+        return False, "找不到雲端硬碟的安裝程式，請先更新哨站"
     if cloud_running():
         return False, "雲端硬碟已經在更新中了"
     run(["systemctl", "reset-failed", CLOUD_UNIT], 5)
@@ -2575,9 +2602,11 @@ def sess_del(sid=None):
 
 # ───────────────────────── PIN 碼登入 ─────────────────────────
 # 4～8 位數字，存在 DATA_DIR/pin.json（只存加鹽雜湊，不存 PIN 碼本身）。登入成功就發一把這台裝置自己的鑰匙（見上面）。
-# 數字很短容易被猜，所以：連續輸錯 5 次暫停 15 分鐘；累計輸錯 10 次直接關閉 PIN 碼，要用密碼或手機金鑰登入後重新設定。
-
-PIN_LOCK_AFTER, PIN_LOCK_MIN, PIN_OFF_AFTER = 5, 15, 10
+# 同一來源連續輸錯 5 次，暫停該來源 15 分鐘。PIN 檔案只由設定操作修改。
+PIN_LOCK_AFTER, PIN_LOCK_MIN = 5, 15
+PIN_MAX_SOURCES = 16384
+PIN_ATTEMPTS = {}                               # 來源 → (次數, 到期時間)
+PIN_ATTEMPT_HASH = None
 PIN_LK = threading.Lock()
 
 
@@ -2594,12 +2623,12 @@ def recheck_need(path, d):
             or (path == "/api/sec" and act in ("fix", "undo", "key", "gen")) or (path == "/api/notes" and act in ("on", "show", "new", "wipe")))
 
 
-def recheck_ok(a, host=""):
+def recheck_ok(a, host, source):
     """a 是網頁送來的確認資料：{"pin": {nonce, proof}}、手機金鑰的簽章，或 {"pw": 存取密碼}"""
     if not isinstance(a, dict):
         return False, "要先確認是你"
     if isinstance(a.get("pin"), dict):
-        return pin_login(a["pin"])
+        return pin_login(a["pin"], source)
     if a.get("clientDataJSON"):
         ok, msg = pk_login_finish(a, host)
         return ok, "" if ok else msg
@@ -2634,12 +2663,24 @@ def _pin_hash(pin, salt, n):
     return hashlib.pbkdf2_hmac("sha256", pin.encode(), bytes.fromhex(salt), n).hex()
 
 
-def pin_status():
-    p = pin_load()
-    if not p:
-        return {"on": False}
-    left = int(p.get("lock_until", 0) - time.time())
-    return {"on": True, "locked": max(0, left), "temp": bool(p.get("temp"))}
+def pin_attempts(p):
+    """主機上用指令重設 PIN 碼時，也解除舊 PIN 碼留下的限制；呼叫時需持有 PIN_LK。"""
+    global PIN_ATTEMPT_HASH
+    if p["hash"] != PIN_ATTEMPT_HASH:
+        PIN_ATTEMPT_HASH = p["hash"]
+        PIN_ATTEMPTS.clear()
+    return PIN_ATTEMPTS
+
+
+def pin_status(source):
+    with PIN_LK:
+        p = pin_load()
+        if not p:
+            return {"on": False}
+        fails, expires = pin_attempts(p).get(source, (0, 0))
+        left = expires - time.monotonic()
+        return {"on": True, "locked": int(left) + 1 if fails >= PIN_LOCK_AFTER and left > 0 else 0,
+                "temp": bool(p.get("temp"))}
 
 
 # 臨時 PIN 碼：第一次安裝（或忘了 PIN 碼時在主機上 --new-pin）隨機給 8 位數，登入後一定要先換掉才能用其他功能
@@ -2665,7 +2706,7 @@ def pin_temp_new():
         pin = "".join(secrets.choice("0123456789") for _ in range(8))
     salt, n = secrets.token_hex(16), 200_000
     with PIN_LK:
-        pin_save({"hash": _pin_hash(pin, salt, n), "salt": salt, "n": n, "fails": 0, "streak": 0, "lock_until": 0,
+        pin_save({"hash": _pin_hash(pin, salt, n), "salt": salt, "n": n,
                   "set": int(time.time()), "temp": True})
     return pin
 
@@ -2686,8 +2727,9 @@ def pin_set(pin):
         h = _pin_hash(pin, salt, n)
     with PIN_LK:
         try:
-            pin_save({"hash": h, "salt": salt, "n": n, "fails": 0, "streak": 0, "lock_until": 0,
+            pin_save({"hash": h, "salt": salt, "n": n,
                       "set": int(time.time())})
+            PIN_ATTEMPTS.clear()
         except OSError as e:
             return False, f"無法存檔：{e}"
     log("設定了 PIN 碼")
@@ -2699,23 +2741,12 @@ def pin_off(reason=""):
     with PIN_LK:
         try:
             pin_save(None)
+            PIN_ATTEMPTS.clear()
         except OSError as e:
             return False, f"無法存檔：{e}"
     log("關閉了 PIN 碼" + (f"：{reason}" if reason else ""))
     COL.add_event("warn" if reason else "info", reason or "PIN 碼登入已關閉")
     return True, "PIN 碼已關閉"
-
-
-def pin_reset_fails():
-    """用密碼或手機金鑰登入成功：之前輸錯的次數歸零"""
-    with PIN_LK:
-        p = pin_load()
-        if p and (p.get("fails") or p.get("streak") or p.get("lock_until")):
-            p.update(fails=0, streak=0, lock_until=0)
-            try:
-                pin_save(p)
-            except OSError:
-                pass
 
 
 PIN_NONCE = {}                                   # 一次性的題目：PIN 碼不在網路上傳，網頁拿題目算出答案再送
@@ -2741,19 +2772,30 @@ def pin_proof(h, nonce):
     return hmac.new(h.encode(), nonce.encode(), hashlib.sha256).hexdigest()
 
 
-def pin_login(pin):
-    """回傳 (成功與否, 訊息)；pin 是 {"nonce", "proof"}（網頁算好的答案），舊的寫法直接給數字也照樣能對"""
+def pin_login(pin, source):
+    """核對一次性答案，也接受舊版直接送的 PIN 碼。"""
     with PIN_LK:
         p = pin_load()
         if not p:
             return False, "這台主機沒有設定 PIN 碼"
-        now = time.time()
-        if p.get("lock_until", 0) > now:
-            return False, f"輸錯太多次，請 {int((p['lock_until'] - now) // 60) + 1} 分鐘後再試，或改用密碼登入"
+        now = time.monotonic()
+        attempts = pin_attempts(p)
+        fails, expires = attempts.get(source, (0, 0))
+        if expires <= now:
+            fails = 0
+            attempts.pop(source, None)
+        if fails >= PIN_LOCK_AFTER:
+            minutes = int((expires - now) / 60) + 1
+            return False, f"輸錯太多次，請 {minutes} 分鐘後再試，或改用密碼登入"
+        if not fails and len(attempts) >= PIN_MAX_SOURCES:
+            for address in [address for address, (_, expires) in attempts.items() if expires <= now]:
+                del attempts[address]
+            if len(attempts) >= PIN_MAX_SOURCES:
+                return False, "PIN 碼登入忙碌中，請稍後再試，或改用密碼登入"
         try:
             if isinstance(pin, dict):
                 nonce, proof = str(pin.get("nonce") or ""), str(pin.get("proof") or "")
-                fresh = PIN_NONCE.pop(nonce, 0) > now
+                fresh = PIN_NONCE.pop(nonce, 0) > time.time()
                 ok = fresh and bool(re.fullmatch(r"[0-9a-f]{64}", proof)) and hmac.compare_digest(pin_proof(p["hash"], nonce), proof)
             else:
                 pin = str(pin or "")
@@ -2761,32 +2803,13 @@ def pin_login(pin):
         except (KeyError, ValueError, TypeError):
             ok = False
         if ok:
-            p.update(streak=0)                    # 累計輸錯的次數要用密碼或手機金鑰登入才歸零，不然可以一直猜
-            event = None
-        else:
-            p["streak"] = p.get("streak", 0) + 1
-            p["fails"] = p.get("fails", 0) + 1
-            event = None
-            if p["fails"] >= PIN_OFF_AFTER:
-                p = None
-            elif p["streak"] >= PIN_LOCK_AFTER:
-                p.update(streak=0, lock_until=now + PIN_LOCK_MIN * 60)
-                event = f"PIN 碼連續輸錯 {PIN_LOCK_AFTER} 次，暫停 {PIN_LOCK_MIN} 分鐘"
-        try:
-            pin_save(p)
-        except OSError:
-            pass
-    if p is None:
-        log("PIN 碼輸錯太多次，已自動關閉")
-        COL.add_event("bad", f"PIN 碼輸錯 {PIN_OFF_AFTER} 次，已自動關閉")
-        return False, "PIN 碼輸錯太多次，已經自動關閉，請改用密碼登入"
-    if event:
-        log(event)
-        COL.add_event("warn", event)
-        return False, f"輸錯太多次，請 {PIN_LOCK_MIN} 分鐘後再試，或改用密碼登入"
-    if not ok:
-        return False, f"PIN 碼不對（再錯 {PIN_LOCK_AFTER - p['streak']} 次會暫停 {PIN_LOCK_MIN} 分鐘）"
-    return True, ""
+            attempts.pop(source, None)
+            return True, ""
+        fails += 1
+        attempts[source] = (fails, now + PIN_LOCK_MIN * 60)
+        if fails >= PIN_LOCK_AFTER:
+            return False, f"輸錯太多次，請 {PIN_LOCK_MIN} 分鐘後再試，或改用密碼登入"
+        return False, f"PIN 碼不對（再錯 {PIN_LOCK_AFTER - fails} 次會暫停 {PIN_LOCK_MIN} 分鐘）"
 
 
 # ───────────────────────── 改名 ─────────────────────────
@@ -4008,16 +4031,16 @@ def reboot_ask():
     return True, {"ok": True, "mode": "tg"}
 
 
-def reboot_check(given):
+def reboot_check(given, source=""):
     """回傳 (通過與否, 訊息)"""
     if isinstance(given, dict):                     # PIN 碼（網頁算好的答案）
-        return pin_login(given) if not reboot_tg() and pin_load() else (False, "驗證碼不對")
+        return pin_login(given, source) if not reboot_tg() and pin_load() else (False, "驗證碼不對")
     given = str(given or "").strip()
     if not reboot_tg():                             # 沒有 Telegram：用這台的密碼或 PIN 碼
         if given and hmac.compare_digest(given.encode(), TOKEN.encode()):
             return True, ""
         if re.fullmatch(r"[0-9]{4,8}", given) and pin_load():
-            return pin_login(given)
+            return pin_login(given, source)
         return False, "密碼不對"
     with REBOOT_LK:
         if not REBOOT["code"] or time.time() - REBOOT["t"] > REBOOT_MIN * 60:
@@ -4033,12 +4056,12 @@ def reboot_check(given):
         return False, "驗證碼不對"
 
 
-def reboot_go(given):
+def reboot_go(given, source):
     """驗證通過就在幾秒後重新開機（先讓網頁收到回覆）"""
     with REBOOT_LK:
         if REBOOT["going"]:
             return False, "已經在重新開機了"
-    ok, msg = reboot_check(given)
+    ok, msg = reboot_check(given, source)
     if not ok:
         return False, msg
     with REBOOT_LK:
@@ -4880,7 +4903,7 @@ class Handler(BaseHTTPRequestHandler):
                 a = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
             except (ValueError, TypeError):
                 a = None
-            ok, msg = recheck_ok(a, self.headers.get("Host") or "")
+            ok, msg = recheck_ok(a, self.headers.get("Host") or "", self.client_ip())
             if ok:
                 for k in [k for k, v in RECHECK.items() if v < now]:
                     del RECHECK[k]
@@ -4892,7 +4915,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def sess_give(self, d, how):
         """登入成功：發一把這台裝置自己的鑰匙"""
-        return sess_new(d.get("dev") or "", d.get("keep", True), how, d.get("os"))
+        tok = sess_new(d.get("dev") or "", d.get("keep", True), how, d.get("os"))
+        if how in ("密碼", "手機金鑰"):
+            with PIN_LK:
+                PIN_ATTEMPTS.pop(self.client_ip(), None)
+        return tok
 
     # ── /cloud/ 開頭：整個轉給本機的雲端硬碟（沒有網域時，雲端硬碟就跟哨兵用同一個連接埠） ──
     HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding", "upgrade"}
@@ -5066,7 +5093,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def agh_open(self, body):
         d = self.jbody(body)
-        ok, msg = recheck_ok(d, self.headers.get("Host") or "")
+        ok, msg = recheck_ok(d, self.headers.get("Host") or "", self.client_ip())
         if not ok:
             time.sleep(1)
             return self.send(401, json.dumps({"ok": False, "message": msg or "驗證失敗"}, ensure_ascii=False))
@@ -5092,7 +5119,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def cloud_open(self, body):
         d = self.jbody(body)
-        ok, msg = recheck_ok(d, self.headers.get("Host") or "")
+        ok, msg = recheck_ok(d, self.headers.get("Host") or "", self.client_ip())
         if not ok:
             time.sleep(1)
             return self.send(401, json.dumps({"ok": False, "message": msg or "驗證失敗"}, ensure_ascii=False))
@@ -5430,7 +5457,7 @@ class Handler(BaseHTTPRequestHandler):
             d = self.jbody(body)
             if d.get("action") == "begin":
                 return self.send(200, json.dumps(pin_begin()))
-            ok, msg = pin_login(d.get("pin"))
+            ok, msg = pin_login(d.get("pin"), self.client_ip())
             if not ok:
                 time.sleep(1)
                 return self.send(401, json.dumps({"ok": False, "message": msg}, ensure_ascii=False))
@@ -5450,12 +5477,12 @@ class Handler(BaseHTTPRequestHandler):
             if d.get("action") == "unwatch":         # 被監看的那頁：用這台的密碼或 PIN 碼取消
                 pw = d.get("pin") if isinstance(d.get("pin"), dict) else str(d.get("pw") or "")
                 if isinstance(pw, dict):                 # PIN 碼：網頁算好的答案
-                    ok, msg = pin_login(pw)
+                    ok, msg = pin_login(pw, self.client_ip())
                 else:
                     ok = bool(pw) and (hmac.compare_digest(pw.encode(), TOKEN.encode()) or unwatch_code_ok(pw))
                     msg = "密碼或驗證碼不對"
                     if not ok and re.fullmatch(r"[0-9]{4,8}", pw) and pin_load():
-                        ok, msg = pin_login(pw)
+                        ok, msg = pin_login(pw, self.client_ip())
                 if not ok:
                     time.sleep(1)
                     return self.send(401, json.dumps({"ok": False, "message": msg}, ensure_ascii=False))
@@ -5549,7 +5576,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/reboot":                  # 先要驗證碼（ask），再帶著驗證碼重新開機（go）
             d = self.jbody(body)
             if d.get("action") == "go":
-                ok, msg = reboot_go(d.get("code"))
+                ok, msg = reboot_go(d.get("code"), self.client_ip())
                 if not ok:
                     time.sleep(1)
                 return self.send(200 if ok else 400, json.dumps({"ok": ok, "message": msg}, ensure_ascii=False))
@@ -5637,10 +5664,8 @@ class Handler(BaseHTTPRequestHandler):
             elif d.get("action") == "off":
                 ok, msg = pin_off()
             else:
-                if d.get("action") == "login":       # 網頁剛用密碼或手機金鑰登入：輸錯次數歸零
-                    pin_reset_fails()
-                return self.send(200, json.dumps({"ok": True, **pin_status()}))
-            return self.send(200 if ok else 400, json.dumps({"ok": ok, "message": msg, **pin_status()}, ensure_ascii=False))
+                return self.send(200, json.dumps({"ok": True, **pin_status(self.client_ip())}))
+            return self.send(200 if ok else 400, json.dumps({"ok": ok, "message": msg, **pin_status(self.client_ip())}, ensure_ascii=False))
         if u.path == "/api/token":
             me = self.sess
             ok, msg, tok = change_token()

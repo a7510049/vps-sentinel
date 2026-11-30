@@ -982,6 +982,9 @@ def _rsw_start(pw):
         vsbk_decrypt(RSW_FILE, None, pw or "")
     except (ValueError, OSError) as e:
         return False, str(e)
+    source = src_dir()
+    if not source and os.environ.get("SENTINEL_RESTORE_DRY") != "1":
+        return False, UPDATE_SOURCE_ERR
     pwf = os.path.join(RSW_DIR, "pw")
     with open(os.open(pwf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
         f.write(pw)
@@ -990,7 +993,7 @@ def _rsw_start(pw):
     except OSError:
         pass
     args = [sys.executable, os.path.abspath(__file__), "--restore", RSW_FILE, "--yes", "--password-file", pwf, "--status", RSW_PROG]
-    env = {"SENTINEL_SRC": C.get("SRC_DIR", "")}
+    env = {"SENTINEL_SRC": source}
     st.update(stage="running", start_t=time.time())
     rsw_save(st)
     if shutil.which("systemd-run") and os.environ.get("SENTINEL_RESTORE_DRY") != "1":

@@ -170,11 +170,13 @@ Oracle、AWS、GCP 等雲端主機，請到主機商的控制台開放以下 TCP
 
 進度視窗會即時顯示每台主機的「下載、安裝、重新啟動、完成」，完成後網頁自動切換為新版。若新版無法啟動，系統會自動回復舊版並通知你。
 
-也可以在主機上手動更新：
+在主機上以 root 登入後，也可以手動更新：
 
 ```bash
-cd ~/vps-sentinel && git pull && bash install.sh
+cd /root/vps-sentinel && git pull --ff-only && bash install.sh
 ```
+
+網頁更新與還原需要由 root 管理的完整 Git 目錄。如果原本裝在一般帳號的家目錄，請以 root 從官方儲存庫重新下載到 `/root/vps-sentinel`，再執行 `bash install.sh`。
 
 所有設定（密碼、名稱、網域等）都會完整保留。
 

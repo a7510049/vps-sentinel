@@ -3383,7 +3383,7 @@ async function recheckAsk(go){
     }});
   return out && out.r;
 }
-/* ═════════ PIN 碼登入：4～8 位數字，連續輸錯 5 次暫停 15 分鐘，累計 10 次自動關閉 ═════════ */
+/* ═════════ PIN 碼登入：4～8 位數字，同一來源連續輸錯 5 次會暫停 15 分鐘 ═════════ */
 const pinCall = body => pkCall("/api/pin", body, 1);
 async function pinStatus(root){
   const el = root.querySelector(".pinst"); if (!el) return;
@@ -4234,7 +4234,7 @@ async function doLogin(){
       body:JSON.stringify({[pin ? "pin" : "pw"]: pin ? await pinProof(v, () => pkCall("/api/pin-login", {action:"begin"})) : v, keep:REM, dev:devLabel(), os:devOs()})});
     d = await r.json().catch(() => ({})); }
   catch(e) { d = {message:"連線失敗，請稍後再試"}; }
-  if (d.ok && d.token) { if (!pin) window._fresh = true; setTok(d.token, REM); return tick(); }   // 用密碼登入才把 PIN 碼輸錯的次數歸零
+  if (d.ok && d.token) { setTok(d.token, REM); return tick(); }
   login(d.message || (pin ? "PIN 碼不對" : "密碼不對，再試一次"));
 }
 const pkBtn = `<button class="ubtn ghost pkbtn" data-pklogin>${I("finger")}用手機金鑰登入</button>`;
@@ -4248,7 +4248,7 @@ async function pinLoginClick(){
 async function pkLoginClick(b){
   const err = $("#app .login .err");
   b.disabled = true; err.textContent = "";
-  try { setTok(await pkLogin(), REM); store("vps-pk", "1"); window._fresh = true; return tick(); }
+  try { setTok(await pkLogin(), REM); store("vps-pk", "1"); return tick(); }
   catch(e) { if (e.name !== "NotAllowedError" && e.name !== "AbortError") err.textContent = pkErr(e); }
   b.disabled = false;
 }
@@ -4570,7 +4570,6 @@ async function tick(){
     LOST0 = 0; if (LOST) { LOST = false; document.documentElement.classList.remove("lost"); }   // 又連上了：數字恢復、標題照實際狀況
     histJoin(data);
     const me = data.find(x => !x.node);
-    if (window._fresh) { window._fresh = false; fetch("/api/pin", {method:"POST", headers:{"X-Token":getTok()}, body:'{"action":"login"}'}).catch(() => {}); }  // 登入成功：PIN 碼輸錯的次數歸零
     if (new URLSearchParams(location.search).get("go") === "cloud" && me && me.cloud && !window._goCloud) {   // 直接打開雲端硬碟的網址：驗證好了就送回去
       window._goCloud = true;
       history.replaceState(null, "", location.pathname + location.hash);

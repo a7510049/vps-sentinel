@@ -1,7 +1,10 @@
 """更新哨兵時網頁要知道跑到哪一步（下載、安裝、重新啟動），新版打不開換回舊版也要看得出來。只用 Python 內建模組。"""
 import os
+import stat
 import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from test_passkey import load_sentinel
 
@@ -39,6 +42,71 @@ class SelfStageTest(unittest.TestCase):
         last, stage = self.log("=== 開始更新哨兵 a ===", "  ✗ 新版啟動失敗，已換回原本的版本", "__RESULT__ fail 1", "=== 開始更新哨兵 b ===")
         self.assertTrue(last["rolled"])
         self.assertEqual(stage, "dl")
+
+
+class UpdateSourceTest(unittest.TestCase):
+    def test_checkout_requires_protected_ancestry_and_contents(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp) / "parent"
+            d = parent / "checkout"
+            metadata = d / ".git"
+            metadata.mkdir(parents=True)
+            script = d / "install.sh"
+            script.touch(mode=0o700)
+            cfg = metadata / "config"
+            cfg.touch(mode=0o600)
+            lstat = os.lstat
+            owners = {}
+
+            def permissions(path):
+                st = list(lstat(path))
+                st[4] = owners.get(path, 0)  # 用一般帳號執行測試也能模擬 root 擁有的目錄
+                if path in ("/", str(Path(tmp).parent)):
+                    st[0] = stat.S_IFDIR | 0o755
+                return os.stat_result(st)
+
+            with patch.object(S.os, "lstat", side_effect=permissions):
+                self.assertTrue(S.trusted_checkout(str(d)))
+                for path in (d, parent, metadata, cfg, script):
+                    with self.subTest(path=path.name):
+                        owners[str(path)] = 1000
+                        self.assertFalse(S.trusted_checkout(str(d)))
+                        owners.clear()
+                        original = path.stat().st_mode
+                        path.chmod(original | 0o020)
+                        self.assertFalse(S.trusted_checkout(str(d)))
+                        path.chmod(original)
+                link = parent / "linked"
+                link.symlink_to(d, target_is_directory=True)
+                self.assertFalse(S.trusted_checkout(str(link)))
+                (metadata / "commondir").touch()
+                self.assertFalse(S.trusted_checkout(str(d)))
+                (metadata / "commondir").unlink()
+                cfg.unlink()
+                cfg.symlink_to(script)
+                self.assertFalse(S.trusted_checkout(str(d)))
+
+    def test_unsafe_configured_checkout_cannot_trigger_privileged_operations(self):
+        with patch.dict(S.C, {"SRC_DIR": "/untrusted/checkout"}), \
+                patch.object(S, "trusted_checkout", return_value=False), \
+                patch.object(S, "CLOUD_URL", "http://127.0.0.1:8099"), \
+                patch.object(S, "self_running", return_value=False), \
+                patch.object(S, "git") as git, patch.object(S, "run") as run:
+            self.assertFalse(S.self_check(force=True)["supported"])
+            self.assertEqual(S.self_update(), (False, S.UPDATE_SOURCE_ERR))
+            self.assertEqual(S.cloud_update(), (False, S.UPDATE_SOURCE_ERR))
+            git.assert_not_called()
+            run.assert_not_called()
+
+    def test_web_restore_rejects_unsafe_checkout_before_starting(self):
+        with patch.dict(S.os.environ, {"SENTINEL_RESTORE_DRY": "0"}), \
+                patch.object(S, "rsw_state", return_value={"stage": "wait"}), \
+                patch.object(S.os.path, "isfile", return_value=True), \
+                patch.object(S, "vsbk_decrypt"), patch.object(S, "src_dir", return_value=""), \
+                patch.object(S, "rsw_save") as save, patch.object(S.subprocess, "Popen") as start:
+            self.assertEqual(S._rsw_start("fixture"), (False, S.UPDATE_SOURCE_ERR))
+            save.assert_not_called()
+            start.assert_not_called()
 
 
 if __name__ == "__main__":
