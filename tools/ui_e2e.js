@@ -340,8 +340,15 @@ async function deskFlow(o, engine, plat, url){
     const states = await p.locator(".desk-hosts .hrw .tbadge").allTextContents();
     const arrowsFit = await p.locator(".desk-hosts .hrw>.chev").evaluateAll(nodes => nodes.length === 3
       && nodes.every(node => node.getBoundingClientRect().height <= 24));
-    ok("D01", "電腦介面：側欄是首頁和設定，總覽有主機、上線紀錄和近期紀錄", s.side && !s.tabs && (await p.locator(".sbar .sbl .sbi>span").allTextContents()).join() === "首頁,設定"
-      && await p.locator(".desk-up-row").count() === 3 && states[0] === "連不上" && arrowsFit, JSON.stringify({...s, states, arrowsFit}));
+    const aligned = await p.evaluate(() => {
+      const bounds = sel => document.querySelector(sel).getBoundingClientRect();
+      return Math.abs(bounds(".pcol .hhd").bottom - bounds(".dcol .tbar").bottom) <= 1
+        && bounds(".sbar").width < 90;
+    });
+    const uptime = await p.locator(".desk-host-rows .hrw").evaluateAll(rows => rows.every(row =>
+      row.querySelectorAll(".desk-up-days i").length === 30));
+    ok("D01", "圖示側欄、標題列對齊，每台主機的上線紀錄同列顯示", s.side && !s.tabs && (await p.locator(".sbar .sbl .sbi>span").allTextContents()).join() === "首頁,設定"
+      && uptime && aligned && states[0] === "連不上" && arrowsFit, JSON.stringify({...s, states, arrowsFit, uptime, aligned}));
   }
   else ok("D01", `${plat} 夠寬：分頁列在中間那欄下面、沒有側欄`, !s.side && await p.locator(".pcol .tabbar").count() === 1, JSON.stringify(s));
   await toList(p); s = await look(p);
@@ -401,7 +408,7 @@ async function deskFlow(o, engine, plat, url){
     await p.click('[data-tab="home"]'); await settle(p); s = await look(p);
     ok("N02", "回到首頁", s.left === "哨站" && s.title === (wide ? "主機總覽" : "東京測試主機"), JSON.stringify(s));
   }
-  if (want("D01") && plat === "desktop") {   // 1280 以下側欄只剩圖示
+  if (want("D01") && plat === "desktop") {   // 縮窄視窗後仍是圖示側欄
     await p.setViewportSize({width: 1100, height: 900}); await settle(p);
     const lab = await p.locator(".sbar .sbi[data-tab='home'] span").isVisible();
     const w = await p.locator(".sbar").evaluate(e => e.offsetWidth);

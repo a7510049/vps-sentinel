@@ -732,7 +732,7 @@ function scrSwap(a, b){
 /* ── 整體 ──
    手機寬度：一層一層疊（stage），最底層下面是分頁列（首頁・主機・紀錄・設定）
    夠寬（1024 以上）：中間一欄是現在的分頁（或設定裡的一頁）、右邊一欄是選到的那台主機；
-   電腦介面左邊多一條側欄代替分頁列（1280 以下只剩圖示），iOS、Android 的分頁列放在中間那欄下面 */
+   電腦介面左邊多一條側欄代替分頁列（只顯示圖示），iOS、Android 的分頁列放在中間那欄下面 */
 function shell(list, time){ return DESK.matches ? deskShell(list, time) : phoneShell(list, time); }
 function deskShell(list, time){
   const desktop = SIDE(), s = list.find(x => keyOf(x) === MAIN), hk = [...STK].reverse().find(isHostId);
@@ -915,11 +915,11 @@ function homeScreen(list){
 function desktopHostRow(s){
   const lv = LOST || !s.online || lvOf(s) === "bad" ? "bad" : isBad(s) ? "warn" : "ok";
   const state = LOST ? "資料未更新" : !s.online ? "連不上" : lv === "bad" ? "異常" : lv === "warn" ? "要注意" : "在線";
-  const detail = (s.problems || [])[0] || (s.notices || [])[0] || place(s);
+  const detail = s.online ? (s.problems || [])[0] || (s.notices || [])[0] || place(s) : s.last_seen ? `最後在線 ${ago(s.last_seen)}` : place(s);
   const rx = s.online && s.net ? rate(s.net.rx) : "—";
   return `<button class="crow hrw" data-go="h:${esc(keyOf(s))}" data-key="r:${esc(keyOf(s))}">${cav(s, false, true)}<span class="cbd">
     <span class="desk-host-name"><span class="ct1"><b>${esc(s.name)}</b><span class="cmt num" title="下載" data-x>${rx}</span></span><span class="cst" data-x>${esc(detail || "")}</span></span>
-    <span class="tbadge ${lv}" data-x>${state}</span>${mbars(s)}</span>${CHEV}</button>`;
+    <span class="tbadge ${lv}" data-x>${state}</span>${mbars(s)}${desktopUptime(s)}</span>${CHEV}</button>`;
 }
 function desktopUptime(s){
   const days = s.up30 || [];
@@ -929,7 +929,7 @@ function desktopUptime(s){
     const lv = v == null ? "" : v >= 99.995 ? "ok" : v >= 95 ? "warn" : "bad";
     return `<i class="${lv}" title="${day}・${value}"></i>`;
   }).join("");
-  return `<div class="desk-up-row" data-key="up:${esc(keyOf(s))}"><b>${esc(s.name)}</b><span class="desk-up-days" aria-hidden="true">${bars}</span><span class="num" data-x>${upPct(upAvg(days))}</span></div>`;
+  return `<span class="desk-up-row" data-key="uptime"><small>近 30 天上線率</small><span class="desk-up-days" aria-hidden="true">${bars}</span><span class="num" data-x>${upPct(upAvg(days))}</span></span>`;
 }
 function desktopOverview(list){
   const {on, n} = healthInfo(list);
@@ -944,11 +944,10 @@ function desktopOverview(list){
   return topbar({lead:"", title:"主機總覽", sub:LOST ? "資料未更新" : `${on}／${n} 台在線`, acts:add})
     + `<div class="mscroll desk-overview" data-key="overview"><div class="mwrap" data-key="mw">
       <section class="cc desk-hosts" data-key="hosts"><h2>主機狀態</h2>
-        <div class="desk-host-rows" data-keyed>${hosts.map(desktopHostRow).join("") || '<p class="desk-empty" data-key="empty">還沒有主機</p>'}</div></section>
-      <section class="cc" data-key="uptime"><h2>近 30 天上線紀錄</h2>
-        <div class="desk-up-list" data-keyed>${hosts.map(desktopUptime).join("") || '<p class="desk-empty" data-key="empty">沒有上線資料</p>'}</div></section>
-      <section class="cc" data-key="recent"><div class="desk-card-head"><h2>近期紀錄</h2><button class="hsb" data-logall="" data-key="all">查看全部</button></div>
-        <ul class="desk-recent" data-key="events" data-keyed>${recent || '<li class="desk-empty" data-key="empty">目前沒有紀錄</li>'}</ul></section>
+        <div class="desk-host-rows" data-key="rows" data-keyed>${hosts.map(desktopHostRow).join("") || '<p class="desk-empty" data-key="empty">還沒有主機</p>'}</div>
+        <section class="desk-recent-section" data-key="recent"><div class="desk-card-head"><h2>近期紀錄</h2><button class="hsb" data-logall="" data-key="all">查看全部</button></div>
+          <ul class="desk-recent" data-key="events" data-keyed>${recent || '<li class="desk-empty" data-key="empty">目前沒有紀錄</li>'}</ul></section>
+      </section>
     </div></div>`;
 }
 /* ── 主機分頁：連線摘要＋全部主機（有狀況的篩選、新增） ── */
@@ -1137,10 +1136,10 @@ function setScreen(list, id = "set"){
   const sub = id.startsWith("set:") ? id.slice(4) : "", page = SETP[sub];
   const head = topbar({lead:sub ? backBtn("p") : "", title:page ? page[0] : "設定"});
   const pk = PK_OK && self, sky = self && !SHARE;
-  if (sub === "int") return head + `<div class="rscroll" data-key="ss">`
+  if (sub === "int") return head + `<div class="rscroll settings-scroll" data-key="ss">`
     + `<div class="group" data-key="g-tg">${setRow("data-tg", "bell", "Telegram 通知", "tgst")}</div>`
     + (sky ? `<div class="lbl" data-key="lsky">機場起降</div><div class="group" data-key="g-sky">${setRow("data-sky", "sky", "OpenSky 帳號", "skyst")}</div>` : "") + `</div>`;
-  if (sub === "sec") return head + `<div class="rscroll" data-key="ss">`
+  if (sub === "sec") return head + `<div class="rscroll settings-scroll" data-key="ss">`
     + (pk || self ? `<div class="group" data-key="g-sec">${pk ? setRow("data-pk", "finger", "手機金鑰登入", "pkst") : ""}${self ? setRow("data-pin", "pin", "PIN 碼登入", "pinst") + setRow("data-sess", "devices", "登入的裝置", "sessst") : ""}</div>` : `<div class="lnone" data-key="none">這台連不上，等一下再來</div>`) + `</div>`;
   if (sub === "look") {
     const accMap = Object.fromEntries([...ACCENTS, ["rainbow", "彩色"]]);
@@ -1149,7 +1148,7 @@ function setScreen(list, id = "set"){
     const thp = `<div class="li col thpw" data-key="thp"><div class="thp" aria-hidden="true"><div class="thp-top"><span class="thp-av"></span><span class="thp-nm"><b></b><s></s></span><u>正常</u></div>
       <div class="thp-bars"><i style="--v:.62"></i><i style="--v:.38"></i><i style="--v:.8"></i></div></div>
       <div class="thp-roles" aria-hidden="true"><span class="r-p">主色</span><span class="r-pc">容器</span><span class="r-tc">配角</span><span class="r-ok">正常</span><span class="r-warn">注意</span><span class="r-bad">異常</span></div></div>`;
-    return head + `<div class="rscroll" data-key="ss"><div class="group" data-key="g-look">${thp}
+    return head + `<div class="rscroll settings-scroll" data-key="ss"><div class="group" data-key="g-look">${thp}
       <div class="li col"><span class="lab">主題</span>${lkPick("theme", [["auto", "自動"], ["light", "淺色"], ["dark", "深色"]], v => v === "auto" ? `<span class="lkh">${lkMini("light")}${lkMini("dark")}</span>` : lkMini(v))}</div>
       <div class="li col"><span class="lab sw-head"><span>主題色</span><span class="sw-val"><i></i>${esc(accMap[PREF.accent] || "藍")}</span></span><div class="sww"><div class="sw" data-slide>${sw}</div></div></div>
       <div class="li col"><span class="lab">配色風格</span>${lkPick("tone", [["soft", "柔和"], ["vivid", "鮮明"], ["calm", "素雅"]], v => lkMini(document.documentElement.dataset.mode || "light", v))}</div>
@@ -1166,7 +1165,7 @@ function setScreen(list, id = "set"){
     + (pk || self ? cat("sec", [pk && "手機金鑰", self && "PIN 碼", self && "登入的裝置"].filter(Boolean).join("・")) : "")
     + cat("look", `${PREF.theme === "auto" ? "跟著系統" : THN[PREF.theme]}`);
   const out = `<div class="group" data-key="g-out"><button class="li danger" data-logout><span class="ico bad">${I("logout")}</span><span class="lab">登出</span></button></div>`;
-  return head + `<div class="rscroll" data-key="ss">${prof}<div class="group" data-key="g-cat">${cats}</div><div class="lbl" data-key="lo"></div>${out}</div>`;
+  return head + `<div class="rscroll settings-scroll" data-key="ss">${prof}<div class="group" data-key="g-cat">${cats}</div><div class="lbl" data-key="lo"></div>${out}</div>`;
 }
 let NAVSWIPE = 0;
 let NAVVEL = 0;                                     // 往右滑放開時手指滑多快（px／毫秒）：剩下的距離照這個速度滑完
