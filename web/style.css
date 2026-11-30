@@ -1891,7 +1891,8 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
   :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+:is(.lscroll,.mscroll,.rscroll){padding-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}
   :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.pinb{margin-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}   /* 紀錄的置頂狀況條：實色，接在標題列下面 */
   /* 紀錄上面的種類切換鈕：跟標題列同一塊毛玻璃（置頂狀況條在的時候改接在它下面、實色） */
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.fchipbar{position:absolute;top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)));left:0;right:0;z-index:1;background:color-mix(in srgb,var(--s1) 72%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar:has(+.fchipbar){box-shadow:none}   /* 標題列跟下面的切換鈕是同一塊玻璃：中間不畫線，線畫在切換鈕的下面 */
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.fchipbar{position:absolute;top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)));left:0;right:0;z-index:1;background:color-mix(in srgb,var(--s1) 72%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar);box-shadow:0 1px 0 var(--line)}
   :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.fchipbar+.mscroll{padding-top:calc(var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1))) + 48px)}
 }
 @media (prefers-reduced-transparency:reduce){
