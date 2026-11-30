@@ -49,7 +49,13 @@ async function fixture(){
 }
 
 /* ── 打開一頁 ── */
-const toList = async p => { await p.locator('[data-tab="list"]').first().click(); await p.waitForSelector(".crow", {timeout: 30000}); await p.waitForTimeout(500); };
+const desktopSidebar = p => p.locator(".sbar").isVisible();
+const toList = async p => {
+  const wide = await desktopSidebar(p);
+  await p.locator(wide ? '.sbar [data-tab="home"]' : '[data-tab="list"]').first().click();
+  await p.waitForSelector(wide ? ".desk-hosts .hrw" : ".hrw", {timeout: 30000});
+  await p.waitForTimeout(500);
+};
 async function open(br, engine, plat, phone, theme, url, extra0 = {}){
   const {list, ...extra} = extra0;
   const opt = {viewport: phone ? {width: 390, height: 844} : {width: 1440, height: 900}, hasTouch: phone, colorScheme: theme, reducedMotion: theme === "dark" ? "reduce" : "no-preference", ...extra};   // 深色那輪順便開「減少動態效果」
@@ -128,6 +134,15 @@ async function touch(p, engine, pts, hold = 0){
 }
 const swipe = (p, engine, dx) => touch(p, engine, [[60, 420], ...Array.from({length: 8}, (_, i) => [60 + dx * (i + 1) / 8, 420])]);
 const hostSel = name => `.crow[data-go^="h:"]:has-text("${name}")`;
+async function pickDeskHost(p, name){
+  const picker = p.locator(".dcol .scr:not(.gone) [data-host-menu]");
+  if (await picker.isVisible()) {
+    await picker.click();
+    return p.locator('.lmenu button[data-go^="h:"]').filter({hasText:name}).first().click();
+  }
+  if (await desktopSidebar(p)) await toList(p);
+  return p.locator(hostSel(name)).first().click();
+}
 
 /* ═════════ 手機寬度 ═════════ */
 async function phoneFlow(o, engine, plat, url){
@@ -316,33 +331,50 @@ async function phoneFlow(o, engine, plat, url){
 /* ═════════ 電腦寬度 ═════════ */
 async function deskFlow(o, engine, plat, url){
   const {p} = o;
+  const wide = plat === "desktop", logCol = wide ? ".dcol" : ".pcol";
   let s = await look(p);
-  ok("N04", "畫面是這個平台：中間首頁、右邊一台主機", s.plat === plat && s.left === "哨站" && !!s.title, JSON.stringify(s));
-  if (plat === "desktop") ok("D01", "電腦介面：左邊側欄四個分頁、沒有下面的分頁列", s.side && !s.tabs && (await p.locator(".sbar .sbl .sbi>span").allTextContents()).join() === "首頁,主機,紀錄,設定", JSON.stringify(s));
+  ok("N04", "畫面是這個平台：中間首頁", s.plat === plat && s.left === "哨站" && (wide ? s.title === "主機總覽" : !!s.title), JSON.stringify(s));
+  if (wide) {
+    await p.waitForFunction(() => document.querySelectorAll(".desk-hosts .hrw").length === 3
+      && document.querySelectorAll(".desk-recent .desk-event").length === 5, undefined, {timeout: 15000});
+    const states = await p.locator(".desk-hosts .hrw .tbadge").allTextContents();
+    const arrowsFit = await p.locator(".desk-hosts .hrw>.chev").evaluateAll(nodes => nodes.length === 3
+      && nodes.every(node => node.getBoundingClientRect().height <= 24));
+    ok("D01", "電腦介面：側欄是首頁和設定，總覽有主機、上線紀錄和近期紀錄", s.side && !s.tabs && (await p.locator(".sbar .sbl .sbi>span").allTextContents()).join() === "首頁,設定"
+      && await p.locator(".desk-up-row").count() === 3 && states[0] === "連不上" && arrowsFit, JSON.stringify({...s, states, arrowsFit}));
+  }
   else ok("D01", `${plat} 夠寬：分頁列在中間那欄下面、沒有側欄`, !s.side && await p.locator(".pcol .tabbar").count() === 1, JSON.stringify(s));
   await toList(p); s = await look(p);
   if (want("N01")) {
     await p.locator(hostSel("東京")).first().click(); await settle(p); s = await look(p);
-    ok("N01", "點主機：右邊換成那台、選到的那列標起來", s.title === "東京測試主機" && await p.locator(`${hostSel("東京")}.on`).count() === 1, s.title);
-    const h0 = s.hist;
-    await p.locator(hostSel("大阪")).first().click(); await settle(p); s = await look(p);
-    ok("N01", "換一台主機：右邊跟著換、不多記瀏覽紀錄", s.title === "大阪" && s.hist === h0, JSON.stringify(s));
+    ok("N01", "點主機：右邊換成那台", s.title === "東京測試主機" && (wide ? s.left === "哨站" : await p.locator(`${hostSel("東京")}.on`).count() === 1), s.title);
+    const h0 = await p.evaluate(() => history.state.k);
+    await pickDeskHost(p, "大阪"); await settle(p); s = await look(p);
+    ok("N01", "換一台主機：右邊跟著換、不增加導覽層級", s.title === "大阪" && await p.evaluate(() => history.state.k) === h0, JSON.stringify(s));
     await p.locator(".dcol .tbar [data-go^='i:']").first().click(); await settle(p); s = await look(p);
     ok("N01", "資訊鈕：右邊推進主機資訊", s.info && s.title === "主機資訊", JSON.stringify(s));
     await p.keyboard.press("Escape"); await settle(p); s = await look(p);
     ok("A01", "Esc 退回那台主機", !s.info && s.title === "大阪", JSON.stringify(s));
-    await p.locator(".dcol .tbar [data-go^='i:']").first().click(); await settle(p);
-    await p.locator(hostSel("東京")).first().click(); await settle(p); s = await look(p);
-    ok("N01", "主機資訊開著時點別台：右邊換成那台主機", !s.info && s.title === "東京測試主機", JSON.stringify(s));
+    if (wide) {
+      await p.locator(".dcol .scr:not(.gone) [data-navback]").click(); await settle(p); s = await look(p);
+      ok("N01", "主機頁返回總覽", s.title === "主機總覽" && s.left === "哨站", JSON.stringify(s));
+      await p.goForward(); await settle(p); s = await look(p);
+      ok("N01", "瀏覽器下一頁還原所選主機", s.title === "大阪", JSON.stringify(s));
+    } else {
+      await p.locator(".dcol .tbar [data-go^='i:']").first().click(); await settle(p);
+      await p.locator(hostSel("東京")).first().click(); await settle(p); s = await look(p);
+      ok("N01", "主機資訊開著時點別台：右邊換成那台主機", !s.info && s.title === "東京測試主機", JSON.stringify(s));
+    }
   }
   if (want("U01")) {
-    await p.locator(hostSel("東京")).first().click(); await settle(p);
+    await pickDeskHost(p, "東京"); await settle(p);
     const ov = await p.locator(".dcol .mscroll").evaluate(e => e.scrollWidth - e.clientWidth);
     ok("U01", "電腦：主機頁不能左右捲", ov <= 0, String(ov));
     await p.locator(".dcol .tbar [data-go^='i:']").first().click(); await settle(p);
     await p.click(".dcol .qa[data-logall]"); await settle(p); s = await look(p);
-    ok("U01", "電腦：主機資訊「紀錄」到紀錄、只看這台", s.left === "紀錄" && await p.locator(".pcol .fchipbar").isVisible() && await p.locator(".pcol .tl .ev").count() > 6, JSON.stringify(s));
-    await p.locator(".pcol [data-logclear]").click(); await settle(p);
+    ok("U01", "主機資訊「紀錄」只看這台", (wide ? s.title === "紀錄" && s.left === "哨站" : s.left === "紀錄")
+      && await p.locator(`${logCol} .fchipbar`).isVisible() && await p.locator(`${logCol} .tl .ev`).count() > 6, JSON.stringify(s));
+    await p.locator(`${logCol} [data-logclear]`).click(); await settle(p);
     await p.click('[data-tab="home"]'); await settle(p);
     await p.keyboard.press("Escape"); await settle(p);
   }
@@ -367,7 +399,7 @@ async function deskFlow(o, engine, plat, url){
     await p.keyboard.press("Escape"); await settle(p); s = await look(p);
     ok("A01", "Esc 退一層（外觀 → 設定）", s.left === "設定", s.left);
     await p.click('[data-tab="home"]'); await settle(p); s = await look(p);
-    ok("N02", "回到首頁、右邊還是那台", s.left === "哨站" && s.title === "東京測試主機", JSON.stringify(s));
+    ok("N02", "回到首頁", s.left === "哨站" && s.title === (wide ? "主機總覽" : "東京測試主機"), JSON.stringify(s));
   }
   if (want("D01") && plat === "desktop") {   // 1280 以下側欄只剩圖示
     await p.setViewportSize({width: 1100, height: 900}); await settle(p);
@@ -389,15 +421,22 @@ async function deskFlow(o, engine, plat, url){
     await p.setViewportSize({width: 1024, height: 900}); await p.waitForTimeout(900); s = await look(p);
     ok("N05", "1023→1024：回到多欄、還是那台、視窗還開著", !s.phone && s.title === "主機資訊" && s.dialogs === 1, JSON.stringify(s));
     await p.keyboard.press("Escape"); await p.waitForTimeout(600);
-    ok("N05", "Esc 關掉、名字沒有被改", (await look(p)).dialogs === 0 && await p.locator(hostSel("東京")).count() === 1);
+    ok("N05", "Esc 關掉、名字沒有被改", (await look(p)).dialogs === 0 && (wide ? await p.locator(".dcol .prof .pn").innerText() === "東京測試主機" : await p.locator(hostSel("東京")).count() === 1));
     await p.setViewportSize({width: 1440, height: 900}); await settle(p);
     await p.keyboard.press("Escape"); await settle(p);
   }
   if (want("U02")) {
-    await p.click('[data-tab="all"]'); await settle(p);
-    const ev = p.locator('.pcol .ev.eb.go[data-go="h:首爾-名字特別長的一台測試主機"]').first();
+    if (wide) { await toList(p); await p.locator('.desk-overview [data-logall=""]').click(); }
+    else await p.click('[data-tab="all"]');
+    await settle(p);
+    if (wide) {
+      await p.locator('.dcol [data-logf="bad"]').click(); await settle(p);
+      ok("U02", "查看全部會在右欄顯示紀錄，可以篩選事件種類", await p.locator('.dcol [data-logf="bad"].on').count() === 1 && (await look(p)).left === "哨站");
+      await p.locator('.dcol [data-logf=""]').click(); await settle(p);
+    }
+    const ev = p.locator(`${logCol} .ev.eb.go[data-go="h:首爾-名字特別長的一台測試主機"]`).first();
     if (await ev.count()) { await ev.click(); await settle(p); s = await look(p);
-      ok("U02", "電腦：點一則紀錄，右邊換成那台主機、中間還是紀錄", /首爾/.test(s.title) && s.left === "紀錄", JSON.stringify(s)); }
+      ok("U02", "點一則紀錄，右邊換成那台主機", /首爾/.test(s.title) && s.left === (wide ? "哨站" : "紀錄"), JSON.stringify(s)); }
     else skip("U02", "電腦：點紀錄到主機", "畫面上沒有那台的紀錄");
     await p.click('[data-tab="home"]'); await settle(p);
   }
@@ -416,7 +455,7 @@ async function deskFlow(o, engine, plat, url){
     const back = await p.evaluate(() => document.activeElement && document.activeElement.matches("[data-rmhost]"));
     ok("A01", "Esc 關掉後焦點回到原本的按鈕", back);
     await p.keyboard.press("Escape"); await settle(p);
-    await p.locator('[data-tab="list"]').first().focus(); await p.keyboard.press("Tab"); await p.keyboard.press("Shift+Tab");
+    await p.locator(wide ? '.sbar [data-tab="home"]' : '[data-tab="list"]').first().focus(); await p.keyboard.press("Tab"); await p.keyboard.press("Shift+Tab");
     const fv = await p.evaluate(() => { const b = document.activeElement, c = getComputedStyle(b); return b.matches("[data-tab]") && (c.outlineStyle !== "none" && parseFloat(c.outlineWidth) > 0); });
     ok("A01", "鍵盤焦點看得到（分頁鈕有框）", fv);
   }
@@ -464,7 +503,7 @@ async function refreshFlow(o, engine, plat, phone){
     const h0 = await p.evaluate(() => history.length), base = await p.evaluate(() => document.querySelectorAll("*").length);
     for (let i = 0; i < 15; i++) {
       if (phone) { await p.goBack(); await p.waitForTimeout(260); await p.locator(hostSel(i % 2 ? "大阪" : "東京")).first().tap(); await p.waitForTimeout(260); }
-      else { await p.locator(hostSel(i % 2 ? "大阪" : "東京")).first().click(); await p.waitForTimeout(220); }
+      else { await pickDeskHost(p, i % 2 ? "大阪" : "東京"); await p.waitForTimeout(220); }
     }
     await settle(p);
     const r2 = await p.evaluate(() => ({n: document.querySelectorAll("*").length, layers: document.querySelectorAll(".stage>.scr:not(.under)").length, menus: document.querySelectorAll(".lmenu").length, veils: document.querySelectorAll("#layer .veil").length, hist: history.length}));

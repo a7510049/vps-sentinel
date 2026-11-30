@@ -735,11 +735,17 @@ function scrSwap(a, b){
    電腦介面左邊多一條側欄代替分頁列（1280 以下只剩圖示），iOS、Android 的分頁列放在中間那欄下面 */
 function shell(list, time){ return DESK.matches ? deskShell(list, time) : phoneShell(list, time); }
 function deskShell(list, time){
-  const s = list.find(x => keyOf(x) === MAIN), hk = [...STK].reverse().find(isHostId);
+  const desktop = SIDE(), s = list.find(x => keyOf(x) === MAIN), hk = [...STK].reverse().find(isHostId);
   const did = s ? (hk && hk.slice(2) === MAIN ? hk : "h:" + MAIN) : "";
-  const side = SIDE() ? sideBar(list, STK[0]) : "", tb = SIDE() ? "" : tabBar(list, STK[0]);
-  const page = scrHtml(LEFT, pageBody(LEFT, list, time));
-  const det = s ? scrHtml(did, did[0] === "i" ? infoScreen(s) : hostScreen(s)) : `<div class="dnone" data-key="dnone">${I("srv")}<span>還沒有主機</span></div>`;
+  const side = desktop ? sideBar(list, isSetId(LEFT) ? "set" : "home") : "", tb = desktop ? "" : tabBar(list, STK[0]);
+  const left = desktop && !isSetId(LEFT) ? "home" : LEFT;
+  const page = scrHtml(left, pageBody(left, list, time));
+  let det;
+  if (desktop && !hk && !isSetId(LEFT)) {
+    det = LEFT === "all" ? scrHtml("all", allScreen(list, time, true)) : scrHtml("overview", desktopOverview(list));
+  } else {
+    det = s ? scrHtml(did, did[0] === "i" ? infoScreen(s) : hostScreen(s, desktop)) : `<div class="dnone" data-key="dnone">${I("srv")}<span>還沒有主機</span></div>`;
+  }
   return `<div class="dash d app2${side ? " side" : ""}" data-key="d">${side}<aside class="pcol${tb ? " tabs" : ""}" data-key="pcol">${page}${tb}</aside><main class="dcol" data-key="dcol">${det}</main></div>`;
 }
 function phoneShell(list, time){
@@ -762,21 +768,21 @@ function tabBar(list, cur){
     return `<button class="tbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="t:${id}" aria-label="${l}${b ? `，${n} 台主機有狀況` : ""}"${cur === id ? ' aria-current="page"' : ""}><span class="tbg">${I(ic)}${b}</span><span class="tbn">${l}</span></button>`; };
   return `<nav class="tabbar"${PLAT === "android" ? " data-slide" : ""} data-key="tabbar" aria-label="分頁">${NAVS.map(it).join("")}</nav>`;   // 手機：選到的那塊底左右滑過去，跟其他單選一樣
 }
-/* 電腦：左邊的側欄（名字、四個分頁；最下面夜間模式、重新整理、版本） */
+/* 三欄電腦版：主機與紀錄都從首頁右欄進入 */
 function sideBar(list, cur){
-  const [n, lv] = navBadge(list), me = list.find(x => !x.node), dark = document.documentElement.dataset.mode === "dark";
-  const it = ([id, ic, l]) => `<button class="sbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="sb:${id}" title="${l}" aria-label="${l}${id === "list" && n ? `，${n} 台主機有狀況` : ""}"${cur === id ? ' aria-current="page"' : ""}>${I(ic)}<span>${l}</span>${id === "list" && n ? `<b class="cbg ${lv}" data-x>${n}</b>` : ""}</button>`;
+  const me = list.find(x => !x.node), dark = document.documentElement.dataset.mode === "dark";
+  const it = ([id, ic, l]) => `<button class="sbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="sb:${id}" title="${l}" aria-label="${l}"${cur === id ? ' aria-current="page"' : ""}>${I(ic)}<span>${l}</span></button>`;
   return `<nav class="sbar" data-key="sbar" aria-label="分頁"><div class="sbh"><span class="cav brand">${BRAND}</span><span class="sbt"><small>SENTINEL</small><b>哨站</b></span></div>`
-    + `<div class="sbl" data-slide data-key="sbl">${NAVS.map(it).join("")}</div>`
+    + `<div class="sbl" data-slide data-key="sbl">${NAVS.filter(([id]) => id === "home" || id === "set").map(it).join("")}</div>`
     + `<div class="sbf" data-key="sbf"><button class="sbi" data-qtheme data-key="sb:th" title="${dark ? "淺色模式" : "夜間模式"}">${I(dark ? "sun" : "moon")}<span>${dark ? "淺色模式" : "夜間模式"}</span></button>`
     + `<button class="sbi" data-refresh data-key="sb:rf" title="重新整理">${I("upd")}<span>重新整理</span></button>${me && me.version ? `<small class="sbv">版本 ${esc(me.version)}</small>` : ""}</div></nav>`;
 }
 /* 每一層上面的標題列：Android（ActionBar）：← 、頭像、標題靠左、右邊圖示；電腦（tdesktop）：跟 Android 一樣靠左，沒有返回 */
 /* 返回鈕：手機每一層都有；夠寬時只有中間推進來的設定頁（col p）、右邊推進來的主機資訊（col d）有，按了只退那一欄 */
-function backBtn(col){
+function backBtn(col, label = "返回"){
   if (STK.length < 2 || (DESK.matches && !col)) return "";
   const c = DESK.matches ? `="${col}"` : "";
-  return `<button class="iconbtn" data-navback${c} title="返回" aria-label="返回">${I("back")}</button>`;
+  return `<button class="iconbtn" data-navback${c} title="${label}" aria-label="${label}">${I("back")}</button>`;
 }
 function topbar(o){
   const lead = o.lead != null ? o.lead : backBtn(), av = o.av || "";
@@ -906,6 +912,45 @@ function homeScreen(list){
   const body = homeCard(list) + tgBan(list) + pinSec(sv) + `<div class="othw" data-key="othw"${PINED ? " hidden" : ""}>${ssec}</div>`;   // 編輯常用工具時，上面已經列出全部工具：下面的「其他工具」收起來（同一個工具不要兩個入口）
   return head + `<div class="lscroll hscr" data-key="hs">${body}</div>`;
 }
+function desktopHostRow(s){
+  const lv = LOST || !s.online || lvOf(s) === "bad" ? "bad" : isBad(s) ? "warn" : "ok";
+  const state = LOST ? "資料未更新" : !s.online ? "連不上" : lv === "bad" ? "異常" : lv === "warn" ? "要注意" : "在線";
+  const detail = (s.problems || [])[0] || (s.notices || [])[0] || place(s);
+  const rx = s.online && s.net ? rate(s.net.rx) : "—";
+  return `<button class="crow hrw" data-go="h:${esc(keyOf(s))}" data-key="r:${esc(keyOf(s))}">${cav(s, false, true)}<span class="cbd">
+    <span class="desk-host-name"><span class="ct1"><b>${esc(s.name)}</b><span class="cmt num" title="下載" data-x>${rx}</span></span><span class="cst" data-x>${esc(detail || "")}</span></span>
+    <span class="tbadge ${lv}" data-x>${state}</span>${mbars(s)}</span>${CHEV}</button>`;
+}
+function desktopUptime(s){
+  const days = s.up30 || [];
+  const bars = Array.from({length:30}, (_, i) => {
+    const v = days[i], day = i === 29 ? "最新一天" : `往前 ${29 - i} 天`;
+    const value = v == null ? "沒有資料" : upPct(v);
+    const lv = v == null ? "" : v >= 99.995 ? "ok" : v >= 95 ? "warn" : "bad";
+    return `<i class="${lv}" title="${day}・${value}"></i>`;
+  }).join("");
+  return `<div class="desk-up-row" data-key="up:${esc(keyOf(s))}"><b>${esc(s.name)}</b><span class="desk-up-days" aria-hidden="true">${bars}</span><span class="num" data-x>${upPct(upAvg(days))}</span></div>`;
+}
+function desktopOverview(list){
+  const {on, n} = healthInfo(list);
+  const rank = s => !s.online ? 0 : lvOf(s) === "bad" ? 1 : isBad(s) ? 2 : 3;
+  const hosts = byOrder(list).sort((a, b) => rank(a) - rank(b));
+  const recent = dropStart(allEvents(list)).slice(0, 5).map(e => {
+    const date = new Date(e.t * 1000), stamp = Number.isFinite(date.getTime()) ? date.toISOString() : "";
+    return `<li class="desk-event" data-key="ev:${esc(e.k)}:${e.kind}:${esc(e.text)}"><span aria-hidden="true">${evEmo(e)}</span>
+      <span><b>${esc(e.h)}</b><span>${evTx(e)}</span></span><time class="num" datetime="${stamp}" data-x>${when(e.t)}</time></li>`;
+  }).join("");
+  const add = `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`;
+  return topbar({lead:"", title:"主機總覽", sub:LOST ? "資料未更新" : `${on}／${n} 台在線`, acts:add})
+    + `<div class="mscroll desk-overview" data-key="overview"><div class="mwrap" data-key="mw">
+      <section class="cc desk-hosts" data-key="hosts"><h2>主機狀態</h2>
+        <div class="desk-host-rows" data-keyed>${hosts.map(desktopHostRow).join("") || '<p class="desk-empty" data-key="empty">還沒有主機</p>'}</div></section>
+      <section class="cc" data-key="uptime"><h2>近 30 天上線紀錄</h2>
+        <div class="desk-up-list" data-keyed>${hosts.map(desktopUptime).join("") || '<p class="desk-empty" data-key="empty">沒有上線資料</p>'}</div></section>
+      <section class="cc" data-key="recent"><div class="desk-card-head"><h2>近期紀錄</h2><button class="hsb" data-logall="" data-key="all">查看全部</button></div>
+        <ul class="desk-recent" data-key="events" data-keyed>${recent || '<li class="desk-empty" data-key="empty">目前沒有紀錄</li>'}</ul></section>
+    </div></div>`;
+}
 /* ── 主機分頁：連線摘要＋全部主機（有狀況的篩選、新增） ── */
 function listScreen(list, sel){
   const sev = s => !s.online || lvOf(s) === "bad" ? "bad" : isBad(s) ? "warn" : "";   // 紅：連不上或異常；橘：要注意
@@ -925,16 +970,17 @@ function listScreen(list, sel){
 }
 const tsShort = t => { const d = new Date(t * 1000), n = new Date(); return d.toDateString() === n.toDateString() ? hm(t) : `${d.getMonth() + 1}/${d.getDate()}`; };
 /* ── 中間：全部主機（重點數字＋所有主機的紀錄，像一個群組的訊息） ── */
-function allScreen(list, time){
+function allScreen(list, time, desktop = false){
   const on = list.filter(s => s.online);
   const sub = LOST ? "連線中斷，重試中…" : `${on.length}／${list.length} 台在線`;   // 跟 Telegram 群組一樣只寫在線幾個；天氣移到下面的總覽那排
   const fl = LOGH;   // 右上角只挑「哪一台」；種類用下面那排切換鈕
   const acts = LIST.length < 2 ? "" : COARSE.matches   // 手機：用系統自己的選擇器（iPhone 的選項清單、安卓的對話框）；電腦照舊用網頁選單
     ? `<label class="iconbtn natsel${fl ? " act" : ""}" title="篩選紀錄">${I("filter")}<select data-logsel data-keep aria-label="篩選紀錄"></select></label>`
     : `<button class="iconbtn${fl ? " act" : ""}" data-logmenu title="篩選紀錄">${I("filter")}</button>`;
-  const head = topbar({lead:"", title:"紀錄", sub, acts});
+  const lead = desktop ? `<button class="iconbtn" data-tab="home" title="返回總覽" aria-label="返回總覽">${I("back")}</button>` : "";
+  const head = topbar({lead, title:"紀錄", sub, acts});
   const is = issuesOf(list), lv = LOST || list.some(s => !s.online || lvOf(s) === "bad") ? "bad" : is.length ? "warn" : "ok";
-  const pin = is.length ? `<button class="pinb ${lv}" data-go="h:${esc(keyOf(is[0].s))}" data-key="pin"><i></i><span><b>${esc(LOST || is.length > 1 ? headline(list) : is[0].t ? "1 件事要留意" : "1 台主機連不上")}</b><small>${esc(is[0].t ? `${is[0].s.name}・${is[0].t}` : `${is[0].s.name} 連不上`)}${is.length > 1 ? `　還有 ${is.length - 1} 件` : ""}</small></span>${CHEV}</button>` : "";
+  const pin = !desktop && is.length ? `<button class="pinb ${lv}" data-go="h:${esc(keyOf(is[0].s))}" data-key="pin"><i></i><span><b>${esc(LOST || is.length > 1 ? headline(list) : is[0].t ? "1 件事要留意" : "1 台主機連不上")}</b><small>${esc(is[0].t ? `${is[0].s.name}・${is[0].t}` : `${is[0].s.name} 連不上`)}${is.length > 1 ? `　還有 ${is.length - 1} 件` : ""}</small></span>${CHEV}</button>` : "";
   const ev0 = allEvents(list).filter(e => !LOGH || e.k === LOGH).filter(LOGK[LOGF] || LOGK[""]), ev = dropStart(LOGH ? ev0 : groupEv(ev0)).slice().reverse();   // 跟 Telegram 聊天一樣舊的在上、最新的在最下面
   const host = LOGH ? `<button class="fpill" data-logclear data-key="fh">${esc((list.find(x => keyOf(x) === LOGH) || {}).name || "")}${I("x")}</button>` : "";
   const chip = `<div class="fchipbar" data-key="fcb">${Object.keys(LOGL).map(k => `<button class="lfc${LOGF === k ? " on" : ""}" data-logf="${k}" data-key="lf:${k || "all"}" aria-pressed="${LOGF === k}">${LOGL[k]}</button>`).join("")}${host}</div>`;   // 篩選一直放在上面，不用打開選單才知道有哪些
@@ -1011,12 +1057,14 @@ function logMenu(btn){
   setTimeout(() => m.addEventListener("click", () => closeMenu()), 0);
 }
 /* ── 中間：一台主機：名字、狀態、要留意的事、四格即時數字、圖表、流量（這台的紀錄在「紀錄」那頁用 ⋯ 選單篩出來，不在這裡重複） ── */
-function hostScreen(s){
+function hostScreen(s, desktop = false){
   const k = esc(keyOf(s)), D = DESK.matches;
   const fl = PREF.show.flag && s.geo && place(s) ? flag(s.geo.cc) : "";   // 國旗縮小放在地點前面；頭像用名字第一個字（國旗塞進圓圈很突兀，日本只剩一個白圓）
   const sub = s.online ? `${fl}${esc(place(s) || osShort(s.os))}・開機 ${up(s.uptime)}` : `連不上${s.last_seen ? `・${esc(ago(s.last_seen))}` : ""}`;
-  const acts = (D ? `<button class="iconbtn" data-go="i:${k}" title="主機資訊" aria-label="主機資訊">${I("info")}</button>` : "") + moreBtn(s);
-  const head = topbar({av:`<button class="tav" data-go="i:${k}" title="主機資訊">${cav(s, false, true)}</button>`, title:esc(s.name), sub, acts, attr:` data-go="i:${k}" role="button" tabindex="0" aria-label="${esc(s.name)} 主機資訊"`});
+  const picker = desktop && LIST.length > 1 ? `<button class="iconbtn" data-host-menu title="切換主機" aria-label="切換主機">${I("srv")}</button>` : "";
+  const acts = picker + (D ? `<button class="iconbtn" data-go="i:${k}" title="主機資訊" aria-label="主機資訊">${I("info")}</button>` : "") + moreBtn(s);
+  const lead = desktop && STK.some(isHostId) ? backBtn("d") : undefined;
+  const head = topbar({lead, av:`<button class="tav" data-go="i:${k}" title="主機資訊">${cav(s, false, true)}</button>`, title:esc(s.name), sub, acts, attr:` data-go="i:${k}" role="button" tabindex="0" aria-label="${esc(s.name)} 主機資訊"`});
   const body = s.online ? alerts(s, 1) + tiles(s) + hostMain(s) : offBox(s);
   return head + `<div class="mscroll" data-key="ms"><div class="mwrap" data-key="mw">${body}</div></div>`;
 }
@@ -1040,14 +1088,14 @@ function infoScreen(s){
     s.online ? `<button class="qa warn" data-reboot="${node}" data-name="${name}">${I("power")}<span>重開機</span></button>` : ""].join("");
   const pl = place(s), fl = PREF.show.flag && s.geo ? flag(s.geo.cc) : "";
   const prof = `<div class="prof" data-key="prof">${cav(s, true)}<b class="pn">${name}</b>${pl ? `<span class="pl">${fl}${esc(pl)}</span>` : ""}<small class="ps ${s.online ? lvOf(s) : "bad"}" data-x>${st}</small>${qa ? `<div class="qas">${qa}</div>` : ""}</div>`;
-  if (!s.online) return head + `<div class="rscroll" data-key="rs">${prof}${s.node ? `<div class="group" data-key="g-x">${peerRow(s)}${rmRow(s)}</div>` : ""}</div>`;
+  if (!s.online) return head + `<div class="rscroll host-info" data-key="rs">${prof}${s.node ? `<div class="group" data-key="g-x">${peerRow(s)}${rmRow(s)}</div>` : ""}</div>`;
   const sec = (key, title, body, btn = "") => body ? `<div class="lbl" data-key="l${key}">${title}${btn}</div>${body}` : "";
   const tools = toolRows(s, node, name);
   const L = linksOf(s).filter(x => !x.fixed);
   const maint = `<div class="group" data-key="g-h" data-keyed><div class="selfbox" data-key="self" data-n="${node}"${SELFST[keyOf(s)] ? "" : " data-ld"}>${selfRowHtml(s)}</div>${sysRow(s)}${secRow(s)}<button class="li" data-key="pw" data-newtok="${node}" data-label="${name}">${IC("key", "")}<span class="lab">換一組新密碼<small>舊密碼會立刻失效</small></span>${CHEV}</button>`
     + (s.keep ? `<label class="li" data-key="keep">${IC("keep", "")}<span class="lab">Oracle 防回收${keepLine(s.keep)}</span><input type="checkbox" class="tog" data-keepalive="${node}" aria-label="Oracle 防回收" ${s.keep.on ? "checked" : ""}></label>` : "")
     + (s.node ? "" : setRow(`data-key="pair" data-pair`, "link", "配對暗號", "pairst")) + `</div>`;
-  return head + `<div class="rscroll" data-key="rs">${prof}`
+  return head + `<div class="rscroll host-info" data-key="rs">${prof}`
     + (tools ? sec("t", !DESK.matches && !s.node ? "" : "工具", `<div class="group" data-key="g-t">${tools}</div>`) : "")
     + specCard(s) + itemsCard(s) + topCard(s)
     + sec("m", "維護", `<div class="selfsum" data-key="selfsum" data-keep data-ld>${selfSumHtml()}</div>` + maint, `<button data-selfcheck>檢查新版</button>`)
@@ -2532,6 +2580,17 @@ function logHostMenu(btn){
   menuIn(m);
   window._menu = m; histMark(m);
   setTimeout(() => m.addEventListener("click", () => closeMenu()), 0);
+}
+function hostMenu(btn){
+  closeMenu();
+  const m = document.createElement("div"); m.className = "lmenu hmenu hlist";
+  m.innerHTML = byOrder(LIST).map(s => {
+    const k = keyOf(s), on = k === MAIN;
+    return `<button data-go="h:${esc(k)}"${on ? ' class="on" aria-current="true"' : ""}>${on ? I("check") : '<span class="ckh"></span>'}<span>${esc(s.name)}</span></button>`;
+  }).join("");
+  document.body.appendChild(m);
+  placeMenu(m, btn, r => r.right - m.offsetWidth);
+  menuIn(m); window._menu = m; window._menu._by = btn; histMark(m);
 }
 function closeMenu(){
   const m = window._menu; if (!m) return; window._menu = null;
@@ -4298,9 +4357,14 @@ async function pageClick(e){
   const pu = t.closest("[data-pinup]");
   if (pu) return pinUp(pu.dataset.pinup);
   if (t.closest("[data-logmenu]")) { const b = t.closest("[data-logmenu]"); if (window._menu && window._menu._by === b) return closeMenu(); return logMenu(b); }
+  if (t.closest("[data-host-menu]")) { const b = t.closest("[data-host-menu]"); if (window._menu && window._menu._by === b) return closeMenu(); return hostMenu(b); }
   if (t.closest("[data-logclear]")) { LOGH = ""; return render(LIST); }   // 主機的小標籤：只拿掉「哪一台」，種類留著（種類用上面那排切換）
   const la = t.closest("[data-logall]");
-  if (la) { LOGH = la.dataset.logall; LOGF = ""; return navGo("all"); }
+  if (la) {
+    LOGH = la.dataset.logall; LOGF = "";
+    if (SIDE() && STK[0] === "all" && STK.length > 1) { closeMenu(); return navUp(STK.length - 1, ["all"]); }
+    return navGo("all");
+  }
   const qf = t.closest("[data-qf]");
   if (qf) { if (QF !== qf.dataset.qf) { QF = qf.dataset.qf; slideSel(() => render(LIST)); } return; }
   if (t.closest("[data-tlend]")) { const sc = $("#app .scr:not(.gone) .mscroll.tlb"); if (sc) sc.scrollTo({top:sc.scrollHeight, behavior:canAnim() ? "smooth" : "auto"}); return; }

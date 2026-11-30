@@ -82,13 +82,13 @@ function navPaint(dir){
   NAVDIR = dir; slideSel(() => { if (LIST.length) render(LIST); }); NAVDIR = 0;   // 分頁列（手機）、側欄（電腦）選到的那塊底左右滑過去：不管是點分頁、返回還是上一頁都一樣
 }
 /* 換到 a（how：push 推進一層、replace 原地換）；排在還沒回來的上一頁後面 */
-function navTo(a, how, dir){
+function navTo(a, how, dir, extra){
   hNow(() => {
-    if (deadEntry(hCur()) && how === "replace") { hBack(); return navTo(a, how, dir); }   // 剛關掉的選單那筆先退掉，再改這一筆
+    if (deadEntry(hCur()) && how === "replace") { hBack(); return navTo(a, how, dir, extra); }   // 剛關掉的選單那筆先退掉，再改這一筆
     const b = navNorm(a), d = dir != null ? dir : navDirOf(STK, b);
     if (b.join("\n") === STK.join("\n") && how !== "force") return;
     STK = b; navDerive(); stkSave();
-    how === "push" ? hPush() : hReplace();
+    how === "push" ? hPush() : hReplace(extra);
     navPaint(d);
   });
 }
@@ -117,9 +117,14 @@ function deskGo(id){
   navDerive();
   const top = STK[STK.length - 1], page = STK.filter(x => !isHostId(x));
   if (isSetId(id)) return top !== id && navTo([...page, id], "push", 1);
-  if (id.startsWith("i:")) return top === id ? navBack() : navTo([...page, "h:" + id.slice(2), id], top === "h:" + id.slice(2) ? "push" : "replace", top === "h:" + id.slice(2) ? 1 : 0);
+  if (id.startsWith("i:")) {
+    if (top === id) return navBack();
+    const push = SIDE() || top === "h:" + id.slice(2);
+    return navTo([...page, "h:" + id.slice(2), id], push ? "push" : "replace", push ? 1 : 0);
+  }
   if (top === id) return;
-  navTo([...page, id], "replace", 0);
+  const push = SIDE() && isHostId(id) && !isHostId(top);
+  navTo([...page, id], push ? "push" : "replace", push ? 1 : 0);
 }
 /* 返回鈕、Esc、往右滑：退一層
    夠寬時只退看得到「返回」的那一欄（col p：中間的設定頁；col d：右邊的主機資訊；沒給就是最上面那個）：
@@ -128,11 +133,13 @@ function navBack(col){
   closeMenu(); hideTip();
   if (DESK.matches) {
     navDerive();
-    const want = x => col === "d" ? x[0] === "i" : col === "p" ? /^set:/.test(x) : /^set:/.test(x) || x[0] === "i";
+    const right = x => x[0] === "i" || (SIDE() && isHostId(x));
+    const want = x => col === "d" ? right(x) : col === "p" ? /^set:/.test(x) : /^set:/.test(x) || right(x);
     let i = -1; STK.forEach((x, j) => { if (j && want(x)) i = j; });
     if (i < 1) return;
     if (i === STK.length - 1) return navUp(1, STK.slice(0, -1));
-    return navTo(STK.filter((x, j) => j !== i), "replace", -1);
+    // 三欄版關掉另一欄的上一層後，瀏覽器底下的紀錄仍有那一層。
+    return navTo(STK.filter((x, j) => j !== i), "replace", -1, SIDE() ? {u:0} : undefined);
   }
   if (STK.length > 1) navUp(1, STK.slice(0, -1));
 }
@@ -150,6 +157,7 @@ function tabGo(id){
     if (deadEntry(st)) { hBack(); return hNow(go); }
     PINED = false;
     if (id === "home" && st.tb) return hGo(-Math.max(1, st.k | 0));   // 一次退回第一層（首頁）；只退一層的話，主機分頁選了主機、開了資訊再切走時會停在主機分頁
+    if (SIDE() && id === "home" && STK[0] === "home" && STK.length > 1) return navUp(STK.length - 1, ["home"]);
     const was = STK;
     STK = navNorm([id]); navDerive(); stkSave();
     if (id !== "home" && !st.tb) hPush({tb:1}); else hReplace();

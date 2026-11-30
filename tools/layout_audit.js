@@ -87,6 +87,7 @@ function measure({groups, rails, tol}){
         if (route.only && !route.only.some(x => prof.name.startsWith(x))) continue;
         const rec = {profile: prof.name, route: route.name, status: "blocked", issues: []};
         const mob = prof.width < 1024;   // 1024 以下是一層一層的手機排法（點的地方不一樣）
+        const wide = !mob && prof.mode === "desktop";
         const ctx = await br.newContext({viewport: {width: prof.width, height: prof.height}, hasTouch: !!prof.touch, isMobile: !!prof.touch && mob && prof.engine === "chromium", colorScheme: prof.theme || "light"});
         await ctx.addInitScript(([tok, prefs, plat]) => { if (sessionStorage.getItem("la")) return; sessionStorage.setItem("la", 1); sessionStorage.setItem("vs-plat", plat); localStorage.setItem("vps-sentinel-token", tok); localStorage.setItem("vps-prefs", JSON.stringify(prefs)); }, [TOKEN, {motion: false, ...prof.prefs}, prof.mode || ""]);
         const p = await ctx.newPage(), errs = [];
@@ -95,8 +96,10 @@ function measure({groups, rails, tol}){
         try {
           await p.goto(fx.url); await p.waitForSelector(".crow", {timeout: 20000}); await p.waitForTimeout(1200);
           if (prof.mode && !(await p.evaluate(m => document.documentElement.dataset.plat === m, prof.mode))) throw new Error(`介面沒有換成 ${prof.mode}`);
-          for (const s of route.steps || []) { await p.locator(typeof s === "string" ? s : (mob ? s.phone : s.desk)).first().click({timeout: 6000}); await p.waitForTimeout(700); }
-          if (route.ready) await p.locator(route.ready).first().waitFor({state: "visible", timeout: 8000});
+          const steps = (wide ? route.steps_wide : null) || route.steps || [];
+          for (const s of steps) { await p.locator(typeof s === "string" ? s : (mob ? s.phone : s.desk)).first().click({timeout: 6000}); await p.waitForTimeout(700); }
+          const ready = (wide ? route.ready_wide : null) || route.ready;
+          if (ready) await p.locator(ready).first().waitFor({state: "visible", timeout: 8000});
           await p.waitForTimeout(400);
           const shot = `${prof.name}-${route.name}.png`.replace(/[^\w.-]/g, "_");
           await p.screenshot({path: path.join(out, shot)});
