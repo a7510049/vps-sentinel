@@ -794,7 +794,11 @@ function colorsAll(){
   return COLQ = (async () => { const ps = ALL; for (let k = 0; k < ps.length; k++) { await one(ps[k]); if (k % 40 === 39) await new Promise(r => setTimeout(r)); } })();
 }
 function srchSugg(){                                         // 建議：這本真的有的才列（有幾張寫在後面）
-  const base = ALL.filter(p => (p.u || "") === WHO), cnt = q => base.filter(p => sqHit(p, sqTerms(q))).length, out = [];
+  const base = ALL.filter(p => (p.u || "") === WHO), out = [];
+  const cnt = q => {
+    const terms = sqTerms(q);
+    return base.reduce((n, p) => n + Number(sqHit(p, terms)), 0);
+  };
   const top = (f, n) => { const c = {}; base.forEach(p => { const v = f(p); if (v) c[v] = (c[v] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, n); };
   const add = (g, list) => { const l = list.map(x => Array.isArray(x) ? x : [x, cnt(x)]).filter(x => x[1] > 0 && x[1] < base.length); if (l.length) out.push([g, l]); };
   const cs = top(p => p.p && p.p.c, 8);
@@ -813,37 +817,35 @@ function sqChip(q, n, dot){
   if (dot) return `<button class="chip dot" data-sq="${esc(q)}" aria-label="${esc(SQL[q] || q)}・${n} 張" title="${esc(SQL[q] || q)}・${n} 張">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : `<i class="cdot bw"></i>`}</button>`;   // 顏色那組只放圓點（學照片 App）
   return `<button class="chip" data-sq="${esc(q)}">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : q === "黑白" ? `<i class="cdot bw"></i>` : ""}<span>${esc(SQL[q] || q)}</span><small class="num">${n}</small></button>`;
 }
-function srchOpen(){
+function srchOpen(trigger){
   if (SH) return;
   const bg = document.createElement("div");
   bg.className = "shbg top";
-  bg.innerHTML = `<div class="sh srh"><label class="sqf">${I("find")}<input type="search" enterkeyhint="search" placeholder="地點、日期、黃金時刻、晴天、紅色…" aria-label="搜尋照片" value="${esc(SQ)}"><button class="sqc" type="button" aria-label="清掉"${SQ ? "" : " hidden"}>${I("x")}</button></label>
-    <div class="sqr"><div><div class="sqn num"></div><div class="sqt"></div></div></div><div class="sqs"></div></div>`;
-  document.body.appendChild(bg);
+  bg.innerHTML = `<div class="sqshade sm-fade-in" aria-hidden="true"></div><div class="sh srh"><label class="sqf">${I("find")}<input type="search" enterkeyhint="search" placeholder="地點、日期、黃金時刻、晴天、紅色…" aria-label="搜尋照片" value="${esc(SQ)}"><button class="sqc" type="button" aria-label="清掉"${SQ ? "" : " hidden"}>${I("x")}</button></label>
+    <div class="sqr" hidden><div class="sqn num"></div><div class="sqt"></div></div><div class="sqs"></div></div>`;
   const inp = bg.querySelector("input"), sqs = bg.querySelector(".sqs"), sqr = bg.querySelector(".sqr"), clr = bg.querySelector(".sqc");
-  void bg.offsetWidth; bg.classList.add("on");
-  if (matchMedia("(pointer:fine)").matches) setTimeout(() => inp.focus(), T.fast);   // 手機不自己叫出鍵盤，點了輸入框才出來
-  SH = {close(){ if (SH && SH.bg === bg) SH = null; bg.classList.remove("on"); bg.style.pointerEvents = "none"; inp.blur(); setTimeout(() => bg.remove(), T.mid + 50); }, bg};
-  history.pushState({sh:1}, "");
-  let hits = [], shown = "";
-  const sugg = () => { sqs.innerHTML = `<button class="sqhue${HUE ? " on" : ""}" data-hue><i class="rbw"></i><span><b>照顏色排</b><small>${HUE ? "正在照顏色排" : "紅、橘、黃…排成一條彩虹"}</small></span>${I(HUE ? "ck" : "r")}</button>` + srchSugg().map(([g, l]) => `<div class="sqg${g === "顏色" ? " col" : ""}"><small>${g}</small><div>${l.map(([q, n]) => sqChip(q, n, g === "顏色")).join("")}</div></div>`).join(""); };
+  let hits = [], shown = "", suggestions = "";
+  const sugg = () => {
+    const html = `<button class="sqhue${HUE ? " on" : ""}" data-hue><i class="rbw"></i><span><b>照顏色排</b><small>${HUE ? "正在照顏色排" : "紅、橘、黃…排成一條彩虹"}</small></span>${I(HUE ? "ck" : "r")}</button>` + srchSugg().map(([g, l]) => `<div class="sqg${g === "顏色" ? " col" : ""}"><small>${g}</small><div>${l.map(([q, n]) => sqChip(q, n, g === "顏色")).join("")}</div></div>`).join("");
+    if (suggestions !== html) { suggestions = html; sqs.innerHTML = html; }
+  };
   const run = () => {
     const q = inp.value.trim(), terms = sqTerms(q);
     clr.hidden = !q;
-    const base = ALL.filter(p => (p.u || "") === WHO);
-    hits = q ? base.filter(p => sqHit(p, terms)) : [];
-    bg.classList.toggle("has", !!q);
+    hits = q ? ALL.filter(p => (p.u || "") === WHO && sqHit(p, terms)) : [];
+    sqr.hidden = !q;
+    sqs.hidden = !!q;
     const key = hits.slice(0, 14).map(p => p.i).join();
     sqr.querySelector(".sqn").innerHTML = q ? (hits.length ? `<b>${hits.length}</b> 張<button class="btn sm" data-sqgo>看這些</button>` : `<span class="sq0">找不到符合的照片</span>`) : "";
     if (key !== shown) {
       shown = key;
-      sqr.querySelector(".sqt").innerHTML = hits.slice(0, 14).map((p, k) => `<button data-sqi="${esc(p.i)}" style="--i:${k}"><img alt="" draggable="false" src="${p.q ? `data:image/jpeg;base64,${p.q}` : src(p, "s")}"><img class="hi" alt="" loading="lazy" draggable="false" src="${src(p, "s")}"></button>`).join("");
+      sqr.querySelector(".sqt").innerHTML = hits.slice(0, 14).map(p => `<button data-sqi="${esc(p.i)}"><img alt="" draggable="false" src="${p.q ? `data:image/jpeg;base64,${p.q}` : src(p, "s")}"><img class="hi" alt="" loading="lazy" draggable="false" src="${src(p, "s")}"></button>`).join("");
       sqr.querySelectorAll(".hi").forEach(im => im.complete && im.naturalWidth ? im.classList.add("ok") : im.addEventListener("load", () => im.classList.add("ok"), {once:true}));
     }
   };
   const go = (q, pid) => { SQ = q.trim(); popBack(); setTimeout(() => whoSet(WHO, true).then(() => {
     if (pid) { const i = PH.findIndex(p => p.i === pid); if (i >= 0) return openLb(i, TILES[i]); }
-    const w = $(".cityf"); if (w && !w.hidden) scrollTo({top:w.getBoundingClientRect().top + scrollY - 70, behavior:anim() ? "smooth" : "auto"}); }), anim() ? T.mid : 0); };
+    const w = $(".cityf"); if (w && !w.hidden) scrollTo({top:w.getBoundingClientRect().top + scrollY - 70, behavior:anim() ? "smooth" : "auto"}); }), 0); };
   inp.addEventListener("input", run);
   inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (hits.length || !inp.value.trim()) go(inp.value); } });
   clr.addEventListener("click", () => { inp.value = ""; run(); inp.focus(); });
@@ -853,11 +855,26 @@ function srchOpen(){
     if (e.target === bg) return downBg && popBack();
     const c = e.target.closest("[data-sq]"); if (c) { inp.value = c.dataset.sq; run(); return; }
     if (e.target.closest("[data-sqgo]")) return go(inp.value);
-    if (e.target.closest("[data-hue]")) { const on = !HUE; popBack(); setTimeout(() => hueSet(on), anim() ? T.mid : 0); return; }
+    if (e.target.closest("[data-hue]")) { const on = !HUE; popBack(); setTimeout(() => hueSet(on), 0); return; }
     const t = e.target.closest("[data-sqi]"); if (t) return go(inp.value, t.dataset.sqi);
   });
   sugg(); run();
-  colorsAll().then(() => { if (SH && SH.bg === bg) { sugg(); run(); } });
+  document.body.appendChild(bg);
+  SH = {close(){
+    SH = null;
+    bg.remove();
+    if (trigger.isConnected) trigger.focus({preventScroll:true});
+  }, bg};
+  history.pushState({sh:1}, "");
+  if (matchMedia("(pointer:fine)").matches) inp.focus({preventScroll:true});  // 手機由訪客點欄位才叫出鍵盤
+  afterSpl(() => {
+    if (SH?.bg !== bg) return;
+    colorsAll().then(() => {
+      if (SH?.bg !== bg) return;
+      sugg();
+      if (inp.value.trim()) run();
+    });
+  });
 }
 /* 封面下面一排數字：幾張、幾天、幾個地點、走了幾公里（捲到時數字往上跳） */
 let STIO = null;
@@ -1628,7 +1645,7 @@ document.addEventListener("click", e => {
   if (ct) return citySet(ct.dataset.city);
   if (e.target.closest("[data-cityx]")) return citySet("");
   if (e.target.closest("[data-gearx]")) return gearSet("");
-  if (e.target.closest("[data-find]")) return SEL.on || srchOpen();
+  { const find = e.target.closest("[data-find]"); if (find) return SEL.on || srchOpen(find); }
   if (e.target.closest("[data-sqx]")) { SQ = ""; return whoSet(WHO, true); }
   if (e.target.closest("[data-huex]")) return hueSet(0);
   { const gb = e.target.closest(".gear [data-gear]"); if (gb) return gearSet(gb.dataset.gear); }

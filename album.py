@@ -3141,8 +3141,12 @@ ALB_ICONS = {"/a/icon.svg": (ALB_ICON, "image/svg+xml"), "/a/icon-180.png": (ALB
 
 
 def alb_asset(rel):
-    """快取靜態網頁檔（依修改時間更新）：回傳 (bytes, 短版號)；album.js 前面接上共用圖示系統 web/icons.js"""
-    parts = ["web/icons.js", rel] if rel == "web/album.js" else [rel]
+    """快取靜態網頁檔（依修改時間更新），接上共用圖示或動態效果樣式。"""
+    prefixes = {
+        "web/album.js": ["web/icons.js"],
+        "web/album.css": ["design-system/motion.tokens.css", "design-system/motion.presets.css"],
+    }
+    parts = [*prefixes.get(rel, ()), rel]
     fps = [os.path.join(HERE, x) for x in parts]
     try:
         mt = tuple(os.stat(fp).st_mtime_ns for fp in fps)
