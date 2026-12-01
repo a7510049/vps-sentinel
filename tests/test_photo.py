@@ -243,6 +243,27 @@ class PhotoUnit(unittest.TestCase):
         self.assertEqual(P["pic_icc_name"](P["pic_jpeg_icc"](out2)), "Adobe RGB")
         self.assertEqual(out2.count(b"ICC_PROFILE"), 1)
 
+    def test_webp_icc_put(self):
+        """ICC 放進 WebP（VP8／VP8L 自動補 VP8X＋ICCP，VP8X 原地替換），讀得回來"""
+        icc_p3 = P["pic_icc_make"]("p3")
+        icc_ad = P["pic_icc_make"]("adobe")
+        # 最小 VP8（16x12）
+        vp8_d = b"\x00\x00\x00\x9d\x01\x2a" + struct.pack("<HH", 16, 12) + b"\x00\x00"
+        w_vp8 = b"RIFF" + struct.pack("<I", 4 + 8 + len(vp8_d)) + b"WEBP" + b"VP8 " + struct.pack("<I", len(vp8_d)) + vp8_d
+        out = P["pic_icc_put"](w_vp8, icc_p3)
+        self.assertEqual((out[:4], out[8:12], out[12:16]), (b"RIFF", b"WEBP", b"VP8X"))
+        self.assertEqual(P["pic_webp_icc"](out), icc_p3)
+        out2 = P["pic_icc_put"](out, icc_ad)
+        self.assertEqual(P["pic_icc_name"](P["pic_webp_icc"](out2)), "Adobe RGB")
+        self.assertEqual(out2.count(b"ICCP"), 1)
+        # 最小 VP8L（8x6 含透明）
+        bits = (8 - 1) | ((6 - 1) << 14) | (1 << 28)
+        vp8l_d = b"\x2f" + struct.pack("<I", bits) + b"\x00"
+        w_vp8l = b"RIFF" + struct.pack("<I", 4 + 8 + len(vp8l_d)) + b"WEBP" + b"VP8L" + struct.pack("<I", len(vp8l_d)) + vp8l_d
+        out_l = P["pic_webp_icc_put"](w_vp8l, icc_p3)
+        self.assertEqual(P["pic_webp_icc"](out_l), icc_p3)
+        self.assertEqual(out_l[20] & 0x30, 0x30)                             # ICCP + Alpha 旗標都在
+
     def test_apple_stops(self):
         """Apple 公開的算法：33、48 → 亮幾級"""
         self.assertAlmostEqual(P["pic_apple_stops"](1.0255, 0.0016857), -70 * 0.0016857 + 3.0, places=6)
@@ -565,8 +586,10 @@ class PhotoAlbum(Server):
         for name, space in (("p3.jpg", "p3"), ("_DSC0001.jpg", "adobe")):
             st, big = get(c, f"/a/{code}/i/{ps[name]['i']}/l")
             self.assertEqual(st, 200)
-            self.assertEqual(P["pic_icc_name"](P["pic_jpeg_icc"](big)), {"p3": "Display P3", "adobe": "Adobe RGB"}[space])
-            out = ff("-f", "mjpeg", "-i", "-", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-", data=big)
+            is_wp = big[:4] == b"RIFF" and big[8:12] == b"WEBP"
+            icc_out = P["pic_webp_icc"](big) if is_wp else P["pic_jpeg_icc"](big)
+            self.assertEqual(P["pic_icc_name"](icc_out), {"p3": "Display P3", "adobe": "Adobe RGB"}[space])
+            out = ff("-f", "webp_pipe" if is_wp else "mjpeg", "-i", "-", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-", data=big)
             a, b = mean_patches(src, 768, 96), mean_patches(out, 768, 96)
             worst = max(de(lab(x, space), lab(y, space)) for x, y in zip(a, b))
             strip = max(de(lab(x, space), lab(y, "srgb")) for x, y in zip(a, b))   # 以前：描述檔被丟掉，瀏覽器當 sRGB 看
@@ -624,7 +647,7 @@ class PhotoAlbum(Server):
         self.assertEqual(ps["P1000002.RW2"]["rw"], "RW2")
         st, s = get(c, f"/a/{code}/i/{ps['P1000002.RW2']['i']}/s")
         self.assertEqual(st, 200)
-        self.assertEqual(s[:2], b"\xff\xd8")
+        self.assertTrue(s[:2] == b"\xff\xd8" or (s[:4] == b"RIFF" and s[8:12] == b"WEBP"))
 
 
 if __name__ == "__main__":

@@ -1073,6 +1073,11 @@ def alb_list():
     return {"ok": True, "list": out, "base": alb_base(), "cloud": bool(alb_root()), "times": ALB_TIMES}
 
 
+def alb_img_ct(b):
+    """依檔頭分辨 WebP 或 JPEG（舊快取 JPEG 與新快取 WebP 皆相容）"""
+    return "image/webp" if b and b[:4] == b"RIFF" and b[8:12] == b"WEBP" else "image/jpeg"
+
+
 def alb_cover(a, idx):
     """主人清單的封面：直接帶小圖（有密碼的相簿用連結會被擋；別台主機也不用另外連）"""
     hid = alb_hid(a)
@@ -1083,7 +1088,8 @@ def alb_cover(a, idx):
             continue
         fn = alb_cfile(alb_ckey(a, pid, m), "s")
         try:
-            return "data:image/jpeg;base64," + base64.b64encode(sec_read(fn)).decode()
+            raw = sec_read(fn)
+            return f"data:{alb_img_ct(raw)};base64," + base64.b64encode(raw).decode()
         except (OSError, ValueError):
             continue
     return ""
@@ -2116,7 +2122,18 @@ def alb_make(a, pid, m, edge=2048):
     jpg = ext in (".jpg", ".jpeg") or ext in PIC_RAW
     rot = ALB_ROT.get(m.get("ori", 1), "") if jpg else ""
     pre = ["-ss", f"{alb_vpick(src, m.get('dur', 0)) if not xl else min(1.0, m.get('dur', 0) / 3):.2f}"] if m.get("vid") else []   # 影片：前幾秒裡最清楚的一格當封面
-    out = ["-map_metadata", "-1", "-frames:v", "1", "-f", "image2pipe", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p"]
+    use_webp = alb_ff_enc("libwebp")
+    hdr_big = bool(m.get("hdr") and not m.get("vid"))
+    big_webp = use_webp and not hdr_big
+    jout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj444p", "-q:v", "3"]
+    jout_s = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "4"]
+    jout_q = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "6"]
+    wout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", "4", "-q:v", "86"]
+    wout_s = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", "4", "-q:v", "82"]
+    wout_q = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", "4", "-q:v", "68"]
+    out_b = ["-f", "webp", *wout_b] if big_webp else ["-f", "image2pipe", *jout_b]
+    out_s = ["-f", "webp", *wout_s] if use_webp else ["-f", "image2pipe", *jout_s]
+    out_q = ["-f", "webp", *wout_q] if use_webp else ["-f", "image2pipe", *jout_q]
     scale = f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))':flags=lanczos"
     vf, tf = rot + scale, None
     hv = H = rawb = None
@@ -2138,9 +2155,9 @@ def alb_make(a, pid, m, edge=2048):
     hdr_tm = ""
     if H and hv:
         icc, nclx = pic_heif_colr(H, H["pitm"])
-        if nclx and nclx[1] in (16, 18) and alb_ff_has("zscale"):   # 相機的 HLG／PQ：先壓成一般亮度的底圖（Display P3）
+        if nclx and nclx[1] in (16, 18) and alb_ff_has("zscale"):   # 相機的 HLG／PQ：先壓成一般亮度的底圖（Display P3，自然高光滾降）
             hdr_tm = (f"zscale=t=linear:npl=203:tin={'arib-std-b67' if nclx[1] == 18 else 'smpte2084'}:pin=2020:min=2020_ncl,format=gbrpf32le,"
-                      "zscale=p=smpte432,tonemap=hable:desat=0,zscale=t=iec61966-2-1:m=bt709:r=full,")
+                      "zscale=p=smpte432,tonemap=hable:desat=1.5,zscale=t=iec61966-2-1:m=bt709:r=full,")
             icc = pic_icc_make("p3")
         else:
             icc = alb_heif_cs(icc, nclx)[0]
@@ -2149,13 +2166,19 @@ def alb_make(a, pid, m, edge=2048):
         icc = pic_cs(pic_jpeg_icc(rawb), {"csp": 0xFFFF, "iop": "R03"} if m.get("cs") == "Adobe RGB" else {})[0]
     else:
         icc = alb_src_icc(src, ext, m)
+    lin_vf = vf
+    if not hdr_tm and not m.get("vid") and alb_ff_has("zscale"):   # 非 HDR 大圖優先在線性光縮放（保留夜景與高反差亮度），失敗自動退回一般 lanczos
+        lin_scale = f"zscale=t=linear:tin=iec61966-2-1:pin=bt709:min=bt470bg:rin=full,{scale},zscale=t=iec61966-2-1:pin=bt709:min=bt709:r=full"
+        lin_vf = vf.replace(scale, lin_scale, 1)
     if alb_wm_bake(a):                                 # 浮水印：右下角半透明白字
         tf = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8")  # noqa: SIM115
         tf.write(a["wm"])
         tf.close()
         alb_ff_give(tf.name)
-        vf += (f",drawtext=fontfile='{alb_font(a['wm'])}':textfile='{tf.name}':expansion=none:fontcolor=white@0.6:fontsize='min(w,h)*0.042'"
-               ":x='w-tw-min(w,h)*0.035':y='h-th-min(w,h)*0.035':shadowcolor=black@0.35:shadowx=2:shadowy=2")
+        wm_f = (f",drawtext=fontfile='{alb_font(a['wm'])}':textfile='{tf.name}':expansion=none:fontcolor=white@0.6:fontsize='min(w,h)*0.042'"
+                ":x='w-tw-min(w,h)*0.035':y='h-th-min(w,h)*0.035':shadowcolor=black@0.35:shadowx=2:shadowy=2")
+        vf += wm_f
+        lin_vf += wm_f
     still = alb_webp_still(src) if m.get("anim") == 2 else None
     big = small = tiny = qa_px = None
     in_args = (["-f", "webp_pipe", "-i", "pipe:0"] if still else
@@ -2166,47 +2189,55 @@ def alb_make(a, pid, m, edge=2048):
     in_src = None if in_data is not None else src
     tmo = 240 if hv else 180
     ff = alb_ff()
+    is_img = lambda b: b.startswith(b"\xff\xd8") or (b[:4] == b"RIFF" and b[8:12] == b"WEBP")
     try:
         if not xl and ff and not ff[1]:                # 本機 ffmpeg：讀一次原圖同時產出大圖、小圖、模糊圖、畫質評分（省掉 3 次重複啟動與解碼）
             tdir = tempfile.mkdtemp(prefix="vsalb-")
             alb_ff_give(tdir)
             try:
                 need_qa = not m.get("vid")
-                fc = (f"[0:v]{vf},split={4 if need_qa else 3}[b0][s0][q0]{'[a0]' if need_qa else ''};"
-                      f"[s0]scale=-2:'min(480,ih)':flags=lanczos[s];[q0]scale=24:-2:flags=area[q]"
-                      + (f";[a0]scale={ALB_QA_N}:{ALB_QA_N}:flags=area,format=gray[a]" if need_qa else ""))
-                fl, fs, fq, fa = (os.path.join(tdir, x) for x in ("l.jpg", "s.jpg", "q.jpg", "a.raw"))
-                jout = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p"]
-                margs = [*(a_ if a_ != "{src}" else "fd:" for a_ in in_args), "-filter_complex", fc,
-                         "-map", "[b0]", *jout, "-q:v", "4", fl,
-                         "-map", "[s]", *jout, "-q:v", "4", fs,
-                         "-map", "[q]", *jout, "-q:v", "6", fq,
-                         *(["-map", "[a]", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", fa] if need_qa else [])]
-                cmd_m = ["nice", "-n", "17", *ff[0], "-v", "error", "-nostdin", "-y", *margs]
-                if in_src:
-                    with open(in_src, "rb") as fin:
-                        r = subprocess.run(cmd_m, stdin=fin, capture_output=True, timeout=tmo, preexec_fn=alb_ff_pre())
-                else:
-                    r = subprocess.run(cmd_m, input=in_data, capture_output=True, timeout=tmo, preexec_fn=alb_ff_pre())
-                if r.returncode == 0 and os.path.lexists(fl) and os.path.lexists(fs):
-                    b0 = alb_safe_read(fl, 32 << 20)
-                    s0 = alb_safe_read(fs, 32 << 20)
-                    if b0.startswith(b"\xff\xd8") and s0.startswith(b"\xff\xd8"):
-                        big, small = b0, s0
-                        if os.path.lexists(fq):
-                            q0 = alb_safe_read(fq, 1 << 20)
-                            if q0.startswith(b"\xff\xd8"):
-                                tiny = q0
-                        if need_qa and os.path.lexists(fa):
-                            a0 = alb_safe_read(fa, ALB_QA_N * ALB_QA_N)
-                            if len(a0) == ALB_QA_N * ALB_QA_N:
-                                qa_px = a0
+                fl = os.path.join(tdir, "l.webp" if big_webp else "l.jpg")
+                fs = os.path.join(tdir, "s.webp" if use_webp else "s.jpg")
+                fq = os.path.join(tdir, "q.webp" if use_webp else "q.jpg")
+                fa = os.path.join(tdir, "a.raw")
+                for use_vf in ([lin_vf, vf] if lin_vf != vf else [vf]):
+                    fc = (f"[0:v]{use_vf},split={4 if need_qa else 3}[b0][s0][q0]{'[a0]' if need_qa else ''};"
+                          f"[s0]scale=-2:'min(480,ih)':flags=lanczos[s];[q0]scale=24:-2:flags=area[q]"
+                          + (f";[a0]scale={ALB_QA_N}:{ALB_QA_N}:flags=area,format=gray[a]" if need_qa else ""))
+                    margs = [*(a_ if a_ != "{src}" else "fd:" for a_ in in_args), "-filter_complex", fc,
+                             "-map", "[b0]", *(wout_b if big_webp else jout_b), fl,
+                             "-map", "[s]", *(wout_s if use_webp else jout_s), fs,
+                             "-map", "[q]", *(wout_q if use_webp else jout_q), fq,
+                             *(["-map", "[a]", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", fa] if need_qa else [])]
+                    cmd_m = ["nice", "-n", "17", *ff[0], "-v", "error", "-nostdin", "-y", *margs]
+                    if in_src:
+                        with open(in_src, "rb") as fin:
+                            r = subprocess.run(cmd_m, stdin=fin, capture_output=True, timeout=tmo, preexec_fn=alb_ff_pre())
+                    else:
+                        r = subprocess.run(cmd_m, input=in_data, capture_output=True, timeout=tmo, preexec_fn=alb_ff_pre())
+                    if r.returncode == 0 and os.path.lexists(fl) and os.path.lexists(fs):
+                        b0 = alb_safe_read(fl, 32 << 20)
+                        s0 = alb_safe_read(fs, 32 << 20)
+                        if is_img(b0) and is_img(s0):
+                            big, small = b0, s0
+                            if os.path.lexists(fq):
+                                q0 = alb_safe_read(fq, 1 << 20)
+                                if is_img(q0):
+                                    tiny = q0
+                            if need_qa and os.path.lexists(fa):
+                                a0 = alb_safe_read(fa, ALB_QA_N * ALB_QA_N)
+                                if len(a0) == ALB_QA_N * ALB_QA_N:
+                                    qa_px = a0
+                            break
             except (OSError, subprocess.SubprocessError):
                 big = small = tiny = qa_px = None
             finally:
                 shutil.rmtree(tdir, ignore_errors=True)
         if not big:
-            big = alb_run_ff([*in_args, "-vf", vf, *out, "-q:v", "4", "-"], src=in_src, data=in_data, timeout=tmo)
+            if xl and lin_vf != vf:
+                big = alb_run_ff([*in_args, "-vf", lin_vf, *out_b, "-"], src=in_src, data=in_data, timeout=tmo)
+            if not big:
+                big = alb_run_ff([*in_args, "-vf", vf, *out_b, "-"], src=in_src, data=in_data, timeout=tmo)
     finally:
         if tf:
             try:
@@ -2226,13 +2257,16 @@ def alb_make(a, pid, m, edge=2048):
         os.makedirs(ALB_CACHE, mode=0o700, exist_ok=True)
         sec_write(alb_cfile(ck, "x"), big)
         return True
+    bfmt = "webp_pipe" if big[:4] == b"RIFF" and big[8:12] == b"WEBP" else "mjpeg"
     if not small:
-        small = alb_run_ff(["-f", "mjpeg", "-i", "pipe:0", "-vf", "scale=-2:'min(480,ih)':flags=lanczos", *out, "-q:v", "4", "-"], data=big)
+        small = alb_run_ff(["-f", bfmt, "-i", "pipe:0", "-vf", "scale=-2:'min(480,ih)':flags=lanczos", *out_s, "-"], data=big)
     if not tiny:
-        tiny = alb_run_ff(["-f", "mjpeg", "-i", "pipe:0", "-vf", "scale=24:-2:flags=area", *out, "-q:v", "6", "-"], data=small or big)
+        sraw = small or big
+        sfmt = "webp_pipe" if sraw[:4] == b"RIFF" and sraw[8:12] == b"WEBP" else "mjpeg"
+        tiny = alb_run_ff(["-f", sfmt, "-i", "pipe:0", "-vf", "scale=24:-2:flags=area", *out_q, "-"], data=sraw)
     if not small:
         return False
-    if icc:                                            # 色彩描述檔照原樣放回去（像素沒動，瀏覽器才知道該怎麼顯示）
+    if icc:                                            # 色彩描述檔照原樣放回去（JPEG 與 WebP 皆支援，瀏覽器才知道該怎麼顯示）
         big, small, tiny = pic_icc_put(big, icc), pic_icc_put(small, icc), pic_icc_put(tiny, icc) if tiny else tiny
     sdr = big
     if m.get("hdr") and not m.get("vid"):              # HDR：增益圖跟著大圖一起放（HDR 螢幕上亮部照樣亮）
@@ -2264,6 +2298,22 @@ def alb_ff_has(name):
                 ok = False
         ALB_FFHAS[name] = ok
     return ALB_FFHAS[name]
+
+
+def alb_ff_enc(name):
+    """這個 ffmpeg 有沒有某個編碼器（例如 libwebp）"""
+    key = "enc:" + name
+    if key not in ALB_FFHAS:
+        ff = alb_ff()
+        ok = False
+        if ff:
+            try:
+                r = subprocess.run([*ff[0], "-hide_banner", "-encoders"], capture_output=True, timeout=30)
+                ok = re.search(rb"\s" + name.encode() + rb"\s", r.stdout) is not None
+            except (OSError, subprocess.SubprocessError):
+                ok = False
+        ALB_FFHAS[key] = ok
+    return ALB_FFHAS[key]
 
 
 def alb_src_icc(src, ext, m):
@@ -2367,7 +2417,8 @@ def alb_qa_calc(big, afp=None, px=None):
     """回傳 {"s": 0～100 分, "h": 16 碼指紋, "f": 對焦處清楚的程度 0～100（相機有記對焦點才有）}；算不出來回 None"""
     n = ALB_QA_N
     if px is None or len(px) != n * n:
-        px = alb_run_ff(["-f", "mjpeg", "-i", "pipe:0", "-vf", f"scale={n}:{n}:flags=area,format=gray", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"], data=big, raw=n * n)
+        bfmt = "webp_pipe" if big[:4] == b"RIFF" and big[8:12] == b"WEBP" else "mjpeg"
+        px = alb_run_ff(["-f", bfmt, "-i", "pipe:0", "-vf", f"scale={n}:{n}:flags=area,format=gray", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"], data=big, raw=n * n)
     if not px:
         return None
     rows = [px[y * n:(y + 1) * n] for y in range(n)]
@@ -2551,10 +2602,10 @@ def alb_vmake(a, pid, m, kind):
 
 def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
     """真的叫 ffmpeg 轉一次；回 (成功, 錯誤訊息)"""
-    vf, tf = "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2", None
-    if hdr:                                            # HDR 影片：先縮小再好好壓成一般亮度（不然顏色又淡又灰；縮小後算得快很多）
-        vf = ("scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',zscale=t=linear:npl=203,format=gbrpf32le,"
-              "zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,pad=ceil(iw/2)*2:ceil(ih/2)*2")
+    vf, tf = "scale='if(gt(iw,ih),min(1920,iw),-2)':'if(gt(iw,ih),-2,min(1920,ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2", None
+    if hdr:                                            # HDR 影片：先縮小再自然滾降高光壓成 BT.709 SDR（避免泛灰與過豔）
+        vf = ("scale='if(gt(iw,ih),min(1920,iw),-2)':'if(gt(iw,ih),-2,min(1920,ih))',zscale=t=linear:npl=203,format=gbrpf32le,"
+              "zscale=p=bt709,tonemap=hable:desat=1.5,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,pad=ceil(iw/2)*2:ceil(ih/2)*2")
     if alb_wm_bake(a):
         tf = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8")  # noqa: SIM115
         tf.write(a["wm"])
@@ -2576,9 +2627,10 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
         tmp, src = os.path.join(tdir, "o.mp4"), "fd:"
     args = [*(["-threads", "1", "-filter_threads", "1"] if lean else []), "-i", src, "-map", "0:v:0", *(["-map", "0:a:0?"] if snd else ["-an"]),
             "-map_metadata", "-1", "-vf", vf,
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-pix_fmt", "yuv420p", "-threads", "1" if lean else "2",
+            "-c:v", "libx264", "-preset", "veryfast" if lean else "fast", "-crf", "24", "-pix_fmt", "yuv420p",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-threads", "1" if lean else "2",
             *(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000"] if snd == 2 else []),
-            *(["-c:a", "aac", "-b:a", "96k", "-ac", "2"] if snd else []), "-movflags", "+faststart", "-f", "mp4", tmp]
+            *(["-c:a", "aac", "-b:a", "128k", "-ac", "2"] if snd else []), "-movflags", "+faststart", "-f", "mp4", tmp]
     os.makedirs(ALB_CACHE, mode=0o700, exist_ok=True)
     ok, err = False, ""
     try:
@@ -3674,8 +3726,9 @@ def alb_http(h, method):
             b, _ = alb_get(a, pid, "l", meta=meta)
             if not b:
                 return h.send(404, '{"error":"找不到"}') or True
-            fn = os.path.splitext(os.path.basename(meta["n"]))[0] + ".jpg"
-            return h.send(200, b, "image/jpeg", extra=[("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(fn))]) or True
+            ct = alb_img_ct(b)
+            fn = os.path.splitext(os.path.basename(meta["n"]))[0] + (".webp" if ct == "image/webp" else ".jpg")
+            return h.send(200, b, ct, extra=[("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(fn))]) or True
         if kind == "o" or meta.get("bad"):            # 原圖（下載；或做不出小圖時直接看）
             if dlm < 2:                                # 不給原圖的相簿一律不給（做不出小圖的也一樣）
                 return h.send(403, '{"error":"不能下載"}') or True
@@ -3731,7 +3784,8 @@ def alb_http(h, method):
         b, _ = alb_get(a, pid, {"d": "l", "y": "x"}.get(kind, kind), meta=meta)
         if not b:
             return h.send(404, '{"error":"找不到"}') or True
-        return alb_img_out(h, a, pic_sdr(b) if sdr else b, "image/jpeg", own=own)
+        out_b = pic_sdr(b) if sdr else b
+        return alb_img_out(h, a, out_b, alb_img_ct(out_b), own=own)
     if rest == "/zip":                                 # 全部打包（不壓縮，邊讀邊送；只給壓縮圖的打包大圖）
         dlm = alb_dl(a)
         if not dlm:
@@ -3781,7 +3835,8 @@ def alb_http(h, method):
                         if dlm == 1 or (strip_loc and meta.get("rw") and meta.get("g")):
                             b, _ = alb_get(a, pid, "l", meta=meta)
                             if b:
-                                z.writestr(zipfile.ZipInfo(os.path.splitext(meta["n"])[0] + ".jpg", time.localtime(meta["mt"])[:6]), b)
+                                ext_l = ".webp" if alb_img_ct(b) == "image/webp" else ".jpg"
+                                z.writestr(zipfile.ZipInfo(os.path.splitext(meta["n"])[0] + ext_l, time.localtime(meta["mt"])[:6]), b)
                             continue
                         src = os.path.join(p, meta["n"])
                         try:

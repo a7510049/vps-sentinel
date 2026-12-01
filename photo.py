@@ -179,7 +179,9 @@ def pic_jpeg_icc(b):
 
 
 def pic_icc_put(jpeg, icc):
-    """把 ICC 放進 ffmpeg 做出來的 JPEG（拿掉原本的，放在 SOI／JFIF 後面）"""
+    """把 ICC 放進 ffmpeg 做出來的 JPEG 或 WebP（拿掉原本的，補上色彩描述檔）"""
+    if jpeg and jpeg[:4] == b"RIFF" and jpeg[8:12] == b"WEBP":
+        return pic_webp_icc_put(jpeg, icc)
     if not jpeg or jpeg[:2] != b"\xff\xd8":
         return jpeg
     keep, at = [], 2
@@ -231,10 +233,15 @@ def pic_png_icc(path):
 
 
 def pic_webp_icc(path):
-    try:
-        with open(path, "rb") as f:
-            b = f.read(1 << 20)
-    except OSError:
+    if isinstance(path, (bytes, bytearray)):
+        b = bytes(path[:1 << 20])
+    else:
+        try:
+            with open(path, "rb") as f:
+                b = f.read(1 << 20)
+        except OSError:
+            return None
+    if len(b) < 12 or b[:4] != b"RIFF" or b[8:12] != b"WEBP":
         return None
     p = 12
     while p + 8 <= len(b):
@@ -245,6 +252,43 @@ def pic_webp_icc(path):
             return None
         p += 8 + ln + (ln & 1)
     return None
+
+
+def pic_webp_icc_put(webp, icc):
+    """把 ICC 色彩描述檔寫進 WebP（補上 VP8X 標頭與 ICCP 區塊，保留廣色域）"""
+    if not webp or not icc or len(webp) < 20 or webp[:4] != b"RIFF" or webp[8:12] != b"WEBP":
+        return webp
+    chunks, p = [], 12
+    while p + 8 <= len(webp):
+        typ, ln = webp[p:p + 4], struct.unpack("<I", webp[p + 4:p + 8])[0]
+        end = p + 8 + ln
+        if end > len(webp):
+            return webp
+        chunks.append((typ, webp[p + 8:end]))
+        p = end + (ln & 1)
+    if not chunks:
+        return webp
+    iccp = b"ICCP" + struct.pack("<I", len(icc)) + icc + (b"\x00" if len(icc) & 1 else b"")
+    pack = lambda t, d: t + struct.pack("<I", len(d)) + d + (b"\x00" if len(d) & 1 else b"")
+    t0, d0 = chunks[0]
+    if t0 == b"VP8X" and len(d0) == 10:
+        vp8x = bytes([d0[0] | 0x20]) + d0[1:]
+        body = pack(b"VP8X", vp8x) + iccp + b"".join(pack(t, d) for t, d in chunks[1:] if t != b"ICCP")
+    elif t0 == b"VP8 " and len(d0) >= 10 and d0[3:6] == b"\x9d\x01\x2a":
+        w, h = struct.unpack("<HH", d0[6:10])
+        w, h = (w & 0x3FFF), (h & 0x3FFF)
+        if not w or not h:
+            return webp
+        vp8x = bytes([0x20, 0, 0, 0]) + (w - 1).to_bytes(3, "little") + (h - 1).to_bytes(3, "little")
+        body = pack(b"VP8X", vp8x) + iccp + b"".join(pack(t, d) for t, d in chunks if t != b"ICCP")
+    elif t0 == b"VP8L" and len(d0) >= 5 and d0[0] == 0x2F:
+        bits = struct.unpack("<I", d0[1:5])[0]
+        w, h, alpha = (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1, 0x10 if (bits >> 28) & 1 else 0
+        vp8x = bytes([0x20 | alpha, 0, 0, 0]) + (w - 1).to_bytes(3, "little") + (h - 1).to_bytes(3, "little")
+        body = pack(b"VP8X", vp8x) + iccp + b"".join(pack(t, d) for t, d in chunks if t != b"ICCP")
+    else:
+        return webp
+    return b"RIFF" + struct.pack("<I", 4 + len(body)) + b"WEBP" + body
 
 
 # ── TIFF（EXIF）的每一格：給相機專屬資訊、色彩空間、Apple 的 HDR 數值用 ──

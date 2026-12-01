@@ -564,7 +564,8 @@ class AlbumThumbs(Server):
         b = r.read()
         self.assertEqual((r.status, b[:4], b[8:12], b"ANIM" in b), (200, b"RIFF", b"WEBP", True))
         c.request("GET", f"/a/{code}/i/{m['c.webp']['i']}/s")                           # 會動的 WebP 也做得出小圖
-        self.assertEqual(c.getresponse().read()[:2], b"\xff\xd8")
+        s_anim = c.getresponse().read()
+        self.assertTrue(s_anim[:2] == b"\xff\xd8" or (s_anim[:4] == b"RIFF" and s_anim[8:12] == b"WEBP"))
         c.request("GET", f"/a/{code}/i/{m['a.gif']['i']}/a")
         self.assertEqual(c.getresponse().status, 404)
         fake = b"\xff\xd8\xff\xe0" + os.urandom(4000)                                  # 檔頭像 JPEG，其實打不開

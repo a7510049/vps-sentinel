@@ -58,6 +58,14 @@ const I = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 const SDRK = /Android/i.test(navigator.userAgent) ? {l:"d", x:"y"} : {};
 const src = (p, k) => `${BASE}/i/${p.i}/${p.hdr && SDRK[k] || k}?v=${p.v}`;
 const sdr = p => `${BASE}/i/${p.i}/${p.hdr ? "d" : "l"}?v=${p.v}`;   // 首頁封面、精選、照片牆一律用 SDR 大圖，點開大圖才進 HDR
+const qurl = q => q ? `data:image/${q.startsWith("UklGR") ? "webp" : "jpeg"};base64,${q}` : "";
+const ctx2d = (c, freq) => {
+  try {
+    const g = c.getContext("2d", freq ? {colorSpace:"display-p3", willReadFrequently:true} : {colorSpace:"display-p3"});
+    if (g && g.getContextAttributes && g.getContextAttributes().colorSpace === "display-p3") return [g, true];
+  } catch (e) {}
+  return [c.getContext("2d", freq ? {willReadFrequently:true} : undefined), false];
+};
 const anim = () => !RM.matches;
 const isVid = p => !!p.vd;
 const dur = t => { t = Math.max(0, Math.round(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
@@ -815,7 +823,7 @@ function colorsAll(){
       res();
     };
     im.onerror = () => res();
-    im.src = `data:image/jpeg;base64,${p.q}`;
+    im.src = qurl(p.q);
   });
   return COLQ = (async () => { const ps = ALL; for (let k = 0; k < ps.length; k++) { await one(ps[k]); if (k % 40 === 39) await new Promise(r => setTimeout(r)); } })();
 }
@@ -865,7 +873,7 @@ function srchOpen(trigger){
     sqr.querySelector(".sqn").innerHTML = q ? (hits.length ? `<b>${hits.length}</b> 張<button class="btn sm" data-sqgo>看這些</button>` : `<span class="sq0">找不到符合的照片</span>`) : "";
     if (key !== shown) {
       shown = key;
-      sqr.querySelector(".sqt").innerHTML = hits.slice(0, 14).map(p => `<button data-sqi="${esc(p.i)}"><img alt="" draggable="false" src="${p.q ? `data:image/jpeg;base64,${p.q}` : src(p, "s")}"><img class="hi" alt="" loading="lazy" draggable="false" src="${src(p, "s")}"></button>`).join("");
+      sqr.querySelector(".sqt").innerHTML = hits.slice(0, 14).map(p => `<button data-sqi="${esc(p.i)}"><img alt="" draggable="false" src="${p.q ? qurl(p.q) : src(p, "s")}"><img class="hi" alt="" loading="lazy" draggable="false" src="${src(p, "s")}"></button>`).join("");
       sqr.querySelectorAll(".hi").forEach(im => im.complete && im.naturalWidth ? im.classList.add("ok") : im.addEventListener("load", () => im.classList.add("ok"), {once:true}));
     }
   };
@@ -1184,7 +1192,7 @@ function draw(){
   const FIND = ALL.filter(p => !p.u).length >= 12;                // 照片夠多才放搜尋
   const pl = (D.places || []).slice(0, 3).join("・");
   $("#app").innerHTML = `
-    <header class="hero"><div class="cv">${cover.q ? `<img class="lq" alt="" src="data:image/jpeg;base64,${cover.q}">` : ""}<img class="hi" alt="" src="${sdr(cover)}">
+    <header class="hero"><div class="cv">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" src="${sdr(cover)}">
       <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
         <div class="hmeta"><button class="chip go" data-ss>${I("play")}<span>播放回憶</span></button>${FIND ? `<button class="chip ic" data-find aria-label="搜尋" title="搜尋">${I("find")}<span>搜尋</span></button>` : ""}${D.dl ? `<button class="chip ic" data-sel aria-label="下載" title="下載">${I("dl")}<span>下載</span></button>` : ""}${D.up ? `<button class="chip ic" data-up aria-label="放照片" title="放照片">${I("up")}<span>放照片</span></button>` : ""}</div></div></div></header>
     <div class="bar"><div class="btl"><b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${IOS ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-kind aria-label="種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
@@ -1415,7 +1423,7 @@ function covShade(sec, p){
       sec.style.setProperty("--cs", Math.max(0, Math.min(1, (v - .25) / .55)).toFixed(2));
     } catch (e) {}
   };
-  im.src = `data:image/jpeg;base64,${p.q}`;
+  im.src = qurl(p.q);
 }
 let TINT = "";
 function tint(p){
@@ -1432,7 +1440,7 @@ function tint(p){
       st.setProperty("--g1", g1); st.setProperty("--g2", g2); st.setProperty("--g3", g3);
     } catch (e) {}
   };
-  im.src = p.q ? `data:image/jpeg;base64,${p.q}` : src(p, "s");
+  im.src = p.q ? qurl(p.q) : src(p, "s");
 }
 /* 封面的地點膠囊：去過幾個地區就疊幾面旗子（最多 3 面），沒有才放圖釘 */
 function heroFlags(){
@@ -1473,7 +1481,7 @@ function tileRevive(el, p){                                  // 背景轉檔完�
   if (!el || !p) return;
   const hi = el.querySelector(".hi");
   if (hi && hi.classList.contains("ok")) return;
-  if (p.q && !el.querySelector(".lq")) el.insertAdjacentHTML("afterbegin", `<img class="lq" alt="" src="data:image/jpeg;base64,${p.q}">`);
+  if (p.q && !el.querySelector(".lq")) el.insertAdjacentHTML("afterbegin", `<img class="lq" alt="" src="${qurl(p.q)}">`);
   if (hi && !hi.naturalWidth) hi.src = src(p, "s") + `&rev=${Date.now() % 10000}`;
 }
 function tile(p, i){
@@ -1481,7 +1489,7 @@ function tile(p, i){
   el.className = p.q ? "ph" : "ph wt"; el.dataset.i = i; el.setAttribute("aria-label", p.n.split("/").pop());   // wt：主機還在做小圖，先跑一道光
   TM.set(p.i, el);
   const ld = i < 12 ? `loading="eager"${i < 4 ? ' fetchpriority="high"' : ""}` : `loading="lazy"`;
-  el.innerHTML = `${p.q ? `<img class="lq" alt="" src="data:image/jpeg;base64,${p.q}">` : ""}<img class="hi" alt="" ${ld} decoding="async" draggable="false" src="${src(p, "s")}"><span class="bdg"></span><span class="ck">${I("ck")}</span>${hvTxt(p) ? `<span class="hv">${esc(hvTxt(p))}</span>` : ""}`;
+  el.innerHTML = `${p.q ? `<img class="lq" alt="" src="${qurl(p.q)}">` : ""}<img class="hi" alt="" ${ld} decoding="async" draggable="false" src="${src(p, "s")}"><span class="bdg"></span><span class="ck">${I("ck")}</span>${hvTxt(p) ? `<span class="hv">${esc(hvTxt(p))}</span>` : ""}`;
   badgeEl(el, p, i);
   const hi = el.querySelector(".hi");
   let retried = 0;
@@ -1673,7 +1681,7 @@ function scrubLabel(y){                                      // 那個位置的�
     l.classList.toggle("on", !!tx);
     const k = SCR.pi ?? -1, th = k >= 0 && TILES[k] ? TILES[k].querySelector("img.hi") : null;   // 用照片牆上那張清楚的小圖（瀏覽器已經有了），還沒有就先墊模糊的
     const u = !p || p.broken ? "" : th && th.complete && th.naturalWidth ? th.currentSrc : src(p, "s");
-    if (im.dataset.u !== u) { im.dataset.u = u; im.style.backgroundImage = p && p.q ? `url(data:image/jpeg;base64,${p.q})` : ""; if (u) im.src = u; im.hidden = !u; } };
+    if (im.dataset.u !== u) { im.dataset.u = u; im.style.backgroundImage = p && p.q ? `url(${qurl(p.q)})` : ""; if (u) im.src = u; im.hidden = !u; } };
   const at = e => { SCR.y = e.clientY; if (!SCR.raf) SCR.raf = requestAnimationFrame(go); };
   document.addEventListener("pointerdown", e => { const th = e.target.closest(".scrub.on .sth"); if (!th) return;
     e.preventDefault(); SCR.drag = false; SCR.rg = scrubRange(); SCR.drag = true; SCR.rows = null; SCR.y = null; clearTimeout(SCR.t);
@@ -2245,7 +2253,7 @@ function openLb(i, from){
     if (zw.dataset.i === String(idx)) return;
     zw.dataset.i = idx;
     if (p.broken) { zw.innerHTML = `<div class="nope">${I("off")}</div>`; return; }
-    zw.innerHTML = `<img class="s1" alt="" draggable="false" src="${p.q ? `data:image/jpeg;base64,${p.q}` : src(p, "s")}"><img class="s1 s1b" alt="" draggable="false" src="${src(p, "s")}"><img class="s2" alt="" draggable="false" decoding="async" data-src="${src(p, "l")}">`
+    zw.innerHTML = `<img class="s1" alt="" draggable="false" src="${p.q ? qurl(p.q) : src(p, "s")}"><img class="s1 s1b" alt="" draggable="false" src="${src(p, "s")}"><img class="s2" alt="" draggable="false" decoding="async" data-src="${src(p, "l")}">`
       + (p.x.afp && !isVid(p) && !afFace(p) ? `<i class="afb${p.fm ? " miss" : ""}" style="left:${(p.x.afp[0] * 100).toFixed(2)}%;top:${(p.x.afp[1] * 100).toFixed(2)}%;width:${(p.x.afp[2] * Math.min(p.w, p.h) / p.w * 100).toFixed(2)}%;height:${(p.x.afp[2] * Math.min(p.w, p.h) / p.h * 100).toFixed(2)}%"></i>` : "")
       + (p.x.fcs && !isVid(p) ? p.x.fcs.map((f, k) => `<i class="fcb${afFace(p) === k + 1 ? ` af${p.fm ? " miss" : ""}` : ""}" style="left:${(f[0] * 100).toFixed(2)}%;top:${(f[1] * 100).toFixed(2)}%;width:${(f[2] * 100).toFixed(2)}%;height:${(f[3] * 100).toFixed(2)}%"></i>`).join("") : "")
       + (isVid(p) ? `<video class="vv" playsinline preload="none" disablepictureinpicture></video><i class="spin vbuf"></i><span class="vbig">${p.vr === 1 ? I("play") : p.vr === 0 ? I("x") : `<i class="spin"></i>`}</span>${p.vr === -1 ? `<span class="vstat">主機正在轉檔最佳化影片，完成後即可播放</span>` : ""}` : p.gf === 2 ? `<img class="awp" alt="" draggable="false" src="${src(p, "a")}">` : p.lv ? `<video class="lvv" muted playsinline preload="none"${p.gf ? " loop" : ""}></video>` : "");
@@ -2469,11 +2477,11 @@ function openLb(i, from){
   function ambBake(img){                                     // 先在 48x48 小畫布烘焙模糊與飽和度，大圖捲動時完全免除全螢幕即時 CSS 濾鏡
     try {
       const cv = document.createElement("canvas"); cv.width = 48; cv.height = 48;
-      const cx = cv.getContext("2d"); if (!cx) return "";
+      const [cx] = ctx2d(cv, false); if (!cx) return "";
       if ("filter" in cx) { cx.filter = "blur(5px) saturate(1.55)"; cx.drawImage(img, -6, -6, 60, 60); }
       else {
         const sm = document.createElement("canvas"); sm.width = 10; sm.height = 10;
-        const sc = sm.getContext("2d"); sc.drawImage(img, 0, 0, 10, 10);
+        const [sc] = ctx2d(sm, false); sc.drawImage(img, 0, 0, 10, 10);
         cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high"; cx.drawImage(sm, -4, -4, 56, 56);
       }
       return cv.toDataURL("image/jpeg", .82);
@@ -2481,7 +2489,7 @@ function openLb(i, from){
   }
   function amb(p){                                           // 後面透出這張的顏色：預先烘焙糊開的小圖，換張時慢慢變過去
     if (p.broken) return;
-    const A = .55, raw = p.q ? `data:image/jpeg;base64,${p.q}` : src(p, "s");
+    const A = .55, raw = p.q ? qurl(p.q) : src(p, "s");
     const show = url => {
       if (S.closing || PH[S.i] !== p) return;
       const im = document.createElement("img"); im.className = "amb"; im.alt = ""; im.src = url;
@@ -3634,7 +3642,7 @@ function show(start, day){
   }
   function layer(it){
     const i = it.i, p = PH[i], d = pd(p.x.dt), L = document.createElement("div");
-    const bg = p.q ? `data:image/jpeg;base64,${p.q}` : src(p, "s");
+    const bg = p.q ? qurl(p.q) : src(p, "s");
     L.className = "ssl";
     if (it.ch) {
       const n = dayNum(it.ch), sm = daySum(it.ch), pl = sm ? dayPlaces(it.ch).split("・")[0] : dayPlaces(it.ch);   // 有一句話時地點只寫城市（不重複）
@@ -4026,8 +4034,8 @@ const zbPct = v => v < .05 ? "0%" : `${v < 10 ? v.toFixed(1) : Math.round(v)}%`;
 function zbCalc(p, im){
   const k = Math.min(1, 720 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
   const c = document.createElement("canvas"); c.width = w; c.height = h;
-  const g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(im, 0, 0, w, h);
-  const d = g.getImageData(0, 0, w, h), px = d.data, hi = new ImageData(w, h), lo = new ImageData(w, h);
+  const [g, p3] = ctx2d(c, true); g.drawImage(im, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h, p3 ? {colorSpace:"display-p3"} : undefined), px = d.data, hi = new ImageData(w, h), lo = new ImageData(w, h);
   let nh = 0, nl = 0;
   const f = new Uint8Array(w * h);                                // 1 過曝、2 死黑
   for (let i = 0, j = 0; i < px.length; i += 4, j++) {
@@ -4064,8 +4072,8 @@ function palette(p){
       try {
         p.gam = gamut(im);                                   // 先畫進 P3 畫布：Chrome 第一次畫成哪一種顏色，之後都沿用那一份（先畫一般的就被裁掉了）
         const N = 40, c = document.createElement("canvas"); c.width = c.height = N;
-        const g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(im, 0, 0, N, N);
-        const px = g.getImageData(0, 0, N, N).data, bk = new Map();
+        const [g, p3] = ctx2d(c, true); g.drawImage(im, 0, 0, N, N);
+        const px = g.getImageData(0, 0, N, N, p3 ? {colorSpace:"display-p3"} : undefined).data, bk = new Map();
         for (let k = 0; k < px.length; k += 4) {
           const r = px[k], gg = px[k + 1], b = px[k + 2], key = (r >> 5) << 6 | (gg >> 5) << 3 | (b >> 5);
           const o = bk.get(key) || [0, 0, 0, 0]; o[0] += r; o[1] += gg; o[2] += b; o[3]++; bk.set(key, o);
@@ -4073,12 +4081,14 @@ function palette(p){
         const sat = c1 => (Math.max(c1[0], c1[1], c1[2]) - Math.min(c1[0], c1[1], c1[2])) / 255;   // 有顏色的優先，不然常常五個都是灰的
         const cs = [...bk.values()].map(o => [o[0] / o[3], o[1] / o[3], o[2] / o[3], o[3]]).sort((a, b) => b[3] * (1 + 2.5 * sat(b)) - a[3] * (1 + 2.5 * sat(a))), out = [];
         cs.forEach(c1 => { const near = out.find(o => Math.hypot(o[0] - c1[0], o[1] - c1[1], o[2] - c1[2]) < 56); if (near) near[3] += c1[3]; else if (out.length < 5 && c1[3] >= 8) out.push(c1.slice()); });
-        p.pal = out.sort((a, b) => b[3] - a[3]).map(o => [`rgb(${o.slice(0, 3).map(Math.round).join(",")})`, o[3]]);
-        const W2 = 160, H2 = Math.max(1, Math.round(W2 * im.naturalHeight / Math.max(1, im.naturalWidth))), c2 = document.createElement("canvas");   // 直方圖：亮度＋紅綠藍，64 格
+        const fmt = o => p3 ? `color(display-p3 ${(o[0] / 255).toFixed(3)} ${(o[1] / 255).toFixed(3)} ${(o[2] / 255).toFixed(3)})` : `rgb(${o.slice(0, 3).map(Math.round).join(",")})`;
+        p.pal = out.sort((a, b) => b[3] - a[3]).map(o => [fmt(o), o[3]]);
+        const W2 = 160, H2 = Math.max(1, Math.round(W2 * im.naturalHeight / Math.max(1, im.naturalWidth))), c2 = document.createElement("canvas");   // 直方圖：亮度＋紅綠藍，64 格（廣色域用 P3 權重）
         c2.width = W2; c2.height = H2;
-        const g2 = c2.getContext("2d", {willReadFrequently:true}); g2.drawImage(im, 0, 0, W2, H2);
-        const q = g2.getImageData(0, 0, W2, H2).data, hs = [0, 1, 2, 3].map(() => new Array(64).fill(0));
-        for (let k = 0; k < q.length; k += 4) { hs[0][q[k] >> 2]++; hs[1][q[k + 1] >> 2]++; hs[2][q[k + 2] >> 2]++; hs[3][Math.min(255, Math.round(.2126 * q[k] + .7152 * q[k + 1] + .0722 * q[k + 2])) >> 2]++; }
+        const [g2, p3h] = ctx2d(c2, true); g2.drawImage(im, 0, 0, W2, H2);
+        const q = g2.getImageData(0, 0, W2, H2, p3h ? {colorSpace:"display-p3"} : undefined).data, hs = [0, 1, 2, 3].map(() => new Array(64).fill(0));
+        const wr = p3h ? .2290 : .2126, wg = p3h ? .6917 : .7152, wb = p3h ? .0793 : .0722;
+        for (let k = 0; k < q.length; k += 4) { hs[0][q[k] >> 2]++; hs[1][q[k + 1] >> 2]++; hs[2][q[k + 2] >> 2]++; hs[3][Math.min(255, Math.round(wr * q[k] + wg * q[k + 1] + wb * q[k + 2])) >> 2]++; }
         const tot = W2 * H2;
         p.hist = {h:hs, lo:hs[3][0] / tot, hi:hs[3][63] / tot};
       } catch (e) { p.pal = []; }
