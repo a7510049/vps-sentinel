@@ -1697,11 +1697,30 @@ html.splx .hero .cv .hi{transition:opacity 1.3s var(--ease),transform 7.8s linea
   .selb .chip{padding:0 10px}
 }
 
-/* ── 浮動標題列與分頁膠囊補齊細亮邊與柔和景深（無即時模糊也能清楚分層） ── */
-.bar{border:1px solid color-mix(in oklab,var(--tx) 11%,transparent);box-shadow:0 8px 24px -10px rgba(0,0,0,.52),inset 0 1px 0 color-mix(in oklab,#fff 9%,transparent)}
-.adock{border:1px solid color-mix(in oklab,var(--tx) 12%,transparent);box-shadow:0 12px 32px -8px rgba(0,0,0,.62),inset 0 1px 0 color-mix(in oklab,#fff 11%,transparent)}
-@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .bar{box-shadow:0 8px 22px -12px rgba(20,24,45,.18),inset 0 1px 0 rgba(255,255,255,.75)}
-  :root:not([data-mode="dark"]) .adock{box-shadow:0 10px 28px -10px rgba(20,24,45,.2),inset 0 1px 0 rgba(255,255,255,.8)}}
+/* ── 頂部改極簡貼頂單行細條（無膠囊框），底部保留唯一的精緻浮動膠囊，避免上下雙膠囊互搶 ── */
+.bar{top:0;left:0;right:0;border-radius:0;padding:calc(env(safe-area-inset-top) + 6px) var(--pad) 6px;min-height:calc(env(safe-area-inset-top) + 48px);
+  background:color-mix(in srgb,var(--bg) 92%,transparent);border:0;border-bottom:1px solid var(--line);box-shadow:none;
+  transform:translate3d(0,-105%,0)}
+.bar .btl{flex-direction:row;align-items:baseline;gap:8px}
+.bar .btl b{width:auto;font-size:var(--fs-m)}
+.bar .btl small{font-size:var(--fs-xs)}
+@media (min-width:900px){
+  .bar{top:0;left:0;right:0;padding:8px var(--pad);min-height:52px;transform:translate3d(0,-105%,0)}
+  .bar .btl b{font-size:var(--fs-l)}
+  .bar .btl small{font-size:var(--fs-s)}
+}
+html.bar-on body::before{opacity:0}
+html.bar-on .prepb{top:calc(56px + env(safe-area-inset-top))}
+@media (min-width:900px){html.bar-on .prepb{top:60px}}
+
+.adock{bottom:calc(14px + env(safe-area-inset-bottom));padding:4px;border:1px solid color-mix(in oklab,var(--tx) 12%,transparent);
+  box-shadow:0 10px 28px -8px rgba(0,0,0,.58),inset 0 1px 0 color-mix(in oklab,#fff 10%,transparent)}
+.adock>.slide{top:4px;bottom:4px}
+.adock>button{height:38px;padding:0 14px;gap:6px;font-size:var(--fs-xs)}
+.adock>button svg{width:16px;height:16px}
+@media (max-width:420px){.adock>button{padding:0 12px;gap:5px;height:38px}}
+@media (min-width:900px){.adock{bottom:20px;padding:5px}.adock>.slide{top:5px;bottom:5px}.adock>button{height:40px;padding:0 18px;font-size:var(--fs-s)}}
+@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .adock{box-shadow:0 10px 26px -10px rgba(20,24,45,.2),inset 0 1px 0 rgba(255,255,255,.8)}}
 
 /* ── 器材與統計頁：改為一體式細線藝廊摘要、品牌標誌相機卡與精緻微柱狀圖 ── */
 .tpane[data-pane="gear"] .stats{margin:clamp(14px,2.4vw,24px) var(--pad) 0;max-width:calc(var(--wmax) - var(--pad) * 2);padding:0;gap:1px;
