@@ -224,6 +224,17 @@ show_login() {
   echo "        （直接打開上面的網址也可以，會先請你登入哨兵）"
 }
 
+ensure_mounted() {
+  mountpoint -q "$MNT" && return 0
+  [ -f "$IMG" ] || return 0
+  echo "▶ 雲端硬碟空間目前未掛載，嘗試重新解鎖並掛載…"
+  systemctl start vps-cloud-unlock.service 2>/dev/null || true
+  systemctl start srv-cloud.mount 2>/dev/null || true
+  mountpoint -q "$MNT" || { echo "❌ 雲端硬碟空間掛載失敗：systemctl status vps-cloud-unlock.service srv-cloud.mount"; return 1; }
+  docker ps -q --filter "name=^$NAME\$" | grep -q . && docker restart "$NAME" >/dev/null 2>&1 || true
+  echo "✅ 已重新掛載雲端硬碟空間"
+}
+
 case "${1:-}" in
   密碼|password|換密碼|reset)
     echo "雲端硬碟已經改成跟哨兵一起登入，不需要另外的密碼了。"
@@ -233,6 +244,7 @@ case "${1:-}" in
     diagnose; exit 0 ;;
   更新|update)
     [ -f "$APP/data/config.yaml" ] || { echo "還沒安裝雲端硬碟"; exit 1; }
+    ensure_mounted || exit 1
     echo "▶ 下載官方最新的穩定版…"
     OLD_IMG="$(docker inspect -f '{{.Image}}' "$NAME" 2>/dev/null || true)"
     docker pull -q "$IMAGE" >/dev/null || { echo "❌ 下載失敗"; exit 1; }
@@ -249,6 +261,7 @@ case "${1:-}" in
     echo "✅ 雲端硬碟已更新到最新版（檔案和帳號都保留）"; exit 0 ;;
   整理|tidy)                                         # 哨兵更新時會自動跑：補足容量、修好刪不掉的檔案
     [ -f "$APP/data/config.yaml" ] || exit 0
+    ensure_mounted || exit 1
     command -v resize2fs >/dev/null || exit 0
     top_up "$(saved_gb)"; fix_owner; give_back
     echo "✅ 雲端硬碟整理好了（可用空間 $(df -h --output=size "$MNT" 2>/dev/null | tail -1 | tr -d ' ')）"; exit 0 ;;

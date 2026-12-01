@@ -4,6 +4,8 @@ import hmac
 import http.client
 import http.server
 import json
+import os
+import tempfile
 import threading
 import time
 import unittest
@@ -163,6 +165,69 @@ class CloudTest(Server):
         self.assertEqual(self.request("/api/status", token=b)[0], 401)
         new = self.post_sso(self.ticket()).getheader("Set-Cookie").split(";")[0].split("=", 1)[1]
         self.assertEqual(self.user(new), "owner")
+
+
+class CloudUnmountedTest(Server):
+    @classmethod
+    def setUpClass(cls):
+        cls.cloud = http.server.ThreadingHTTPServer(("127.0.0.1", free_port()), FakeCloud)
+        threading.Thread(target=cls.cloud.serve_forever, daemon=True).start()
+        cls.img_dir = tempfile.TemporaryDirectory()
+        cls.img_path = os.path.join(cls.img_dir.name, "disk.img")
+        with open(cls.img_path, "wb") as f:
+            f.write(b"LUKS\xba\xbe")
+        cls.mnt_dir = os.path.join(cls.img_dir.name, "mnt")
+        os.makedirs(cls.mnt_dir, exist_ok=True)
+        cls.EXTRA = (f"CLOUD_URL=http://127.0.0.1/cloud/\nCLOUD_PORT={cls.cloud.server_address[1]}\n"
+                     f"CLOUD_DIR={cls.mnt_dir}\n")
+        cls.ENV = {"SENTINEL_CLOUD_IMG": cls.img_path}
+        super().setUpClass()
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        cls.cloud.shutdown()
+        cls.img_dir.cleanup()
+
+    def get(self, path, headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+        c.request("GET", path, headers=headers or {})
+        r = c.getresponse()
+        body = r.read()
+        c.close()
+        return r, body
+
+    def test_unmounted_blocks_proxy_and_alerts(self):
+        _, _, raw = self.request("/api/status", token=TOKEN)
+        st = json.loads(raw)
+        self.assertTrue(st["cloud"].get("unmounted"))
+        self.assertIn("雲端硬碟沒有掛載", st.get("problems") or [])
+
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+        c.request("POST", "/api/cloud-open", body=json.dumps({"pw": TOKEN}),
+                  headers={"Content-Type": "application/json", "X-Token": TOKEN})
+        r = c.getresponse()
+        ticket = json.loads(r.read())["ticket"]
+        c.close()
+
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+        c.request("POST", "/cloud-sso", body="t=" + urllib.parse.quote(ticket),
+                  headers={"Content-Type": "application/x-www-form-urlencoded"})
+        r = c.getresponse()
+        r.read()
+        cookie = r.getheader("Set-Cookie").split(";")[0].split("=", 1)[1]
+        c.close()
+
+        r, body = self.get("/cloud/", {"Accept": "text/html", "Cookie": f"vs_cloud={cookie}"})
+        self.assertEqual(r.status, 503)
+        self.assertIn("沒有掛載", body.decode("utf-8"))
+
+        r, body = self.get("/cloud/api/x", {"Accept": "application/json", "Cookie": f"vs_cloud={cookie}"})
+        self.assertEqual(r.status, 503)
+        self.assertEqual(json.loads(body).get("error"), "雲端硬碟空間沒有掛載")
+
+        r, _ = self.get("/cloud/health")
+        self.assertEqual(r.status, 200)
 
 
 if __name__ == "__main__":

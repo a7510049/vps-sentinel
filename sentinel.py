@@ -1092,6 +1092,12 @@ LINKS = _load_links()
 CLOUD_URL = C.get("CLOUD_URL", "")              # 雲端硬碟（cloud.sh 安裝後自動填）
 CLOUD_DIR = C.get("CLOUD_DIR", "/srv/cloud")
 CLOUD_PORT = int(C.get("CLOUD_PORT") or 8099)    # 雲端硬碟在本機的連接埠；網址 /cloud/ 開頭的都轉給它
+CLOUD_IMG = os.environ.get("SENTINEL_CLOUD_IMG") or "/var/lib/vps-cloud/disk.img"
+
+
+def cloud_unmounted():
+    """雲端硬碟空間檔存在，但目前沒有掛載上去"""
+    return bool(CLOUD_URL) and os.path.isfile(CLOUD_IMG) and not os.path.ismount(CLOUD_DIR)
 
 
 def all_links():
@@ -1195,6 +1201,8 @@ def cloud_info():
         d = disk(CLOUD_DIR)          # 跟 df 一樣的算法：系統預留的一小塊（約 16 MB）不算「已用」
         if d:
             info.update(total=d["total"], used=d["used"], pct=d["pct"])
+    elif os.path.isfile(CLOUD_IMG):
+        info["unmounted"] = True
     return info
 BIND = C.get("BIND", "0.0.0.0")
 PORT = int(C.get("PORT", "8787"))
@@ -1981,9 +1989,6 @@ def cloud_remote_digest():
 def cloud_running():
     _, out = run(["systemctl", "is-active", CLOUD_UNIT], 5)
     return out.strip() in ("active", "activating")
-
-
-CLOUD_IMG = os.environ.get("SENTINEL_CLOUD_IMG") or "/var/lib/vps-cloud/disk.img"
 
 
 def cloud_enc():
@@ -3864,7 +3869,9 @@ class Collector:
         if reboot:
             notices.append("需要重新開機")
         cloud = cloud_info()
-        if cloud and cloud.get("pct", 0) >= 90:
+        if cloud_unmounted():
+            problems.append("雲端硬碟沒有掛載")
+        elif cloud and cloud.get("pct", 0) >= 90:
             notices.append(f"雲端硬碟快滿了（{cloud['pct']:.0f}%）")
         v6 = dict(self.v6)
         if v6["addr"] and v6["ok"] is False:
@@ -5100,6 +5107,16 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         if not authed and not public and self.command not in ("GET", "HEAD", "OPTIONS"):
             return self.send(401, '{"error":"請先登入"}')    # 還沒登入就想上傳、修改：內容不收，直接擋掉
+        if norm_p != "/cloud/health" and cloud_unmounted():
+            if self.command == "GET" and "text/html" in (self.headers.get("Accept") or ""):
+                return self.send(
+                    503,
+                    "<meta charset=utf-8><p style='font:16px/1.6 sans-serif;padding:24px'>"
+                    "雲端硬碟空間目前沒有掛載（你的檔案還在加密空間檔裡，不是不見了）。<br>"
+                    "請在主機上執行：<b>sudo systemctl start vps-cloud-unlock.service srv-cloud.mount &amp;&amp; sudo docker restart vps-cloud</b></p>",
+                    "text/html; charset=utf-8",
+                )
+            return self.send(503, json.dumps({"ok": False, "error": "雲端硬碟空間沒有掛載"}, ensure_ascii=False))
         length = self.headers.get("Content-Length")
         if length is not None and not re.fullmatch(r"\d+", length.strip()):
             return self.send(400, '{"error":"請求大小不合法"}')

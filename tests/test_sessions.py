@@ -92,8 +92,10 @@ class RecheckTest(Server):
         code, d = self.call("/api/pin", {"action": "off"}, a, again={"pw": "猜猜看"})
         self.assertEqual((code, d.get("recheck")), (403, True))
         _, b = self.call("/api/pin-login", {"action": "begin"})                               # 現在的 PIN 碼（網頁算好的答案）
-        h = hashlib.pbkdf2_hmac("sha256", b"4826", bytes.fromhex(b["salt"]), b["n"]).hex()
-        proof = hmac.new(h.encode(), b["nonce"].encode(), hashlib.sha256).hexdigest()
+        h = hashlib.pbkdf2_hmac("sha256", b"4826", bytes.fromhex(b["salt"]), b["n"])
+        client_key = hmac.new(h, b"Client Key", hashlib.sha256).digest()
+        signature = hmac.new(hashlib.sha256(client_key).digest(), b["nonce"].encode(), hashlib.sha256).digest()
+        proof = bytes(x ^ y for x, y in zip(client_key, signature)).hex()
         code, d = self.call("/api/pin", {"action": "off"}, a, again={"pin": {"nonce": b["nonce"], "proof": proof}})
         self.assertEqual(code, 200, d)
         self.assertFalse(d["on"])
