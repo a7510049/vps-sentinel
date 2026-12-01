@@ -135,7 +135,7 @@ def vsbk_decrypt(src, dst, pw):
         if head[4] not in (1, 2):
             raise ValueError("這個備份檔是比較新版的哨兵做的，請先更新哨兵")
         n, r, p = head[5], head[6], head[7]
-        if not (10 <= n <= 22 and 1 <= r <= 32 and 1 <= p <= 16):
+        if not (10 <= n <= 22 and 1 <= r <= 32 and 1 <= p <= 16 and (1 << n) * r * p <= (1 << 17) * 8):
             raise ValueError("備份檔壞了")
         tries = [pw]
         if head[4] == 2:                                 # 打的可能是總密碼，也可能是這份自己的密碼
@@ -728,7 +728,7 @@ SEAL = {"lib": None, "key": None, "ok": None}
 
 
 def _seal_lib():
-    """系統的 libcrypto（OpenSSL）；找不到或對不上標準測試值就回傳 None（照舊存明碼，不會壞）"""
+    """系統的 libcrypto（OpenSSL）；找不到或對不上標準測試值就回傳 None"""
     if SEAL["ok"] is not None:
         return SEAL["lib"]
     SEAL["ok"] = False
@@ -853,10 +853,10 @@ def _seal_k(key, label):
 
 
 def seal_bytes(data, label):
-    """加密（沒有可用的程式庫或鑰匙就原樣回傳）；label 綁在驗證碼裡，A 欄位的密文搬到 B 欄位會解不開"""
+    """加密（缺少程式庫或鑰匙就中止寫入）；label 綁在驗證碼裡，A 欄位的密文搬到 B 欄位會解不開"""
     key = seal_key(make=True) if _seal_lib() else None
     if not key:
-        return data
+        raise OSError("加密鑰匙或 libcrypto 無法使用，已中止寫入")
     iv, iv2, aad = os.urandom(12), os.urandom(12), SEAL_BIN + label
     inner = _gcm(False, _seal_k(key, b"aes|" + label), iv, data, aad)                     # 第一層 AES-256-GCM
     return SEAL_BIN + iv + iv2 + _gcm(False, _seal_k(key, b"chacha|" + label), iv2, inner, aad, cc=True)   # 第二層 ChaCha20
@@ -881,7 +881,7 @@ def seal_val(k, v):
     if not v or k not in SEAL_CONF or v.startswith(SEAL_TXT):
         return v
     b = seal_bytes(v.encode("utf-8"), b"conf:" + k.encode())
-    return SEAL_TXT + base64.urlsafe_b64encode(b[4:]).decode().rstrip("=") if b.startswith(SEAL_BIN) else v
+    return SEAL_TXT + base64.urlsafe_b64encode(b[4:]).decode().rstrip("=")
 
 
 def unseal_val(k, v):
@@ -951,7 +951,7 @@ def _seal_conf_text(text, fn):
 def seal_all(data_dir, plain=False):
     """把設定檔和資料夾裡的資料全部換成加密的（plain=True 換回明碼）；回傳換了幾個"""
     if not plain and not seal_key(make=True):
-        return 0
+        raise OSError("無法取得加密鑰匙，已中止加密")
     n = 0
     try:
         with open(CONF_PATH, encoding="utf-8") as f:
@@ -2718,7 +2718,7 @@ PIN_LOCK_AFTER, PIN_LOCK_MIN = 5, 15
 PIN_MAX_SOURCES = 16384
 PIN_ATTEMPTS = {}                               # 來源 → (次數, 到期時間)
 PIN_ATTEMPT_HASH = None
-PIN_LK = threading.Lock()
+PIN_LK = threading.RLock()
 
 
 RECHECK = {}                                     # 登入鑰匙的 id → 再次確認過、到幾點前不用再問
@@ -2752,11 +2752,17 @@ def pin_path():
 
 
 def pin_load():
-    try:
-        v = sec_load(pin_path())
-        return v if isinstance(v, dict) and v.get("hash") else None
-    except (OSError, ValueError):
-        return None
+    with PIN_LK:
+        try:
+            v = sec_load(pin_path())
+        except (OSError, ValueError):
+            return None
+        if isinstance(v, dict) and v.get("hash"):
+            if not re.fullmatch(r"[0-9a-f]{64}", str(v["hash"])):
+                return None
+            v["verifier"] = pin_verifier(v.pop("hash"))
+            pin_save(v)
+        return v if isinstance(v, dict) and v.get("verifier") else None
 
 
 def pin_save(v):
@@ -2777,8 +2783,8 @@ def _pin_hash(pin, salt, n):
 def pin_attempts(p):
     """主機上用指令重設 PIN 碼時，也解除舊 PIN 碼留下的限制；呼叫時需持有 PIN_LK。"""
     global PIN_ATTEMPT_HASH
-    if p["hash"] != PIN_ATTEMPT_HASH:
-        PIN_ATTEMPT_HASH = p["hash"]
+    if p["verifier"] != PIN_ATTEMPT_HASH:
+        PIN_ATTEMPT_HASH = p["verifier"]
         PIN_ATTEMPTS.clear()
     return PIN_ATTEMPTS
 
@@ -2817,7 +2823,7 @@ def pin_temp_new():
         pin = "".join(secrets.choice("0123456789") for _ in range(8))
     salt, n = secrets.token_hex(16), 200_000
     with PIN_LK:
-        pin_save({"hash": _pin_hash(pin, salt, n), "salt": salt, "n": n,
+        pin_save({"verifier": pin_verifier(_pin_hash(pin, salt, n)), "salt": salt, "n": n,
                   "set": int(time.time()), "temp": True})
     return pin
 
@@ -2838,7 +2844,7 @@ def pin_set(pin):
         h = _pin_hash(pin, salt, n)
     with PIN_LK:
         try:
-            pin_save({"hash": h, "salt": salt, "n": n,
+            pin_save({"verifier": pin_verifier(h), "salt": salt, "n": n,
                       "set": int(time.time())})
             PIN_ATTEMPTS.clear()
         except OSError as e:
@@ -2878,9 +2884,16 @@ def pin_begin():
     return {"pin": True, "salt": p["salt"], "n": int(p["n"]), "nonce": n}
 
 
-def pin_proof(h, nonce):
-    """網頁那邊：PBKDF2(PIN 碼, 鹽, 次數) 再拿它對題目算 HMAC；主機只存 PBKDF2 的結果，照樣對得上"""
-    return hmac.new(h.encode(), nonce.encode(), hashlib.sha256).hexdigest()
+def pin_verifier(derived):
+    client_key = hmac.digest(bytes.fromhex(derived), b"Client Key", "sha256")
+    return hashlib.sha256(client_key).hexdigest()
+
+
+def pin_verify_proof(verifier, nonce, proof):
+    # SCRAM client proof: recover ClientKey, then compare its hash with StoredKey.
+    signature = hmac.digest(bytes.fromhex(verifier), nonce.encode(), "sha256")
+    client_key = bytes(a ^ b for a, b in zip(bytes.fromhex(proof), signature))
+    return hmac.compare_digest(hashlib.sha256(client_key).hexdigest(), verifier)
 
 
 def pin_login(pin, source):
@@ -2907,10 +2920,10 @@ def pin_login(pin, source):
             if isinstance(pin, dict):
                 nonce, proof = str(pin.get("nonce") or ""), str(pin.get("proof") or "")
                 fresh = PIN_NONCE.pop(nonce, 0) > time.time()
-                ok = fresh and bool(re.fullmatch(r"[0-9a-f]{64}", proof)) and hmac.compare_digest(pin_proof(p["hash"], nonce), proof)
+                ok = fresh and bool(re.fullmatch(r"[0-9a-f]{64}", proof)) and pin_verify_proof(p["verifier"], nonce, proof)
             else:
                 pin = str(pin or "")
-                ok = bool(re.fullmatch(r"[0-9]{4,8}", pin)) and hmac.compare_digest(_pin_hash(pin, p["salt"], int(p["n"])), p["hash"])
+                ok = bool(re.fullmatch(r"[0-9]{4,8}", pin)) and hmac.compare_digest(pin_verifier(_pin_hash(pin, p["salt"], int(p["n"]))), p["verifier"])
         except (KeyError, ValueError, TypeError):
             ok = False
         if ok:
