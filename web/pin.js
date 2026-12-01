@@ -1,5 +1,5 @@
 /* ═════════ PIN 碼：自己做的數字鍵盤（每次打開數字位置都打亂），PIN 碼不原樣送出 ═════════
-   主機給鹽、次數、一次性題目 → 這裡算 PBKDF2(PIN 碼) 再對題目算 HMAC，只送答案；主機只存 PBKDF2 的結果，對得上就過。
+   主機給鹽、次數、一次性題目 → 這裡算 PBKDF2(PIN 碼) 再對題目算 HMAC，只送答案；主機只存 ClientKey 的 SHA-256。
    首頁（塞進 app.js 前面）和被監看那頁（/pin.js）共用 */
 const PINENC = new TextEncoder();
 const pinHex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -39,7 +39,7 @@ async function pinHmac(key, msg){
   }
   return pinHmacJs(key, msg);
 }
-async function pinKdf(pin, saltHex, n){                       // PBKDF2-HMAC-SHA256，32 位元組，回傳十六進位（跟主機存的一樣）
+async function pinKdf(pin, saltHex, n){                       // PBKDF2-HMAC-SHA256，32 位元組，回傳十六進位
   const salt = pinUnhex(saltHex);
   if (window.crypto && crypto.subtle) {
     const k = await crypto.subtle.importKey("raw", PINENC.encode(pin), "PBKDF2", false, ["deriveBits"]);
@@ -55,7 +55,9 @@ async function pinProof(pin, begin){
   const b = await begin();
   if (!b || !b.nonce) throw new Error(b && b.pin === false ? "這台主機沒有設定 PIN 碼" : "主機還沒更新到新版");
   const h = await pinKdf(pin, b.salt, b.n);
-  return {nonce: b.nonce, proof: pinHex(await pinHmac(PINENC.encode(h), PINENC.encode(b.nonce)))};
+  const clientKey = await pinHmac(pinUnhex(h), PINENC.encode("Client Key"));
+  const signature = await pinHmac(pinSha(clientKey), PINENC.encode(b.nonce));
+  return {nonce: b.nonce, proof: pinHex(clientKey.map((byte, i) => byte ^ signature[i]))};
 }
 /* 設定新的 PIN 碼：鹽在這裡產生，只送 PBKDF2 的結果 */
 async function pinMake(pin){

@@ -16,9 +16,9 @@ class PinLimitTest(unittest.TestCase):
         sentinel = load_sentinel()
         now = 1000
         source = "192.0.2.1"
-        stored_pin = {"hash": "stored", "salt": "00", "n": 1}
+        stored_pin = {"verifier": sentinel.pin_verifier("ab"*32), "salt": "00", "n": 1}
         with patch.object(sentinel, "pin_load", return_value=stored_pin), \
-                patch.object(sentinel, "_pin_hash", side_effect=lambda pin, salt, n: "stored" if pin == "4826" else "wrong"), \
+                patch.object(sentinel, "_pin_hash", side_effect=lambda pin, salt, n: "ab"*32 if pin == "4826" else "cd"*32), \
                 patch.object(sentinel.time, "monotonic", side_effect=lambda: now):
             for _ in range(sentinel.PIN_LOCK_AFTER):
                 self.assertFalse(sentinel.pin_login("1111", source)[0])
@@ -98,10 +98,13 @@ class PinTest(Server):
         salt = "00112233445566778899aabbccddeeff"
         h = hashlib.pbkdf2_hmac("sha256", b"7391", bytes.fromhex(salt), 200000).hex()
         self.assertEqual(self.call("/api/pin", {"action": "set", "pin": {"salt": salt, "n": 200000, "hash": h}}, TOKEN)[0], 200)
-        self.assertEqual(json.loads(read_text(self.conf, self.pin_file()))["hash"], h)
+        client = hmac.digest(bytes.fromhex(h), b"Client Key", "sha256")
+        verifier = hashlib.sha256(client).digest()
+        self.assertEqual(json.loads(read_text(self.conf, self.pin_file()))["verifier"], verifier.hex())
         b = self.call("/api/pin-login", {"action": "begin"})[1]
         self.assertEqual((b["salt"], b["n"]), (salt, 200000))
-        proof = hmac.new(h.encode(), b["nonce"].encode(), hashlib.sha256).hexdigest()
+        signature = hmac.digest(verifier, b["nonce"].encode(), "sha256")
+        proof = bytes(a ^ b for a, b in zip(client, signature)).hex()
         code, d = self.call("/api/pin-login", {"pin": {"nonce": b["nonce"], "proof": proof}})
         self.assertEqual(code, 200, d)
         self.assertEqual(self.call("/api/pin-login", {"pin": {"nonce": b["nonce"], "proof": proof}})[0], 401)   # 同一題再送一次不行
