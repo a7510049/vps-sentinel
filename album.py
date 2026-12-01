@@ -3617,7 +3617,7 @@ def alb_http(h, method):
               ".flac": "audio/flac", ".wav": "audio/wav"}.get(ext, "application/octet-stream")
         return alb_send_part(h, st.st_size, lambda s0, e0: alb_file_read(src, s0, e0), ct)
     m = re.fullmatch(r"/t/(?:(d)/)?(\d{1,2})/(\d{1,6})/(\d{1,6})", rest)
-    if m:                                              # 地圖底圖：主機幫忙拿 CARTO 高解析圖塊（淺色 Voyager／深色 Dark Matter，朋友不用連外面、不用金鑰）
+    if m:                                              # 地圖底圖：主機幫忙拿 Esri 灰階／深色圖塊（免金鑰，朋友不用連外面）
         dark = bool(m[1])
         z, x, y = int(m[2]), int(m[3]), int(m[4])
         if not a["loc"] or not alb_tile_ok(a, z, x, y):

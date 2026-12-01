@@ -227,7 +227,7 @@ const mapUrl = (lat, lon, q, cc) => /iPhone|iPad|Macintosh/.test(navigator.userA
   : cc === "CN" ? amapUrl(lat, lon, q || "照片地點")
   : `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
 
-/* ── 地圖：CARTO 高解析度圖塊（淺色 Voyager／深色 Dark Matter），主機幫忙拿（朋友不用連外面） ── */
+/* ── 地圖：Esri 灰階／深色圖塊（免金鑰），主機幫忙拿（朋友不用連外面） ── */
 const mapDark = () => { const m = document.documentElement.dataset.mode; return m === "dark" || (m !== "light" && matchMedia("(prefers-color-scheme: dark)").matches); };
 const lx = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z;
 const ly = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 2 ** z; };
@@ -889,13 +889,14 @@ function srchOpen(trigger){
   void bg.offsetWidth;
   bg.classList.add("on");
   SH = {close(){
-    if (SH && SH.bg === bg) SH = null;
+    if (SH && SH.bg === bg) { SH = null; dockSync(); }
     bg.classList.remove("on");
     bg.style.pointerEvents = "none";
     inp.blur();
     setTimeout(() => bg.remove(), anim() ? T.mid + 40 : 0);
     if (trigger && trigger.isConnected) trigger.focus({preventScroll:true});
   }, bg};
+  dockSync();
   history.pushState({sh:1}, "");
   if (matchMedia("(pointer:fine)").matches) setTimeout(() => { if (bg.isConnected) inp.focus({preventScroll:true}); }, anim() ? T.fast : 0);  // 手機由訪客點欄位才叫出鍵盤
   setTimeout(() => afterSpl(() => {
@@ -952,7 +953,7 @@ function stats(){
   if (STIO) STIO.disconnect();
   STIO = new IntersectionObserver(es => { if (!es.some(e => e.isIntersecting)) return; STIO.disconnect(); STIO = null;
     const t0 = performance.now(), bs = [...box.querySelectorAll("b")];
-    const step = t => { const k = Math.min(1, (t - t0) / (T.slow * 2)), e = 1 - Math.pow(1 - k, 3);
+    const step = t => { const k = Math.min(1, (t - t0) / T.slow), e = 1 - Math.pow(1 - k, 3);
       bs.forEach(b => { const n = +b.dataset.n, d = String(b.dataset.n).includes(".") ? 1 : 0; b.textContent = (n * e).toFixed(d); });
       if (k < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step); }, {threshold:.35});
@@ -1238,7 +1239,7 @@ function draw(){
 /* ── 分頁式懸浮液態玻璃膠囊（照片／旅程／器材／留言）：圖示靜止、僅玻璃氣泡以彈簧滑動 ── */
 let TAB = "photos", DOCK_TK = 0;
 function dockSync(){
-  document.documentElement.classList.toggle("dock-off", !!(LB || SS || $(".upb.on")));
+  document.documentElement.classList.toggle("dock-off", !!(LB || SS || SH || $(".upb.on")));
 }
 function dockSlide(nav, prev, next){
   if (!nav || !prev || !next || prev === next || !anim()) return;
@@ -1290,7 +1291,7 @@ function tabSet(id, silent){
     nav.querySelectorAll("button").forEach(b => { const on = b.dataset.tab === id; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   }
   document.querySelectorAll(".tpane").forEach(p => { const on = p.dataset.pane === id; p.hidden = !on; p.classList.toggle("on", on); });
-  const hero = $(".hero"), hy = hero ? (HEROH || (HEROH = hero.offsetHeight)) - 68 : 0;
+  const hero = $(".hero"), hy = hero ? (HEROH || (HEROH = hero.offsetHeight)) - (id === "photos" ? 52 : 0) : 0;
   if (!silent && hero && scrollY > hy + 40) scrollTo(0, Math.max(0, hy));
   if (!silent && anim()) {
     pane.getAnimations().forEach(a => a.cancel());
@@ -3392,7 +3393,8 @@ function placeSheet(ids){                                     // 地圖上一顆
     <div class="shg">${ids.map((k, n) => `<button data-shi="${k}" style="--i:${Math.min(n, 12)}"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}">${isVid(PH[k]) ? `<i>${I("play")}</i>` : ""}</button>`).join("")}</div></div>`;
   document.body.appendChild(bg);
   void bg.offsetWidth; bg.classList.add("on");
-  SH = {close(){ if (SH && SH.bg === bg) SH = null; bg.classList.remove("on"); bg.style.pointerEvents = "none"; setTimeout(() => bg.remove(), T.mid + 50); }, bg};
+  SH = {close(){ if (SH && SH.bg === bg) { SH = null; dockSync(); } bg.classList.remove("on"); bg.style.pointerEvents = "none"; setTimeout(() => bg.remove(), T.mid + 50); }, bg};
+  dockSync();
   history.pushState({sh:1}, "");
   bg.addEventListener("click", e => {
     if (e.target === bg) return popBack();
@@ -3410,7 +3412,8 @@ function nameSheet(then){                                    // 第一次放照�
   inp.value = store.get(NMK);
   void bg.offsetWidth; bg.classList.add("on");
   setTimeout(() => inp.focus(), T.fast);
-  SH = {close(){ if (SH && SH.bg === bg) SH = null; bg.classList.remove("on"); bg.style.pointerEvents = "none"; setTimeout(() => bg.remove(), T.mid + 50); }, bg};
+  SH = {close(){ if (SH && SH.bg === bg) { SH = null; dockSync(); } bg.classList.remove("on"); bg.style.pointerEvents = "none"; setTimeout(() => bg.remove(), T.mid + 50); }, bg};
+  dockSync();
   history.pushState({sh:1}, "");
   bg.addEventListener("click", e => { if (e.target === bg) popBack(); });
   f.addEventListener("submit", e => {
@@ -3471,7 +3474,8 @@ function cmpOpen(list, a, b){
   };
   [0, 1].forEach(put);
   void bg.offsetWidth; bg.classList.add("on");
-  SH = {close(){ if (SH && SH.bg === bg) SH = null; if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; } bg.classList.remove("on"); bg.style.pointerEvents = "none"; setTimeout(() => bg.remove(), T.mid + 50); }, bg};
+  SH = {close(){ if (SH && SH.bg === bg) { SH = null; dockSync(); } if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; } bg.classList.remove("on"); bg.style.pointerEvents = "none"; setTimeout(() => bg.remove(), T.mid + 50); }, bg};
+  dockSync();
   history.pushState({sh:1}, "");
   const pts = new Map(); let last = null, moved = 0;
   wrap.addEventListener("pointerdown", e => { if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; wz.t = 0; } czs.forEach(c => c.getAnimations().forEach(a => a.cancel())); syncRects(); wrap.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); last = null; moved = 0; });
@@ -4187,7 +4191,7 @@ function infoHTML(p){
   const hd = d && !p.o && !x.dtf && d.h != null ? gSun(d) : "";   // 太陽位置只放圖、在相機名稱那一排右邊（使用者說字太多；以前自己一排「太陽位置・UTC+08」，在卡片外面）      // 日期時間已經寫在最上面，這裡不重寫
   if (p.g) {
     const [lat, lon, alt, dir] = p.g, nm = p.p ? p.p.n : "拍攝地點", sub = p.p && p.p.a ? p.p.a : `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
-    hm += `<div class="ibox"><a class="imap" href="${mapUrl(lat, lon, nm, p.p && p.p.cc)}"${mapTgt(p.p && p.p.cc)} aria-label="在地圖上打開">${dir != null ? `<span class="cone" style="transform:rotate(${dir}deg)"></span>` : ""}<span class="pin"></span><span class="attr">© OpenStreetMap · © CARTO</span></a>
+    hm += `<div class="ibox"><a class="imap" href="${mapUrl(lat, lon, nm, p.p && p.p.cc)}"${mapTgt(p.p && p.p.cc)} aria-label="在地圖上打開">${dir != null ? `<span class="cone" style="transform:rotate(${dir}deg)"></span>` : ""}<span class="pin"></span><span class="attr">© Esri</span></a>
       <a class="ipl" href="${mapUrl(lat, lon, nm, p.p && p.p.cc)}"${mapTgt(p.p && p.p.cc)}><span class="pi">${I("pin")}</span><span><b>${esc(nm)}</b><span>${esc(sub)}</span></span><span class="go">${I("ext")}</span></a>${nearHTML(p)}</div>`;
   }
   const fe = f35 || (fl ? Math.round(fl) : 0);

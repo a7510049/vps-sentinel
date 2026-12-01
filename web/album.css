@@ -184,6 +184,7 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .tbar .sb[data-inf].on{background:var(--pill-bg);color:var(--tx)}
 .tbar .sb[data-inf].on svg{fill:none;stroke:currentColor}
 .lbb .cap b:empty{display:none}
+.lbr{display:flex;align-items:center;gap:8px}
 @media (max-width:599px){.lbr{flex-direction:column;align-items:stretch;gap:10px}.lbr .tbar{align-self:center}}
 .lbb .cap{flex:1;min-width:0;line-height:1.3}
 .lbb .cap b{display:block;font-size:var(--fs-m);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -389,7 +390,6 @@ img,video,.ph img,.zw img,.mk img,.hero img{-webkit-touch-callout:none;-webkit-u
 .lvb{display:none}
 .lvb.show{display:grid}
 .lbb{flex-direction:column;align-items:stretch;gap:10px}
-.lbr{display:flex;align-items:center;gap:8px}
 .sb{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:var(--r-pill);background:rgba(255,255,255,.12);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
   font-weight:650;font-size:var(--fs-s);position:relative;transition:transform var(--sp-fast),background var(--t-fast) var(--ease)}
 .sb svg{width:20px;height:20px}
@@ -440,7 +440,7 @@ img,video,.ph img,.zw img,.mk img,.hero img{-webkit-touch-callout:none;-webkit-u
 .crow{display:flex;gap:8px}
 .cin{flex:1;min-width:0;width:100%;box-sizing:border-box;height:44px;border-radius:var(--r-pill);border:0;background:var(--s2);color:var(--tx);padding:0 16px;font:500 16px/1 var(--font);outline:0;box-shadow:inset 0 0 0 1.5px transparent;transition:box-shadow var(--t-fast) var(--ease)}
 .cin:focus{box-shadow:inset 0 0 0 1.5px var(--p)}
-.csend{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--p);color:var(--on-p);flex:none;transition:transform var(--sp-fast),opacity var(--t-fast)}
+.csend{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--tx);color:var(--bg);flex:none;transition:transform var(--sp-fast),opacity var(--t-fast)}
 .csend svg{width:20px;height:20px}
 .csend:active{transform:scale(.9)}
 .csend:disabled{opacity:.5}
@@ -584,7 +584,7 @@ html,body{touch-action:pan-x pan-y}
 /* 主要的鈕：漸層底 */
 .chip.go,.bar .chip.go{position:relative;overflow:hidden;background:var(--grad);color:var(--on-g);box-shadow:var(--glow)}
 .chip.go svg{color:var(--on-g)}
-.btn,.card .btn,.csend{background:var(--grad);color:var(--on-g);box-shadow:var(--glow)}
+.btn,.card .btn{background:var(--grad);color:var(--on-g);box-shadow:var(--glow)}
 
 /* 誰放的分頁：選到的是漸層 */
 .who .chip.on{background:var(--grad);color:var(--on-g);box-shadow:var(--glow)}
@@ -887,7 +887,7 @@ html,body{touch-action:pan-x pan-y}
 @media (min-width:1200px){
   .wwrap.side{display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,28vw,440px);gap:clamp(20px,2vw,36px);max-width:var(--wmax);margin:0 auto;padding-right:var(--pad);align-items:start}
   .wwrap.side .wall{max-width:none;margin:0;padding-right:0}
-  .smap{position:sticky;top:84px;height:calc(100svh - 108px);margin-top:clamp(40px,8vw,96px);border-radius:var(--r-xl);overflow:hidden;background:var(--map-bg);box-shadow:var(--sh-card);isolation:isolate}
+  .smap{position:sticky;top:66px;height:calc(100svh - 86px);margin-top:6px;border-radius:var(--r-xl);overflow:hidden;background:var(--map-bg);box-shadow:var(--sh-card);isolation:isolate}
 }
 .smv,.sml{position:absolute;inset:0}
 .sml .tl{position:absolute;opacity:0;transition:opacity var(--t-slow) var(--ease);filter:var(--map-f);user-select:none;-webkit-user-drag:none}
@@ -900,7 +900,7 @@ html,body{touch-action:pan-x pan-y}
 .smc:empty{display:none}
 .smc i{font-style:normal;font-size:var(--fs-xs);font-weight:700;letter-spacing:.12em;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;justify-self:start}
 .smc b{font-family:var(--serif);font-size:var(--fs-xl);font-weight:600}
-.smc span{display:flex;align-items:center;gap:4px;color:var(--tx3);font-size:var(--fs-s);min-width:0}
+.smc span{display:flex;align-items:center;gap:4px;color:var(--tx2);font-size:var(--fs-s);min-width:0}
 .smc span svg{width:13px;height:13px;color:var(--g2);flex:none}
 .day.cov .row.feat .bdg .lkt{left:auto;right:12px;top:12px;bottom:auto}
 .day.cov .row.feat .bdg .lvt{left:12px;top:12px}
@@ -991,7 +991,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .gcams{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;align-content:start}
 .gbox{border-radius:var(--r-lg);background:var(--s1);box-shadow:var(--sh-card);overflow:hidden}
 .gbox .gcam{width:100%;box-shadow:none;background:none}
-.gcams{align-items:start}
+.gcams{align-items:stretch}
 .gbox .gcam.on{box-shadow:inset 0 0 0 2px var(--g2)}
 .glz{display:grid;gap:2px;padding:0 10px 10px;position:relative}
 .glz::before{content:"";position:absolute;left:36px;top:0;bottom:22px;width:2px;border-radius:var(--r-pill);background:var(--s2)}
@@ -1404,7 +1404,6 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 
 /* 圓角裡的進度條、長條：裡面那條在動（位移、縮放）時，有些瀏覽器只照方框切、不照圓角切，顏色會從圓角溢出去；用 clip-path 照圓角切 */
 .ubar,.vtr i,#spl .spb{clip-path:inset(0 round var(--r-pill))}
-.gsb span{clip-path:inset(0 round 4px)}
 .gsb span i{border-radius:inherit}
 .ph.wt{clip-path:inset(0 round var(--r-sm))}
 @media (min-width:700px){.ph.wt{clip-path:inset(0 round var(--r-md))}}
@@ -1467,21 +1466,18 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   }
 }
 
-.bar .chip.go{background:var(--p);background-image:linear-gradient(180deg,rgba(255,255,255,.22),transparent 55%);border:0;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.36),0 8px 24px -8px color-mix(in oklab,var(--p) 62%,transparent)}
+.bar .chip.go{background:var(--tx);background-image:none;color:var(--bg);border:0;box-shadow:none}
+.bar .chip.go svg{color:currentColor}
 
-/* 頂部標題列：手機與電腦皆為懸浮圓角膠囊，四周留白、搭配頂部漸層安全霧 */
-.bar{top:calc(env(safe-area-inset-top) + 8px);left:12px;right:12px;padding:7px 8px 7px 16px;border-radius:var(--r-pill);
-  background:var(--glass-header);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);
-  box-shadow:none;overflow:hidden;
-  transform:translate3d(0,calc(-100% - env(safe-area-inset-top) - 24px),0);will-change:transform;backface-visibility:hidden;
+/* 頂部標題列：過場與按鈕互動（版面配置統一於檔案末端極簡貼頂細條段） */
+.bar{-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);overflow:hidden;
+  will-change:transform;backface-visibility:hidden;
   transition:transform var(--t-mid) var(--dec),opacity var(--t-mid) var(--ease)}
 .bar.on{transform:translate3d(0,0,0)}
 .bar .chip:not(.go){background:transparent;border:0;box-shadow:none;transition:background var(--t-fast) var(--ease),transform var(--sp-fast)}
 .bar .chip:not(.go):active{background:var(--glass-sub);transform:scale(.92)}
 @media (hover:hover){.bar .chip:not(.go):hover{background:var(--glass-sub);filter:none}}
 @media (min-width:900px){
-  .bar{top:14px;left:max(var(--pad),calc(50% - var(--wmax) / 2));right:max(var(--pad),calc(50% - var(--wmax) / 2));padding:8px 10px 8px 20px;transform:translate3d(0,calc(-100% - 28px),0)}
   .bar .chip:not(.go){background:var(--glass-sub);border:1px solid var(--line)}
 }
 
@@ -1536,8 +1532,8 @@ html.has-dock .toast{bottom:calc(82px + env(safe-area-inset-bottom))}
   .tpane[data-pane="gear"] .stats .st{min-height:102px;padding:16px 18px 17px}
 }
 .tpane[data-pane="gear"] .gear{margin-top:clamp(24px,4vw,44px);max-width:min(var(--wmax),1120px)}
-.tpane[data-pane="talk"] .gbk{margin-top:clamp(18px,3vw,34px)}
-@media (min-width:1200px){.smap{top:88px;height:calc(100svh - 116px);border:1px solid var(--line)}}
+.tpane[data-pane="talk"] .gbk{margin-top:clamp(18px,3vw,34px);max-width:720px}
+@media (min-width:1200px){.smap{top:66px;height:calc(100svh - 86px);border:1px solid var(--line)}}
 
 /* 內容卡片與浮動面板 */
 .sh{background-color:var(--glass-modal);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);border:1px solid var(--glass-b);box-shadow:var(--sh-float)}
@@ -1563,12 +1559,14 @@ html.has-dock .toast{bottom:calc(82px + env(safe-area-inset-bottom))}
 .kmenu hr{border:0;height:1px;background:var(--line);margin:4px 8px}
 .kmenu button:disabled{opacity:.35;pointer-events:none}
 
-/* 大圖工具列與相簿底部分頁共用霧面樣式。 */
-.lb .rb,.tbar,.rxp{background:var(--glass);color:var(--tx);
-  -webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);box-shadow:var(--sh-dock)}
-.lb .rb.on{background:var(--pill-bg)}
-.lb .rb.arm{background:var(--bad);color:var(--bg)}
-@media (hover:hover) and (pointer:fine){.lb .rb:not(.arm):hover{background:var(--pill-bg)}}
+/* 大圖一律為全黑暗房，按鈕與工具列在深淺模式下皆維持深色霧面＋白字，不出現刺眼白底 */
+.lb .rb,.tbar,.rxp{background:rgba(20,22,28,.68);color:rgba(255,255,255,.94);
+  -webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);
+  border:1px solid rgba(255,255,255,.14);box-shadow:0 10px 28px -8px rgba(0,0,0,.58),inset 0 1px 0 rgba(255,255,255,.1)}
+@media (pointer:coarse){.lb .rb,.tbar,.rxp{background:rgba(24,26,32,.88)}}
+.lb .rb.on,.tbar .sb[data-inf].on,.rxp button.on{background:rgba(255,255,255,.2);color:#fff}
+.lb .rb.arm{background:var(--bad);color:#111}
+@media (hover:hover) and (pointer:fine){.lb .rb:not(.arm):hover,.tbar .sb:hover{background:rgba(255,255,255,.16)}}
 
 /* ── 上鎖相簿密碼頁：私密藝廊邀請函卡片＋一體式膠囊解鎖欄，等開場遮罩散開後再優雅浮現 ── */
 .gate{grid-template-columns:minmax(0,1fr)}
