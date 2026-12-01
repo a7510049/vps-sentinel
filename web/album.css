@@ -1569,36 +1569,47 @@ html.has-dock .toast{bottom:calc(82px + env(safe-area-inset-bottom))}
 .lb .rb.arm{background:var(--bad);color:#111}
 @media (hover:hover) and (pointer:fine){.lb .rb:not(.arm):hover,.tbar .sb:hover{background:rgba(255,255,255,.16)}}
 
-/* ── 上鎖相簿密碼頁：多彩光影流動背景＋無框藝廊取景窗入口（不疊毛玻璃，手機 60fps 不閃） ── */
+/* ── 上鎖相簿密碼頁：無邊界多彩極光暈染背景＋無框藝廊取景窗入口（純 GPU 位移，不疊毛玻璃） ── */
 .gate{grid-template-columns:minmax(0,1fr);isolation:isolate}
-.gorbs{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
-.gorbs i{position:absolute;border-radius:50%;will-change:transform;opacity:.52}
-.gorbs .o1{width:min(76vw,780px);height:min(76vw,780px);left:-14%;top:-18%;background:radial-gradient(circle,rgba(255,126,95,.55) 0%,rgba(255,179,107,.24) 42%,transparent 70%);animation:gorb1 19s ease-in-out infinite alternate}
-.gorbs .o2{width:min(72vw,740px);height:min(72vw,740px);right:-16%;bottom:-20%;background:radial-gradient(circle,rgba(78,154,255,.52) 0%,rgba(146,110,255,.26) 44%,transparent 70%);animation:gorb2 23s ease-in-out infinite alternate}
-.gorbs .o3{width:min(62vw,640px);height:min(62vw,640px);left:28%;top:22%;background:radial-gradient(circle,rgba(244,108,168,.38) 0%,rgba(96,214,200,.2) 45%,transparent 70%);animation:gorb3 27s ease-in-out infinite alternate}
-@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .gorbs i{opacity:.44}}
-@keyframes gorb1{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(14%,10%,0) scale(1.12)}}
-@keyframes gorb2{from{transform:translate3d(0,0,0) scale(1.04)}to{transform:translate3d(-14%,-11%,0) scale(.94)}}
-@keyframes gorb3{from{transform:translate3d(-6%,6%,0) scale(.96)}to{transform:translate3d(10%,-8%,0) scale(1.1)}}
-.gvf{position:fixed;inset:clamp(18px,3.2vw,40px);z-index:1;pointer-events:none}
-.gvf i{position:absolute;width:18px;height:18px;border-color:color-mix(in oklab,var(--tx) 22%,transparent);border-style:solid;border-width:0}
+.gorbs{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;
+  background:radial-gradient(120% 90% at 18% 12%,rgba(255,134,88,.11) 0%,transparent 58%),radial-gradient(110% 85% at 86% 88%,rgba(86,136,255,.13) 0%,transparent 60%),radial-gradient(90% 80% at 52% 48%,rgba(164,104,255,.08) 0%,transparent 65%)}
+.gorbs i{position:absolute;will-change:transform;mix-blend-mode:screen;opacity:.92}
+.gorbs .o1{width:105vmax;height:86vmax;left:-32vmax;top:-30vmax;
+  background:radial-gradient(closest-side,rgba(255,126,84,.36) 0%,rgba(255,148,96,.24) 24%,rgba(255,132,108,.10) 50%,rgba(255,120,100,.025) 76%,transparent 100%);
+  animation:gorb1 22s ease-in-out infinite alternate}
+.gorbs .o2{width:110vmax;height:90vmax;right:-34vmax;bottom:-32vmax;
+  background:radial-gradient(closest-side,rgba(72,144,255,.38) 0%,rgba(96,126,255,.25) 24%,rgba(116,108,255,.10) 50%,rgba(92,116,255,.025) 76%,transparent 100%);
+  animation:gorb2 26s ease-in-out infinite alternate}
+.gorbs .o3{width:96vmax;height:78vmax;left:8vw;top:6vh;
+  background:radial-gradient(closest-side,rgba(196,94,255,.26) 0%,rgba(222,102,196,.16) 24%,rgba(216,108,184,.065) 50%,rgba(196,94,255,.015) 76%,transparent 100%);
+  animation:gorb3 30s ease-in-out infinite alternate}
+.gorbs .o4{width:92vmax;height:74vmax;right:2vw;top:-18vh;
+  background:radial-gradient(closest-side,rgba(54,206,196,.22) 0%,rgba(68,192,214,.13) 24%,rgba(74,178,214,.05) 50%,rgba(68,192,214,.012) 76%,transparent 100%);
+  animation:gorb4 28s ease-in-out infinite alternate}
+@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .gorbs i{mix-blend-mode:normal;opacity:.76}}
+@keyframes gorb1{from{transform:translate3d(0,0,0) rotate(-6deg) scale(1)}to{transform:translate3d(14vmax,9vmax,0) rotate(6deg) scale(1.1)}}
+@keyframes gorb2{from{transform:translate3d(0,0,0) rotate(5deg) scale(1.04)}to{transform:translate3d(-15vmax,-10vmax,0) rotate(-7deg) scale(.95)}}
+@keyframes gorb3{from{transform:translate3d(-8vmax,6vmax,0) rotate(0deg) scale(.96)}to{transform:translate3d(10vmax,-8vmax,0) rotate(10deg) scale(1.12)}}
+@keyframes gorb4{from{transform:translate3d(4vmax,-4vmax,0) rotate(-4deg) scale(1.02)}to{transform:translate3d(-11vmax,10vmax,0) rotate(8deg) scale(.94)}}
+.gvf{position:fixed;inset:clamp(20px,3.6vw,44px);z-index:1;pointer-events:none}
+.gvf i{position:absolute;width:22px;height:22px;border-color:color-mix(in oklab,var(--tx) 20%,transparent);border-style:solid;border-width:0}
 .gvf i:nth-child(1){left:0;top:0;border-top-width:1.5px;border-left-width:1.5px;border-top-left-radius:4px}
 .gvf i:nth-child(2){right:0;top:0;border-top-width:1.5px;border-right-width:1.5px;border-top-right-radius:4px}
 .gvf i:nth-child(3){left:0;bottom:0;border-bottom-width:1.5px;border-left-width:1.5px;border-bottom-left-radius:4px}
 .gvf i:nth-child(4){right:0;bottom:0;border-bottom-width:1.5px;border-right-width:1.5px;border-bottom-right-radius:4px}
-.gate .card{position:relative;z-index:2;width:100%;max-width:420px;padding:12px 16px;border-radius:0;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;box-shadow:none;
+.gate .card{position:relative;z-index:2;width:100%;max-width:460px;padding:16px 20px;border-radius:0;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;box-shadow:none;
   opacity:0;transform:translate3d(0,14px,0);transition:opacity var(--t-mid) var(--ease),transform var(--t-slow) var(--dec)}
 .gate.ready .card{opacity:1;transform:none}
-.gate .card .ic{width:48px;height:48px;border-radius:50%;margin-bottom:20px;background:color-mix(in oklab,var(--bg) 42%,transparent);border:1px solid color-mix(in oklab,var(--tx) 16%,transparent);box-shadow:none;color:var(--tx)}
-.gate .card .ic svg{width:20px;height:20px}
-.gate .card h2{font-size:clamp(26px,4.6vw,36px);letter-spacing:-.02em;margin-bottom:8px}
-.gate .card p{font-size:var(--fs-m);color:var(--tx2);margin-bottom:0}
-.gate .card .pwbar{display:flex;align-items:center;gap:6px;margin:28px auto 0;max-width:340px;height:54px;padding:5px 5px 5px 20px;border-radius:var(--r-pill);border:1px solid color-mix(in oklab,var(--tx) 16%,transparent);background:color-mix(in oklab,var(--s1) 76%,transparent);transition:border-color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease)}
-.gate .card .pwbar:focus-within{border-color:color-mix(in oklab,var(--tx) 42%,transparent);box-shadow:0 0 0 3px color-mix(in oklab,var(--tx) 12%,transparent)}
+.gate .card .ic{width:54px;height:54px;border-radius:50%;margin-bottom:22px;background:color-mix(in oklab,var(--bg) 52%,transparent);border:1px solid color-mix(in oklab,var(--tx) 18%,transparent);box-shadow:0 0 0 8px color-mix(in oklab,var(--tx) 4%,transparent);color:var(--tx)}
+.gate .card .ic svg{width:22px;height:22px}
+.gate .card h2{font-size:clamp(28px,3.6vw,40px);letter-spacing:-.025em;margin-bottom:10px}
+.gate .card p{font-size:clamp(14px,1.2vw,16px);color:var(--tx2);margin-bottom:0}
+.gate .card .pwbar{display:flex;align-items:center;gap:6px;margin:32px auto 0;max-width:368px;height:56px;padding:5px 5px 5px 22px;border-radius:var(--r-pill);border:1px solid color-mix(in oklab,var(--tx) 18%,transparent);background:color-mix(in oklab,var(--bg) 62%,transparent);box-shadow:inset 0 1px 0 color-mix(in oklab,var(--tx) 10%,transparent),0 18px 44px rgba(0,0,0,.28);transition:border-color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease)}
+.gate .card .pwbar:focus-within{border-color:color-mix(in oklab,var(--tx) 46%,transparent);box-shadow:inset 0 1px 0 color-mix(in oklab,var(--tx) 14%,transparent),0 0 0 3px color-mix(in oklab,var(--tx) 12%,transparent),0 20px 48px rgba(0,0,0,.32)}
 .gate .card .pwbar.err{border-color:var(--bad);box-shadow:0 0 0 3px color-mix(in oklab,var(--bad) 22%,transparent)}
 .gate .card .pwbar input{flex:1;min-width:0;width:100%;height:100%;border:0;outline:0;background:none;color:var(--tx);font:500 var(--fs-input,16px)/1 var(--font);letter-spacing:.14em;text-align:left}
 .gate .card .pwbar input::placeholder{color:var(--tx3);letter-spacing:.04em}
-.gate .card .pwgo{width:42px;height:42px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--tx);color:var(--bg);transition:transform var(--sp-fast),opacity var(--t-fast) var(--ease)}
+.gate .card .pwgo{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--tx);color:var(--bg);transition:transform var(--sp-fast),opacity var(--t-fast) var(--ease)}
 .gate .card .pwgo svg{width:18px;height:18px}
 .gate .card .pwgo:active{transform:scale(.92)}
 .gate .card .pwgo:disabled{opacity:.45}

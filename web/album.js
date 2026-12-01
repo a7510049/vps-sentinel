@@ -260,23 +260,33 @@ function tiles(el, cx, cy, z, W, H){
   let wait = 0, shown = false, ft = 0;
   const flush = () => {
     if (shown) return; shown = true; clearTimeout(ft);
-    ready.forEach(t => { if (t.isConnected) t.classList.add("ok"); });
+    ready.forEach(t => { if (t.parentNode === el) t.classList.add("ok"); });
     if (wait <= 0) el.classList.remove("tld");
   };
   const done = t => {
-    if (t) { if (shown) t.classList.add("ok"); else ready.push(t); }
+    if (t && t.parentNode === el) { if (shown) t.classList.add("ok"); else ready.push(t); }
     if (--wait <= 0) { flush(); el.classList.remove("tld"); }
+  };
+  const fail = t => {
+    if (!t.dataset.rt) {
+      t.dataset.rt = "1";
+      const u = t.getAttribute("src") || "";
+      setTimeout(() => { if (t.parentNode === el) t.src = u + (u.includes("?") ? "&" : "?") + "r=1"; else done(); }, 650);
+      return;
+    }
+    t.remove(); done();
   };
   ts.forEach(t => {
     if (t.complete && t.naturalWidth) return ready.push(t);
     wait++;
     t.addEventListener("load", () => done(t), {once:true});
-    t.addEventListener("error", () => { t.remove(); done(); }, {once:true});
+    t.addEventListener("error", () => fail(t));
+    if (t.complete && !t.naturalWidth) fail(t);
   });
   if (!wait) flush();
   else {
     ft = setTimeout(flush, 420);                               // 等整批到齊再同步淡入（最多等 420ms，避免單格卡住整張地圖）
-    const cs = anim() && getComputedStyle(el);
+    const cs = anim() && el.isConnected && getComputedStyle(el);
     if (cs && cs.position !== "static" && /hidden|clip/.test(cs.overflow)) el.classList.add("tld");
   }
 }
@@ -459,7 +469,7 @@ async function refresh(){                                  // 地名、首次轉
 }
 function gate(ic, title, form, sub, onReady){
   document.title = title;
-  $("#app").innerHTML = `<div class="gate"><div class="gorbs" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i></div><div class="gvf" aria-hidden="true"><i></i><i></i><i></i><i></i></div><form class="card"><div class="ic">${I(ic)}</div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ""}${form || ""}</form></div>`;
+  $("#app").innerHTML = `<div class="gate"><div class="gorbs" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i><i class="o4"></i></div><div class="gvf" aria-hidden="true"><i></i><i></i><i></i><i></i></div><form class="card"><div class="ic">${I(ic)}</div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ""}${form || ""}</form></div>`;
   const g = $(".gate");
   splGo(() => {
     if (!g || !g.isConnected) return;
@@ -3917,13 +3927,15 @@ function smapGo(k, force){
   SMK = k;
   ps.sort((a, b) => (a[0].x.dt || "") < (b[0].x.dt || "") ? -1 : 1);
   const W = box.clientWidth, H = box.clientHeight; if (!W) return;
-  let z = 16;
+  let z = 15;
   for (; z > 2; z--) { const xs = ps.map(([p]) => lx(p.g[1], z)), ys = ps.map(([p]) => ly(p.g[0], z));
     if (Math.max(...xs) - Math.min(...xs) <= W - 140 && Math.max(...ys) - Math.min(...ys) <= H - 180) break; }
   if (ps.length === 1) z = 14;
   const xs = ps.map(([p]) => lx(p.g[1], z)), ys = ps.map(([p]) => ly(p.g[0], z));
   const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2 - 20;
+  const old = [...box.querySelectorAll(".sml")];
   const ly2 = document.createElement("div"); ly2.className = "sml";
+  box.appendChild(ly2);
   tiles(ly2, cx, cy, z, W, H);
   const cl = [];
   ps.forEach(([p, i], n) => { const x = xs[n] - cx + W / 2, y = ys[n] - cy + H / 2, c = cl.find(c => Math.hypot(c.x - x, c.y - y) < 40);
@@ -3931,8 +3943,6 @@ function smapGo(k, force){
   const pts = cl.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
   ly2.insertAdjacentHTML("beforeend", (cl.length > 1 ? `<svg class="smr" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline points="${pts}"/></svg>` : "")
     + cl.map((c, n) => `<button class="mk" data-i="${c.i}"${c.n > 1 ? ` data-cl="${c.ids.join(",")}"` : ""} style="left:${c.x.toFixed(1)}px;top:${c.y.toFixed(1)}px;animation-delay:${Math.min(n * 50, 500)}ms"><img alt="" loading="lazy" src="${src(PH[c.i], "s")}">${c.n > 1 ? `<i class="num">${c.n}</i>` : ""}</button>`).join(""));
-  const old = [...box.querySelectorAll(".sml")];
-  box.appendChild(ly2);
   if (anim()) {
     ly2.animate([{opacity:0, transform:"scale(1.06)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC});
     old.forEach(o => o.animate([{opacity:1}, {opacity:0, transform:"scale(.96)"}], {duration:T.mid, easing:EASE, fill:"forwards"}).onfinish = () => o.remove());

@@ -3177,7 +3177,7 @@ ALB_TILE_DARK_URL = os.environ.get("SENTINEL_ALB_TILE_DARK") or (
     os.environ.get("SENTINEL_ALB_TILE") or "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
 )
 ALB_TILE_DAYS = 30
-ALB_TILE_GATE = threading.BoundedSemaphore(4)
+ALB_TILE_GATE = threading.BoundedSemaphore(6)
 
 
 def alb_tile_ok(a, z, x, y):
@@ -3201,7 +3201,7 @@ def alb_tile_ok(a, z, x, y):
         rl = math.radians(lat)
         ty = int((1.0 - math.log(math.tan(rl) + 1.0 / math.cos(rl)) / math.pi) / 2.0 * n)
         dx = min((x - tx) % n, (tx - x) % n)
-        if dx <= 6 and abs(y - ty) <= 6:
+        if dx <= 10 and abs(y - ty) <= 10:
             return True
     return False
 
@@ -3222,11 +3222,21 @@ def alb_tile(z, x, y, dark=False):
     tpl = ALB_TILE_DARK_URL if dark else ALB_TILE_URL
     url = tpl.format(z=z, x=x, y=y)
     try:
-        with ALB_TILE_GATE:
-            req = urllib.request.Request(url, headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
-            with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310
-                b = r.read(2 << 20)
-        if not (b.startswith(b"\x89PNG") or b.startswith(b"\xff\xd8\xff")):
+        b = None
+        for attempt in range(2):
+            try:
+                with ALB_TILE_GATE:
+                    req = urllib.request.Request(url, headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
+                    with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310
+                        b = r.read(2 << 20)
+                if b and (b.startswith(b"\x89PNG") or b.startswith(b"\xff\xd8\xff")):
+                    break
+                b = None
+            except OSError:
+                if attempt:
+                    raise
+                time.sleep(0.25)
+        if not b:
             raise ValueError("not image")
         tdir = os.path.dirname(fn)
         os.makedirs(tdir, mode=0o700, exist_ok=True)
