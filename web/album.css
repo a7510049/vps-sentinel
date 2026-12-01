@@ -146,10 +146,8 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .slide{position:absolute;inset:0}
 .zw{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 .zw img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;-webkit-user-drag:none}
-.zw .s2{opacity:0;transition:opacity var(--t-mid) var(--ease),dynamic-range-limit var(--t-slow) var(--ease)}
+.zw .s2{opacity:0;transition:opacity var(--t-mid) var(--ease)}
 .zw .s2.ok{opacity:1}
-html.andr-hdr .zw .s2,html.andr-hdr .ss img{dynamic-range-limit:standard}
-html.andr-hdr .lb.hdron .slide.cur .zw .s2.ok{dynamic-range-limit:no-limit}
 .zw .nope{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.5);text-align:center;font-size:var(--fs-m)}
 .lbt,.lbb{position:absolute;left:0;right:0;display:flex;align-items:center;gap:10px;padding:0 14px;transition:opacity var(--t-fast) var(--ease),transform var(--t-fast) var(--ease);z-index:2}
 .lbt{top:0;padding-top:calc(env(safe-area-inset-top) + 10px);padding-bottom:30px}
@@ -1203,7 +1201,7 @@ button.dct:active{transform:scale(.92)}
 @container (max-width:28px){.tmx{visibility:hidden}}
 .tmg{position:relative;height:6px;margin-top:8px;border-radius:var(--r-pill);background:color-mix(in oklab,var(--tx3) 28%,transparent);overflow:hidden}
 .tmf{position:absolute;inset:0;background:var(--grad,var(--p));background-size:var(--bw,100%) 100%;background-position:calc(var(--o,0) * var(--bw,0px) * -1) 0;clip-path:inset(0 calc((1 - var(--f,1)) * 100%) 0 0)}
-.tmh{position:absolute;z-index:2;top:31px;left:0;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#fff;box-shadow:var(--sh-pop),0 0 0 3px var(--p);will-change:transform;transition:scale var(--sp-fast);pointer-events:none}
+.tmh{position:absolute;z-index:2;top:31px;left:0;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#fff;box-shadow:var(--sh-pop),0 0 0 3px var(--p);will-change:translate,scale;transition:scale var(--sp-fast);pointer-events:none}
 .tmac.drag .tmh,.tmt:focus-visible .tmh{scale:1.2}
 .tml{position:absolute;left:0;top:52px;max-width:100%;padding:6px 12px;border-radius:var(--r-md);background:var(--s3);box-shadow:var(--sh-pop);line-height:1.3;pointer-events:none;white-space:nowrap}
 .tml::before{content:"";position:absolute;top:-5px;left:var(--ax,50%);width:10px;height:10px;margin-left:-5px;rotate:45deg;background:inherit;border-radius:2px}

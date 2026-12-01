@@ -54,10 +54,8 @@ const P = {
   send:ICONS["send"], find:ICONS["search"], ng:'<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><rect x="8" y="8" width="8" height="8" rx="1.2"/>', hue:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6 6 18"/>', scr:ICONS["screen"], pen:ICONS["edit"], again:ICONS["reset"], zeb:'<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M3.5 13 13 3.5M7 20.5 20.5 7M13.5 20.5l7-7"/>', cmp:'<rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/><path d="M12 2.5v19"/>'
 };
 const I = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
-/* 安卓：支援 CSS dynamic-range-limit（Chrome 136+）時進大圖平滑提亮 HDR；不支援的舊版仍維持 SDR（d／y）避免閃爍 */
-const HDR_LIM = typeof CSS !== "undefined" && !!CSS.supports && CSS.supports("dynamic-range-limit", "standard");
-if (/Android/i.test(navigator.userAgent) && HDR_LIM) document.documentElement.classList.add("andr-hdr");
-const SDRK = /Android/i.test(navigator.userAgent) && !HDR_LIM ? {l:"d", x:"y"} : {};
+/* 安卓完全不用 HDR（使用者決定）：HDR 照片一律拿不帶增益圖的大圖（d／y）。Chrome 畫面上一出現增益圖，整頁就重畫、閃一下 */
+const SDRK = /Android/i.test(navigator.userAgent) ? {l:"d", x:"y"} : {};
 const src = (p, k) => `${BASE}/i/${p.i}/${p.hdr && SDRK[k] || k}?v=${p.v}`;
 const sdr = p => `${BASE}/i/${p.i}/${p.hdr ? "d" : "l"}?v=${p.v}`;   // 首頁封面、精選、照片牆一律用 SDR 大圖，點開大圖才進 HDR
 const anim = () => !RM.matches;
@@ -2040,7 +2038,7 @@ function tmac(el, pts, r, path, len){
   function seat(k){                                           // 指針、每格填到哪、說明泡泡（不超出兩頭）
     const u = pos(k), x = trkL + u * trkW, rk = Math.round(k);   // 兩頭留指針的半徑，不會壓到播放鈕、跑出畫面
     const lx = Math.max(Math.min(0, x - 18), Math.min(Math.max(barW - labW, x - labW + 18), x - labW / 2));   // 泡泡不超出兩頭，但箭頭不擠到圓角上
-    hd.style.transform = `translate3d(${x.toFixed(1)}px,0,0)`;
+    hd.style.translate = `${x.toFixed(1)}px 0 0`;
     lab.style.transform = `translate3d(${lx.toFixed(1)}px,0,0)`; lab.style.setProperty("--ax", `${(x - lx).toFixed(1)}px`);
     let curD = -1;
     days.forEach((d, j) => {
@@ -2113,7 +2111,7 @@ function tmac(el, pts, r, path, len){
     if (dragId !== e.pointerId) return;
     run = 0;
     const k = kx(e);
-    hd.style.transform = `translate3d(${(trkL + pos(k) * trkW).toFixed(1)}px,0,0)`;   // 小球零延遲緊跟手指
+    hd.style.translate = `${(trkL + pos(k) * trkW).toFixed(1)}px 0 0`;   // 小球零延遲緊跟手指（用 translate 避免被 scale:1.2 放大偏移）
     dragK = k;
     if (!dragRaf) dragRaf = requestAnimationFrame(flushDrag);
   });
@@ -2538,23 +2536,15 @@ function openLb(i, from){
         z.animate([{transform:a0.t, clipPath:a0.c}, {transform:"translate3d(0px,0px,0) scale(1)", clipPath:NOCLIP}], {duration:T.mid, easing:DEC});
         bg.style.opacity = 1; bg.animate([{opacity:0}, {opacity:1}], {duration:T.mid - 40, easing:EASE});
         el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; if (!x.disabled) x.animate([{opacity:0}, {opacity:1}], {duration:T.mid - 40, delay:T.fast * .75, easing:EASE, fill:"backwards"}); });
-        setTimeout(() => { S.hold = 0; bigQ(); hdrArm(80); }, T.mid + 40);
+        setTimeout(() => { S.hold = 0; bigQ(); }, T.mid + 40);
       }));
     };
     Promise.all(wait).then(start); setTimeout(start, 350);      // 解碼太久也不等超過 0.35 秒
-  } else { S.hold = 0; reveal(); goneSet(); bigQ(); hdrArm(80); bg.style.opacity = 1; el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; }); }
+  } else { S.hold = 0; reveal(); goneSet(); bigQ(); bg.style.opacity = 1; el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; }); }
   if (POPSKIP) S.push = 1; else history.pushState({lb:1}, "");   // 上一張的返回還沒處理完：等它處理完再記
-  function hdrOff(){ clearTimeout(S.hdrT); el.classList.remove("hdron"); }
-  function hdrArm(ms = 140){
-    hdrOff();
-    if (!ANDR || !HDR_LIM || S.closing) return;
-    const p = PH[S.i]; if (!p || !p.hdr) return;
-    S.hdrT = setTimeout(() => { if (!S.closing && !S.busy) el.classList.add("hdron"); }, anim() ? ms : 0);
-  }
 
   function go(d, vx){
     finish();                                                  // 上一張還在滑：先收好再算下一張（不然連按會白按一次）
-    hdrOff();
     const n = S.i + d;
     stopAll();
     if (n < 0 || n >= PH.length) return snap();
@@ -2567,7 +2557,7 @@ function openLb(i, from){
     track.style.transform = `translate3d(${to}px,0,0)`;
     S.busy = () => { a.cancel(); S.busy = null;
       if (d > 0) sl = [sl[1], sl[2], sl[0]]; else sl = [sl[2], sl[0], sl[1]];
-      S.i = n; track.style.transform = ""; fill(sl[d > 0 ? 2 : 0], n + d); place(); chrome(); if (ZEB) zbMake(); bigQ(); hdrArm(140); };   // 過曝／死黑開著：換到的這張也標出來
+      S.i = n; track.style.transform = ""; fill(sl[d > 0 ? 2 : 0], n + d); place(); chrome(); if (ZEB) zbMake(); bigQ(); };   // 過曝／死黑開著：換到的這張也標出來
     a.onfinish = () => S.busy && S.busy();
   }
   const finish = () => S.busy && S.busy();
@@ -2579,7 +2569,6 @@ function openLb(i, from){
   }
   function close(flick){
     if (S.closing) return; S.closing = 1;
-    hdrOff();
     clearTimeout(S.bqT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.palT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(tapT);
     if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; }
     if (S.pre) { S.pre = 0; el.style.visibility = ""; }
