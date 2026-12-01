@@ -1194,6 +1194,55 @@ function heroPicks(cover){
   }
   return out.concat(shuf(picks));
 }
+function ambBake(img){                                       // 模擬電視 RGBIC 背光燈條：100% 從照片真實原色提取四邊色彩，在 64x64 小畫布烘焙柔和放射光（零即時全螢幕模糊）
+  try {
+    const sm = document.createElement("canvas"); sm.width = 16; sm.height = 16;
+    const [sc] = ctx2d(sm, false); if (!sc) return "";
+    sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = "high";
+    sc.drawImage(img, 0, 0, 16, 16);
+    const cv = document.createElement("canvas"); cv.width = 64; cv.height = 64;
+    const [cx] = ctx2d(cv, false); if (!cx) return "";
+    if ("filter" in cx) {
+      cx.filter = "blur(8px) saturate(2.1) contrast(1.14) brightness(1.08)";
+      cx.drawImage(sm, -10, -10, 84, 84);
+      cx.filter = "blur(5px) saturate(1.9)";
+      cx.globalAlpha = .72;
+      cx.drawImage(sm, 0, 0, 2, 16, 0, 0, 22, 64);            // 左邊原色往左放射
+      cx.drawImage(sm, 14, 0, 2, 16, 42, 0, 22, 64);          // 右邊原色往右放射
+      cx.drawImage(sm, 0, 0, 16, 2, 0, 0, 64, 22);            // 上邊原色往上放射
+      cx.drawImage(sm, 0, 14, 16, 2, 0, 42, 64, 22);          // 下邊原色往下放射
+      cx.globalAlpha = 1; cx.filter = "none";
+    } else {
+      cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high";
+      cx.drawImage(sm, -8, -8, 80, 80);
+    }
+    const vg = cx.createRadialGradient(32, 32, 10, 32, 32, 46);
+    vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.38)");
+    cx.fillStyle = vg; cx.fillRect(0, 0, 64, 64);
+    return cv.toDataURL("image/jpeg", .84);
+  } catch (e) { return ""; }
+}
+let HAMB = "";
+function heroAmb(p){                                         // 首頁封面四邊原色柔光：100% 從當前封面提取，輪播時同步平順流動變色
+  const box = $(".hero .hamb"); if (!box || !p || p.broken || HAMB === p.i) return;
+  HAMB = p.i;
+  const show = url => {
+    if (!box.isConnected || HAMB !== p.i) return;
+    const im = document.createElement("img"); im.alt = ""; im.decoding = "async"; im.src = url;
+    const old = [...box.querySelectorAll("img")];
+    box.appendChild(im);
+    const go = () => {
+      if (!im.isConnected) return;
+      if (!anim() || !old.length) { im.style.opacity = "1"; old.forEach(o => o.remove()); return; }
+      im.animate([{opacity:0}, {opacity:1}], {duration:1100, easing:EASE, fill:"forwards"}).onfinish = () => old.forEach(o => o.remove());
+    };
+    im.complete && im.naturalWidth ? go() : im.addEventListener("load", go, {once:true});
+  };
+  if (p._amb) return show(p._amb);
+  const raw = p.q ? qurl(p.q) : src(p, "s"), pr = new Image(); pr.decoding = "async";
+  pr.onload = () => { p._amb = ambBake(pr) || raw; show(p._amb); };
+  pr.src = raw;
+}
 function heroReel(cover){
   if (HEROSTOP) { HEROSTOP(); HEROSTOP = null; }
   const hero = $(".hero"), cv = hero && hero.querySelector(".cv"), cap = cv && cv.querySelector(".hcap");
@@ -1228,7 +1277,7 @@ function heroReel(cover){
       cv.insertBefore(im, dots);
       void im.offsetWidth;
       im.classList.add("ok");
-      tint(p);
+      tint(p); heroAmb(p);
       setTimeout(() => { olds.forEach(o => o.remove()); pre((idx + 1) % picks.length); }, 1450);
       arm();
     };
@@ -1249,6 +1298,7 @@ function heroReel(cover){
 function draw(){
   if (HEROSTOP) { HEROSTOP(); HEROSTOP = null; }
   if (FINIO) { FINIO.disconnect(); FINIO = null; }
+  HAMB = "";
   const ds = PH.map(p => pd(p.x.dt)).filter(Boolean), real = PH.filter(p => !p.x.dtf).map(p => pd(p.x.dt)).filter(Boolean);
   const rd = real.length ? real : ds, a = rd[0], b = rd[rd.length - 1];
   const cover = heroCover();
@@ -1257,7 +1307,7 @@ function draw(){
   const FIND = ALL.filter(p => !p.u).length >= 12;                // 照片夠多才放搜尋
   const pl = (D.places || []).slice(0, 3).join("・");
   $("#app").innerHTML = `
-    <header class="hero"><div class="cv">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" src="${sdr(cover)}">
+    <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" src="${sdr(cover)}">
       <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
         <div class="hmeta"><button class="chip go" data-ss>${I("play")}<span>播放回憶</span></button>${FIND ? `<button class="chip ic" data-find aria-label="搜尋" title="搜尋">${I("find")}<span>搜尋</span></button>` : ""}${D.dl ? `<button class="chip ic" data-sel aria-label="下載" title="下載">${I("dl")}<span>下載</span></button>` : ""}${D.up ? `<button class="chip ic" data-up aria-label="放照片" title="放照片">${I("up")}<span>放照片</span></button>` : ""}</div></div></div></header>
     <div class="bar"><div class="btl"><b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${IOS ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-kind aria-label="種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
@@ -1290,7 +1340,7 @@ function draw(){
   const fwait = Promise.race([Promise.all([fl(400), fl(700)]), new Promise(r => setTimeout(r, 600))]);
   const idle = () => new Promise(r => window.requestIdleCallback ? requestIdleCallback(r, {timeout:300}) : setTimeout(r, 60)).then(splStep);
   Promise.race([Promise.all([cov, fwait]).then(idle), new Promise(r => setTimeout(r, Math.max(1000, 3500 - performance.now())))]).then(reveal);
-  zbSync(); tint(cover); flagFix($(".hero"));
+  zbSync(); tint(cover); heroAmb(cover); flagFix($(".hero"));
   const hf = $(".hfl"); if (hf) hf.querySelectorAll("img").forEach(f => f.addEventListener("error", () => { if (!hf.querySelector("img")) hf.outerHTML = I("pin"); }));   // 國旗都抓不到就換回圖釘
   if (D.wmo) document.documentElement.style.setProperty("--wm", JSON.stringify(D.wmo));
   document.documentElement.classList.toggle("wmo", !!D.wmo);
@@ -2545,34 +2595,6 @@ function openLb(i, from){
     NG = on; store.set("vsa-ng", on ? "1" : ""); el.classList.toggle("ng", on);
     el.querySelectorAll("[data-ng]").forEach(b => b.setAttribute("aria-pressed", on));
   }
-  function ambBake(img){                                     // 模擬電視 RGBIC 背光燈條：100% 從照片真實原色提取四邊色彩，在 64x64 小畫布烘焙柔和放射光（零即時全螢幕模糊）
-    try {
-      const sm = document.createElement("canvas"); sm.width = 16; sm.height = 16;
-      const [sc] = ctx2d(sm, false); if (!sc) return "";
-      sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = "high";
-      sc.drawImage(img, 0, 0, 16, 16);
-      const cv = document.createElement("canvas"); cv.width = 64; cv.height = 64;
-      const [cx] = ctx2d(cv, false); if (!cx) return "";
-      if ("filter" in cx) {
-        cx.filter = "blur(8px) saturate(2.1) contrast(1.14) brightness(1.08)";
-        cx.drawImage(sm, -10, -10, 84, 84);
-        cx.filter = "blur(5px) saturate(1.9)";
-        cx.globalAlpha = .72;
-        cx.drawImage(sm, 0, 0, 2, 16, 0, 0, 22, 64);          // 左邊原色往左放射
-        cx.drawImage(sm, 14, 0, 2, 16, 42, 0, 22, 64);        // 右邊原色往右放射
-        cx.drawImage(sm, 0, 0, 16, 2, 0, 0, 64, 22);          // 上邊原色往上放射
-        cx.drawImage(sm, 0, 14, 16, 2, 0, 42, 64, 22);        // 下邊原色往下放射
-        cx.globalAlpha = 1; cx.filter = "none";
-      } else {
-        cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high";
-        cx.drawImage(sm, -8, -8, 80, 80);
-      }
-      const vg = cx.createRadialGradient(32, 32, 10, 32, 32, 46);
-      vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.38)");
-      cx.fillStyle = vg; cx.fillRect(0, 0, 64, 64);
-      return cv.toDataURL("image/jpeg", .84);
-    } catch (e) { return ""; }
-  }
   let vAmbT = 0;
   function amb(p){                                           // 後面透出這張的顏色：電視 LED 背光燈條效果，換張與播影片都即時同步
     if (p.broken) return;
@@ -2796,29 +2818,19 @@ function openLb(i, from){
     clearTimeout(S.infT); S.infT = setTimeout(() => sl.forEach(s => { s.style.visibility = ""; }), T.mid + 60);
     S.fitAll(r0);
   }
-  /* 面板裡某一塊變高變矮（換張時多一行、少一格，或顏色、色域算好晚一點才出來）：那塊慢慢伸縮、下面的跟著滑，不會一下子上下跳 */
+  /* 面板換張或色域算好時：只做扣除捲動差值的輕量位移與淡入，不再同時伸縮高度造成雙重位移抖動（電腦與手機皆適用） */
   function infFlip(fn, on){
     const bk = () => { const n = {}; return [...inf.children].map(e => { const k = (e.classList[0] || e.tagName) + "." + (e.classList[1] || "") + ">" + (e.firstElementChild ? e.firstElementChild.classList[0] || "" : ""); n[k] = (n[k] || 0) + 1; return [k + "~" + n[k], e]; }); };
+    const sc = isc(), y0 = sc ? sc.scrollTop : 0;
     const r0 = on && anim() ? new Map(bk().map(([k, e]) => { const r = e.getBoundingClientRect(); e.getAnimations().forEach(a => a.cancel()); return [k, r]; })) : null;
-    /* 一塊裡面的行（鏡頭、對焦、防手震、海拔…只有某些照片才有）：多出來的淡入、少掉的淡出，其他行滑到新位置 */
-    const rk = e => { const n = {}; return [...e.children].filter(c => !c.classList.contains("gho")).map(c => { const lb = c.querySelector(":scope>span:first-child,:scope>small"), k = c.dataset.gk || (lb ? lb.textContent.trim() : c.classList[0] || c.tagName); n[k] = (n[k] || 0) + 1; return [k + "~" + n[k], c]; }); };
-    const rowBox = e => e.matches(".ikv,.iset") ? e : e.querySelector(":scope>.icam,:scope>.isty") || (e.classList.contains("isty") ? e : null);
-    const ri = r0 ? new Map(bk().map(([k, e]) => { const w = rowBox(e); return [k, w ? {w, r:w.getBoundingClientRect(), c:rk(w).map(([q, c]) => [q, c, c.getBoundingClientRect()])} : null]; })) : null;
     fn();
-    if (r0) bk().forEach(([k, e]) => {
-      const a = r0.get(k); if (!a) return void e.animate([{opacity:0}, {opacity:1}], {duration:T.mid, delay:T.fast / 2, easing:DEC, fill:"backwards"}); const b = e.getBoundingClientRect(), dy = a.top - b.top, dh = a.height - b.height;
-      if (Math.abs(dy) > .5) e.animate([{translate:`0 ${dy}px`}, {translate:"0 0"}], {duration:T.mid, easing:DEC});
-      const o = ri.get(k), w = rowBox(e), now = w ? new Map(rk(w)) : null, gone = !!(o && now && o.c.some(([q]) => !now.has(q)));
-      if (Math.abs(dh) > .5) e.animate([{height:a.height + "px", overflow:"hidden"}, {height:b.height + "px", overflow:"hidden"}], {duration:T.mid, delay:gone ? T.fast / 2 : 0, easing:DEC, fill:"backwards"});
-      if (!o || !w) return;
-      const wr = w.getBoundingClientRect(), was = new Set();
-      o.c.forEach(([q, c0, r]) => { const c = now.get(q); if (c) { was.add(q); const cr = c.getBoundingClientRect(), x = (r.left - o.r.left) - (cr.left - wr.left), y = (r.top - o.r.top) - (cr.top - wr.top);
-          if (Math.abs(x) > .5 || Math.abs(y) > .5) c.animate([{translate:`${x}px ${y}px`}, {translate:"0 0"}], {duration:T.mid, delay:gone ? T.fast / 2 : 0, easing:DEC, fill:"backwards"}); return; }   // 有行要淡出時，其他行等它淡一半再滑過去，字不會疊在一起
-        if (getComputedStyle(w).position === "static") { w.style.position = "relative"; setTimeout(() => { w.style.position = ""; }, T.mid + 40); }
-        const g = c0.cloneNode(true); g.removeAttribute("data-gk"); g.classList.add("gho"); g.setAttribute("aria-hidden", "true");   // 少掉的那行：原地淡出（照片牆的格子不受影響）
-        Object.assign(g.style, {position:"absolute", left:(r.left - o.r.left) + "px", top:(r.top - o.r.top) + "px", width:r.width + "px", height:r.height + "px", margin:0, pointerEvents:"none", gridColumn:"auto"});
-        w.appendChild(g); g.animate([{opacity:1}, {opacity:0}], {duration:T.fast * .6, easing:EXIT, fill:"forwards"}).onfinish = () => g.remove(); });
-      now.forEach((c, q) => { if (!was.has(q)) c.animate([{opacity:0}, {opacity:1}], {duration:T.mid, delay:T.fast / 2, easing:DEC, fill:"backwards"}); });
+    if (!r0) return;
+    const sy = (sc ? sc.scrollTop : 0) - y0;
+    bk().forEach(([k, e]) => {
+      const a = r0.get(k);
+      if (!a) return void e.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:DEC});
+      const b = e.getBoundingClientRect(), dy = (a.top - b.top) - sy;
+      if (Math.abs(dy) > .5 && Math.abs(dy) <= 120) e.animate([{translate:`0 ${dy}px`}, {translate:"0 0"}], {duration:T.fast, easing:DEC});
     });
   }
   function infSet(p, dir, q){
@@ -4007,7 +4019,8 @@ function smapGo(k, force){
   ly2.insertAdjacentHTML("beforeend", (cl.length > 1 ? `<svg class="smr" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline points="${pts}"/></svg>` : "")
     + cl.map((c, n) => `<button class="mk" data-i="${c.i}"${c.n > 1 ? ` data-cl="${c.ids.join(",")}"` : ""} style="left:${c.x.toFixed(1)}px;top:${c.y.toFixed(1)}px;animation-delay:${Math.min(n * 50, 500)}ms"><img alt="" loading="lazy" src="${src(PH[c.i], "s")}">${c.n > 1 ? `<i class="num">${c.n}</i>` : ""}</button>`).join(""));
   if (anim() && old.length) {
-    ly2.animate([{opacity:0, transform:"scale(1.03)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC}).onfinish = () => old.forEach(o => o.remove());
+    old.forEach(o => o.querySelectorAll(".smr,.mk,.mlb").forEach(x => x.animate([{opacity:1}, {opacity:0}], {duration:200, easing:EXIT, fill:"forwards"})));
+    ly2.animate([{opacity:0, transform:"scale(1.02)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}).onfinish = () => old.forEach(o => o.remove());
   } else old.forEach(o => o.remove());
   const d = k && pd(ps[0][0].x.dt), c = $(".smap .smc");
   if (c) {

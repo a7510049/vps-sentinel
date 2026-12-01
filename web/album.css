@@ -251,7 +251,7 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .lb.info .stage{bottom:calc(62% + var(--r-xl));will-change:transform}
 @media (max-width:899px){.lb.info .stage{top:calc(env(safe-area-inset-top) + 64px);bottom:calc(62% + 12px)}}   /* 手機開資訊：照片縮在上面那排按鈕、日期下面，不被蓋住 */
 @media (min-width:900px){
-  .inf{left:auto;top:12px;right:12px;bottom:12px;height:auto;width:396px;border-radius:var(--r-xl);
+  .inf{left:auto;top:12px;right:12px;bottom:12px;height:auto;width:396px;border-radius:var(--r-xl);scrollbar-gutter:stable;
     background-color:var(--glass-modal);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);
     border:1px solid var(--glass-b);box-shadow:var(--sh-float);
     transform:translate3d(calc(100% + 24px),0,0);padding:18px 20px 24px}
@@ -1656,13 +1656,17 @@ html.splx #spl .spt{animation:none;opacity:0;transition:opacity var(--t-fast) va
 .preph.off,html.dock-off .preph{opacity:0;transform:translate3d(-50%,8px,0)}
 @media (min-width:900px){.preph{bottom:calc(74px + env(safe-area-inset-bottom))}}
 
-/* 沈浸式電影封面：照片緩慢推鏡＋交叉溶鏡輪播，底部柔暗漸層承接標題、介紹與操作 */
-.hero{max-width:var(--wmax);margin:0 auto clamp(14px,2vw,24px);padding:calc(env(safe-area-inset-top) + 12px) var(--pad) 0}
-.hero .cv{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-width:0;min-height:clamp(410px,62svh,560px);
-  border-radius:var(--r-xl);overflow:hidden;overflow:clip;background:var(--bg);isolation:isolate;
-  box-shadow:0 16px 32px -18px color-mix(in oklab,var(--g2,var(--seed)) 42%,rgba(0,0,0,.8))}
+/* 沈浸式電影封面：四邊原色背光柔暈＋照片緩慢推鏡與交叉溶鏡輪播，鎖定 GPU 圓角裁切不露白 */
+.hero{position:relative;isolation:isolate;max-width:var(--wmax);margin:0 auto clamp(14px,2vw,24px);padding:calc(env(safe-area-inset-top) + 12px) var(--pad) 0}
+.hero .hamb{position:absolute;left:max(0px,calc(var(--pad) - 22px));right:max(0px,calc(var(--pad) - 22px));top:calc(env(safe-area-inset-top) - 10px);bottom:-24px;z-index:0;pointer-events:none;opacity:.56;
+  -webkit-mask-image:radial-gradient(76% 74% at 50% 50%,#000 44%,transparent 100%);mask-image:radial-gradient(76% 74% at 50% 50%,#000 44%,transparent 100%)}
+.hero .hamb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;will-change:opacity}
+@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hero .hamb{opacity:.34}}
+.hero .cv{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:flex-end;min-width:0;min-height:clamp(410px,62svh,560px);
+  border-radius:var(--r-xl);overflow:hidden;overflow:clip;clip-path:inset(0 round var(--r-xl));background:#0b0c10;isolation:isolate;transform:translateZ(0);
+  box-shadow:0 12px 28px -16px rgba(0,0,0,.62)}
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hero .cv{
-  box-shadow:0 16px 32px -18px color-mix(in oklab,var(--g2,var(--seed)) 30%,rgba(20,24,45,.36))}}
+  box-shadow:0 12px 26px -16px rgba(20,24,45,.26)}}
 .hero .cv::after{content:"";position:absolute;inset:-1px;z-index:1;pointer-events:none;
   background:linear-gradient(to top,rgba(7,8,12,.78) 0%,rgba(7,8,12,.48) 26%,rgba(7,8,12,.16) 50%,transparent 72%)}
 .hero .cv>img{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover}
