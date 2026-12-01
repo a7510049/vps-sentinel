@@ -2971,12 +2971,17 @@ def alb_near_city(lat, lon):
     return {"n": best[1], "a": "", "c": best[1], "cc": best[2]} if best and best[0] < 1 else None
 
 
-ALB_PLV = 4                                   # 地名格式版本：4 起城市先找結尾是「市」的那一層，再問城市那一級，還是區就用最近的機場城市
-ALB_S2T = str.maketrans(dict(zip('区區县縣广廣东東门門龙龍汉漢湾灣庆慶阳陽宁寧苏蘇无無锡錫连連乌烏鲁魯齐齊尔爾滨濱长長兰蘭银銀贵貴厦廈闽閩头頭余餘鸡雞济濟郑鄭开開岛島烟煙潍濰临臨扬揚镇鎮绍紹兴興温溫华華义義丽麗黄黃冈岡荆荊张張凤鳳贺賀钦欽琼瓊亚亞萨薩内內辽遼绥綏郸鄲庄莊沧滄云雲丰豐历歷乡鄉号號园園场場馆館楼樓桥橋庙廟宫宮观觀车車机機厅廳厂廠铺鋪业業体體学學医醫处處关關际際国國环環贸貿万萬达達荟薈汇匯滩灘闸閘宝寶静靜闵閔杨楊贤賢浔潯吴吳盘盤栖棲邺鄴罗羅岗崗盐鹽坝壩从從萝蘿顺順禅禪鹤鶴庐廬岭嶺坛壇纪紀层層阁閣湿濕风風点點级級线線铁鐵轨軌运運动動栋棟单單邮郵电電视視农農渔漁码碼仓倉储儲疗療养養卫衛艺藝术術剧劇戏戲书書图圖档檔饭飯宾賓证證险險网網络絡讯訊软軟产產经經试試验驗们們个個这這进進过過还還时時间間乐樂浑渾邓鄧谭譚陆陸陈陳刘劉孙孫赵趙许許韩韓冯馮郓鄆枣棗滦灤岚嵐兖兗泸瀘绵綿凉涼毕畢铜銅钟鐘随隨荡蕩娄婁怀懷浏瀏帅帥钢鋼铝鋁'[0::2], '区區县縣广廣东東门門龙龍汉漢湾灣庆慶阳陽宁寧苏蘇无無锡錫连連乌烏鲁魯齐齊尔爾滨濱长長兰蘭银銀贵貴厦廈闽閩头頭余餘鸡雞济濟郑鄭开開岛島烟煙潍濰临臨扬揚镇鎮绍紹兴興温溫华華义義丽麗黄黃冈岡荆荊张張凤鳳贺賀钦欽琼瓊亚亞萨薩内內辽遼绥綏郸鄲庄莊沧滄云雲丰豐历歷乡鄉号號园園场場馆館楼樓桥橋庙廟宫宮观觀车車机機厅廳厂廠铺鋪业業体體学學医醫处處关關际際国國环環贸貿万萬达達荟薈汇匯滩灘闸閘宝寶静靜闵閔杨楊贤賢浔潯吴吳盘盤栖棲邺鄴罗羅岗崗盐鹽坝壩从從萝蘿顺順禅禪鹤鶴庐廬岭嶺坛壇纪紀层層阁閣湿濕风風点點级級线線铁鐵轨軌运運动動栋棟单單邮郵电電视視农農渔漁码碼仓倉储儲疗療养養卫衛艺藝术術剧劇戏戲书書图圖档檔饭飯宾賓证證险險网網络絡讯訊软軟产產经經试試验驗们們个個这這进進过過还還时時间間乐樂浑渾邓鄧谭譚陆陸陈陳刘劉孙孫赵趙许許韩韓冯馮郓鄆枣棗滦灤岚嵐兖兗泸瀘绵綿凉涼毕畢铜銅钟鐘随隨荡蕩娄婁怀懷浏瀏帅帥钢鋼铝鋁'[1::2])))   # 中國的地名常只有簡體：地名常見字換成繁體
+ALB_PLV = 5                                   # 地名格式版本：5 起非中文國家補查 Wikidata（zh-tw）與 BigDataCloud（zh-Hant），並將非日本簡體轉正體
+_ALB_S2T_PAIRS = (
+    '区區县縣广廣东東门門龙龍汉漢湾灣庆慶阳陽宁寧苏蘇无無锡錫连連乌烏鲁魯齐齊尔爾滨濱长長兰蘭银銀贵貴厦廈闽閩头頭余餘鸡雞济濟郑鄭开開岛島烟煙潍濰临臨扬揚镇鎮绍紹兴興温溫华華义義丽麗黄黃冈岡荆荊张張凤鳳贺賀钦欽琼瓊亚亞萨薩内內辽遼绥綏郸鄲庄莊沧滄云雲丰豐历歷乡鄉号號园園场場馆館楼樓桥橋庙廟宫宮观觀车車机機厅廳厂廠铺鋪业業体體学學医醫处處关關际際国國环環贸貿万萬达達荟薈汇匯滩灘闸閘宝寶静靜闵閔杨楊贤賢浔潯吴吳盘盤栖棲邺鄴罗羅岗崗盐鹽坝壩从從萝蘿顺順禅禪鹤鶴庐廬岭嶺坛壇纪紀层層阁閣湿濕风風点點级級线線铁鐵轨軌运運动動栋棟单單邮郵电電视視农農渔漁码碼仓倉储儲疗療养養卫衛艺藝术術剧劇戏戲书書图圖档檔饭飯宾賓证證险險网網络絡讯訊软軟产產经經试試验驗们們个個这這进進过過还還时時间間乐樂浑渾邓鄧谭譚陆陸陈陳刘劉孙孫赵趙许許韩韓冯馮郓鄆枣棗滦灤岚嵐兖兗泸瀘绵綿凉涼毕畢铜銅钟鐘随隨荡蕩娄婁怀懷浏瀏帅帥钢鋼铝鋁'
+    '旧舊圣聖奥奧莱萊麦麥卢盧库庫顿頓爱愛飞飛马馬维維诺諾伦倫矶磯约約峡峽泽澤纽紐'
+)
+ALB_S2T = str.maketrans(dict(zip(_ALB_S2T_PAIRS[0::2], _ALB_S2T_PAIRS[1::2])))
+ALB_HAS_ZH = re.compile(r"[\u4e00-\u9fff]")
 
 
 def alb_zh(s, cc):
-    return s.translate(ALB_S2T) if cc == "CN" and s else s
+    return s.translate(ALB_S2T) if s and cc != "JP" else s
 
 
 ALB_CITY_KEYS = ("city", "town", "municipality", "county", "state_district", "region", "district", "city_district", "province", "state")
@@ -3054,7 +3059,7 @@ def alb_geo_ask(lat, lon, zoom):
         time.sleep(gap)
     ALB["geo_t"] = time.time()
     url = os.environ.get("SENTINEL_ALB_GEO") or "https://nominatim.openstreetmap.org/reverse"
-    q = urllib.parse.urlencode({"format": "jsonv2", "lat": f"{lat:.5f}", "lon": f"{lon:.5f}", "zoom": zoom, "accept-language": "zh-TW,zh"})
+    q = urllib.parse.urlencode({"format": "jsonv2", "lat": f"{lat:.5f}", "lon": f"{lon:.5f}", "zoom": zoom, "accept-language": "zh-TW,zh", "extratags": 1})
     try:
         req = urllib.request.Request(url + "?" + q, headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
         with urllib.request.urlopen(req, timeout=10) as r:
@@ -3062,6 +3067,45 @@ def alb_geo_ask(lat, lon, zoom):
         return j if isinstance(j, dict) and j.get("address") else None
     except Exception:  # noqa: BLE001
         return None
+
+
+def alb_wikidata_zh(qid, cc=""):
+    """透過免費 Wikidata API 依 zh-tw → zh-hant → zh-hk → zh 優先順序取繁體中文地名"""
+    if not qid or not re.fullmatch(r"Q\d{1,12}", str(qid)):
+        return ""
+    if os.environ.get("SENTINEL_ALB_GEO"):          # 測試環境有自訂 geo 時不連外網
+        return ""
+    q = urllib.parse.urlencode({"action": "wbgetentities", "ids": qid, "props": "labels", "languages": "zh-tw|zh-hant|zh-hk|zh|zh-cn", "format": "json"})
+    try:
+        req = urllib.request.Request("https://www.wikidata.org/w/api.php?" + q, headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
+        with urllib.request.urlopen(req, timeout=6) as r:  # noqa: S310
+            j = json.loads(r.read(256 << 10))
+        lbs = ((j.get("entities") or {}).get(qid) or {}).get("labels") or {}
+        for lang in ("zh-tw", "zh-hant", "zh-hk", "zh", "zh-cn"):
+            v = str((lbs.get(lang) or {}).get("value") or "").strip()
+            if v and ALB_HAS_ZH.search(v):
+                return alb_zh(v, cc)[:40]
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+def alb_bdc_zh(lat, lon, cc=""):
+    """非中文國家於 OSM 缺中文時，透過免金鑰 BigDataCloud 取繁體中文城市／行政區名"""
+    if os.environ.get("SENTINEL_ALB_GEO"):          # 測試環境有自訂 geo 時不連外網
+        return "", ""
+    q = urllib.parse.urlencode({"latitude": f"{lat:.4f}", "longitude": f"{lon:.4f}", "localityLanguage": "zh-Hant"})
+    try:
+        req = urllib.request.Request("https://api.bigdatacloud.net/data/reverse-geocode-client?" + q, headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
+        with urllib.request.urlopen(req, timeout=6) as r:  # noqa: S310
+            j = json.loads(r.read(256 << 10))
+        loc = str(j.get("locality") or "").strip()
+        city = str(j.get("city") or j.get("principalSubdivision") or "").strip()
+        n = alb_zh(loc, cc)[:40] if ALB_HAS_ZH.search(loc) else ""
+        c = alb_zh(city, cc)[:30] if ALB_HAS_ZH.search(city) else ""
+        return n, c
+    except Exception:  # noqa: BLE001
+        return "", ""
 
 
 def alb_place(lat, lon, wait=False):
@@ -3080,6 +3124,7 @@ def alb_place(lat, lon, wait=False):
             res = alb_place_fmt(j)
             ck = f"c3{lat:.2f},{lon:.2f}"                 # 城市那一級（一公里一格共用一次）
             cn = d.get(ck)
+            cj = None
             if cn is None:
                 cn = alb_zh(alb_city_name(j), res["cc"])[:30]
                 if cn[-1:] in "区區县縣旗" or not cn:      # 這一筆地址看不出是哪個市：照「城市那一級」再問一次
@@ -3088,10 +3133,25 @@ def alb_place(lat, lon, wait=False):
                 if cn[-1:] in "区區县縣旗":                # 還是區：用最近的機場城市
                     nc = alb_near_city(lat, lon)
                     cn = nc["c"] if nc and nc["cc"] == res["cc"] else cn
+                if cn and not ALB_HAS_ZH.search(cn):      # 非中文國家沒中文城市名：補查 Wikidata／BigDataCloud 繁中
+                    qid = ((cj or j).get("extratags") or {}).get("wikidata") or ((j.get("extratags") or {}).get("wikidata"))
+                    wcn = alb_wikidata_zh(qid, res["cc"])
+                    if wcn:
+                        cn = wcn[:30]
+                    else:
+                        _, bc = alb_bdc_zh(lat, lon, res["cc"])
+                        if bc:
+                            cn = bc
                 if cn:
                     d[ck] = cn
             if cn:
                 res["c"] = cn
+            if res["n"] and not ALB_HAS_ZH.search(res["n"]):   # 地點名稱本身沒中文：補查 Wikidata 景點／城鎮繁中名
+                wn = alb_wikidata_zh((j.get("extratags") or {}).get("wikidata"), res["cc"])
+                if not wn:
+                    wn, _ = alb_bdc_zh(lat, lon, res["cc"])
+                if wn:
+                    res["n"] = wn
         if not res:
             res = alb_near_city(lat, lon)
             if not res:
@@ -3176,6 +3236,8 @@ ALB_TILE_URL = os.environ.get("SENTINEL_ALB_TILE") or "https://server.arcgisonli
 ALB_TILE_DARK_URL = os.environ.get("SENTINEL_ALB_TILE_DARK") or (
     os.environ.get("SENTINEL_ALB_TILE") or "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
 )
+ALB_TILE_REF_URL = "" if os.environ.get("SENTINEL_ALB_TILE") else "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+ALB_TILE_DARK_REF_URL = "" if (os.environ.get("SENTINEL_ALB_TILE_DARK") or os.environ.get("SENTINEL_ALB_TILE")) else "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
 ALB_TILE_DAYS = 30
 ALB_TILE_GATE = threading.BoundedSemaphore(6)
 
@@ -3206,11 +3268,14 @@ def alb_tile_ok(a, z, x, y):
     return False
 
 
-def alb_tile(z, x, y, dark=False):
-    """Esri 質感灰階／深色地圖圖塊（免金鑰，存起來重複用）"""
+def alb_tile(z, x, y, dark=False, ref=False):
+    """Esri 質感灰階／深色地圖圖塊與透明地名標註層（免金鑰，存起來重複用）"""
     if not (0 <= z <= 19 and x < 2 ** z and y < 2 ** z):
         return None
-    sub = "ed" if dark else "el"
+    tpl = (ALB_TILE_DARK_REF_URL if dark else ALB_TILE_REF_URL) if ref else (ALB_TILE_DARK_URL if dark else ALB_TILE_URL)
+    if not tpl:
+        return None
+    sub = ("edr" if dark else "elr") if ref else ("ed" if dark else "el")
     fn = os.path.join(ALB_TILE_DIR, sub, str(z), str(x), f"{y}.img")
     try:
         st = os.stat(fn)
@@ -3219,7 +3284,6 @@ def alb_tile(z, x, y, dark=False):
                 return f.read()
     except OSError:
         st = None
-    tpl = ALB_TILE_DARK_URL if dark else ALB_TILE_URL
     url = tpl.format(z=z, x=x, y=y)
     try:
         b = None
@@ -3741,15 +3805,18 @@ def alb_http(h, method):
         ct = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg", ".opus": "audio/ogg",
               ".flac": "audio/flac", ".wav": "audio/wav"}.get(ext, "application/octet-stream")
         return alb_send_part(h, st.st_size, lambda s0, e0: alb_file_read(src, s0, e0), ct)
-    m = re.fullmatch(r"/t/(?:(d)/)?(\d{1,2})/(\d{1,6})/(\d{1,6})", rest)
-    if m:                                              # 地圖底圖：主機幫忙拿 Esri 灰階／深色圖塊（免金鑰，朋友不用連外面）
-        dark = bool(m[1])
-        z, x, y = int(m[2]), int(m[3]), int(m[4])
+    m = re.fullmatch(r"/t/(?:(d)/)?(?:(r)/)?(\d{1,2})/(\d{1,6})/(\d{1,6})", rest)
+    if m:                                              # 地圖底圖與透明地名層：主機幫忙拿 Esri 灰階／深色圖塊（免金鑰，朋友不用連外面）
+        dark, ref = bool(m[1]), bool(m[2])
+        z, x, y = int(m[3]), int(m[4]), int(m[5])
         if not a["loc"] or not alb_tile_ok(a, z, x, y):
             return h.send(404, '{"error":"找不到"}') or True
-        b = alb_tile(z, x, y, dark=dark)
+        b = alb_tile(z, x, y, dark=dark, ref=ref)
         if not b:
-            return h.send(404, '{"error":"找不到"}') or True
+            if ref:
+                b = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+            else:
+                return h.send(404, '{"error":"找不到"}') or True
         h.send_response(200)
         h.send_header("Content-Type", "image/jpeg" if b.startswith(b"\xff\xd8\xff") else "image/png")
         h.send_header("Content-Length", str(len(b)))

@@ -248,15 +248,17 @@ const ly = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (.5 - M
 function tiles(el, cx, cy, z, W, H){
   const Z = z, n = 2 ** Z, dp = mapDark() ? "d/" : "";
   const ox = Math.round(cx - W / 2), oy = Math.round(cy - H / 2);
-  let h = "";
+  let h = "", hr = "";
   for (let tx = Math.floor((cx - W / 2) / 256); tx <= Math.floor((cx + W / 2) / 256); tx++)
     for (let ty = Math.floor((cy - H / 2) / 256); ty <= Math.floor((cy + H / 2) / 256); ty++) {
       if (ty < 0 || ty >= n) continue;
       const x = ((tx % n) + n) % n;
-      h += `<img class="tl" alt="" draggable="false" style="left:${tx * 256 - ox}px;top:${ty * 256 - oy}px;width:257px;height:257px" src="${BASE}/t/${dp}${Z}/${x}/${ty}">`;
+      const pos = `left:${tx * 256 - ox}px;top:${ty * 256 - oy}px;width:257px;height:257px`;
+      h += `<img class="tl" alt="" draggable="false" style="${pos}" src="${BASE}/t/${dp}${Z}/${x}/${ty}">`;
+      hr += `<img class="tl tlr" alt="" draggable="false" style="${pos}" src="${BASE}/t/${dp}r/${Z}/${x}/${ty}">`;
     }
-  el.insertAdjacentHTML("afterbegin", h);
-  const ts = [...el.querySelectorAll(".tl:not(.ok)")], ready = [];
+  el.insertAdjacentHTML("afterbegin", h + hr);
+  const ts = [...el.querySelectorAll(".tl:not(.tlr):not(.ok)")], ready = [];
   let wait = 0, shown = false, ft = 0;
   const flush = () => {
     if (shown) return; shown = true; clearTimeout(ft);
@@ -282,6 +284,14 @@ function tiles(el, cx, cy, z, W, H){
     t.addEventListener("load", () => done(t), {once:true});
     t.addEventListener("error", () => fail(t));
     if (t.complete && !t.naturalWidth) fail(t);
+  });
+  el.querySelectorAll(".tl.tlr:not(.ok)").forEach(t => {
+    if (t.complete && t.naturalWidth) t.classList.add("ok");
+    else if (t.complete && !t.naturalWidth) t.remove();
+    else {
+      t.addEventListener("load", () => { if (t.parentNode === el) t.classList.add("ok"); }, {once:true});
+      t.addEventListener("error", () => t.remove(), {once:true});
+    }
   });
   if (!wait) flush();
   else {
@@ -1438,11 +1448,11 @@ function tintFrom(px){
   const dist = (a, b) => { const d = Math.abs(a - b) % 36; return Math.min(d, 36 - d); };
   const h1 = order[0] * 10 + 5;
   const b2 = order.find(i => dist(i, order[0]) >= 5 && bins[i] > bins[order[0]] * .12);
-  const h2 = b2 != null ? b2 * 10 + 5 : h1 + 40;
+  const h2 = b2 != null ? b2 * 10 + 5 : (h1 + 36) % 360;
   const b3 = order.find(i => dist(i, order[0]) >= 5 && i !== b2 && (b2 == null || dist(i, b2) >= 4) && bins[i] > bins[order[0]] * .08);
-  const h3 = b3 != null ? b3 * 10 + 5 : h1 - 45;
-  const k = Math.min(1, Math.max(.7, (n ? chroma / n : 0) / .06));   // 照片本身灰灰的，顏色收斂一點（但不會變成灰色）
-  return [`oklch(.82 ${(.12 * k).toFixed(3)} ${h2})`, `oklch(.64 ${(.16 * k).toFixed(3)} ${h1})`, `oklch(.56 ${(.15 * k).toFixed(3)} ${h3})`];
+  const h3 = b3 != null ? b3 * 10 + 5 : (h1 + 320) % 360;
+  const k = Math.min(1, Math.max(.74, (n ? chroma / n : 0) / .055));   // 照片偏灰時略收斂但不髒灰，鮮豔照片給足清透彩度
+  return [`oklch(.83 ${(.145 * k).toFixed(3)} ${h2})`, `oklch(.67 ${(.185 * k).toFixed(3)} ${h1})`, `oklch(.59 ${(.165 * k).toFixed(3)} ${h3})`];
 }
 /* 每天封面上的字：看照片左下（字在的那塊）有多亮，越亮底下的暗影越深，亮色照片上的字才看得清楚 */
 function covShade(sec, p){
@@ -1605,6 +1615,7 @@ function layout(force){
     box.replaceChildren(frag);
   });
   SCR.rows = null;
+  smapAlign();
 }
 let RZ, WRO;
 function wallWatch(){                                         // 照片牆的寬度一變就重排（打開時量到的寬度偶爾不對，只靠視窗大小改變不夠）
@@ -3907,9 +3918,16 @@ function smapOn(){
   if (!on && SMIO) { SMIO.disconnect(); SMIO = null; }
   return !!on !== was;
 }
+function smapAlign(){
+  const wr = $(".wwrap.side"), a = $(".smap:not([hidden])"), ph = $(".wall .ph");
+  if (!wr || !a || !ph) return;
+  const top = Math.max(0, Math.round(ph.getBoundingClientRect().top - wr.getBoundingClientRect().top));
+  a.style.setProperty("--smap-top", top + "px");
+}
 function smapWatch(){
   if (SMIO) SMIO.disconnect(); SMIO = null; SMK = "";
   if (!$(".wwrap.side") || !("IntersectionObserver" in window)) return;
+  smapAlign();
   const vis = new Map();
   SMIO = new IntersectionObserver(es => {
     es.forEach(e => { if (e.isIntersecting) vis.set(e.target, e.boundingClientRect.top); else vis.delete(e.target); });
