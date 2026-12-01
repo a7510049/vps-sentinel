@@ -192,3 +192,73 @@ class WebRestoreTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "rsw", "pw")))      # 密碼檔用完就刪掉
         # 還原完就不能再上傳
         self.assertEqual(self.call(n, "/api/restore-upload", data, token=None, headers=code)[0], 400)
+
+
+class RestoreFailureTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from test_passkey import load_sentinel
+        cls.s = load_sentinel()
+
+    def setUp(self):
+        import io
+        from pathlib import Path
+        from unittest.mock import Mock
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.rs = self.s.Restore(str(self.root), True, True)
+        self.rs.sh = Mock(return_value=True)
+        self.rs.say = Mock()
+        self.archive = self.root / "input.tar.gz"
+        self.target = self.root / "etc/vps-sentinel-lite.conf"
+        self.target.parent.mkdir()
+        self.target.write_text("old")
+        with tarfile.open(self.archive, "w:gz") as tar:
+            for name, data in [("etc/vps-sentinel-lite.conf", b"CLOUD_GB=1\n"),
+                               ("opt/vps-cloud/data/file", b"new")]:
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+
+    def test_backup_failure_aborts_before_stop(self):
+        from unittest.mock import patch
+        with patch.object(tarfile.TarFile, "add", side_effect=OSError("read failed")):
+            with self.assertRaisesRegex(OSError, "read failed"):
+                self.s.rs_run(self.rs, self.archive)
+        self.rs.sh.assert_not_called()
+        self.assertEqual(self.target.read_text(), "old")
+
+    def test_failed_extraction_rolls_back_before_restart(self):
+        from unittest.mock import patch
+        def interrupted(tar, root, members, **kwargs):
+            for member in members:
+                tar.extract(member, root, **kwargs)
+            raise OSError("write failed")
+
+        def command(cmd, **kwargs):
+            if cmd[:2] == ["systemctl", "start"]:
+                self.assertEqual(self.target.read_text(), "old")
+                self.assertFalse((self.root / "opt").exists())
+            return True
+
+        self.rs.sh.side_effect = command
+        with patch.object(tarfile.TarFile, "extractall", interrupted):
+            with self.assertRaisesRegex(OSError, "write failed"):
+                self.s.rs_run(self.rs, self.archive)
+        self.rs.sh.assert_any_call(["systemctl", "start", "vps-sentinel-lite"])
+
+    def test_cloud_failure_reported(self):
+        self.rs.sh.side_effect = lambda cmd, **kw: cmd[0] != "mountpoint"
+        self.s.rs_run(self.rs, self.archive)
+        self.assertIn(("雲端硬碟", False), self.rs.result)
+
+    def test_mount_permissions(self):
+        container = {"name": "app", "image": "app", "mounts": [
+            {"type": "volume", "name": "a", "dest": "/a", "rw": True},
+            {"type": "bind", "source": "/b", "dest": "/b", "rw": False},
+            {"type": "volume", "name": "c", "dest": "/c"}]}
+        cmd = self.s.rs_docker_run(container)
+        self.assertIn("a:/a", cmd)
+        self.assertIn("/b:/b:ro", cmd)
+        self.assertIn("c:/c:ro", cmd)

@@ -290,7 +290,7 @@ def n8n_containers():
                     "ports": ports, "restart": (host.get("RestartPolicy") or {}).get("Name") or "",
                     "network": host.get("NetworkMode") or "",
                     "mounts": [{"type": m.get("Type"), "name": m.get("Name") or "", "source": m.get("Source") or "",
-                                "dest": m.get("Destination") or ""} for m in info.get("Mounts") or []],
+                                "rw": m.get("RW"), "dest": m.get("Destination") or ""} for m in info.get("Mounts") or []],
                     "compose": (cfg.get("Labels") or {}).get("com.docker.compose.project.working_dir") or ""})
     return out
 

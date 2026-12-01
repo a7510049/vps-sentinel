@@ -394,7 +394,8 @@ def rs_docker_run(c):
     for p in c.get("ports") or []:
         cmd += ["-p", p]
     for m in c.get("mounts") or []:
-        cmd += ["-v", f"{m['name'] if m.get('type') == 'volume' else m['source']}:{m['dest']}"]
+        mode = "" if m.get("rw") is True else ":ro"
+        cmd += ["-v", f"{m['name'] if m.get('type') == 'volume' else m['source']}:{m['dest']}{mode}"]
     if c.get("network") not in (None, "", "default", "bridge"):
         cmd += ["--network", c["network"]]
     return cmd + [c["image"]]
@@ -461,6 +462,59 @@ def restore_cli(args):
     sys.exit(1 if any(not ok for _, ok in rs.result) else 0)
 
 
+def rs_journal(rs, members, journal):
+    """覆寫前在同一個檔案系統保留舊檔；依寫入順序記錄，以便逆序回復。"""
+    for member in members:
+        path = os.path.normpath(rs.p(member.name))
+        parent = os.path.dirname(path)
+        missing = []
+        while not os.path.exists(parent):
+            missing.append(parent)
+            parent = os.path.dirname(parent)
+        for directory in reversed(missing):
+            os.mkdir(directory)
+            journal.append((directory, None, None))
+        saved = metadata = None
+        if os.path.lexists(path):
+            info = os.lstat(path)
+            if stat.S_ISDIR(info.st_mode) and member.isdir():
+                metadata = info
+            elif stat.S_ISDIR(info.st_mode) or member.isdir():
+                raise OSError(f"還原檔案類型不符：{path}")
+            else:
+                folder = tempfile.mkdtemp(prefix=".vsrestore-", dir=os.path.dirname(path))
+                saved = os.path.join(folder, "original")
+                try:
+                    os.rename(path, saved)
+                except OSError:
+                    os.rmdir(folder)
+                    raise
+        journal.append((path, saved, metadata))
+        yield member
+
+
+def rs_undo(journal):
+    errors = []
+    for path, saved, metadata in reversed(journal):
+        try:
+            if metadata:
+                if os.geteuid() == 0:
+                    os.chown(path, metadata.st_uid, metadata.st_gid)
+                os.chmod(path, metadata.st_mode)
+                os.utime(path, ns=(metadata.st_atime_ns, metadata.st_mtime_ns))
+            elif saved:
+                os.replace(saved, path)
+                os.rmdir(os.path.dirname(saved))
+            elif os.path.islink(path) or os.path.isfile(path):
+                os.unlink(path)
+            elif os.path.isdir(path):
+                os.rmdir(path)
+        except OSError as exc:
+            errors.append(str(exc))
+    if errors:
+        raise RuntimeError("回復舊檔失敗：" + "、".join(errors))
+
+
 def rs_run(rs, tgz):
     with tarfile.open(tgz, "r:gz") as tar:
         try:
@@ -486,23 +540,33 @@ def rs_run(rs, tgz):
             rs.say("⚠️ 這台還沒有裝 3x-ui。建議先用 3x-ui 官方的安裝指令裝好（裝的時候問的問題都按 Enter），再執行一次還原；"
                   "不先裝的話，3x-ui 的設定一樣會放回去，裝好之後就會用回原本的設定。")
         rs.say("還原會蓋掉這台上同樣位置的檔案（會先另外留一份）。")
+        if any(m.get("rw") is None for c in man.get("containers") or [] if not c.get("compose")
+               for m in c.get("mounts") or []):
+            rs.say("⚠️ 舊備份缺少掛載權限。若需重建容器，這些掛載將設為唯讀；請核對原設定。")
         if not rs.ask("要開始還原嗎？輸入 y 繼續："):
             sys.exit("沒有還原")
 
         # 1. 先把現在的檔案留一份
-        keep = rs.p(f"/root/還原前的檔案-{datetime.now():%Y%m%d-%H%M%S}.tar.gz")
-        os.makedirs(os.path.dirname(keep), exist_ok=True)
+        keep_dir = rs.p("/root")
+        os.makedirs(keep_dir, exist_ok=True)
         n = 0
-        with tarfile.open(keep, "w:gz") as old:
-            for m in members:
-                p = rs.p(m.name)
-                if not m.isdir() and os.path.lexists(p):
-                    try:
-                        old.add(p, m.name, recursive=False)
+        with tempfile.NamedTemporaryFile(prefix="還原前的檔案-", suffix=".tar.gz", dir=keep_dir, delete=False) as f:
+            keep = f.name
+            try:
+                with tarfile.open(fileobj=f, mode="w:gz") as old:
+                    for m in members:
+                        path = rs.p(m.name)
+                        try:
+                            os.lstat(path)
+                        except FileNotFoundError:
+                            continue
+                        old.add(path, m.name, recursive=False)
                         n += 1
-                    except OSError:
-                        pass
-        os.chmod(keep, 0o600)
+                f.flush()
+                os.fsync(f.fileno())
+            except Exception:
+                os.unlink(keep)
+                raise
         rs.say(f"\n① 這台原本的檔案（{n} 個）先留在 {keep}")
 
         # 2. 新主機：缺的程式先裝好（之後再把備份的設定蓋上去）
@@ -527,18 +591,59 @@ def rs_run(rs, tgz):
         rs.say("③ 暫停相關服務")
         services = [(s, label) for s, label, k in (("vps-sentinel-lite", "哨兵", "sentinel"), ("x-ui", "3x-ui", "xui"),
                                                     ("nginx", "nginx", "nginx"), ("caddy", "Caddy", "caddy")) if items[k]]
-        for s, _ in services:
-            rs.sh(["systemctl", "stop", s])
-        for c in man.get("containers") or []:
-            rs.sh(["docker", "stop", c["name"]])
-            for m in c.get("mounts") or []:
-                if m.get("type") == "volume":
-                    rs.sh(["docker", "volume", "create", m["name"]])    # 資料卷要先建好，資料才放得進去
-
-        # 4. 放回檔案（保留原本的擁有者和權限）
-        rs.say("④ 放回檔案")
+        containers = man.get("containers") or []
+        required = {}
+        for member in members:
+            if member.isfile():
+                parent = os.path.dirname(rs.p(member.name))
+                while not os.path.isdir(parent):
+                    parent = os.path.dirname(parent)
+                device = os.stat(parent).st_dev
+                total = required.get(device, 0) + member.size
+                if total > shutil.disk_usage(parent).free:
+                    raise OSError(f"還原空間不足：{parent}")
+                required[device] = total
+        with gzip.open(tgz, "rb") as stream:
+            while stream.read(1 << 20):
+                pass  # 停服前讀到結尾，確認壓縮資料完整
+        running = set()
+        if containers and not rs.dry:
+            listing = subprocess.run(["docker", "ps", "--format", "{{.Names}}"], check=True,
+                                     capture_output=True, text=True, timeout=30)
+            running = set(listing.stdout.splitlines())
+        resume = []
+        rollback = []
         kw = {"filter": "fully_trusted"} if hasattr(tarfile, "fully_trusted_filter") else {}
-        tar.extractall(rs.root, members=members, numeric_owner=True, **kw)  # noqa: S202 上面已經由 rs_members 逐一驗證路徑與捷徑
+        try:
+            for s, _ in services:
+                if rs.sh(["systemctl", "is-active", "--quiet", s]):
+                    resume.append(["systemctl", "start", s])
+                    if not rs.sh(["systemctl", "stop", s]):
+                        raise RuntimeError(f"無法暫停服務 {s}")
+            for c in containers:
+                name = c["name"]
+                if rs.dry or name in running:
+                    resume.append(["docker", "start", name])
+                    if not rs.sh(["docker", "stop", name]):
+                        raise RuntimeError(f"無法暫停容器 {name}")
+                for m in c.get("mounts") or []:
+                    if m.get("type") == "volume" and not rs.sh(["docker", "volume", "create", m["name"]]):
+                        raise RuntimeError(f"無法建立資料卷 {m['name']}")
+
+            rs.say("④ 放回檔案")
+            tar.extractall(rs.root, members=rs_journal(rs, members, rollback), numeric_owner=True, **kw)
+        except Exception as failure:
+            rs_undo(rollback)
+            failed = [cmd[-1] for cmd in resume if not rs.sh(cmd)]
+            if failed:
+                raise RuntimeError(f"{failure}；無法重新啟動：{'、'.join(failed)}") from failure
+            raise
+        for path, saved, metadata in rollback:
+            if saved:
+                try:
+                    shutil.rmtree(os.path.dirname(saved))
+                except OSError as exc:
+                    rs.say(f"舊檔暫存未清除：{exc}")
         rs.say(f"   放回 {sum(1 for m in members if not m.isdir())} 個檔案")
 
     # 5. 讓服務回到原本的樣子
@@ -558,9 +663,15 @@ def rs_run(rs, tgz):
             rs.sh(["systemctl", "enable", s])
             rs.sh(["systemctl", "restart", s])
     conf = rs_conf(rs.p(conf_path))
-    if items["cloud"] and conf.get("CLOUD_GB") and (rs.dry or not os.path.isdir(rs.p("/srv/cloud"))):
-        rs.say("   重新建立雲端硬碟…")
-        rs.sh(["bash", os.path.join(RS_SRC, "cloud.sh"), conf["CLOUD_GB"]], timeout=1800, quiet=False)
+    if items["cloud"] and conf.get("CLOUD_GB"):
+        mount = rs.p("/srv/cloud")
+        ok = True
+        if rs.dry or not os.path.isdir(mount):
+            rs.say("   重新建立雲端硬碟…")
+            ok = rs.sh(["bash", os.path.join(RS_SRC, "cloud.sh"), conf["CLOUD_GB"]], timeout=1800, quiet=False)
+        ok = ok and rs.sh(["mountpoint", "-q", mount])
+        rs.result.append(("雲端硬碟", ok))
+        rs.say("  ✅ 雲端硬碟" if ok else "  ❌ 雲端硬碟重建或掛載失敗")
 
     # 6. 檢查
     rs.say("\n還原結果：")
