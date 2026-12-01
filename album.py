@@ -3057,7 +3057,10 @@ def alb_wx(lat, lon, day, wait=False):
 
 # ── 朋友那邊：網頁、照片清單、圖、下載 ──
 ALB_TILE_DIR = os.path.join(DATA_DIR, "album-tiles")             # 地圖圖塊（不備份，重抓得到）
-ALB_TILE_URL = os.environ.get("SENTINEL_ALB_TILE") or "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+ALB_TILE_URL = os.environ.get("SENTINEL_ALB_TILE") or "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png"
+ALB_TILE_DARK_URL = os.environ.get("SENTINEL_ALB_TILE_DARK") or (
+    os.environ.get("SENTINEL_ALB_TILE") or "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png"
+)
 ALB_TILE_DAYS = 30
 ALB_TILE_GATE = threading.BoundedSemaphore(4)
 
@@ -3088,11 +3091,12 @@ def alb_tile_ok(a, z, x, y):
     return False
 
 
-def alb_tile(z, x, y):
-    """OpenStreetMap 的一格地圖（照它的規定：寫清楚是哪個程式、存起來重複用）"""
+def alb_tile(z, x, y, dark=False):
+    """CARTO 高解析度地圖圖塊（淺色 Voyager／深色 Dark Matter，存起來重複用）"""
     if not (0 <= z <= 19 and x < 2 ** z and y < 2 ** z):
         return None
-    fn = os.path.join(ALB_TILE_DIR, str(z), str(x), f"{y}.png")
+    sub = "d" if dark else "l"
+    fn = os.path.join(ALB_TILE_DIR, sub, str(z), str(x), f"{y}.png")
     try:
         st = os.stat(fn)
         if time.time() - st.st_mtime < ALB_TILE_DAYS * 86400:
@@ -3100,7 +3104,8 @@ def alb_tile(z, x, y):
                 return f.read()
     except OSError:
         st = None
-    url = ALB_TILE_URL.format(z=z, x=x, y=y)
+    tpl = ALB_TILE_DARK_URL if dark else ALB_TILE_URL
+    url = tpl.format(z=z, x=x, y=y)
     try:
         with ALB_TILE_GATE:
             req = urllib.request.Request(url, headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
@@ -3611,12 +3616,13 @@ def alb_http(h, method):
         ct = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg", ".opus": "audio/ogg",
               ".flac": "audio/flac", ".wav": "audio/wav"}.get(ext, "application/octet-stream")
         return alb_send_part(h, st.st_size, lambda s0, e0: alb_file_read(src, s0, e0), ct)
-    m = re.fullmatch(r"/t/(\d{1,2})/(\d{1,6})/(\d{1,6})", rest)
-    if m:                                              # 地圖底圖：主機幫忙拿 OpenStreetMap 的圖塊（朋友不用連外面、不用金鑰）
-        z, x, y = int(m[1]), int(m[2]), int(m[3])
+    m = re.fullmatch(r"/t/(?:(d)/)?(\d{1,2})/(\d{1,6})/(\d{1,6})", rest)
+    if m:                                              # 地圖底圖：主機幫忙拿 CARTO 高解析圖塊（淺色 Voyager／深色 Dark Matter，朋友不用連外面、不用金鑰）
+        dark = bool(m[1])
+        z, x, y = int(m[2]), int(m[3]), int(m[4])
         if not a["loc"] or not alb_tile_ok(a, z, x, y):
             return h.send(404, '{"error":"找不到"}') or True
-        b = alb_tile(z, x, y)
+        b = alb_tile(z, x, y, dark=dark)
         if not b:
             return h.send(404, '{"error":"找不到"}') or True
         h.send_response(200)

@@ -227,18 +227,19 @@ const mapUrl = (lat, lon, q, cc) => /iPhone|iPad|Macintosh/.test(navigator.userA
   : cc === "CN" ? amapUrl(lat, lon, q || "照片地點")
   : `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
 
-/* ── 地圖：OpenStreetMap 的圖塊，主機幫忙拿（朋友不用連外面）；用同一級的圖塊（以前高一級縮一半放，字多一倍擠成一團） ── */
+/* ── 地圖：CARTO 高解析度圖塊（淺色 Voyager／深色 Dark Matter），主機幫忙拿（朋友不用連外面） ── */
+const mapDark = () => { const m = document.documentElement.dataset.mode; return m === "dark" || (m !== "light" && matchMedia("(prefers-color-scheme: dark)").matches); };
 const lx = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z;
 const ly = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 2 ** z; };
 function tiles(el, cx, cy, z, W, H){
-  const hi = 1, Z = z, n = 2 ** Z, T = 256;
+  const hi = 1, Z = z, n = 2 ** Z, T = 256, dp = mapDark() ? "d/" : "";
   const X = cx * hi, Y = cy * hi, w = W * hi, h0 = H * hi;
   let h = "";
   for (let tx = Math.floor((X - w / 2) / 256); tx <= Math.floor((X + w / 2) / 256); tx++)
     for (let ty = Math.floor((Y - h0 / 2) / 256); ty <= Math.floor((Y + h0 / 2) / 256); ty++) {
       if (ty < 0 || ty >= n) continue;
       const x = ((tx % n) + n) % n;
-      h += `<img class="tl" alt="" draggable="false" style="left:${(tx * 256 - X + w / 2) / hi}px;top:${(ty * 256 - Y + h0 / 2) / hi}px;width:${T}px;height:${T}px" src="${BASE}/t/${Z}/${x}/${ty}">`;
+      h += `<img class="tl" alt="" draggable="false" style="left:${(tx * 256 - X + w / 2) / hi}px;top:${(ty * 256 - Y + h0 / 2) / hi}px;width:${T}px;height:${T}px" src="${BASE}/t/${dp}${Z}/${x}/${ty}">`;
     }
   el.insertAdjacentHTML("afterbegin", h);
   let wait = 0;                                               // 圖塊還沒到：底下一道光掃過（.tld），到齊就停
@@ -532,9 +533,9 @@ function groupsOf(z){
 function sections(){
   GROUPS = groupsOf(ZL);
   const w = $(".wall"); w.dataset.z = ZL;
-  w.innerHTML = GROUPS.map((g, gi) => `<section class="day" data-g="${gi}">${g.c != null ? `<div class="dh hue" data-k="${g.k}"><b>${hueDot(g.c)}${HUEN(g.c)}</b><i class="dct num">${g.list.length}</i></div>` : g.o ? `<div class="dh oth" data-k="o"><b>其他圖片</b><span>截圖、沒有拍攝資訊的</span><i class="dct num">${g.list.length}</i></div>` : g.k && g.d ? g.m
-    ? `<div class="dh" data-k="m${g.k}"><b>${g.d.y}年${g.d.mo}月</b><span class="num">${g.list.length}</span></div>`
-    : `<div class="dh" data-day="${g.k}" data-k="d${g.k}"><b>${fday(g.d, YR)}${wxTag(g.k)}</b>${((pl, sm) => `<span>${pl ? `${I("pin")}${esc(sm ? pl.split("・")[0] : pl)}` : ""}</span>${sm ? `<i class="dsum">${sumWrap(sm)}</i>` : ""}`)(dayPlaces(g.k, g.list), daySum(g.k, g.list))}${g.list.length > 1 ? `<button class="dct num" data-dplay="${g.k}" aria-label="播放這天">${I("play")}${g.list.length}</button>` : `<i class="dct num">${g.list.length}</i>`}</div>` : ""}<div class="rows"></div></section>`).join("");
+  w.innerHTML = GROUPS.map((g, gi) => `<section class="day" data-g="${gi}">${g.c != null ? `<div class="dh hue" data-k="${g.k}"><b>${hueDot(g.c)}${HUEN(g.c)}</b><span class="num">${g.list.length} 張</span></div>` : g.o ? `<div class="dh oth" data-k="o"><b>其他圖片</b><span>截圖、沒有拍攝資訊的<em class="dc num">${g.list.length} 張</em></span></div>` : g.k && g.d ? g.m
+    ? `<div class="dh" data-k="m${g.k}"><b>${g.d.y}年${g.d.mo}月</b><span class="num">${g.list.length} 張</span></div>`
+    : `<div class="dh" data-day="${g.k}" data-k="d${g.k}"><b>${fday(g.d, YR)}${wxTag(g.k)}</b>${((pl, sm) => `<span>${pl ? `${I("pin")}${esc(sm ? pl.split("・")[0] : pl)}` : ""}<em class="dc num">${g.list.length} 張</em></span>${sm ? `<i class="dsum">${sumWrap(sm)}</i>` : ""}`)(dayPlaces(g.k, g.list), daySum(g.k, g.list))}${g.list.length > 1 ? `<button class="dct" data-dplay="${g.k}" aria-label="播放這天" title="播放這天">${I("play")}</button>` : ""}</div>` : ""}<div class="rows"></div></section>`).join("");
 }
 const HUEN = c => c < COLS.length ? COLS[c][0] + "色" : ["淡色", "黑白", "其他"][c - COLS.length];
 const hueDot = c => c < COLS.length ? `<i class="cdot" style="background:${COLS[c][2]}"></i>` : `<i class="cdot ${["mu", "bw", "mu"][c - COLS.length]}"></i>`;
@@ -1039,30 +1040,69 @@ function stFit(){
   box.dataset.n = vis.length;
   vis.forEach((c, i) => c.classList.toggle("wide", vis.length % 2 === 1 && i === vis.length - 1));
 }
-/* 結尾：三張照片疊成一疊（跟標誌一樣），點了播放 */
+/* 隨機洗牌（Fisher-Yates） */
+function shuf(a){
+  const r = a.slice();
+  for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; }
+  return r;
+}
+/* 結尾：精選膠捲跑馬燈（抽樣最多 18 張無縫循環，捲進視窗才動；中間播放鍵啟動幻燈片，點單張開大圖） */
+let FINIO = null;
 function finCol(){
   const ok = PH.filter(p => !p.broken && !p.raw && !isVid(p) && !p.o);
   if (ok.length < 3) return "";
-  const liked = ok.slice().sort((a, b) => (b.lk || 0) - (a.lk || 0));
-  const pick = liked[0].lk ? [liked[0], liked[1], liked[2]] : [ok[0], ok[Math.floor(ok.length / 2)], ok[ok.length - 1]];
-  return `<button class="fcol" data-ss aria-label="播放">${pick.map(p => `<span><img alt="" loading="lazy" draggable="false" src="${src(p, "s")}"></span>`).join("")}<i>${I("play")}</i></button>`;
+  const seen = new Set(), pick = [];
+  const liked = ok.filter(p => (p.lk || 0) > 0).sort((a, b) => (b.lk || 0) - (a.lk || 0)).slice(0, 6);
+  liked.forEach(p => { if (!seen.has(p.i)) { seen.add(p.i); pick.push(p); } });
+  const rest = ok.filter(p => !seen.has(p.i)), target = Math.min(18, ok.length), need = target - pick.length;
+  if (need > 0 && rest.length) {
+    if (rest.length <= need) rest.forEach(p => pick.push(p));
+    else for (let k = 0; k < need; k++) {
+      const p = rest[Math.min(rest.length - 1, Math.floor((k + .5) * rest.length / need))];
+      if (!seen.has(p.i)) { seen.add(p.i); pick.push(p); }
+    }
+  }
+  const seq = pick.slice();
+  while (seq.length < 10) seq.push(...pick);                     // 張數少時重複補滿，大螢幕也能無縫循環
+  const row = (dup) => seq.map(p => `<button class="fmi" data-hl="${esc(p.i)}" style="--ar:${Math.max(.68, Math.min(1.6, p.w / p.h)).toFixed(3)}"${dup ? ` aria-hidden="true" tabindex="-1"` : ` aria-label="查看照片"`}><img alt="" loading="lazy" draggable="false" src="${src(p, "s")}"></button>`).join("");
+  const dur = Math.max(26, Math.round(seq.length * 3.4));
+  return `<div class="fmarq" style="--md:${dur}s"><div class="fmtr">${row(0)}${row(1)}</div><button class="fmplay" data-ss aria-label="播放回憶" title="播放回憶">${I("play")}</button></div>`;
 }
-/* 首頁封面輪播：挑最多 6 張代表照，緩慢推鏡＋交叉溶鏡轉場；捲離封面、切分頁或看大圖時自動暫停 */
+function finMarq(){
+  if (FINIO) { FINIO.disconnect(); FINIO = null; }
+  const m = $(".fmarq"); if (!m || !anim()) return;
+  if (!("IntersectionObserver" in window)) return m.classList.add("run");
+  FINIO = new IntersectionObserver(es => m.classList.toggle("run", es[0].isIntersecting), {threshold:.05});
+  FINIO.observe(m);
+}
+/* 首頁封面隨機挑選＋輪播：首圖與輪播 6 張皆從合格照片池分區隨機抽樣，每次進來都有新鮮感 */
 let HEROSTOP = null;
+function heroCover(){
+  const ok = PH.filter(p => !p.broken && !p.raw && !p.o && !isVid(p));
+  const wide = ok.filter(p => p.w > p.h * 1.15);
+  const pool = wide.length ? wide : ok.length ? ok : PH.filter(p => !p.o);
+  if (!pool.length) return PH[0];
+  const sharp = pool.filter(p => (p.qs ?? 50) >= 35);
+  const cand = sharp.length >= 3 ? sharp : pool;
+  return cand[Math.floor(Math.random() * cand.length)];
+}
 function heroPicks(cover){
   const out = [cover], seen = new Set([cover.i]);
   const pool = PH.filter(p => !p.broken && !p.raw && !p.o && !isVid(p) && !seen.has(p.i));
-  const wide = pool.filter(p => p.w > p.h * 1.1), srcPool = wide.length >= 2 ? wide : pool;
-  const best2 = srcPool.slice().sort((a, b) => ((b.lk || 0) - (a.lk || 0)) || ((b.qs ?? 50) - (a.qs ?? 50)));
-  if (best2.length <= 5) { best2.forEach(p => { if (out.length < 6 && !seen.has(p.i)) { seen.add(p.i); out.push(p); } }); return out; }
-  const topLiked = best2.filter(p => (p.lk || 0) > 0).slice(0, 2);
-  topLiked.forEach(p => { if (!seen.has(p.i)) { seen.add(p.i); out.push(p); } });
-  const rest = srcPool.filter(p => !seen.has(p.i)), need = 6 - out.length;
-  for (let k = 0; k < need && rest.length; k++) {
-    const p = rest[Math.min(rest.length - 1, Math.floor((k + .5) * rest.length / need))];
-    if (!seen.has(p.i)) { seen.add(p.i); out.push(p); }
+  const wide = pool.filter(p => p.w > p.h * 1.1), srcPool = wide.length >= 4 ? wide : pool;
+  if (srcPool.length <= 5) return out.concat(shuf(srcPool));
+  const sharp = srcPool.filter(p => (p.qs ?? 50) >= 35);
+  const base = sharp.length >= 8 ? sharp : srcPool;
+  const need = 5, picks = [];
+  for (let k = 0; k < need; k++) {                               // 分成 5 段各自隨機抽一張，涵蓋整趟旅程又不固定
+    const a = Math.floor(k * base.length / need), b = Math.max(a + 1, Math.floor((k + 1) * base.length / need));
+    const slice = base.slice(a, b).filter(p => !seen.has(p.i));
+    if (slice.length) {
+      const p = slice[Math.floor(Math.random() * slice.length)];
+      seen.add(p.i); picks.push(p);
+    }
   }
-  return out;
+  return out.concat(shuf(picks));
 }
 function heroReel(cover){
   if (HEROSTOP) { HEROSTOP(); HEROSTOP = null; }
@@ -1117,9 +1157,10 @@ function heroReel(cover){
 }
 function draw(){
   if (HEROSTOP) { HEROSTOP(); HEROSTOP = null; }
+  if (FINIO) { FINIO.disconnect(); FINIO = null; }
   const ds = PH.map(p => pd(p.x.dt)).filter(Boolean), real = PH.filter(p => !p.x.dtf).map(p => pd(p.x.dt)).filter(Boolean);
   const rd = real.length ? real : ds, a = rd[0], b = rd[rd.length - 1];
-  const cover = PH.find(p => p.w > p.h * 1.15 && !p.raw && !p.o) || PH.find(p => !p.o) || PH[0];
+  const cover = heroCover();
   YR = a && b && a.y !== b.y;
   DAYN = null; COLQ = null;
   const FIND = ALL.filter(p => !p.u).length >= 12;                // 照片夠多才放搜尋
@@ -1136,6 +1177,7 @@ function draw(){
     ${D.talk ? `<div class="tpane" data-pane="talk" hidden><section class="gbk"></section></div>` : ""}
     <nav class="adock" data-slide aria-label="相簿分頁" hidden></nav>
     <div class="scrub" aria-hidden="true"><div class="stk2"></div><i class="sth"><span class="sbl num"><img class="sbi" alt="" hidden><b></b></span></i></div>`;
+  finMarq();
   const hi = $(".hero .hi");
   const reveal = () => splGo(() => { HEROH = 0; BARON = null; onScroll(); setTimeout(() => heroReel(cover), T.fast); });
   const hok = () => {
@@ -1901,7 +1943,7 @@ function bigMap(){
   if (pts.length === 1) z = byCity ? 10 : 13;
   const xs = pts.map(([p]) => lx(p.g[1], z)), ys = pts.map(([p]) => ly(p.g[0], z));
   const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
-  el.innerHTML = `<span class="attr">© OpenStreetMap</span>`;
+  el.innerHTML = `<span class="attr">© OpenStreetMap · © CARTO</span>`;
   el.classList.toggle("bycity", byCity);
   tiles(el, cx, cy, z, W, H);
   if (byCity) {
@@ -2663,6 +2705,7 @@ function openLb(i, from){
     const kl = inf.querySelector(".kbar i"), k0 = kl ? kl.style.left : "", tx0 = dir ? leafText(inf) : null, zk = inf.querySelector(".izr .zk"), z0 = zk ? zk.style.left : "";
     S.pb0 = dir ? [...inf.querySelectorAll(".pbar i")].map(i => [i.getBoundingClientRect().width, getComputedStyle(i).backgroundColor]) : null;
     infFlip(() => { inf.innerHTML = infoHTML(p); isc().scrollTop = y; }, dir);   // 換張時停在原本看的地方
+    nearInit(inf);
     infoMap(old, !!dir);
     const mv = dir && q && q !== p && anim() ? morph(q, p, k0, z0) : null;
     if (tx0 && anim()) {                                         // 換張時只有變了的字淡入換上，其他不動（使用者說不要整塊抖一下）
@@ -2994,6 +3037,8 @@ function openLb(i, from){
     if (e.target.closest("[data-shr]")) return shareOne(PH[S.i]);
   });
   inf.addEventListener("click", e => {
+    const ng = e.target.closest("[data-ingo]");
+    if (ng) { const r = ng.closest(".inear").querySelector(".inr"); if (r) glideX(r, (r._tx != null ? r._tx : r.scrollLeft) + +ng.dataset.ingo * r.clientWidth * .75); return; }
     const gb = e.target.closest("[data-gear]");                // 點相機、鏡頭：關掉大圖，照片牆只看那台拍的
     if (gb) { lbBack(S); setTimeout(() => gearSet(gb.dataset.gear, true), anim() ? T.mid + 60 : 0); return; }
   });
@@ -4102,7 +4147,18 @@ function gdist(a, b){ const r = Math.PI / 180, h = Math.sin((b[0] - a[0]) * r / 
 function nearHTML(p){
   const ns = PH.map((q, k) => [q, k]).filter(([q]) => q !== p && q.g && !q.broken).map(([q, k]) => [k, gdist(p.g, q.g)]).filter(x => x[1] <= 300).sort((a, b) => a[1] - b[1]);
   if (!ns.length) return "";
-  return `<div class="inear"><div class="inh"><b>在這附近拍的</b><span class="num">${ns.length} 張</span></div><div class="inr">${ns.slice(0, 16).map(([k, m]) => `<button class="inp" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}"><small class="num">${m < 15 ? "同一處" : `${Math.round(m / 10) * 10} 公尺`}</small></button>`).join("")}</div></div>`;
+  return `<div class="inear"><div class="inh"><b>在這附近拍的</b><span class="inm"><span class="num">${ns.length} 張</span><span class="ina" hidden><button class="rb" data-ingo="-1" aria-label="往左" disabled>${I("l")}</button><button class="rb" data-ingo="1" aria-label="往右">${I("r")}</button></span></span></div><div class="inr">${ns.slice(0, 16).map(([k, m]) => `<button class="inp" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}"><small class="num">${m < 15 ? "同一處" : `${Math.round(m / 10) * 10} 公尺`}</small></button>`).join("")}</div></div>`;
+}
+function nearArrows(r){
+  const h = r.parentNode.querySelector(".ina"); if (!h) return;
+  const [a, b] = h.children, max = r.scrollWidth - r.clientWidth - 2;
+  a.disabled = r.scrollLeft <= 2; b.disabled = r.scrollLeft >= max; h.hidden = max <= 0;
+}
+function nearInit(root){
+  const r = root.querySelector(".inr"); if (!r) return;
+  dragX(r);
+  r.addEventListener("scroll", () => nearArrows(r), {passive:true});
+  requestAnimationFrame(() => { r.scrollLeft = 0; nearArrows(r); });
 }
 /* 看片用中性灰背景：後面不透出照片的顏色，眼睛判斷顏色才準（記在這台） */
 let NG = store.get("vsa-ng") === "1";
@@ -4114,7 +4170,7 @@ function infoHTML(p){
   const hd = d && !p.o && !x.dtf && d.h != null ? gSun(d) : "";   // 太陽位置只放圖、在相機名稱那一排右邊（使用者說字太多；以前自己一排「太陽位置・UTC+08」，在卡片外面）      // 日期時間已經寫在最上面，這裡不重寫
   if (p.g) {
     const [lat, lon, alt, dir] = p.g, nm = p.p ? p.p.n : "拍攝地點", sub = p.p && p.p.a ? p.p.a : `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
-    hm += `<div class="ibox"><a class="imap" href="${mapUrl(lat, lon, nm, p.p && p.p.cc)}"${mapTgt(p.p && p.p.cc)} aria-label="在地圖上打開">${dir != null ? `<span class="cone" style="transform:rotate(${dir}deg)"></span>` : ""}<span class="pin"></span><span class="attr">© OpenStreetMap</span></a>
+    hm += `<div class="ibox"><a class="imap" href="${mapUrl(lat, lon, nm, p.p && p.p.cc)}"${mapTgt(p.p && p.p.cc)} aria-label="在地圖上打開">${dir != null ? `<span class="cone" style="transform:rotate(${dir}deg)"></span>` : ""}<span class="pin"></span><span class="attr">© OpenStreetMap · © CARTO</span></a>
       <a class="ipl" href="${mapUrl(lat, lon, nm, p.p && p.p.cc)}"${mapTgt(p.p && p.p.cc)}><span class="pi">${I("pin")}</span><span><b>${esc(nm)}</b><span>${esc(sub)}</span></span><span class="go">${I("ext")}</span></a>${nearHTML(p)}</div>`;
   }
   const fe = f35 || (fl ? Math.round(fl) : 0);
@@ -4128,7 +4184,7 @@ function infoHTML(p){
       ${appleLens(x) || phoneLens(x) ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button>${f35 ? `・${f35} mm` : ""}</div>`
         : lens || f35 ? `<div class="l">${esc(f35 ? `${lensKind(f35)}・等效${x.f35e ? "約" : ""} ${f35} mm` : "")}${lens ? `${f35 ? "　" : ""}<button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button>` : ""}</div>` : ""}${zh}
       <div class="l2 num">${p.w && p.h ? `<i class="gar" style="aspect-ratio:${p.w} / ${p.h}"></i>` : ""}<span>${dim}</span><span class="tgs"><span class="tag">${esc(ext)}</span>${p.rw && p.rw !== ext ? `<span class="tag">+${esc(p.rw)}</span>` : ""}${p.cs ? `<span class="tag">${esc(p.cs.replace("Display ", ""))}</span>` : ""}${p.hdr && !isVid(p) ? `<span class="tag hdr">HDR</span>` : ""}${isVid(p) && x.vc ? `<span class="tag">${esc(x.vc)}</span>` : ""}${isVid(p) && (x.gm || p.hdr) ? `<span class="tag hdr">${esc(x.gm || (p.hdr === "pq" ? "HDR PQ" : "HLG"))}</span>` : ""}</span></div></div>
-    ${hasCells.length ? `<div class="iex num">${hasCells.map(([k, v, g, gk]) => `<div data-gk="${gk}">${g || SV(`<circle cx="16" cy="16" r="12" class="gt"/>`)}<b>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>` : ""}</div>`;
+    ${hasCells.length ? `<div class="iex num">${hasCells.map(([k, v, g, gk]) => `<div data-gk="${gk}">${g || SV(`<circle cx="16" cy="16" r="12" class="gt"/>`)}<b${String(v).length >= 8 ? ` class="sm"` : ""}>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>` : ""}</div>`;
   h += hm;
   const ms = x.ms;
   if (ms && (ms.st || ms.lut || ms.k || ms.ws)) {
