@@ -880,14 +880,14 @@ function srchOpen(trigger){
   }, bg};
   history.pushState({sh:1}, "");
   if (matchMedia("(pointer:fine)").matches) setTimeout(() => { if (bg.isConnected) inp.focus({preventScroll:true}); }, anim() ? T.fast : 0);  // 手機由訪客點欄位才叫出鍵盤
-  afterSpl(() => {
+  setTimeout(() => afterSpl(() => {
     if (SH?.bg !== bg) return;
     colorsAll().then(() => {
       if (SH?.bg !== bg) return;
       sugg();
       if (inp.value.trim()) run();
     });
-  });
+  }), anim() ? T.mid + 40 : 0);
 }
 /* 封面下面一排數字：幾張、幾天、幾個地點、走了幾公里（捲到時數字往上跳） */
 let STIO = null;
@@ -2406,21 +2406,43 @@ function openLb(i, from){
     NG = on; store.set("vsa-ng", on ? "1" : ""); el.classList.toggle("ng", on);
     el.querySelectorAll("[data-ng]").forEach(b => b.setAttribute("aria-pressed", on));
   }
-  function amb(p){                                           // 後面透出這張的顏色：糊開的小圖，換張時慢慢變過去
+  function ambBake(img){                                     // 先在 48x48 小畫布烘焙模糊與飽和度，大圖捲動時完全免除全螢幕即時 CSS 濾鏡
+    try {
+      const cv = document.createElement("canvas"); cv.width = 48; cv.height = 48;
+      const cx = cv.getContext("2d"); if (!cx) return "";
+      if ("filter" in cx) { cx.filter = "blur(5px) saturate(1.55)"; cx.drawImage(img, -6, -6, 60, 60); }
+      else {
+        const sm = document.createElement("canvas"); sm.width = 10; sm.height = 10;
+        const sc = sm.getContext("2d"); sc.drawImage(img, 0, 0, 10, 10);
+        cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high"; cx.drawImage(sm, -4, -4, 56, 56);
+      }
+      return cv.toDataURL("image/jpeg", .82);
+    } catch (e) { return ""; }
+  }
+  function amb(p){                                           // 後面透出這張的顏色：預先烘焙糊開的小圖，換張時慢慢變過去
     if (p.broken) return;
-    const A = .55, im = document.createElement("img"); im.className = "amb"; im.alt = ""; im.src = p.q ? `data:image/jpeg;base64,${p.q}` : src(p, "s");
-    const old = [...bg.querySelectorAll(".amb")];
-    bg.appendChild(im);
-    /* 新的淡入、舊的同時淡出，兩張疊起來的總亮度一直是 A（不會先變亮再突然變暗）；都用 WAAPI 交給顯示卡，iPhone、安卓都看得到漸變 */
-    const go = () => {
-      if (!anim()) { im.style.opacity = A; old.forEach(o => o.remove()); return; }
-      const st = [0, .2, .4, .6, .8, 1], sm = t => t * t * (3 - 2 * t);
-      im.animate(st.map(t => ({offset:t, opacity:A * sm(t)})), {duration:T.slow, fill:"forwards"});
-      old.forEach(o => { const a0 = +getComputedStyle(o).opacity || A;
-        o.getAnimations().forEach(x => x.cancel());
-        o.animate(st.map(t => { const n = A * sm(t); return {offset:t, opacity:Math.max(0, Math.min(a0, (A - n) / (1 - n) * (a0 / A)))}; }), {duration:T.slow, fill:"forwards"}).finished.then(() => o.remove(), () => {}); });
+    const A = .55, raw = p.q ? `data:image/jpeg;base64,${p.q}` : src(p, "s");
+    const show = url => {
+      if (S.closing || PH[S.i] !== p) return;
+      const im = document.createElement("img"); im.className = "amb"; im.alt = ""; im.src = url;
+      const old = [...bg.querySelectorAll(".amb")];
+      bg.appendChild(im);
+      /* 新的淡入、舊的同時淡出，兩張疊起來的總亮度一直是 A（不會先變亮再突然變暗）；都用 WAAPI 交給顯示卡，iPhone、安卓都看得到漸變 */
+      const go = () => {
+        if (!anim()) { im.style.opacity = A; old.forEach(o => o.remove()); return; }
+        const st = [0, .2, .4, .6, .8, 1], sm = t => t * t * (3 - 2 * t);
+        im.animate(st.map(t => ({offset:t, opacity:A * sm(t)})), {duration:T.slow, fill:"forwards"});
+        old.forEach(o => { const a0 = +getComputedStyle(o).opacity || A;
+          o.getAnimations().forEach(x => x.cancel());
+          o.animate(st.map(t => { const n = A * sm(t); return {offset:t, opacity:Math.max(0, Math.min(a0, (A - n) / (1 - n) * (a0 / A)))}; }), {duration:T.slow, fill:"forwards"}).finished.then(() => o.remove(), () => {}); });
+      };
+      im.complete && im.naturalWidth ? go() : im.addEventListener("load", go, {once:true});
     };
-    im.complete && im.naturalWidth ? go() : im.addEventListener("load", go, {once:true});
+    if (p._amb) return show(p._amb);
+    const pr = new Image(); pr.decoding = "async";
+    pr.onload = () => { p._amb = ambBake(pr) || raw; show(p._amb); };
+    pr.onerror = () => show(raw);
+    pr.src = raw;
   }
   let sLo = -1, sHi = -1;
   function stripDraw(c){                                     // 只畫目前前後 40 張，上千張的大相簿開大圖也瞬間就出來
@@ -3005,14 +3027,24 @@ function openLb(i, from){
     else if (anim() && !l.querySelector(".cmt")) l.firstChild.animate([{opacity:0}, {opacity:1}], {duration:T.mid, easing:EASE});
   }
   /* 手機照片資訊（同一頁往上捲）：照片跟著資訊一起往上捲；往下捲過停的位置、手放開又停下來時，捲到停的位置以下四分之一就收起來，不然彈回去 */
-  { let raf = 0, idle = 0, touch = false;
-    const push = () => { raf = 0; infs.classList.toggle("end", infs.scrollTop >= infs.scrollHeight - infs.clientHeight - 24); if (S.info !== "info" || !PHONE() || S.closing) return; const d = infs.scrollTop - REST(); stage.style.translate = d > 0 ? `0 ${(-d).toFixed(1)}px` : ""; el.classList.toggle("up", d > infs.clientHeight * .25); };   // 資訊拉到快滿版：上面的 × 和 ⋯ 收起來（往下捲回去再出現）   // 同一頁：照片跟著資訊一起往上捲
-    const settle = () => { if (touch || S.info !== "info" || !PHONE() || S.closing) return; const r = REST(), st = infs.scrollTop;
-      if (st < r * .75) { stage.style.translate = ""; setInfo(false); } else if (st < r - 1) infs.scrollTo({top:r, behavior:anim() ? "smooth" : "auto"}); };
+  { let raf = 0, idle = 0, touch = false, met = null, wasEnd = null, wasUp = null;
+    const measure = () => { const ch = infs.clientHeight; met = {r:REST(), end:infs.scrollHeight - ch - 24, up:ch * .25}; };
+    const push = () => {
+      raf = 0;
+      if (!met) measure();
+      const st = infs.scrollTop, isEnd = st >= met.end;
+      if (isEnd !== wasEnd) { wasEnd = isEnd; infs.classList.toggle("end", isEnd); }
+      if (S.info !== "info" || !PHONE() || S.closing) return;
+      const d = st - met.r, isUp = d > met.up;
+      stage.style.translate = d > 0 ? `0 ${(-d).toFixed(1)}px 0` : "";
+      if (isUp !== wasUp) { wasUp = isUp; el.classList.toggle("up", isUp); }
+    };   // 資訊拉到快滿版：上面的 × 和 ⋯ 收起來（往下捲回去再出現）   // 同一頁：照片跟著資訊一起往上捲
+    const settle = () => { if (touch || S.info !== "info" || !PHONE() || S.closing) return; const r = REST(), st = infs.scrollTop; met = null;
+      if (st < r * .75) { stage.style.translate = ""; wasEnd = wasUp = null; setInfo(false); } else if (st < r - 1) infs.scrollTo({top:r, behavior:anim() ? "smooth" : "auto"}); };
     /* 手放開後還在往下滑（iPhone 的慣性捲動）、已經過了收起的線：馬上收、照片同時回位，不等捲動停下來（以前資訊先滑走，照片過一下子才回去） */
-    const early = () => { if (!touch && S.info === "info" && PHONE() && !S.closing && infs.scrollTop < REST() * .75) { clearTimeout(idle); settle(); return true; } };
+    const early = () => { if (!touch && S.info === "info" && PHONE() && !S.closing && infs.scrollTop < (met ? met.r : REST()) * .75) { clearTimeout(idle); settle(); return true; } };
     infs.addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(push); if (early()) return; clearTimeout(idle); idle = setTimeout(settle, 140); }, {passive:true});
-    infs.addEventListener("touchstart", () => { touch = true; clearTimeout(idle); }, {passive:true});
+    infs.addEventListener("touchstart", () => { touch = true; measure(); clearTimeout(idle); }, {passive:true});
     const off = () => { touch = false; clearTimeout(idle); if (!early()) idle = setTimeout(settle, 140); };
     infs.addEventListener("touchend", off, {passive:true}); infs.addEventListener("touchcancel", off, {passive:true});
     /* 照片露出來那段（.infs 自己，不是資訊）：左右滑換張、點一下收起來；上下滑就是捲這一頁 */

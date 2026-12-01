@@ -245,7 +245,7 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .cme{display:grid;justify-items:center;gap:8px;padding:48px 0;color:var(--tx3);font-size:var(--fs-s)}
 .cme svg{width:28px;height:28px}
 @media (min-width:900px){.cmp .cform{margin:0 -22px;padding:12px 22px 20px;background:transparent}}
-.lb.info .stage{bottom:calc(62% + var(--r-xl))}
+.lb.info .stage{bottom:calc(62% + var(--r-xl));will-change:transform}
 @media (max-width:899px){.lb.info .stage{top:calc(env(safe-area-inset-top) + 64px);bottom:calc(62% + 12px)}}   /* 手機開資訊：照片縮在上面那排按鈕、日期下面，不被蓋住 */
 @media (min-width:900px){
   .inf{left:auto;top:12px;right:12px;bottom:12px;height:auto;width:368px;border-radius:var(--r-xl);
@@ -268,11 +268,11 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .ipl span{display:block;color:var(--tx3);font-size:var(--fs-s)}
 .ipl .go{margin-left:auto;color:var(--p);flex:none}
 .ipl .go svg{width:20px;height:20px}
-.imap{position:relative;height:156px;overflow:hidden;background:var(--s2);display:block;border-top:1px solid var(--line)}
+.imap{position:relative;height:156px;overflow:hidden;contain:layout paint;transform:translateZ(0);background:var(--s2);display:block;border-top:1px solid var(--line)}
 .imap .tl{position:absolute;opacity:0;transition:opacity var(--t-mid) var(--ease);filter:var(--map-f)}
 .imap .tl.ok{opacity:1}
 .imap .pin{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:var(--p);border:3px solid #fff;box-shadow:var(--sh-pop);z-index:1}
-.imap .pin::after{content:"";position:absolute;inset:-12px;border-radius:50%;background:var(--p);opacity:.25;animation:ring 2.4s var(--ease) infinite}
+.imap .pin::after{content:"";position:absolute;inset:-12px;border-radius:50%;background:var(--p);opacity:.25;will-change:transform,opacity;animation:ring 2.4s var(--ease) infinite}
 .lb:not(.info) .imap .pin::after{animation-play-state:paused}
 .imap .cone{position:absolute;left:50%;top:50%;width:90px;height:90px;margin:-90px 0 0 -45px;transform-origin:50% 100%;background:conic-gradient(from -25deg at 50% 100%,color-mix(in oklab,var(--p) 45%,transparent) 0 50deg,transparent 0);clip-path:polygon(50% 100%,0 0,100% 0);opacity:.8}
 @keyframes ring{0%{transform:scale(.4);opacity:.5}100%{transform:scale(1.6);opacity:0}}
@@ -836,7 +836,7 @@ html,body{touch-action:pan-x pan-y}
 
 /* 看大圖：後面透出這張照片的顏色 */
 .lb .bg{overflow:hidden;isolation:isolate}
-.lb .bg .amb{position:absolute;inset:-12%;width:124%;height:124%;object-fit:cover;filter:blur(24px) saturate(1.6);opacity:0;will-change:opacity;transform:translateZ(0)}
+.lb .bg .amb{position:absolute;inset:-12%;width:124%;height:124%;object-fit:cover;opacity:0;will-change:opacity;transform:translateZ(0)}
 .lb .bg::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 90% at 50% 45%,rgba(0,0,0,.2),rgba(0,0,0,.7))}
 
 /* 電腦看大圖：下面一排小圖，點了直接跳過去 */
@@ -1146,7 +1146,7 @@ button.dct:active{transform:scale(.92)}
 .sqshade{position:absolute;inset:0;background:rgba(0,0,0,.45);pointer-events:none;opacity:0;transition:opacity var(--t-fast) var(--ease)}
 .shbg.top.on .sqshade{opacity:1}
 .sh.srh{text-align:left;width:min(640px,100%);padding:calc(env(safe-area-inset-top) + 14px) 16px 18px;border-radius:0 0 var(--r-xl) var(--r-xl);max-height:88dvh;overflow:auto;overscroll-behavior:contain}
-.shbg.top .srh{position:relative;transform:translate3d(0,-100%,0);transition:transform var(--t-mid) var(--dec),opacity var(--t-fast) var(--ease)}
+.shbg.top .srh{position:relative;will-change:transform;transform:translate3d(0,-100%,0);transition:transform var(--t-mid) var(--dec),opacity var(--t-fast) var(--ease)}
 @media (min-width:600px){.shbg.top{padding-top:9svh}.sh.srh{border-radius:var(--r-xl);max-height:82dvh}.shbg.top .srh{transform:translate3d(0,-18px,0) scale(.97);opacity:0}}
 .shbg.top.on .srh{transform:translate3d(0,0,0);opacity:1}
 .sqf{display:flex;align-items:center;gap:10px;height:50px;padding:0 6px 0 16px;border-radius:var(--r-lg);background:var(--s2);color:var(--tx3);transition:box-shadow var(--t-fast) var(--ease)}
@@ -1441,7 +1441,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){
     --glass-modal:color-mix(in oklab,var(--s1) 73%,transparent);
   }}
-  @media (pointer:coarse){:root{--blur-float:none;--blur-modal:blur(12px);--glass:color-mix(in srgb,var(--s1) 92%,transparent);--glass-header:color-mix(in srgb,var(--s1) 90%,transparent)}}
+  @media (pointer:coarse){:root{--blur-float:none;--blur-modal:none;--glass:color-mix(in srgb,var(--s1) 92%,transparent);--glass-header:color-mix(in srgb,var(--s1) 90%,transparent);--glass-modal:color-mix(in oklab,var(--s1) 96%,transparent)}}
 }
 @media (prefers-reduced-transparency:reduce){
   :root,:root:not([data-mode="dark"]){
