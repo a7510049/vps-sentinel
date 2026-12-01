@@ -1441,7 +1441,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){
     --glass-modal:color-mix(in oklab,var(--s1) 73%,transparent);
   }}
-  @media (pointer:coarse){:root{--blur-float:none;--blur-modal:none;--glass:color-mix(in srgb,var(--s1) 92%,transparent);--glass-header:color-mix(in srgb,var(--s1) 90%,transparent);--glass-modal:color-mix(in oklab,var(--s1) 96%,transparent)}}
+  @media (pointer:coarse){:root{--blur-float:none;--blur-modal:none;--glass:color-mix(in srgb,var(--s2) 94%,transparent);--glass-header:color-mix(in srgb,var(--s2) 92%,transparent);--glass-modal:color-mix(in oklab,var(--s1) 96%,transparent)}}
 }
 @media (prefers-reduced-transparency:reduce){
   :root,:root:not([data-mode="dark"]){
@@ -1696,6 +1696,55 @@ html.splx .hero .cv .hi{transition:opacity 1.3s var(--ease),transform 7.8s linea
   .selb b{min-width:0;padding-right:2px}
   .selb .chip{padding:0 10px}
 }
+
+/* ── 浮動標題列與分頁膠囊補齊細亮邊與柔和景深（無即時模糊也能清楚分層） ── */
+.bar{border:1px solid color-mix(in oklab,var(--tx) 11%,transparent);box-shadow:0 8px 24px -10px rgba(0,0,0,.52),inset 0 1px 0 color-mix(in oklab,#fff 9%,transparent)}
+.adock{border:1px solid color-mix(in oklab,var(--tx) 12%,transparent);box-shadow:0 12px 32px -8px rgba(0,0,0,.62),inset 0 1px 0 color-mix(in oklab,#fff 11%,transparent)}
+@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .bar{box-shadow:0 8px 22px -12px rgba(20,24,45,.18),inset 0 1px 0 rgba(255,255,255,.75)}
+  :root:not([data-mode="dark"]) .adock{box-shadow:0 10px 28px -10px rgba(20,24,45,.2),inset 0 1px 0 rgba(255,255,255,.8)}}
+
+/* ── 器材與統計頁：改為一體式細線藝廊摘要、品牌標誌相機卡與精緻微柱狀圖 ── */
+.tpane[data-pane="gear"] .stats{margin:clamp(14px,2.4vw,24px) var(--pad) 0;max-width:calc(var(--wmax) - var(--pad) * 2);padding:0;gap:1px;
+  border-radius:var(--r-xl);background:var(--line);border:1px solid var(--line);overflow:hidden}
+@media (min-width:1200px){.tpane[data-pane="gear"] .stats{margin-left:auto;margin-right:auto}}
+.tpane[data-pane="gear"] .stats .st{border-radius:0;min-height:76px;padding:13px 15px 14px;gap:8px;background:var(--s1);border:0;box-shadow:none}
+.tpane[data-pane="gear"] .stats .sth2 small{font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--tx3)}
+.tpane[data-pane="gear"] .stats .stv b{font-size:clamp(22px,5.6vw,28px);font-weight:700;letter-spacing:-.025em}
+.tpane[data-pane="gear"] .stats .stv em{font-size:var(--fs-xs);font-weight:550;color:var(--tx3)}
+.tpane[data-pane="gear"] .stats .stv .sgb{height:22px;gap:3px}
+.tpane[data-pane="gear"] .stats .stv .sgb button{width:4px;background:color-mix(in oklab,var(--tx) 32%,transparent)}
+.tpane[data-pane="gear"] .stats .stv .sgb button.on{background:var(--p)}
+@media (min-width:700px){.tpane[data-pane="gear"] .stats{gap:1px}.tpane[data-pane="gear"] .stats .st{min-height:88px;padding:15px 18px 16px}}
+
+.gbox{border-radius:var(--r-xl);background:var(--s1);border:1px solid var(--line);box-shadow:none}
+.gcam{padding:15px 16px;column-gap:12px;row-gap:7px;border-radius:0}
+.gic{width:38px;height:38px;border-radius:var(--r-md);background:color-mix(in oklab,var(--tx) 5.5%,transparent);border:1px solid var(--line);color:var(--tx)}
+.gic svg{width:19px;height:19px}
+.gic.brd .brd{display:inline-flex;align-items:center;justify-content:center}
+.gic.brd .brd svg{width:auto;max-width:22px;height:auto;max-height:17px;fill:currentColor;stroke:none}
+.gt2 b{font-size:var(--fs-m);font-weight:700;letter-spacing:-.01em}
+.gbr{height:3px;background:var(--line)}
+.gbr i{background:color-mix(in oklab,var(--tx) 38%,transparent)}
+.gcam .gbr i{background:var(--tx)}
+.glz{border-top:1px solid var(--line);padding:6px 8px 8px;gap:2px}
+.glz::before,.glr::before{display:none}
+.glr{grid-template-columns:16px minmax(0,1fr) minmax(42px,88px) 32px;gap:10px;padding:9px 10px;border-radius:var(--r-md)}
+.glr svg{width:15px;height:15px;stroke-width:1.8;color:var(--tx3)}
+.glr.on{background:color-mix(in oklab,var(--tx) 7%,transparent)}
+.glr.on svg,.glr.on small{color:var(--p)}
+.glr.on .gbr i{background:var(--p)}
+@media (max-width:560px){.glr{grid-template-columns:16px minmax(0,1fr) minmax(36px,64px) 28px}.glr .gbr{display:block}}
+
+.gst{margin-top:12px;padding:4px 16px;border-radius:var(--r-xl);background:var(--s1);border:1px solid var(--line);box-shadow:none}
+.gsr{grid-template-columns:68px minmax(0,1fr);gap:14px;padding:13px 0}
+.gsl small{font-size:11px;font-weight:600;letter-spacing:.04em}
+.gsl b{font-size:var(--fs-m);font-weight:700;letter-spacing:-.01em}
+.gsb{gap:5px}
+.gsb span{height:22px;justify-content:center;background:transparent;border-radius:0;border-bottom:1px solid var(--line);padding-bottom:3px;clip-path:none}
+.gsb span i{width:min(14px,58%);min-height:2px;border-radius:3px 3px 1px 1px;background:color-mix(in oklab,var(--tx) 18%,transparent)}
+.gsb .top span i{background:var(--tx)}
+.gsb .on span{box-shadow:none;border-bottom-color:var(--p)}
+.gsb .on span i{background:var(--p)}
 
 @media (prefers-reduced-transparency:reduce){
   .hero .chip:not(.go){background:rgba(14,16,22,.82);-webkit-backdrop-filter:none;backdrop-filter:none}

@@ -1840,9 +1840,9 @@ const habLabel = g => `${HAB[g[0]].n} ${HAB[g[0]].l[+g.slice(2)]}`;
 const FOCB = [[0, 20, "超廣角"], [20, 35, "廣角"], [35, 70, "標準"], [70, 135, "中望遠"], [135, 1e9, "望遠"]];
 function gear(){
   const box = $(".gear"); if (!box) return;
-  const base = ALL.filter(p => (p.u || "") === WHO && (!CITY || cityKey(p) === CITY) && !isVid(p)), cams = new Map(), lens = new Map(), cl = new Map(), fb = FOCB.map(() => 0), fl = new Map();
+  const base = ALL.filter(p => (p.u || "") === WHO && (!CITY || cityKey(p) === CITY) && !isVid(p)), cams = new Map(), camX = new Map(), lens = new Map(), cl = new Map(), fb = FOCB.map(() => 0), fl = new Map();
   base.forEach(p => { const c = camName(p.x), l = lensName(p.x), f = p.x.f35 || 0;
-    if (c) cams.set(c, (cams.get(c) || 0) + 1); if (l) lens.set(l, (lens.get(l) || 0) + 1);
+    if (c) { cams.set(c, (cams.get(c) || 0) + 1); if (!camX.has(c)) camX.set(c, p.x); } if (l) lens.set(l, (lens.get(l) || 0) + 1);
     if (c && l) { let m = cl.get(c); if (!m) cl.set(c, m = new Map()); m.set(l, (m.get(l) || 0) + 1); }   // 每台相機各用了哪幾顆鏡頭
     if (f) { fb[FOCB.findIndex(b => f >= b[0] && f < b[1])]++; fl.set(f, (fl.get(f) || 0) + 1); } });
   const cs = [...cams].sort((a, b) => b[1] - a[1]), ls = [...lens].sort((a, b) => b[1] - a[1]).slice(0, 8);
@@ -1852,8 +1852,8 @@ function gear(){
   if (box.hidden) { box.innerHTML = ""; return; }
   const n0 = cs[0][1];
   box.innerHTML = `<div class="mh"><b>器材</b><span class="num">${cs.length} 台相機${ls.length ? `・${lens.size} 顆鏡頭` : ""}</span></div>
-    <div class="gcams">${cs.slice(0, 6).map(([c, n]) => { const lz = [...(cl.get(c) || [])].sort((a, b) => b[1] - a[1]).slice(0, 6);
-      return `<div class="gbox"><button class="gcam${GEAR === "c:" + c ? " on" : ""}" data-gear="c:${esc(c)}"><i class="gic">${I("cam")}</i><span class="gt2"><b>${esc(c)}</b><small class="num">${n} 張</small></span><span class="gbr"><i style="width:${(n / n0 * 100).toFixed(1)}%"></i></span></button>${lz.length ? `<div class="glz">${lz.map(([l, m]) => `<button class="glr${GEAR === "l:" + l ? " on" : ""}" data-gear="l:${esc(l)}">${I("lens")}<span>${esc(l)}</span><span class="gbr"><i style="width:${(m / n * 100).toFixed(1)}%"></i></span><small class="num">${m}</small></button>`).join("")}</div>` : ""}</div>`; }).join("")}</div>
+    <div class="gcams">${cs.slice(0, 6).map(([c, n]) => { const lz = [...(cl.get(c) || [])].sort((a, b) => b[1] - a[1]).slice(0, 6), bs = brandSvg(camX.get(c) || {});
+      return `<div class="gbox"><button class="gcam${GEAR === "c:" + c ? " on" : ""}" data-gear="c:${esc(c)}"><i class="gic${bs ? " brd" : ""}">${bs || I("cam")}</i><span class="gt2"><b>${esc(c)}</b><small class="num">${n} 張</small></span><span class="gbr"><i style="width:${(n / n0 * 100).toFixed(1)}%"></i></span></button>${lz.length ? `<div class="glz">${lz.map(([l, m]) => `<button class="glr${GEAR === "l:" + l ? " on" : ""}" data-gear="l:${esc(l)}">${I("lens")}<span>${esc(l)}</span><span class="gbr"><i style="width:${(m / n * 100).toFixed(1)}%"></i></span><small class="num">${m}</small></button>`).join("")}</div>` : ""}</div>`; }).join("")}</div>
     ${gstat(nf >= 3 ? {k:"f", n:"焦段", l:FOCB.map(b => b[2]), c:fb, t:top ? `${top[0]} mm` : ""} : null, hb)}`;
   box.classList.toggle("one", cs.length < 2);                 // 只有一台相機：相機一條橫的，拍攝習慣在下面撐滿（大螢幕不會右邊一小塊、左邊空一大片）
 }
