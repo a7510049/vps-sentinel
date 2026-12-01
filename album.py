@@ -50,11 +50,55 @@ ALB_OWN_S = 900                                                   # 主人挑照
 ALB_LOCK = threading.Lock()
 ALB_IDX_LOCK = threading.Lock()
 ALB_FAILS = {}                                                    # (相簿, 來源) → [輸錯的時間…]
+ALB_CPU = os.cpu_count() or 1
 ALB = {"d": None, "q": [], "again": set(), "ff": None, "geo_t": 0, "talk": None, "tpost": {}, "rx_t": {}, "di_t": {},
-       "upev": {}, "upfl": {}, "idx": {}, "qcache": {}, "assets": {}, "ap": None, "req": 0}
-ALB_GEN = threading.BoundedSemaphore(2)                           # 同時最多做兩張（另外一個背景慢慢做）
+       "upev": {}, "upfl": {}, "idx": {}, "qcache": {}, "assets": {}, "ap": None, "req": 0, "procs": set()}
+ALB_GEN = threading.BoundedSemaphore(1 if ALB_CPU <= 2 else 2)    # 1～2 核主機一次只做一張，避免同時搶單核超載
 ALB_ZIP_GATE = threading.BoundedSemaphore(2)                      # 同時最多兩個打包下載，避免把主機頻寬和硬碟塞爆
 ALB_KEY_RE = re.compile(r"[A-Za-z0-9]{10}")
+
+
+def alb_kill(aid):
+    """收回相簿時立刻中止正在為這本轉檔的 ffmpeg 行程，並移出待辦佇列"""
+    with ALB_LOCK:
+        ALB["again"].discard(aid)
+        if len(ALB["q"]) > 1:
+            ALB["q"][1:] = [x for x in ALB["q"][1:] if x != aid]
+        victims = [pr for a0, pr in ALB["procs"] if a0 == aid]
+    for pr in victims:
+        try:
+            pr.kill()
+        except OSError:
+            pass
+
+
+def alb_run_proc(cmd, aid=None, stdin=None, input_bytes=None, timeout=120, preexec_fn=None):
+    """執行 ffmpeg 子行程並登記到 ALB['procs']，相簿被刪時可立刻中止"""
+    pr = subprocess.Popen(cmd, stdin=stdin if stdin is not None else subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, preexec_fn=preexec_fn)
+    tag = (aid, pr) if aid else None
+    if tag:
+        with ALB_LOCK:
+            ALB["procs"].add(tag)
+        if aid not in alb_all():
+            try:
+                pr.kill()
+            except OSError:
+                pass
+    try:
+        out, err = pr.communicate(input=None if stdin is not None else input_bytes, timeout=timeout)
+        return pr.returncode, out, err
+    except subprocess.TimeoutExpired:
+        try:
+            pr.kill()
+            pr.communicate(timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return -1, b"", b"timeout"
+    finally:
+        if tag:
+            with ALB_LOCK:
+                ALB["procs"].discard(tag)
 
 
 # ── 相簿清單 ──
@@ -1031,6 +1075,7 @@ def alb_del(aid):
         if not a:
             return False, "這本已經收回了"
         alb_save(all_)
+    alb_kill(a["id"])
     with ALB_IDX_LOCK:
         ALB["idx"].pop(a["id"], None)
     try:
@@ -2016,12 +2061,13 @@ def alb_ff_give(path):
             pass
 
 
-def alb_run_ff(args, data=None, src=None, timeout=120, raw=0):
+def alb_run_ff(args, data=None, src=None, timeout=120, raw=0, aid=None):
     ff = alb_ff()
     if not ff:
         return None
     cmd, mount = ff
     fin = None
+    th = ["-threads", "1", "-filter_threads", "1"] if ALB_CPU <= 2 else []
     try:
         if src:
             if mount:                                   # 容器裡看到的雲端硬碟在 /folder
@@ -2029,16 +2075,17 @@ def alb_run_ff(args, data=None, src=None, timeout=120, raw=0):
             else:
                 fin = open(src, "rb")                   # noqa: SIM115  哨兵打開，ffmpeg 只拿到這個檔案
                 args = [a if a != "{src}" else "fd:" for a in args]
-        r = subprocess.run(["nice", "-n", "15", *cmd, "-v", "error", "-y", *args], stdin=fin, input=None if fin else data,
-                           capture_output=True, timeout=timeout, preexec_fn=None if mount else alb_ff_pre())
+        rc, out, _ = alb_run_proc(["nice", "-n", "17", *cmd, "-v", "error", "-nostdin", "-y", *th, *args],
+                                  aid=aid, stdin=fin, input_bytes=None if fin else data, timeout=timeout,
+                                  preexec_fn=None if mount else alb_ff_pre())
     except (OSError, subprocess.SubprocessError):
         return None
     finally:
         if fin:
             fin.close()
     if raw:                                             # 要的是原始像素：長度對才算（-1：有多少算多少）
-        return r.stdout if r.returncode == 0 and (len(r.stdout) == raw or raw < 0 and r.stdout) else None
-    return r.stdout if r.returncode == 0 and r.stdout[:2] == b"\xff\xd8" else None
+        return out if rc == 0 and (len(out) == raw or raw < 0 and out) else None
+    return out if rc == 0 and (out[:2] == b"\xff\xd8" or (out[:4] == b"RIFF" and out[8:12] == b"WEBP")) else None
 
 
 def alb_vpick(src, dur):
@@ -2128,9 +2175,9 @@ def alb_make(a, pid, m, edge=2048):
     jout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj444p", "-q:v", "3"]
     jout_s = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "4"]
     jout_q = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "6"]
-    wout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", "4", "-q:v", "86"]
-    wout_s = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", "4", "-q:v", "82"]
-    wout_q = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", "4", "-q:v", "68"]
+    wout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", "1", "-q:v", "86"]
+    wout_s = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", "1", "-q:v", "82"]
+    wout_q = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", "1", "-q:v", "68"]
     out_b = ["-f", "webp", *wout_b] if big_webp else ["-f", "image2pipe", *jout_b]
     out_s = ["-f", "webp", *wout_s] if use_webp else ["-f", "image2pipe", *jout_s]
     out_q = ["-f", "webp", *wout_q] if use_webp else ["-f", "image2pipe", *jout_q]
@@ -2167,7 +2214,7 @@ def alb_make(a, pid, m, edge=2048):
     else:
         icc = alb_src_icc(src, ext, m)
     lin_vf = vf
-    if not hdr_tm and not m.get("vid") and alb_ff_has("zscale"):   # 非 HDR 大圖優先在線性光縮放（保留夜景與高反差亮度），失敗自動退回一般 lanczos
+    if ALB_CPU >= 4 and not hdr_tm and not m.get("vid") and alb_ff_has("zscale"):   # 4 核以上主機才啟用線性光縮放，避免 1～2 核 VPS 過載
         lin_scale = f"zscale=t=linear:tin=iec61966-2-1:pin=bt709:min=bt470bg:rin=full,{scale},zscale=t=iec61966-2-1:pin=bt709:min=bt709:r=full"
         lin_vf = vf.replace(scale, lin_scale, 1)
     if alb_wm_bake(a):                                 # 浮水印：右下角半透明白字
@@ -2189,6 +2236,8 @@ def alb_make(a, pid, m, edge=2048):
     in_src = None if in_data is not None else src
     tmo = 240 if hv else 180
     ff = alb_ff()
+    aid = a.get("id")
+    th = ["-threads", "1", "-filter_threads", "1"] if ALB_CPU <= 2 else []
     is_img = lambda b: b.startswith(b"\xff\xd8") or (b[:4] == b"RIFF" and b[8:12] == b"WEBP")
     try:
         if not xl and ff and not ff[1]:                # 本機 ffmpeg：讀一次原圖同時產出大圖、小圖、模糊圖、畫質評分（省掉 3 次重複啟動與解碼）
@@ -2201,10 +2250,12 @@ def alb_make(a, pid, m, edge=2048):
                 fq = os.path.join(tdir, "q.webp" if use_webp else "q.jpg")
                 fa = os.path.join(tdir, "a.raw")
                 for use_vf in ([lin_vf, vf] if lin_vf != vf else [vf]):
+                    if aid and aid not in alb_all():
+                        break
                     fc = (f"[0:v]{use_vf},split={4 if need_qa else 3}[b0][s0][q0]{'[a0]' if need_qa else ''};"
                           f"[s0]scale=-2:'min(480,ih)':flags=lanczos[s];[q0]scale=24:-2:flags=area[q]"
                           + (f";[a0]scale={ALB_QA_N}:{ALB_QA_N}:flags=area,format=gray[a]" if need_qa else ""))
-                    margs = [*(a_ if a_ != "{src}" else "fd:" for a_ in in_args), "-filter_complex", fc,
+                    margs = [*th, *(a_ if a_ != "{src}" else "fd:" for a_ in in_args), "-filter_complex", fc,
                              "-map", "[b0]", *(wout_b if big_webp else jout_b), fl,
                              "-map", "[s]", *(wout_s if use_webp else jout_s), fs,
                              "-map", "[q]", *(wout_q if use_webp else jout_q), fq,
@@ -2212,10 +2263,10 @@ def alb_make(a, pid, m, edge=2048):
                     cmd_m = ["nice", "-n", "17", *ff[0], "-v", "error", "-nostdin", "-y", *margs]
                     if in_src:
                         with open(in_src, "rb") as fin:
-                            r = subprocess.run(cmd_m, stdin=fin, capture_output=True, timeout=tmo, preexec_fn=alb_ff_pre())
+                            rc, _, _ = alb_run_proc(cmd_m, aid=aid, stdin=fin, timeout=tmo, preexec_fn=alb_ff_pre())
                     else:
-                        r = subprocess.run(cmd_m, input=in_data, capture_output=True, timeout=tmo, preexec_fn=alb_ff_pre())
-                    if r.returncode == 0 and os.path.lexists(fl) and os.path.lexists(fs):
+                        rc, _, _ = alb_run_proc(cmd_m, aid=aid, input_bytes=in_data, timeout=tmo, preexec_fn=alb_ff_pre())
+                    if rc == 0 and os.path.lexists(fl) and os.path.lexists(fs):
                         b0 = alb_safe_read(fl, 32 << 20)
                         s0 = alb_safe_read(fs, 32 << 20)
                         if is_img(b0) and is_img(s0):
@@ -2233,11 +2284,11 @@ def alb_make(a, pid, m, edge=2048):
                 big = small = tiny = qa_px = None
             finally:
                 shutil.rmtree(tdir, ignore_errors=True)
-        if not big:
+        if not big and (not aid or aid in alb_all()):
             if xl and lin_vf != vf:
-                big = alb_run_ff([*in_args, "-vf", lin_vf, *out_b, "-"], src=in_src, data=in_data, timeout=tmo)
-            if not big:
-                big = alb_run_ff([*in_args, "-vf", vf, *out_b, "-"], src=in_src, data=in_data, timeout=tmo)
+                big = alb_run_ff([*in_args, "-vf", lin_vf, *out_b, "-"], src=in_src, data=in_data, timeout=tmo, aid=aid)
+            if not big and (not aid or aid in alb_all()):
+                big = alb_run_ff([*in_args, "-vf", vf, *out_b, "-"], src=in_src, data=in_data, timeout=tmo, aid=aid)
     finally:
         if tf:
             try:
@@ -2593,18 +2644,23 @@ def alb_vmake(a, pid, m, kind):
     if kind == "v" and alb_ff_has("loudnorm"):         # 音量拉平（跟串流平台一樣 −16 LUFS）：先試，不行照原本的音量
         tries = [(h, 2 if s else 0, ln) for h, s, ln in tries[:1]] + tries
     for hdr, snd, lean in tries:                       # 轉不出來時退一步再試：不壓 HDR、不要聲音、少用幾條執行緒
-        ok, err = alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd if kind == "v" else 0, lean, m.get("dur", 4))
+        if a.get("id") and a["id"] not in alb_all():
+            return False
+        ok, err = alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd if kind == "v" else 0, lean or ALB_CPU <= 2, m.get("dur", 4))
         if ok:
             return True
+    if a.get("id") and a["id"] not in alb_all():
+        return False
     log(f"相簿影片轉不出來（{name}：{err[-160:] or '不明原因'}）")
     return False
 
 
 def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
     """真的叫 ffmpeg 轉一次；回 (成功, 錯誤訊息)"""
-    vf, tf = "scale='if(gt(iw,ih),min(1920,iw),-2)':'if(gt(iw,ih),-2,min(1920,ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2", None
+    edge = 1280 if ALB_CPU <= 1 else 1920              # 1 核主機維持 720p＋veryfast 避免超載，多核主機升級 1080p＋fast
+    vf, tf = f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2", None
     if hdr:                                            # HDR 影片：先縮小再自然滾降高光壓成 BT.709 SDR（避免泛灰與過豔）
-        vf = ("scale='if(gt(iw,ih),min(1920,iw),-2)':'if(gt(iw,ih),-2,min(1920,ih))',zscale=t=linear:npl=203,format=gbrpf32le,"
+        vf = (f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))',zscale=t=linear:npl=203,format=gbrpf32le,"
               "zscale=p=bt709,tonemap=hable:desat=1.5,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,pad=ceil(iw/2)*2:ceil(ih/2)*2")
     if alb_wm_bake(a):
         tf = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8")  # noqa: SIM115
@@ -2635,10 +2691,11 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
     ok, err = False, ""
     try:
         with open(os.devnull if mount else os.path.join(p, name), "rb") as fin:
-            r = subprocess.run(["nice", "-n", "17", *cmd, "-v", "error", "-nostdin", "-y", *args], stdin=fin, capture_output=True,
-                               timeout=max(300, dur * 6), preexec_fn=None if mount else alb_ff_pre())
-        err = r.stderr.decode("utf-8", "replace").strip().replace("\n", " ")
-        if r.returncode == 0:
+            rc, _, serr = alb_run_proc(["nice", "-n", "17", *cmd, "-v", "error", "-nostdin", "-y", *args],
+                                       aid=a.get("id"), stdin=fin, timeout=max(300, dur * 6),
+                                       preexec_fn=None if mount else alb_ff_pre())
+        err = serr.decode("utf-8", "replace").strip().replace("\n", " ")
+        if rc == 0 and (not a.get("id") or a["id"] in alb_all()):
             if mount:                                  # 容器裡做的：倒出來再刪掉
                 pr = subprocess.Popen(["docker", "exec", "-u", "1000", "vps-cloud", "cat", tmp], stdout=subprocess.PIPE)  # noqa: S607
                 try:
@@ -2752,17 +2809,21 @@ def alb_worker():
                             time.sleep(0.05)
                         with ALB_GEN:
                             ok = alb_make(a, pid, m)
-                        if not ok:
+                        if not ok and aid in alb_all():
                             alb_mark_bad(a, pid)
+                        if ALB_CPU <= 2:
+                            time.sleep(0.08)
                 for pid in idx.get("order", []):        # 以前做好的小圖：補算分數、指紋
                     if aid not in alb_all():
                         break
                     m = idx["ph"][pid]
                     if os.path.exists(alb_cfile(alb_ckey(a, pid, m), "s")):
                         alb_qa_make(a, pid, m)
-                if a.get("loc"):
+                if a.get("loc") and aid in alb_all():
                     hid = alb_hid(a)
                     for pid in idx.get("order", []):
+                        if aid not in alb_all():
+                            break
                         m = idx["ph"][pid]
                         if pid in hid or alb_up_who(m["n"]):
                             continue
@@ -2770,6 +2831,8 @@ def alb_worker():
                         if g:
                             alb_place(g[0], g[1], wait=True)
                     for day, g in alb_wx_days(a, idx).items():
+                        if aid not in alb_all():
+                            break
                         alb_wx(g[0], g[1], day, wait=True)
                 for pid in idx.get("order", []):        # 照片都好了再慢慢轉影片
                     if aid not in alb_all():

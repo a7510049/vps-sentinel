@@ -146,6 +146,12 @@ function brandSvg(x){
   const [vx, vy, vw, vh] = b[0].split(" ").map(Number), h = vw / vh > 2 ? 11 : 16;   // 字形標誌跟大寫字母一樣高、圖形標誌略高一點
   return `<i class="brd" aria-hidden="true"><svg viewBox="${b[0]}" width="${(h * vw / vh).toFixed(1)}" height="${h}"><path d="${b[1]}"/></svg></i>`;
 }
+function brandWide(x){
+  const mk = (x.mk || "").toLowerCase(), n = (ownGet(MKS, mk) || x.mk || "").toLowerCase().split(" ")[0], b = ownGet(BRAND, n);
+  if (!b) return false;
+  const [, , vw, vh] = b[0].split(" ").map(Number);
+  return vw / vh > 2.5;
+}
 /* 型號換成大家習慣叫的名字：松下 DC-S5M2X → LUMIX S5IIX、Sony ILCE-7M4 → α7 IV、Canon EOS R5…（標誌照舊放公司的） */
 const ROM = ["", "", "II", "III", "IV", "V", "VI", "VII", "VIII"];
 function series(x){
@@ -340,22 +346,43 @@ async function boot(){
   draw();
   if (D.prep || (D.loc && ALL.some(p => p.g && !p.p)) || ALL.some(p => p.vr === -1)) setTimeout(refresh, D.prep ? 4000 : 6000);
 }
-/* ── 首次轉檔進度膠囊（.prepb）：讓訪客清楚知道主機正在最佳化畫質，而非網路異常 ── */
+/* ── 首次轉檔無感進度：頂端 2px 極細光線，僅在訪客滑到尚未載好的照片格時低調輕聲提示 ── */
+function prepHint(){
+  const pr = D && D.prep, h = $(".preph");
+  if (!pr || pr[0] >= pr[1]) { if (h) { h.classList.add("off"); setTimeout(() => h.remove(), T.mid + 50); } return; }
+  let seen = false;
+  if (TAB === "photos") {
+    for (const t of document.querySelectorAll(".wall .ph.wt")) {
+      const r = t.getBoundingClientRect();
+      if (r.width && r.bottom > 40 && r.top < innerHeight - 40) { seen = true; break; }
+    }
+  }
+  if (!seen) { if (h) h.classList.add("off"); return; }
+  let el = h;
+  if (!el) {
+    el = document.createElement("div"); el.className = "preph off"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
+    el.innerHTML = `<i aria-hidden="true"></i><span class="num"></span>`;
+    document.body.appendChild(el);
+  }
+  el.querySelector("span").textContent = `相片正在準備高畫質 ${pr[0]}/${pr[1]}`;
+  requestAnimationFrame(() => el.classList.remove("off"));
+}
 function prepSync(){
   let el = $(".prepb");
   const pr = D && D.prep;
   if (!pr || pr[0] >= pr[1]) {
     if (el) { el.classList.add("off"); setTimeout(() => el.remove(), T.mid + 50); }
+    prepHint();
     return;
   }
   if (!el) {
-    el = document.createElement("div"); el.className = "prepb off"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
-    el.innerHTML = `<i class="spin" aria-hidden="true"></i><span class="num"></span><i class="pb" aria-hidden="true"><b></b></i>`;
+    el = document.createElement("div"); el.className = "prepb off"; el.setAttribute("aria-hidden", "true");
+    el.innerHTML = `<b></b>`;
     document.body.appendChild(el);
     requestAnimationFrame(() => el.classList.remove("off"));
   }
-  el.querySelector("span").textContent = `最佳化畫質中 ${pr[0]} / ${pr[1]}`;
-  el.querySelector(".pb b").style.transform = `scaleX(${Math.max(.04, Math.min(1, pr[0] / pr[1])).toFixed(3)})`;
+  el.querySelector("b").style.transform = `scaleX(${Math.max(.04, Math.min(1, pr[0] / pr[1])).toFixed(3)})`;
+  prepHint();
 }
 /* 跟主機說這台是什麼設備（主人「看過的設備」看得到型號、系統、瀏覽器、螢幕）：
    瀏覽器的識別字串只寫得出「安卓手機」「iPhone」，安卓的 Chrome、Edge 另外問得到型號；iPhone 照螢幕大小猜是哪一型 */
@@ -432,7 +459,7 @@ async function refresh(){                                  // 地名、首次轉
 }
 function gate(ic, title, form, sub, onReady){
   document.title = title;
-  $("#app").innerHTML = `<div class="gate"><div class="glow"></div><form class="card"><div class="ic">${I(ic)}</div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ""}${form || ""}</form></div>`;
+  $("#app").innerHTML = `<div class="gate"><div class="gorbs" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i></div><div class="gvf" aria-hidden="true"><i></i><i></i><i></i><i></i></div><form class="card"><div class="ic">${I(ic)}</div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ""}${form || ""}</form></div>`;
   const g = $(".gate");
   splGo(() => {
     if (!g || !g.isConnected) return;
@@ -1607,6 +1634,7 @@ function onScroll(){
     }
     scrubSync();
     if (barOn) { clearTimeout(barDate.t); barDate.t = setTimeout(barDate, 120); }
+    if (D && D.prep) prepHint();
   });
 }
 addEventListener("scroll", onScroll, {passive:true});
@@ -1920,8 +1948,10 @@ function gear(){
   if (box.hidden) { box.innerHTML = ""; return; }
   const n0 = cs[0][1];
   box.innerHTML = `<div class="mh"><b>器材</b><span class="num">${cs.length} 台相機${ls.length ? `・${lens.size} 顆鏡頭` : ""}</span></div>
-    <div class="gcams">${cs.slice(0, 6).map(([c, n]) => { const lz = [...(cl.get(c) || [])].sort((a, b) => b[1] - a[1]).slice(0, 6), bs = brandSvg(camX.get(c) || {});
-      return `<div class="gbox"><button class="gcam${GEAR === "c:" + c ? " on" : ""}" data-gear="c:${esc(c)}"><i class="gic${bs ? " brd" : ""}">${bs || I("cam")}</i><span class="gt2"><b>${esc(c)}</b><small class="num">${n} 張</small></span><span class="gbr"><i style="width:${(n / n0 * 100).toFixed(1)}%"></i></span></button>${lz.length ? `<div class="glz">${lz.map(([l, m]) => `<button class="glr${GEAR === "l:" + l ? " on" : ""}" data-gear="l:${esc(l)}">${I("lens")}<span>${esc(l)}</span><span class="gbr"><i style="width:${(m / n * 100).toFixed(1)}%"></i></span><small class="num">${m}</small></button>`).join("")}</div>` : ""}</div>`; }).join("")}</div>
+    <div class="gcams">${cs.slice(0, 6).map(([c, n]) => { const lz = [...(cl.get(c) || [])].sort((a, b) => b[1] - a[1]).slice(0, 6), x0 = camX.get(c) || {}, bs = brandSvg(x0), wide = bs && brandWide(x0), isPh = PHONES.test(x0.mk || "") || /^(asus|nokia|lenovo|meizu|lg)/i.test(x0.mk || "");
+      const mk = x0.mk ? (ownGet(MKS, x0.mk.toLowerCase()) || x0.mk.split(" ")[0]) : "";
+      const cLbl = wide && mk && c.toLowerCase().startsWith(mk.toLowerCase() + " ") ? c.slice(mk.length + 1) : c;
+      return `<div class="gbox"><button class="gcam${GEAR === "c:" + c ? " on" : ""}" data-gear="c:${esc(c)}"><i class="gic${bs && !wide ? " brd" : ""}">${bs && !wide ? bs : I(isPh ? "phone" : "cam")}</i><span class="gt2"><b${wide ? ' class="hasb"' : ""}>${wide ? bs : ""}<span>${esc(cLbl)}</span></b><small class="num">${n} 張</small></span><span class="gbr"><i style="width:${(n / n0 * 100).toFixed(1)}%"></i></span></button>${lz.length ? `<div class="glz">${lz.map(([l, m]) => `<button class="glr${GEAR === "l:" + l ? " on" : ""}" data-gear="l:${esc(l)}">${I("lens")}<span>${esc(l)}</span><span class="gbr"><i style="width:${(m / n * 100).toFixed(1)}%"></i></span><small class="num">${m}</small></button>`).join("")}</div>` : ""}</div>`; }).join("")}</div>
     ${gstat(nf >= 3 ? {k:"f", n:"焦段", l:FOCB.map(b => b[2]), c:fb, t:top ? `${top[0]} mm` : ""} : null, hb)}`;
   box.classList.toggle("one", cs.length < 2);                 // 只有一台相機：相機一條橫的，拍攝習慣在下面撐滿（大螢幕不會右邊一小塊、左邊空一大片）
 }
@@ -2223,7 +2253,7 @@ function openLb(i, from){
   const stage = $(".stage", el), track = $(".track", el), bg = $(".bg", el), inf = $(".inf", el), infs = $(".infs", el), cmp = $(".cmp", el) || document.createElement("div");
   const S = {el, i, z:{s:1, x:0, y:0}, info:false, busy:null, from:from && from.isConnected ? from : null, fi:i};
   LB = S; dockSync();
-  { const b = S.from && S.from.tagName === "IMG" ? S.from.closest(".hlc,.inp") : null; if (b && !b.closest(".lb")) S.ob = b; }   // 從精選卡片打開：看這張時空著的是那張卡片，照片牆的格子照常顯示
+  { const b = S.from && S.from.tagName === "IMG" ? S.from.closest(".hlc,.inp,.fmi") : null; if (b && !b.closest(".lb")) S.ob = b; }   // 從精選／跑馬燈卡片打開：看這張時空著的是那張卡片，照片牆的格子照常顯示
   const W = () => stage.clientWidth, H = () => stage.clientHeight;
   const mk = () => { const s = document.createElement("div"); s.className = "slide"; s.innerHTML = `<div class="zw"></div>`; track.appendChild(s); return s; };
   let sl = [mk(), mk(), mk()];                               // 上一張、這張、下一張
@@ -2649,7 +2679,7 @@ function openLb(i, from){
     /* 先一次讀完所有位置與樣式，再批次寫入與啟動動畫（避免收合第一格強制重排掉幀） */
     const to = S.i === S.fi ? S.o : tgt(tl) ? tl : S.o;
     const r = tgt(to);
-    const box = r && to ? (to.tagName === "IMG" ? to.closest(".ph,.hlc") : to) : null;
+    const box = r && to ? (to.tagName === "IMG" ? to.closest(".ph,.hlc,.fmi") : to) : null;
     const ovl = box ? [...box.querySelectorAll(".bdg,.hlc>i,.hlc>em"), ...(box.closest(".row.feat") && box.closest(".cov") ? [box.closest(".cov").querySelector(".dh")] : [])].filter(Boolean) : [];
     const bar = $(".bar.on"), br = box && box.classList.contains("ph") ? box.getBoundingClientRect() : null;
     const bq = bar && br ? bar.getBoundingClientRect().bottom - br.top : 0;
