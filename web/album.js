@@ -232,22 +232,39 @@ const mapDark = () => { const m = document.documentElement.dataset.mode; return 
 const lx = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z;
 const ly = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 2 ** z; };
 function tiles(el, cx, cy, z, W, H){
-  const hi = 1, Z = z, n = 2 ** Z, T = 256, dp = mapDark() ? "d/" : "";
-  const X = cx * hi, Y = cy * hi, w = W * hi, h0 = H * hi;
+  const Z = z, n = 2 ** Z, dp = mapDark() ? "d/" : "";
+  const ox = Math.round(cx - W / 2), oy = Math.round(cy - H / 2);
   let h = "";
-  for (let tx = Math.floor((X - w / 2) / 256); tx <= Math.floor((X + w / 2) / 256); tx++)
-    for (let ty = Math.floor((Y - h0 / 2) / 256); ty <= Math.floor((Y + h0 / 2) / 256); ty++) {
+  for (let tx = Math.floor((cx - W / 2) / 256); tx <= Math.floor((cx + W / 2) / 256); tx++)
+    for (let ty = Math.floor((cy - H / 2) / 256); ty <= Math.floor((cy + H / 2) / 256); ty++) {
       if (ty < 0 || ty >= n) continue;
       const x = ((tx % n) + n) % n;
-      h += `<img class="tl" alt="" draggable="false" style="left:${(tx * 256 - X + w / 2) / hi}px;top:${(ty * 256 - Y + h0 / 2) / hi}px;width:${T}px;height:${T}px" src="${BASE}/t/${dp}${Z}/${x}/${ty}">`;
+      h += `<img class="tl" alt="" draggable="false" style="left:${tx * 256 - ox}px;top:${ty * 256 - oy}px;width:257px;height:257px" src="${BASE}/t/${dp}${Z}/${x}/${ty}">`;
     }
   el.insertAdjacentHTML("afterbegin", h);
-  let wait = 0;                                               // 圖塊還沒到：底下一道光掃過（.tld），到齊就停
-  const done = () => { if (--wait <= 0) el.classList.remove("tld"); };
-  el.querySelectorAll(".tl:not(.ok)").forEach(t => { if (t.complete && t.naturalWidth) return t.classList.add("ok");
-    wait++; t.addEventListener("load", () => { t.classList.add("ok"); done(); }, {once:true}); t.addEventListener("error", () => { t.remove(); done(); }, {once:true}); });
-  const cs = wait && anim() && getComputedStyle(el);
-  if (cs && cs.position !== "static" && /hidden|clip/.test(cs.overflow)) el.classList.add("tld");
+  const ts = [...el.querySelectorAll(".tl:not(.ok)")], ready = [];
+  let wait = 0, shown = false, ft = 0;
+  const flush = () => {
+    if (shown) return; shown = true; clearTimeout(ft);
+    ready.forEach(t => { if (t.isConnected) t.classList.add("ok"); });
+    if (wait <= 0) el.classList.remove("tld");
+  };
+  const done = t => {
+    if (t) { if (shown) t.classList.add("ok"); else ready.push(t); }
+    if (--wait <= 0) { flush(); el.classList.remove("tld"); }
+  };
+  ts.forEach(t => {
+    if (t.complete && t.naturalWidth) return ready.push(t);
+    wait++;
+    t.addEventListener("load", () => done(t), {once:true});
+    t.addEventListener("error", () => { t.remove(); done(); }, {once:true});
+  });
+  if (!wait) flush();
+  else {
+    ft = setTimeout(flush, 420);                               // 等整批到齊再同步淡入（最多等 420ms，避免單格卡住整張地圖）
+    const cs = anim() && getComputedStyle(el);
+    if (cs && cs.position !== "static" && /hidden|clip/.test(cs.overflow)) el.classList.add("tld");
+  }
 }
 
 /* ═════════ 開場動畫：一疊照片攤開（album.css 的 #spl），封面好了就像光圈打開一樣露出來 ═════════
@@ -894,7 +911,7 @@ function srchOpen(trigger){
 let STIO = null;
 function stats(){
   const box = $(".stats"); if (!box) return;
-  const days = new Set(), pl = new Set(), ct = new Set(), cc = new Set(), PS = PH.filter(p => !p.o);   // 截圖、網路圖片不算
+  const days = new Set(), pl = new Set(), ct = new Set(), cc = new Set(), PS = ALL.filter(p => !p.u && !p.o);   // 總覽永遠顯示整本相簿，不隨鏡頭／篩選變動
   PS.forEach(p => { const d = pd(p.x.dt); if (d) days.add(d.k); if (p.p) { pl.add(p.p.n); if (cityKey(p)) ct.add(cityKey(p)); if (p.p.cc) cc.add(p.p.cc); } });
   const many = ct.size > 1;
   const v = PS.filter(isVid).length;
@@ -2318,7 +2335,7 @@ function openLb(i, from){
   const isc = () => PHONE() ? infs : inf;                    // 照片資訊真正在捲的是哪一個
   const REST = () => Math.max(0, inf.offsetTop - (el.clientHeight * .38 - infs.getBoundingClientRect().top + el.getBoundingClientRect().top));
   const ZMAX = 6;
-  function setZoom(s, x, y){ if (s > 1.2 && (!S.z || S.z.s <= 1.2)) xlSoon(); S.z = {s, x, y}; cur().style.transform = s === 1 && !x && !y ? "" : `translate(${x}px,${y}px) scale(${s})`; }
+  function setZoom(s, x, y){ if (s > 1.2 && (!S.z || S.z.s <= 1.2)) xlSoon(); S.z = {s, x, y}; el.classList.toggle("zm", s > 1.02); cur().style.transform = s === 1 && !x && !y ? "" : `translate(${x}px,${y}px) scale(${s})`; }
   const vid = () => cur().querySelector("video");
   function stopAll(){ el.querySelectorAll("video").forEach(v => { if (!v.paused) v.pause(); v.closest(".zw").classList.remove("playing", "moving"); }); }
   function vSync(){                                          // 影片的播放鈕、進度條
