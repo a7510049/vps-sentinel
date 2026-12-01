@@ -1134,9 +1134,10 @@ function dockSync(){
 }
 function dockSlide(nav, prev, next){
   if (!nav || !prev || !next || prev === next || !anim()) return;
-  if (!prev.offsetWidth || !next.offsetWidth) return;
-  let pill = nav.querySelector(":scope > .slide");
   let x0 = prev.offsetLeft, w0 = prev.offsetWidth;
+  const x1 = next.offsetLeft, w1 = next.offsetWidth;
+  if (!w0 || !w1) return;
+  let pill = nav.querySelector(":scope > .slide");
   if (pill) {
     const nr = nav.getBoundingClientRect(), pr = pill.getBoundingClientRect();
     x0 = pr.left - nr.left - nav.clientLeft; w0 = pr.width;
@@ -1144,9 +1145,10 @@ function dockSlide(nav, prev, next){
   } else {
     pill = document.createElement("i"); pill.className = "slide"; pill.setAttribute("aria-hidden", "true"); nav.prepend(pill);
   }
-  const x1 = next.offsetLeft, w1 = next.offsetWidth, tk = ++DOCK_TK;
+  const tk = ++DOCK_TK;
+  pill.style.width = w1 + "px";
   nav.classList.add("sliding");
-  const an = pill.animate([{transform:`translate3d(${x0.toFixed(1)}px,0,0)`, width:`${w0.toFixed(1)}px`}, {transform:`translate3d(${x1.toFixed(1)}px,0,0)`, width:`${w1.toFixed(1)}px`}],
+  const an = pill.animate([{transform:`translate3d(${x0}px,0,0) scaleX(${w0 / w1})`}, {transform:`translate3d(${x1}px,0,0) scaleX(1)`}],
     {duration:320, easing:"cubic-bezier(.22,1,.36,1)"});
   an.onfinish = () => { if (tk !== DOCK_TK) return; nav.classList.remove("sliding"); pill.remove(); };
 }
@@ -1187,11 +1189,13 @@ function tabSet(id, silent){
     pane.animate([{opacity:0, transform:"translate3d(0,8px,0)"}, {opacity:1, transform:"translate3d(0,0,0)"}], {duration:260, easing:DEC});
   }
   if (id === "map") { const ms = $(".msec"); if (ms) ms.hidden = msHide(); requestAnimationFrame(() => bigMap()); }
-  else if (id === "gear") { gear(); requestAnimationFrame(() => { stFit(); }); }
+  else if (id === "gear") {
+    if ($(".gear")?.hidden) gear();  // 開場後的延遲更新還沒執行時，先顯示器材。
+    requestAnimationFrame(stFit);
+  }
   else if (id === "photos") { requestAnimationFrame(() => { layout(); smapWatch(); onScroll(); }); }
   else if (id === "talk") { gbook(); }
   onScroll();
-  scrubSync();
 }
 /* 朋友放的：每個人一個分頁，不跟主人的照片混在一起 */
 function whoBar(){
@@ -3104,14 +3108,19 @@ function selOn(i){
   SEL.on = true; SEL.s.clear();
   document.documentElement.classList.add("selm");
   if (i != null) { selFlip(i); if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) {} }
-  selBar(); history.pushState({sel:1}, "");
+  else selBar();
+  history.pushState({sel:1}, "");
 }
 function selOff(){
   if (!SEL.on) return;
-  SEL.on = false; SEL.s.clear();
+  SEL.on = false;
+  selClear();
   document.documentElement.classList.remove("selm");
-  TILES.forEach(t => t.classList.remove("on"));
   selBar();
+}
+function selClear(){
+  SEL.s.forEach(i => TILES[i]?.classList.remove("on"));
+  SEL.s.clear();
 }
 function selFlip(i){
   if (SEL.s.has(i)) SEL.s.delete(i);
@@ -3129,9 +3138,17 @@ function selBar(){
     b.addEventListener("click", e => {
       if (e.target.closest("[data-selx]")) return popBack();
       if (e.target.closest("[data-selall]")) {
-        const all = SEL.s.size === Math.min(ALBMAX, PH.length);
-        SEL.s.clear(); if (!all) PH.slice(0, ALBMAX).forEach((_, k) => SEL.s.add(k));
-        TILES.forEach((t, k) => t.classList.toggle("on", SEL.s.has(k)));
+        const limit = Math.min(ALBMAX, PH.length);
+        if (SEL.s.size === limit) selClear();
+        else {
+          // 已經選中的格子只在超出全選範圍時取消。
+          SEL.s.forEach(i => { if (i >= limit) { TILES[i].classList.remove("on"); SEL.s.delete(i); } });
+          for (let i = 0; i < limit; i++) {
+            if (SEL.s.has(i)) continue;
+            SEL.s.add(i);
+            TILES[i].classList.add("on");
+          }
+        }
         return selBar();
       }
       const db = e.target.closest("[data-seldl]");
@@ -3150,6 +3167,7 @@ function selBar(){
   }
   const n = SEL.s.size;
   b.classList.toggle("on", SEL.on);
+  b.inert = !SEL.on;
   b.querySelector("b").textContent = n ? `已選 ${n} 個` : "點照片來選";
   b.querySelector("[data-selall]").textContent = n && n === Math.min(ALBMAX, PH.length) ? "全不選" : "全選";
   b.querySelector("[data-seldl]").disabled = !n;

@@ -344,10 +344,6 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .eyebrow::before,.eyebrow::after{content:"";width:clamp(20px,6vw,56px);height:1px;background:currentColor;opacity:.6}
 .hcap h1{font-family:var(--serif);font-weight:600;letter-spacing:.06em;line-height:1.12;font-size:clamp(38px,9vw,104px);color:#fff;text-shadow:0 2px 30px rgba(0,0,0,.35)}
 .hmeta{justify-content:center;margin-top:26px}
-.hero .chip{background:rgba(255,255,255,.14);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.26);-webkit-backdrop-filter:none;backdrop-filter:none}
-.hero .chip svg{color:rgba(255,255,255,.85)}
-.hero .chip.go{background:#fff;color:#111;box-shadow:none}
-.hero .chip.go svg{color:#111}
 .cue{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));z-index:1;width:44px;height:56px;margin-left:-22px;display:grid;place-items:center;opacity:0;animation:up var(--t-slow) var(--dec) .5s forwards}
 .cue i{position:relative;width:1px;height:38px;background:rgba(255,255,255,.3);overflow:hidden}
 .cue i::after{content:"";position:absolute;left:0;top:0;width:1px;height:40%;background:#fff;animation:fall 2.2s var(--ease) infinite}
@@ -355,10 +351,6 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 @media (prefers-color-scheme:light){
   .eyebrow{color:var(--tx2);text-shadow:none}
   .hcap h1{color:var(--tx);text-shadow:0 1px 24px color-mix(in oklab,var(--bg) 60%,transparent)}
-  .hero .chip{background:var(--glass);color:var(--tx);box-shadow:inset 0 0 0 1px var(--line)}
-  .hero .chip svg{color:var(--tx2)}
-  .hero .chip.go{background:var(--tx);color:var(--bg)}
-  .hero .chip.go svg{color:var(--bg)}
   .cue i{background:color-mix(in oklab,var(--tx) 25%,transparent)}
   .cue i::after{background:var(--tx)}
 }
@@ -620,7 +612,7 @@ html,body{touch-action:pan-x pan-y}
 .ph.on .hi,.ph.on .lq{transform:scale(.86);border-radius:var(--r-xs)}
 .selm .bdg{opacity:0;transition:opacity var(--t-fast) var(--ease)}
 .selb{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));z-index:var(--z-bar);display:flex;align-items:center;gap:6px;padding:6px;border-radius:var(--r-pill);
-  background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.7);backdrop-filter:blur(22px) saturate(1.7);box-shadow:var(--sh-pop),var(--hl);
+  background:var(--glass);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);box-shadow:var(--sh-dock);
   max-width:calc(100% - var(--pad) * 2);transform:translate(-50%,calc(100% + 40px));transition:transform var(--t-mid) var(--ease)}
 .selb.on{transform:translate(-50%,0);transition:transform var(--sp)}
 .selb b{padding:0 8px 0 2px;font-size:var(--fs-m);font-weight:700;white-space:nowrap;min-width:6.5em}
@@ -628,7 +620,7 @@ html,body{touch-action:pan-x pan-y}
 .selb .sx svg{width:20px;height:20px}
 .selb .chip{flex:none;-webkit-backdrop-filter:none;backdrop-filter:none;white-space:nowrap;transition:opacity var(--t-fast) var(--ease),transform var(--sp-fast)}
 .selb .chip:active{transform:scale(.95)}
-.selb .chip:disabled{opacity:.4}
+.selb .chip:disabled{background:var(--s2);color:var(--tx3);opacity:1}
 .selb .chip.busy{pointer-events:none}
 .selb .chip .spin{width:16px;height:16px;border-width:2px;border-color:color-mix(in oklab,currentColor 30%,transparent);border-top-color:currentColor}
 .selm .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
@@ -684,10 +676,8 @@ html,body{touch-action:pan-x pan-y}
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hero::before{mix-blend-mode:normal;opacity:.66}}
 
 /* 主要的鈕：漸層底 */
-.chip.go,.hero .chip.go,.bar .chip.go{position:relative;overflow:hidden;background:var(--grad);color:var(--on-g);box-shadow:var(--glow)}
-.chip.go svg,.hero .chip.go svg{color:var(--on-g)}
-@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hero .chip.go{background:var(--grad);color:var(--on-g)}
-  :root:not([data-mode="dark"]) .hero .chip.go svg{color:var(--on-g)}}
+.chip.go,.bar .chip.go{position:relative;overflow:hidden;background:var(--grad);color:var(--on-g);box-shadow:var(--glow)}
+.chip.go svg{color:var(--on-g)}
 .btn,.card .btn,.csend{background:var(--grad);color:var(--on-g);box-shadow:var(--glow)}
 
 /* 誰放的分頁：選到的是漸層 */
@@ -718,7 +708,6 @@ html,body{touch-action:pan-x pan-y}
 .route .rt{stroke:var(--g2)}
 .route .rdot{stroke:var(--g2);filter:drop-shadow(0 0 6px var(--g2))}
 .mk i{background:var(--grad);color:var(--on-g)}
-.ph.on .ck{background:var(--grad);border-color:#fff;color:var(--on-g)}
 .ubar i{background:var(--grad)}
 .syp b{background:var(--grad)}
 .ph:focus-visible{outline-color:var(--g2)}
@@ -972,7 +961,7 @@ html,body{touch-action:pan-x pan-y}
 /* 照片慢慢顯影：從淡淡、稍微放大慢慢變清楚（只動合成層屬性，捲動不掉幀） */
 .ph .hi:not(.ok){transform:scale(1.05)}
 .ph .hi.ok{transition:opacity var(--t-slow) var(--ease),transform .9s var(--dec)}
-.selm .ph .hi,.selm .ph .lq{transition:opacity var(--t-mid) var(--ease),transform var(--sp-fast),border-radius var(--t-fast) var(--ease)}
+.selm .ph .hi,.selm .ph .lq{transition:opacity var(--t-mid) var(--ease),transform var(--sp-fast)}
 
 /* 看大圖：後面透出這張照片的顏色 */
 .lb .bg{overflow:hidden;isolation:isolate}
@@ -1625,14 +1614,8 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   }
 }
 
-/* 封面：保留下方內容邊緣暗示，膠囊按鈕升級液態毛玻璃 */
-.hero{height:min(86svh,740px)}
-@media (min-width:900px){.hero{height:min(92svh,880px)}}
-.hero .chip{background-color:rgba(255,255,255,.14);background-image:linear-gradient(155deg,rgba(255,255,255,.22),rgba(255,255,255,.04) 48%,rgba(255,255,255,.1));border:1px solid rgba(255,255,255,.26);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.36),inset 0 -1px 0 rgba(255,255,255,.08),0 8px 24px -10px rgba(0,0,0,.45);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float)}
-.hero .chip.go,.bar .chip.go{background:var(--p);background-image:linear-gradient(180deg,rgba(255,255,255,.22),transparent 55%);border:0;
+.bar .chip.go{background:var(--p);background-image:linear-gradient(180deg,rgba(255,255,255,.22),transparent 55%);border:0;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.36),0 8px 24px -8px color-mix(in oklab,var(--p) 62%,transparent)}
-@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hero .chip{background-color:var(--glass);border:1px solid var(--glass-b);box-shadow:var(--sh-card)}}
 
 /* 頂部標題列：手機與電腦皆為懸浮圓角膠囊，四周留白、搭配頂部漸層安全霧 */
 .bar{top:calc(env(safe-area-inset-top) + 8px);left:12px;right:12px;padding:7px 8px 7px 16px;border-radius:var(--r-pill);
@@ -1655,7 +1638,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   background:var(--glass);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);box-shadow:var(--sh-dock);
   transition:transform var(--t-mid) var(--dec),opacity var(--t-mid) var(--ease)}
 .adock[hidden]{display:none}
-.adock>.slide{position:absolute;left:0;top:5px;bottom:5px;border-radius:var(--r-pill);background:var(--pill-bg);pointer-events:none;z-index:0;will-change:transform,width}
+.adock>.slide{position:absolute;left:0;top:5px;bottom:5px;border-radius:var(--r-pill);background:var(--pill-bg);pointer-events:none;z-index:0;transform-origin:left center;will-change:transform}
 .adock>button{position:relative;z-index:1;height:44px;padding:0 16px;border-radius:var(--r-pill);display:inline-flex;align-items:center;gap:7px;font-size:var(--fs-s);font-weight:650;color:var(--tx2);white-space:nowrap;transition:color var(--t-fast) var(--ease)}
 .adock>button::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--pill-bg);opacity:0;z-index:-1}
 .adock>button.on{color:var(--tx)}
@@ -1705,7 +1688,7 @@ html.has-dock .toast{bottom:calc(82px + env(safe-area-inset-bottom))}
 
 /* 內容卡片與浮動面板 */
 .sh{background-color:var(--glass-modal);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);border:1px solid var(--glass-b);box-shadow:var(--sh-float)}
-.mback,.smc,.selb,.upb,.rplay{background-color:var(--glass);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);border:1px solid var(--glass-b);box-shadow:var(--sh-float)}
+.mback,.smc,.upb,.rplay{background-color:var(--glass);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);border:1px solid var(--glass-b);box-shadow:var(--sh-float)}
 
 /* 連拍疊：收合狀態加上細微堆疊層次感，一眼辨識是一疊照片 */
 .ph.stkc{box-shadow:0 -2px 0 -1px color-mix(in oklab,var(--tx) 28%,transparent),0 -5px 0 -3px color-mix(in oklab,var(--tx) 14%,transparent)}
@@ -1785,7 +1768,7 @@ html.dock-off .prepb{opacity:0;transform:translate3d(-50%,-18px,0)}
 html.bar-on .prepb{top:calc(70px + env(safe-area-inset-top))}
 @media (min-width:900px){html.bar-on .prepb{top:calc(74px + env(safe-area-inset-top))}}
 
-/* ── Apple 編輯風格開屏首頁：照片為主角、無彩光干擾、左對齊階層、純白主鈕＋液態玻璃圓鈕 ── */
+/* ── Apple 編輯風格開屏首頁：照片為主角、無彩光干擾、左對齊階層、純白主鈕與霧面工具鈕 ── */
 .hero{height:min(78svh,680px);min-height:400px}
 @media (min-width:900px){.hero{height:min(86svh,820px)}}
 .hero::before{display:none}
@@ -1805,19 +1788,10 @@ html.bar-on .prepb{top:calc(70px + env(safe-area-inset-top))}
 .hero .hmeta{justify-content:flex-start;flex-wrap:nowrap;align-items:center;gap:10px;margin-top:20px;animation:none;
   opacity:0;transform:translate3d(0,14px,0);transition:opacity .52s var(--dec) .18s,transform .52s var(--dec) .18s}
 .hero.rdy .hsub,.hero.rdy .hcap h1,.hero.rdy .hmeta{opacity:1;transform:translate3d(0,0,0)}
-.hero .chip{height:44px;padding:0 18px;color:#fff;background-color:rgba(255,255,255,.15);background-image:linear-gradient(155deg,rgba(255,255,255,.24),rgba(255,255,255,.04) 48%,rgba(255,255,255,.1));
-  border:1px solid rgba(255,255,255,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 -1px 0 rgba(255,255,255,.1),0 10px 28px -10px rgba(0,0,0,.5);
-  -webkit-backdrop-filter:blur(22px) saturate(190%);backdrop-filter:blur(22px) saturate(190%)}
-.hero .chip svg{width:17px;height:17px;color:#fff}
-.hero .chip.go{padding:0 22px;background:#fff;background-image:linear-gradient(180deg,#fff,#f2f3f7);color:#111;border:0;
-  box-shadow:0 12px 30px -10px rgba(0,0,0,.52),inset 0 1px 0 #fff}
-.hero .chip.go svg{color:#111}
-@media (prefers-color-scheme:light){
-  :root:not([data-mode="dark"]) .hero .chip{background-color:rgba(255,255,255,.2);background-image:linear-gradient(155deg,rgba(255,255,255,.3),rgba(255,255,255,.06) 48%,rgba(255,255,255,.14));color:#fff;border:1px solid rgba(255,255,255,.36);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 26px -10px rgba(0,0,0,.4)}
-  :root:not([data-mode="dark"]) .hero .chip svg{color:#fff}
-  :root:not([data-mode="dark"]) .hero .chip.go{background:#fff;background-image:linear-gradient(180deg,#fff,#f2f3f7);color:#111;border:0;box-shadow:0 12px 30px -10px rgba(0,0,0,.42)}
-  :root:not([data-mode="dark"]) .hero .chip.go svg{color:#111}
-}
+.hero .chip{height:44px;padding:0 18px;background:var(--glass);color:var(--tx);box-shadow:var(--sh-dock);
+  -webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float)}
+.hero .chip svg{width:17px;height:17px;color:currentColor}
+.hero .chip.go{padding:0 22px;background:#fff;color:#111;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 @media (max-width:699px){
   .hero .chip.ic{width:44px;padding:0;justify-content:center}
   .hero .chip.ic span{display:none}
@@ -1898,7 +1872,16 @@ html.bar-on .prepb{top:calc(70px + env(safe-area-inset-top))}
 .toast.ok svg{color:var(--g2,var(--p));stroke-width:2.6}
 .sbl{background-color:color-mix(in oklab,var(--s1) 94%,transparent);border:1px solid var(--glass-b);box-shadow:var(--sh-float)}
 .selb.on{transition:transform .46s var(--dec) .09s}
-.selb .chip:not(.go){background:var(--glass-sub);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.selb .chip:not(:disabled){background:var(--glass-sub)}
+.selb .chip.go{box-shadow:none}
+.selb .chip.go:not(:disabled){background:var(--p);color:var(--on-p)}
+.selb .chip.go svg{color:currentColor}
+@media (hover:hover){.selb .chip:disabled:hover{filter:none}}
+@media (max-width:360px){
+  .selb{gap:4px}
+  .selb b{min-width:0;padding-right:2px}
+  .selb .chip{padding:0 10px}
+}
 
 @media (prefers-reduced-transparency:reduce){
   :root{--glass-field:var(--s2)}
