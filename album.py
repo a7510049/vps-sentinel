@@ -3057,9 +3057,9 @@ def alb_wx(lat, lon, day, wait=False):
 
 # ── 朋友那邊：網頁、照片清單、圖、下載 ──
 ALB_TILE_DIR = os.path.join(DATA_DIR, "album-tiles")             # 地圖圖塊（不備份，重抓得到）
-ALB_TILE_URL = os.environ.get("SENTINEL_ALB_TILE") or "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png"
+ALB_TILE_URL = os.environ.get("SENTINEL_ALB_TILE") or "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
 ALB_TILE_DARK_URL = os.environ.get("SENTINEL_ALB_TILE_DARK") or (
-    os.environ.get("SENTINEL_ALB_TILE") or "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png"
+    os.environ.get("SENTINEL_ALB_TILE") or "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
 )
 ALB_TILE_DAYS = 30
 ALB_TILE_GATE = threading.BoundedSemaphore(4)
@@ -3092,11 +3092,11 @@ def alb_tile_ok(a, z, x, y):
 
 
 def alb_tile(z, x, y, dark=False):
-    """CARTO 高解析度地圖圖塊（淺色 Voyager／深色 Dark Matter，存起來重複用）"""
+    """Esri 質感灰階／深色地圖圖塊（免金鑰，存起來重複用）"""
     if not (0 <= z <= 19 and x < 2 ** z and y < 2 ** z):
         return None
-    sub = "d" if dark else "l"
-    fn = os.path.join(ALB_TILE_DIR, sub, str(z), str(x), f"{y}.png")
+    sub = "ed" if dark else "el"
+    fn = os.path.join(ALB_TILE_DIR, sub, str(z), str(x), f"{y}.img")
     try:
         st = os.stat(fn)
         if time.time() - st.st_mtime < ALB_TILE_DAYS * 86400:
@@ -3111,8 +3111,8 @@ def alb_tile(z, x, y, dark=False):
             req = urllib.request.Request(url, headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
             with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310
                 b = r.read(2 << 20)
-        if not b.startswith(b"\x89PNG"):
-            raise ValueError("not png")
+        if not (b.startswith(b"\x89PNG") or b.startswith(b"\xff\xd8\xff")):
+            raise ValueError("not image")
         tdir = os.path.dirname(fn)
         os.makedirs(tdir, mode=0o700, exist_ok=True)
         tmp = f"{fn}.{secrets.token_hex(4)}.tmp"
@@ -3626,7 +3626,7 @@ def alb_http(h, method):
         if not b:
             return h.send(404, '{"error":"找不到"}') or True
         h.send_response(200)
-        h.send_header("Content-Type", "image/png")
+        h.send_header("Content-Type", "image/jpeg" if b.startswith(b"\xff\xd8\xff") else "image/png")
         h.send_header("Content-Length", str(len(b)))
         h.send_header("Cache-Control", "private, max-age=604800")
         h.send_header("X-Content-Type-Options", "nosniff")

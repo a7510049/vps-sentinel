@@ -535,7 +535,7 @@ function sections(){
   const w = $(".wall"); w.dataset.z = ZL;
   w.innerHTML = GROUPS.map((g, gi) => `<section class="day" data-g="${gi}">${g.c != null ? `<div class="dh hue" data-k="${g.k}"><b>${hueDot(g.c)}${HUEN(g.c)}</b><span class="num">${g.list.length} 張</span></div>` : g.o ? `<div class="dh oth" data-k="o"><b>其他圖片</b><span>截圖、沒有拍攝資訊的<em class="dc num">${g.list.length} 張</em></span></div>` : g.k && g.d ? g.m
     ? `<div class="dh" data-k="m${g.k}"><b>${g.d.y}年${g.d.mo}月</b><span class="num">${g.list.length} 張</span></div>`
-    : `<div class="dh" data-day="${g.k}" data-k="d${g.k}"><b>${fday(g.d, YR)}${wxTag(g.k)}</b>${((pl, sm) => `<span>${pl ? `${I("pin")}${esc(sm ? pl.split("・")[0] : pl)}` : ""}<em class="dc num">${g.list.length} 張</em></span>${sm ? `<i class="dsum">${sumWrap(sm)}</i>` : ""}`)(dayPlaces(g.k, g.list), daySum(g.k, g.list))}${g.list.length > 1 ? `<button class="dct" data-dplay="${g.k}" aria-label="播放這天" title="播放這天">${I("play")}</button>` : ""}</div>` : ""}<div class="rows"></div></section>`).join("");
+    : `<div class="dh" data-day="${g.k}" data-k="d${g.k}"><b>${fday(g.d, YR)}${wxTag(g.k)}</b>${((pl, sm) => `<span>${pl ? `${I("pin")}${esc(sm ? pl.split("・")[0] : pl)}` : ""}<em class="dc num">${g.list.length} 張</em></span>${sm ? `<i class="dsum">${sumWrap(sm)}</i>` : ""}`)(dayPlaces(g.k, g.list), daySum(g.k, g.list))}</div>` : ""}<div class="rows"></div></section>`).join("");
 }
 const HUEN = c => c < COLS.length ? COLS[c][0] + "色" : ["淡色", "黑白", "其他"][c - COLS.length];
 const hueDot = c => c < COLS.length ? `<i class="cdot" style="background:${COLS[c][2]}"></i>` : `<i class="cdot ${["mu", "bw", "mu"][c - COLS.length]}"></i>`;
@@ -1066,7 +1066,7 @@ function finCol(){
   while (seq.length < 10) seq.push(...pick);                     // 張數少時重複補滿，大螢幕也能無縫循環
   const row = (dup) => seq.map(p => `<button class="fmi" data-hl="${esc(p.i)}" style="--ar:${Math.max(.68, Math.min(1.6, p.w / p.h)).toFixed(3)}"${dup ? ` aria-hidden="true" tabindex="-1"` : ` aria-label="查看照片"`}><img alt="" loading="lazy" draggable="false" src="${src(p, "s")}"></button>`).join("");
   const dur = Math.max(26, Math.round(seq.length * 3.4));
-  return `<div class="fmarq" style="--md:${dur}s"><div class="fmtr">${row(0)}${row(1)}</div><button class="fmplay" data-ss aria-label="播放回憶" title="播放回憶">${I("play")}</button></div>`;
+  return `<div class="fmarq" style="--md:${dur}s"><div class="fmtr">${row(0)}${row(1)}</div></div>`;
 }
 function finMarq(){
   if (FINIO) { FINIO.disconnect(); FINIO = null; }
@@ -1943,7 +1943,7 @@ function bigMap(){
   if (pts.length === 1) z = byCity ? 10 : 13;
   const xs = pts.map(([p]) => lx(p.g[1], z)), ys = pts.map(([p]) => ly(p.g[0], z));
   const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
-  el.innerHTML = `<span class="attr">© OpenStreetMap · © CARTO</span>`;
+  el.innerHTML = `<span class="attr">© Esri</span>`;
   el.classList.toggle("bycity", byCity);
   tiles(el, cx, cy, z, W, H);
   if (byCity) {
