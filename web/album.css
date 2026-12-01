@@ -80,7 +80,7 @@ button.chip:active,a.chip:active{transform:scale(.95)}
   opacity:0;transform:translate3d(0,10px,0) scale(.985);transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--dec)}
 @media (min-width:700px){.ph{border-radius:var(--r-sm)}}
 .ph.in{opacity:1;transform:none}
-.ph:has(>.hi.ok){background:transparent}
+.ph.ld{background:transparent}
 .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;user-select:none;-webkit-user-drag:none}
 .ph .lq{filter:blur(12px);transform:scale(1.12)}
 .ph .hi{opacity:0;transition:opacity var(--t-mid) var(--ease),transform .48s var(--dec)}
@@ -591,8 +591,10 @@ html,body{touch-action:pan-x pan-y}
 
 /* 每一章：極淡中性細線，讓視覺焦點留在照片上 */
 .dh,.mh{border-bottom:0;background:linear-gradient(90deg,var(--line),var(--line) 65%,transparent) left bottom/100% 1px no-repeat}
-@supports (animation-timeline:view()){
-  .dh b,.dh span,.dh .dsum{animation:chb linear both;animation-timeline:view();animation-range:entry 0% entry 45%}
+@media (hover:hover) and (pointer:fine){
+  @supports (animation-timeline:view()){
+    .dh b,.dh span,.dh .dsum{animation:chb linear both;animation-timeline:view();animation-range:entry 0% entry 45%}
+  }
 }
 @keyframes chb{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
 
@@ -648,9 +650,11 @@ html,body{touch-action:pan-x pan-y}
 .fcol i svg{width:22px;height:22px}
 @media (hover:hover){.fcol:hover span:nth-child(1){rotate:-16deg;translate:-26% 2%}.fcol:hover span:nth-child(2){rotate:14deg;translate:26% 0}}
 .fcol:active i{transform:scale(.92)}
-@supports (animation-timeline:view()){
-  .fcol span{animation:fan linear both;animation-timeline:view();animation-range:entry 10% entry 90%}
-  @keyframes fan{from{rotate:0deg;translate:0 20%;opacity:0}}
+@media (hover:hover) and (pointer:fine){
+  @supports (animation-timeline:view()){
+    .fcol span{animation:fan linear both;animation-timeline:view();animation-range:entry 10% entry 90%}
+    @keyframes fan{from{rotate:0deg;translate:0 20%;opacity:0}}
+  }
 }
 .foot:has(.fcol)::before{display:none}
 @media (min-width:900px){.stats{grid-template-columns:repeat(auto-fit,minmax(150px,200px))}}
@@ -803,26 +807,26 @@ html,body{touch-action:pan-x pan-y}
 @media (min-width:900px){.stats,.stats:is(*){grid-template-columns:none;grid-auto-columns:minmax(0,1fr)}}
 
 
-/* 每天一張大圖開章：這天第一張橫的放整排，日期、地點疊在上面，捲動時照片慢一點（視差） */
+/* 每天一張大圖開章：這天第一張橫的放整排，日期、地點疊在上面，電腦版捲動時照片慢一點（視差） */
 .day.cov{position:relative}
 .day.cov .dh{position:absolute;left:0;right:0;top:0;height:var(--fh);margin:0;padding:clamp(18px,3.2vw,40px);z-index:2;pointer-events:none;align-content:end;
-  border-radius:var(--r-sm);clip-path:inset(0 round var(--r-sm));overflow:hidden;color:#fff;--a:calc(.44 + var(--cs,.5) * .28);
+  border-radius:var(--r-sm);overflow:hidden;color:#fff;--a:calc(.44 + var(--cs,.5) * .28);
   background:linear-gradient(180deg,transparent 14%,rgba(0,0,0,calc(var(--a) * .48)) 52%,rgba(0,0,0,var(--a)) 100%),linear-gradient(90deg,rgba(0,0,0,calc(var(--a) * .38)),transparent 70%)}
 .day.cov .dh b,.day.cov .dh span,.day.cov .dh .dsum{animation:none}
-@media (min-width:700px){.day.cov .dh{border-radius:var(--r-md);clip-path:inset(0 round var(--r-md))}}
+@media (min-width:700px){.day.cov .dh{border-radius:var(--r-md)}}
 .day.cov .dh b{color:#fff;font-size:clamp(24px,3.8vw,44px);text-shadow:0 1px 3px rgba(0,0,0,.35),0 2px 18px rgba(0,0,0,.4)}
 .day.cov .dh span{color:rgba(255,255,255,.92);text-shadow:0 1px 3px rgba(0,0,0,.4)}
 .day.cov .dh span svg{color:#fff}
 .day.cov .dct{background:rgba(255,255,255,.22);color:#fff;align-self:end}
 .day.cov .dhr{color:rgba(255,255,255,.9);text-shadow:0 1px 3px rgba(0,0,0,.4)}
-.row.feat .ph{clip-path:inset(0 round var(--r-sm))}
-@media (min-width:700px){.row.feat .ph{clip-path:inset(0 round var(--r-md))}}
 .day.cov .row.feat .ph{background:transparent;overflow:hidden;transform:none}
-@media (hover:hover) and (pointer:fine){.day.cov .row.feat .ph.in:hover{transform:none}}
-.day.cov .row.feat .ph img{top:-12%;bottom:auto;height:124%;border-radius:0}
-@supports (animation-timeline:view()){
-  .day.cov .row.feat .ph img{animation:fpar linear both;animation-timeline:view()}
-  @keyframes fpar{from{translate:0 -5%}to{translate:0 5%}}
+@media (hover:hover) and (pointer:fine){
+  .day.cov .row.feat .ph.in:hover{transform:none}
+  .day.cov .row.feat .ph img{top:-12%;bottom:auto;height:124%;border-radius:0}
+  @supports (animation-timeline:view()){
+    .day.cov .row.feat .ph img{animation:fpar linear both;animation-timeline:view()}
+    @keyframes fpar{from{translate:0 -5%}to{translate:0 5%}}
+  }
 }
 
 /* 照片慢慢顯影：從淡淡、微放大俐落變清楚（只動合成層屬性，捲動不掉幀） */
@@ -845,7 +849,7 @@ html,body{touch-action:pan-x pan-y}
 .lbst:hover{opacity:.85}
 .lbst.on{opacity:1;transform:scale(1.1);box-shadow:0 0 0 2px #fff}
 .lb.bare .lbs{opacity:0;transform:translate3d(0,12px,0);pointer-events:none}
-@media (min-width:900px){.lb.info .lbs{right:380px}}
+@media (min-width:900px){.lb.info .lbs{right:388px}}
 
 /* 精選：最多愛心的幾張，大圖左右滑 */
 .hl{max-width:var(--wmax);margin:clamp(24px,3.6vw,44px) auto 0;padding:0 var(--pad)}
@@ -860,7 +864,7 @@ html,body{touch-action:pan-x pan-y}
 @media (pointer:fine){.hla{display:flex}.hla[hidden]{display:none}.hl .hlr{cursor:grab;scroll-snap-type:none}.hl .hlr.drag{cursor:grabbing;scroll-snap-type:none}.hl .hlr.drag .hlc{pointer-events:none}}
 .hlr{display:flex;gap:12px;overflow-x:auto;margin:12px calc(-1 * var(--pad)) 0;padding:6px var(--pad) 20px;scroll-snap-type:x mandatory;scroll-padding:0 var(--pad)}
 .hlc{position:relative;flex:none;height:clamp(230px,58vw,440px);aspect-ratio:var(--ar);max-width:84vw;border-radius:var(--r-lg);overflow:hidden;overflow:clip;scroll-snap-align:start;background:var(--s2);
-  box-shadow:var(--sh-card),0 24px 40px -26px color-mix(in oklab,var(--g2) 75%,transparent);animation:hlin var(--t-slow) var(--dec) both;transition:transform var(--sp-fast)}
+  box-shadow:var(--sh-card);animation:hlin var(--t-slow) var(--dec) both;transition:transform var(--sp-fast)}
 @keyframes hlin{from{opacity:0;translate:0 16px}}
 .hlc img{width:100%;height:100%;object-fit:cover;display:block;transition:transform var(--t-slow) var(--dec)}
 @media (hover:hover) and (pointer:fine){.hlc:hover img{transform:scale(1.035)}}
@@ -1354,12 +1358,14 @@ button.dct:active{transform:scale(.92)}
   .gear .gcams{grid-column:1 / -1}}
 
 /* ── 打開相簿的開場：極簡觀景窗徽章輕輕浮現，好了柔和淡開進入畫面（album.js 的 splGo） ── */
-#spl{position:fixed;inset:0;z-index:var(--z-spl);display:grid;place-items:center;overflow:hidden;background:var(--bg);color:var(--tx);animation:splSafe var(--t-mid) 12s forwards}
+#spl{position:fixed;inset:0;z-index:var(--z-spl);display:grid;place-items:center;overflow:hidden;background:var(--bg);color:var(--tx);
+  opacity:1;transform:translate3d(0,0,0);will-change:opacity;transition:opacity var(--t-mid) var(--ease)}
+html:not(.splx) #spl{animation:splSafe var(--t-mid) 12s forwards}
 @keyframes splSafe{to{opacity:0;visibility:hidden}}
 #spl>svg{grid-area:1/1}
-#spl svg{width:clamp(54px,13vmin,72px);height:auto;overflow:visible;opacity:.92;animation:splIn var(--t-mid) var(--dec) both}
-@keyframes splIn{from{opacity:0;transform:scale(.92)}}
-html.splx #spl{opacity:0;transform:scale(1.03);transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--dec);pointer-events:none}
+#spl svg{width:clamp(54px,13vmin,72px);height:auto;overflow:visible;opacity:.92;animation:splIn var(--t-fast) var(--dec) both}
+@keyframes splIn{from{opacity:0;transform:scale(.94)}}
+html.splx #spl{opacity:0;pointer-events:none}
 /* 細線進度條：載入超過半秒才淡入顯示，平常快到看不見 */
 #spl .spb{position:absolute;left:50%;top:calc(50% + clamp(54px,13vmin,72px) * .5 + 22px);translate:-50% 0;width:clamp(64px,16vmin,88px);height:2px;border-radius:var(--r-pill);overflow:hidden;background:var(--line);opacity:0;animation:spbIn var(--t-mid) var(--ease) .55s forwards}
 #spl .spb i{display:block;height:100%;background:var(--tx);transform:scaleX(0);transform-origin:0 50%;transition:transform var(--t-mid) var(--dec)}
@@ -1435,6 +1441,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){
     --glass-modal:color-mix(in oklab,var(--s1) 73%,transparent);
   }}
+  @media (pointer:coarse){:root{--blur-float:blur(8px);--blur-modal:blur(14px)}}
 }
 @media (prefers-reduced-transparency:reduce){
   :root,:root:not([data-mode="dark"]){
@@ -1602,9 +1609,9 @@ html.bar-on .prepb{top:calc(70px + env(safe-area-inset-top))}
 .hero{max-width:var(--wmax);margin:0 auto clamp(14px,2vw,24px);padding:calc(env(safe-area-inset-top) + 12px) var(--pad) 0}
 .hero .cv{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-width:0;min-height:clamp(410px,62svh,560px);
   border-radius:var(--r-xl);overflow:hidden;overflow:clip;background:var(--bg);isolation:isolate;
-  box-shadow:0 28px 64px -28px color-mix(in oklab,var(--g2,var(--seed)) 48%,rgba(0,0,0,.85)),0 10px 26px -14px rgba(0,0,0,.45)}
+  box-shadow:0 16px 32px -18px color-mix(in oklab,var(--g2,var(--seed)) 42%,rgba(0,0,0,.8))}
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hero .cv{
-  box-shadow:0 26px 56px -26px color-mix(in oklab,var(--g2,var(--seed)) 34%,rgba(20,24,45,.44)),0 10px 24px -14px rgba(20,24,45,.2)}}
+  box-shadow:0 16px 32px -18px color-mix(in oklab,var(--g2,var(--seed)) 30%,rgba(20,24,45,.36))}}
 .hero .cv::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:inherit;
   background:linear-gradient(to top,rgba(7,8,12,.78) 0%,rgba(7,8,12,.48) 26%,rgba(7,8,12,.16) 50%,transparent 72%)}
 .hero .cv>img{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
@@ -1627,8 +1634,8 @@ html.splx .hero .cv .hi{transition:opacity 1.3s var(--ease),transform 7.8s linea
 .hsub .hfl img{width:17px;height:12px;border-radius:2.5px}
 .hintro{margin:10px 0 0;max-width:56ch;color:rgba(255,255,255,.84);font-size:clamp(14px,1.5vw,16.5px);line-height:1.68;letter-spacing:.02em;text-wrap:pretty;text-shadow:0 1px 12px rgba(0,0,0,.36)}
 .hmeta{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.hero .chip{height:44px;padding:0 15px;background:rgba(255,255,255,.16);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);
-  -webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5)}
+.hero .chip{height:44px;padding:0 15px;background:rgba(14,16,22,.46);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);
+  -webkit-backdrop-filter:none;backdrop-filter:none}
 .hero .chip svg{width:17px;height:17px;color:currentColor}
 .hero .chip.go{padding:0 20px;background:#fff;color:#111;box-shadow:0 8px 24px -10px rgba(0,0,0,.55);-webkit-backdrop-filter:none;backdrop-filter:none}
 .hero .chip.go svg{color:#111}

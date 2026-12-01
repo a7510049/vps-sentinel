@@ -266,11 +266,12 @@ function splGo(fn, fast){
   const s = document.getElementById("spl");
   if (!s || s.dataset.go) return fn && fn();
   s.dataset.go = 1;
-  const wait = fast ? 0 : Math.max(0, 280 - performance.now());
+  const wait = Math.max(fast ? 32 : 0, (fast ? 220 : 280) - performance.now());
   setTimeout(() => {
     let done = 0;
     const end = () => { if (done++) return; s.remove(); const q = SPLQ; SPLQ = []; q.forEach(f => f()); };
     fn && fn();
+    void s.offsetWidth;
     document.documentElement.classList.add("splx");
     if (!anim()) return end();
     s.addEventListener("transitionend", e => { if (e.target === s) end(); }, {once:true});
@@ -409,9 +410,11 @@ function gate(ic, title, form, sub, onReady){
   const g = $(".gate");
   splGo(() => {
     if (!g || !g.isConnected) return;
-    void g.offsetWidth;
-    g.classList.add("ready");
-    if (onReady) setTimeout(() => { if (g.isConnected) onReady(); }, anim() ? T.fast : 0);
+    setTimeout(() => {
+      if (!g.isConnected) return;
+      g.classList.add("ready");
+      if (onReady) setTimeout(() => { if (g.isConnected) onReady(); }, anim() ? T.fast : 0);
+    }, anim() ? 80 : 0);
   }, true);
   return $(".card");
 }
@@ -1424,7 +1427,7 @@ function tile(p, i){
   badgeEl(el, p, i);
   const hi = el.querySelector(".hi");
   let retried = 0;
-  hi.addEventListener("load", () => { p.broken = 0; el.classList.remove("wt"); hi.decoding = "sync";   /* 換大小時照片會被拿下來再放回去：載好的改同步解碼，放回去那一格不會空白 */ hi.classList.add("ok"); setTimeout(() => { const q = el.querySelector(".lq"); if (q) q.remove(); }, T.slow * 2); sharp(el); }, {once:true});
+  hi.addEventListener("load", () => { p.broken = 0; el.classList.remove("wt"); el.classList.add("ld"); hi.decoding = "sync";   /* 換大小時照片會被拿下來再放回去：載好的改同步解碼，放回去那一格不會空白 */ hi.classList.add("ok"); setTimeout(() => { const q = el.querySelector(".lq"); if (q) q.remove(); }, T.slow * 2); sharp(el); }, {once:true});
   hi.addEventListener("error", () => {
     const wait = [1500, 3000, 5000, 8000][retried++];
     if (wait) { setTimeout(() => { if (hi.isConnected && !hi.naturalWidth) hi.src = src(p, "s") + `&r=${retried}`; }, wait); return; }
