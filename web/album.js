@@ -1038,7 +1038,76 @@ function finCol(){
   const pick = liked[0].lk ? [liked[0], liked[1], liked[2]] : [ok[0], ok[Math.floor(ok.length / 2)], ok[ok.length - 1]];
   return `<button class="fcol" data-ss aria-label="播放">${pick.map(p => `<span><img alt="" loading="lazy" draggable="false" src="${src(p, "s")}"></span>`).join("")}<i>${I("play")}</i></button>`;
 }
+/* 首頁封面輪播：挑最多 6 張代表照，緩慢推鏡＋交叉溶鏡轉場；捲離封面、切分頁或看大圖時自動暫停 */
+let HEROSTOP = null;
+function heroPicks(cover){
+  const out = [cover], seen = new Set([cover.i]);
+  const pool = PH.filter(p => !p.broken && !p.raw && !p.o && !isVid(p) && !seen.has(p.i));
+  const wide = pool.filter(p => p.w > p.h * 1.1), srcPool = wide.length >= 2 ? wide : pool;
+  const best2 = srcPool.slice().sort((a, b) => ((b.lk || 0) - (a.lk || 0)) || ((b.qs ?? 50) - (a.qs ?? 50)));
+  if (best2.length <= 5) { best2.forEach(p => { if (out.length < 6 && !seen.has(p.i)) { seen.add(p.i); out.push(p); } }); return out; }
+  const topLiked = best2.filter(p => (p.lk || 0) > 0).slice(0, 2);
+  topLiked.forEach(p => { if (!seen.has(p.i)) { seen.add(p.i); out.push(p); } });
+  const rest = srcPool.filter(p => !seen.has(p.i)), need = 6 - out.length;
+  for (let k = 0; k < need && rest.length; k++) {
+    const p = rest[Math.min(rest.length - 1, Math.floor((k + .5) * rest.length / need))];
+    if (!seen.has(p.i)) { seen.add(p.i); out.push(p); }
+  }
+  return out;
+}
+function heroReel(cover){
+  if (HEROSTOP) { HEROSTOP(); HEROSTOP = null; }
+  const hero = $(".hero"), cv = hero && hero.querySelector(".cv"), cap = cv && cv.querySelector(".hcap");
+  if (!hero || !cv || !cap) return;
+  const hi0 = cv.querySelector(".hi");
+  if (hi0 && anim()) { hi0.style.setProperty("--kx", "-1.2%"); hi0.style.setProperty("--ky", "-.5%"); void hi0.offsetWidth; hi0.classList.add("kb"); }
+  const picks = heroPicks(cover);
+  if (picks.length < 2) return;
+  const dots = document.createElement("div");
+  dots.className = "hdots"; dots.setAttribute("aria-label", "切換封面照片");
+  dots.innerHTML = picks.map((_, k) => `<button${k ? "" : ` class="on"`} data-hc="${k}" aria-label="第 ${k + 1} 張"></button>`).join("");
+  cv.insertBefore(dots, cap);
+  const DIRS = [[1.3, -.5], [-1.3, .5], [1.1, .6], [-1.1, -.6], [0, -.7], [0, .7]];
+  let idx = 0, seq = 0, timer = 0, inView = true, dead = false;
+  const arm = () => {
+    clearTimeout(timer);
+    if (dead || !inView || document.hidden || !anim()) return;
+    timer = setTimeout(() => { if (LB || SS) return arm(); step((idx + 1) % picks.length); }, 5800);
+  };
+  const pre = k => { const im = new Image(); im.decoding = "async"; im.src = src(picks[k], "l"); };
+  const step = next => {
+    if (dead || next === idx || !cv.isConnected) return arm();
+    const my = ++seq, p = picks[next], [hx, hy] = DIRS[next % DIRS.length];
+    const im = document.createElement("img");
+    im.className = "hi"; im.alt = ""; im.decoding = "async"; im.draggable = false;
+    im.style.setProperty("--hx", hx + "%"); im.style.setProperty("--hy", hy + "%");
+    const put = () => {
+      if (dead || my !== seq || !cv.isConnected) return;
+      idx = next;
+      dots.querySelectorAll("button").forEach((b, k) => b.classList.toggle("on", k === idx));
+      const olds = [...cv.querySelectorAll(":scope > img.hi")];
+      cv.insertBefore(im, dots);
+      void im.offsetWidth;
+      im.classList.add("ok");
+      setTimeout(() => { olds.forEach(o => o.remove()); pre((idx + 1) % picks.length); }, 1450);
+      arm();
+    };
+    im.src = src(p, "l");
+    const ready = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(put);
+    if (im.complete && im.naturalWidth) ready();
+    else { im.addEventListener("load", ready, {once:true}); im.addEventListener("error", () => { if (my === seq) arm(); }, {once:true}); }
+  };
+  dots.addEventListener("click", e => { const b = e.target.closest("[data-hc]"); if (b) step(+b.dataset.hc); });
+  const io = "IntersectionObserver" in window ? new IntersectionObserver(es => { inView = es[0].isIntersecting; if (inView) arm(); else clearTimeout(timer); }, {threshold:.15}) : null;
+  if (io) io.observe(hero);
+  const onVis = () => { if (document.hidden) clearTimeout(timer); else arm(); };
+  document.addEventListener("visibilitychange", onVis);
+  HEROSTOP = () => { dead = true; clearTimeout(timer); if (io) io.disconnect(); document.removeEventListener("visibilitychange", onVis); };
+  pre(1);
+  arm();
+}
 function draw(){
+  if (HEROSTOP) { HEROSTOP(); HEROSTOP = null; }
   const ds = PH.map(p => pd(p.x.dt)).filter(Boolean), real = PH.filter(p => !p.x.dtf).map(p => pd(p.x.dt)).filter(Boolean);
   const rd = real.length ? real : ds, a = rd[0], b = rd[rd.length - 1];
   const cover = PH.find(p => p.w > p.h * 1.15 && !p.raw && !p.o) || PH.find(p => !p.o) || PH[0];
@@ -1059,7 +1128,7 @@ function draw(){
     <nav class="adock" data-slide aria-label="相簿分頁" hidden></nav>
     <div class="scrub" aria-hidden="true"><div class="stk2"></div><i class="sth"><span class="sbl num"><img class="sbi" alt="" hidden><b></b></span></i></div>`;
   const hi = $(".hero .hi");
-  const reveal = () => splGo(() => { HEROH = 0; BARON = null; onScroll(); });
+  const reveal = () => splGo(() => { HEROH = 0; BARON = null; onScroll(); setTimeout(() => heroReel(cover), T.fast); });
   const hok = () => {
     const behind = document.getElementById("spl") && !document.documentElement.classList.contains("splx");
     hi.classList.add("ok");
@@ -1399,7 +1468,7 @@ function layout(force){
     const sec = box.parentNode, dh = sec.querySelector(".dh[data-day]");
     sec.classList.toggle("cov", big >= 0 && !!dh);
     if (big >= 0 && dh) covShade(sec, PH[big]);
-    if (big >= 0) { const ar = Math.min(3, PH[big].w / PH[big].h), fh = Math.min(W / ar, innerHeight * .72); sec.style.setProperty("--fh", fh.toFixed(1) + "px"); rows.push([[[big, W / fh]], fh, 1]); }
+    if (big >= 0) { const ar = Math.min(3, PH[big].w / PH[big].h), fh = Math.min(W / ar, innerHeight * .72); sec.style.setProperty("--fh", fh.toFixed(2) + "px"); rows.push([[[big, W / fh]], fh, 1]); }
     const scs = g.d && !g.m ? scenesOf(list) : null;            // 一天分成幾段：每段上面一行「下午 3:40・烏菲茲美術館」
     (scs || [{list}]).forEach((sc, k) => {
       if (scs) rows.push([sceneHead(sc, k)]);
