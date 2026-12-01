@@ -6,7 +6,7 @@
   --serif:var(--font);                       /* 標題也用 LINE Seed（使用者要求整本同一套字） */
   --font:"LINE Seed TW","Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
   --r-xs:6px; --r-sm:12px; --r-md:16px; --r-lg:24px; --r-xl:28px; --r-pill:999px;
-  --fs-xs:12px; --fs-s:13px; --fs-m:14.5px; --fs-l:16px; --fs-xl:19px; --fs-2xl:23px; --fs-3xl:30px; --fs-4xl:36px; --fs-hero:clamp(36px,6.4vw,76px);
+  --fs-xs:12px; --fs-s:13px; --fs-m:14.5px; --fs-l:16px; --fs-xl:19px; --fs-2xl:23px; --fs-3xl:30px; --fs-4xl:36px;
   --t-fast:.2s; --t-mid:.38s; --t-slow:.62s; --t-long:.9s;
   --ease:cubic-bezier(.2,0,0,1); --dec:cubic-bezier(.05,.7,.1,1); --exit:cubic-bezier(.3,0,.8,.15);
   --sp:.38s cubic-bezier(.3,1.1,.55,1); --sp-fast:.33s cubic-bezier(.34,1.4,.64,1);
@@ -44,26 +44,6 @@ svg{display:block}
 [hidden]{display:none!important}
 .num{font-variant-numeric:tabular-nums}
 
-/* ── 開頭的大封面 ── */
-.hero{position:relative;height:min(78svh,760px);min-height:420px;overflow:hidden;background:var(--s1)}
-.hero .cv{position:absolute;inset:-6% 0 0;will-change:transform}
-.hero .cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.hero .cv .lq{filter:blur(24px);transform:scale(1.15)}
-.hero .cv .hi{opacity:0;transition:opacity var(--t-slow) var(--ease)}
-.hero .cv .hi.ok{opacity:1}
-/* 開場：封面照片還沒好時一道光掃過，好了整張淡入、片頭字接著出來 */
-.hero .cv{transition:opacity var(--t-long) var(--ease)}
-.hero:not(.rdy) .cv{opacity:0}
-.hero:not(.rdy){background:linear-gradient(100deg,var(--s1) 30%,var(--s2) 50%,var(--s1) 70%);background-size:300% 100%;animation:shim 1.4s linear infinite}
-.hero:not(.rdy) .hcap,.hero:not(.rdy) .hcap *,.hero:not(.rdy) .hcap .hglo,.hero:not(.rdy) .hcap h1::after,.hero:not(.rdy) .cue,.hero:not(.rdy) .cv .hi{animation-play-state:paused}
-/* 封面下緣的霧、極光：封面照片淡入時一起慢慢出來（以前開場一打開就整片在那裡） */
-.hero::before,.hero::after{transition:opacity var(--t-long) var(--ease)}
-.hero:not(.rdy)::before,.hero:not(.rdy)::after{opacity:0}
-.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.28) 0,transparent 26%,transparent 46%,color-mix(in oklab,var(--bg) 70%,transparent) 82%,var(--bg) 100%);pointer-events:none}
-.hcap{position:absolute;left:0;right:0;bottom:0;z-index:1;padding:0 var(--pad) clamp(28px,6vh,64px);max-width:var(--wmax);margin:0 auto;will-change:transform,opacity}
-.eyebrow{font-size:var(--fs-s);font-weight:600;letter-spacing:.04em;color:var(--tx2);margin-bottom:10px;opacity:0;animation:up var(--t-slow) var(--dec) .1s forwards}
-.hcap h1{margin:0;font-size:var(--fs-hero);line-height:1.04;font-weight:800;letter-spacing:-.025em;text-wrap:balance;opacity:0;animation:up var(--t-slow) var(--dec) .16s forwards}
-.hmeta{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;opacity:0;animation:up var(--t-slow) var(--dec) .24s forwards}
 .chip{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:var(--r-pill);background:var(--glass);box-shadow:var(--hl);
   -webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);font-size:var(--fs-s);font-weight:600;color:var(--tx);white-space:nowrap}
 .chip svg{width:16px;height:16px;color:var(--tx2)}
@@ -332,29 +312,6 @@ button.chip:active,a.chip:active{transform:scale(.95)}
   background:var(--tx);color:var(--bg);font-weight:600;font-size:var(--fs-s);transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--ease);pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 
-/* ═════════ 藝術感：書本、雜誌的排版（襯線標題、細線、整排的主角照片） ═════════ */
-.hero{height:100svh;min-height:520px}
-.hero .cv .hi.ok{animation:kb 26s var(--ease) both}
-/* 底部接到頁面：照片先淡淡壓暗，最後一段照緩和曲線接到底色（多幾個點，不會看得出哪裡開始變暗）；四周壓暗的那層放在下面，最底下一定是頁面底色，沒有接縫 */
-.hero::after{background:linear-gradient(180deg,transparent 40%,color-mix(in oklab,var(--bg) 8%,transparent) 50%,color-mix(in oklab,var(--bg) 22%,transparent) 59%,color-mix(in oklab,var(--bg) 40%,transparent) 67%,
-    color-mix(in oklab,var(--bg) 60%,transparent) 75%,color-mix(in oklab,var(--bg) 78%,transparent) 83%,color-mix(in oklab,var(--bg) 92%,transparent) 91%,var(--bg) 98%),
-  linear-gradient(180deg,rgba(0,0,0,.32) 0,rgba(0,0,0,.14) 11%,transparent 24%),
-  radial-gradient(120% 80% at 50% 36%,transparent 50%,rgba(0,0,0,.3) 100%)}
-.hcap{text-align:center;padding-bottom:calc(clamp(64px,13vh,140px) + env(safe-area-inset-bottom))}
-.eyebrow{display:inline-flex;align-items:center;gap:14px;font-size:var(--fs-xs);font-weight:600;letter-spacing:.16em;color:rgba(255,255,255,.82);margin-bottom:18px;text-shadow:0 1px 12px rgba(0,0,0,.4)}
-.eyebrow::before,.eyebrow::after{content:"";width:clamp(20px,6vw,56px);height:1px;background:currentColor;opacity:.6}
-.hcap h1{font-family:var(--serif);font-weight:600;letter-spacing:.06em;line-height:1.12;font-size:clamp(38px,9vw,104px);color:#fff;text-shadow:0 2px 30px rgba(0,0,0,.35)}
-.hmeta{justify-content:center;margin-top:26px}
-.cue{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));z-index:1;width:44px;height:56px;margin-left:-22px;display:grid;place-items:center;opacity:0;animation:up var(--t-slow) var(--dec) .5s forwards}
-.cue i{position:relative;width:1px;height:38px;background:rgba(255,255,255,.3);overflow:hidden}
-.cue i::after{content:"";position:absolute;left:0;top:0;width:1px;height:40%;background:#fff;animation:fall 2.2s var(--ease) infinite}
-@keyframes fall{from{transform:translateY(-100%)}to{transform:translateY(250%)}}   /* 用位移不用 top：不用每一格重新排版 */
-@media (prefers-color-scheme:light){
-  .eyebrow{color:var(--tx2);text-shadow:none}
-  .hcap h1{color:var(--tx);text-shadow:0 1px 24px color-mix(in oklab,var(--bg) 60%,transparent)}
-  .cue i{background:color-mix(in oklab,var(--tx) 25%,transparent)}
-  .cue i::after{background:var(--tx)}
-}
 .bar b{font-family:var(--serif);font-weight:600;letter-spacing:.04em}
 
 /* 每一天是一章：襯線日期、細線 */
@@ -521,7 +478,7 @@ img,video,.ph img,.zw img,.mk img,.hero img{-webkit-touch-callout:none;-webkit-u
 .ssend .chip.go{background:#fff;color:#111}
 .ssend .chip.go svg{color:#111}
 
-/* ═════════ 更好玩：照片牆兩指縮放、回憶圓圈、限時動態、點兩下愛心 ═════════ */
+/* ═════════ 更好玩：照片牆兩指縮放、點兩下愛心 ═════════ */
 .wall{transform-origin:50% 0;touch-action:pan-x pan-y}
 html,body{touch-action:pan-x pan-y}
 *{scrollbar-width:none}
@@ -539,57 +496,11 @@ html,body{touch-action:pan-x pan-y}
 .wall[data-z="2"] .bdg .lkt,.wall[data-z="3"] .bdg>span{display:none}
 .wall[data-z="2"] .bdg .vt{right:3px;bottom:3px;height:18px;padding:0 5px}
 
-.mems{max-width:var(--wmax);margin:0 auto;padding:clamp(8px,2vw,20px) 0 0}
-.mems[hidden]{display:none}
-.mrw{display:flex;gap:clamp(12px,2vw,20px);overflow-x:auto;padding:4px var(--pad) 6px;scroll-snap-type:x proximity}
-.mem{flex:none;width:76px;display:grid;justify-items:center;gap:6px;scroll-snap-align:start;transition:transform var(--sp-fast)}
-.mem:active{transform:scale(.92)}
-.mring{position:relative;width:72px;height:72px;border-radius:50%;padding:3px;display:block;
-  background:conic-gradient(from 210deg,color-mix(in oklab,var(--seed) 80%,#fff),#ff6a88,#ffb36b,color-mix(in oklab,var(--seed) 80%,#fff))}
-.mring img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;box-shadow:0 0 0 2.5px var(--bg);background:var(--s2);-webkit-touch-callout:none}
-.mem.seen .mring{background:var(--line);box-shadow:inset 0 0 0 1.5px color-mix(in oklab,var(--tx) 18%,transparent)}
-.mem b{font-family:var(--serif);font-weight:600;font-size:var(--fs-s);letter-spacing:.04em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mem small{margin-top:-6px;font-size:11px;color:var(--tx3)}
-@media (min-width:700px){.mem{width:92px}.mring{width:86px;height:86px}}
-
-.sy{position:fixed;inset:0;z-index:var(--z-veil);background:#000;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
-.syv{position:absolute;inset:0}
-.syl{position:absolute;inset:0;opacity:0;transition:opacity var(--t-mid) var(--ease)}
-.syl.in{opacity:1}
-.sy::after{content:"";position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;
-  opacity:0;transition:opacity var(--t-mid) var(--ease);animation:rot .9s linear infinite;pointer-events:none;z-index:1}
-.sy.wait::after{opacity:1}
-.syf{position:absolute;inset:0;will-change:transform}
-.syf img,.syf video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;-webkit-touch-callout:none;pointer-events:none}
-.syf.cv img,.syf.cv video{object-fit:cover}
-.syt{position:absolute;left:0;right:0;top:0;z-index:2;padding:calc(env(safe-area-inset-top) + 10px) 12px 40px;background:linear-gradient(rgba(0,0,0,.5),transparent);transition:opacity var(--t-mid) var(--ease)}
-.syp{display:flex;gap:4px}
-.syp i{flex:1;height:2.5px;border-radius:var(--r-pill);background:rgba(255,255,255,.32);overflow:hidden}
-.syp b{display:block;height:100%;background:#fff;transform-origin:0 50%;transform:scaleX(0)}
-.syh{display:flex;align-items:center;gap:10px;margin-top:12px}
-.syh .mring{width:38px;height:38px;padding:2px;flex:none}
-.syh .mring img{box-shadow:0 0 0 2px #000}
-.syh div{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px}
-.syh b{font-family:var(--serif);font-weight:600;letter-spacing:.04em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.syh small{color:rgba(255,255,255,.7);font-size:var(--fs-s)}
-.syb{position:absolute;right:14px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:2;transition:opacity var(--t-mid) var(--ease)}
-.sy.held .syt,.sy.held .syb{opacity:0}
-
 .bigh{position:absolute;z-index:3;width:110px;height:110px;margin:-55px 0 0 -55px;pointer-events:none;color:#ff4d6a;filter:drop-shadow(0 6px 24px rgba(255,77,106,.55));
   animation:bigh 1.1s var(--ease) forwards}
 .bigh svg{width:100%;height:100%;fill:currentColor;stroke:none}
 @keyframes bigh{0%{transform:scale(.2) rotate(-12deg);opacity:0}18%{transform:scale(1.15) rotate(4deg);opacity:1}32%{transform:scale(.95) rotate(0)}70%{transform:scale(1);opacity:1}100%{transform:translateY(-60px) scale(.7);opacity:0}}
 
-.hero .cv .hi{transition:opacity var(--t-long) var(--ease)}
-.hero .cv .hi.cy{opacity:1;animation:hcy 9s ease-in-out both}
-@keyframes hcy{0%{opacity:0;transform:scale(1.14)}28%{opacity:1}100%{opacity:1;transform:scale(1.02)}}
-/* 封面視差交給瀏覽器自己跑（不用每格算），手機捲起來才順；不支援的才用 JS */
-@supports (animation-timeline:scroll()){
-  .hero .cv{animation:hpar linear both;animation-timeline:scroll(root);animation-range:0 100svh}
-  .hcap{animation:hcap linear both;animation-timeline:scroll(root);animation-range:0 55svh}
-  @keyframes hpar{to{transform:translate3d(0,38svh,0)}}
-  @keyframes hcap{to{opacity:0;transform:translate3d(0,10svh,0)}}
-}
 /* ── 朋友放的：每個人一個分頁 ── */
 .who{max-width:var(--wmax);margin:0 auto;padding:clamp(12px,2vw,20px) 0 4px}
 .who[hidden],.msec[hidden]{display:none}
@@ -647,13 +558,12 @@ html,body{touch-action:pan-x pan-y}
 .ubar i{display:block;height:100%;background:var(--p);transform-origin:0 50%;transform:scaleX(0);transition:transform var(--t-mid) var(--ease)}
 .rb[hidden]{display:none}
 .rb.arm{background:var(--bad);color:#fff}
-@media (prefers-reduced-motion:reduce){.hero .cv,.hcap{animation:none}*,*::before,*::after{animation-duration:.001s!important;transition-duration:.001s!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001s!important;transition-duration:.001s!important}}
 
 /* ═════════ 相簿自己的樣子：三個顏色從封面照片抓（album.js 的 tint），換封面時慢慢變過去；還沒抓到前先用標誌的顏色 ═════════ */
 @property --g1{syntax:"<color>";inherits:true;initial-value:#ffb36b}
 @property --g2{syntax:"<color>";inherits:true;initial-value:#ff5c86}
 @property --g3{syntax:"<color>";inherits:true;initial-value:#8b6cff}
-.hero{transition:--g1 1.6s var(--ease),--g2 1.6s var(--ease),--g3 1.6s var(--ease)}
 :root{
   --seed:var(--g2); --g1:#ffb36b; --g2:#ff5c86; --g3:#8b6cff; --on-g:#fff;
   --grad:linear-gradient(120deg,var(--g1),var(--g2) 52%,var(--g3));
@@ -663,18 +573,6 @@ html,body{touch-action:pan-x pan-y}
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){
   --bg:#fbf7f6; --s1:#fff; --s2:#f4eef0; --s3:#ebe2e6; --tx:#1a1418; --tx2:#4e4550; --tx3:#857a84; --line:rgba(60,20,40,.09);
   --p:color-mix(in oklab,var(--g2) 78%,#000); --on-p:#fff; --glow:0 8px 24px -8px color-mix(in oklab,var(--g2) 55%,transparent)}}
-
-/* 封面下緣三色極光，慢慢飄（只動位置，交給顯示卡） */
-.hero::before{content:"";position:absolute;left:-20%;right:-20%;bottom:0;height:70%;-webkit-mask-image:linear-gradient(transparent,#000 35%,#000 62%,transparent 92%);mask-image:linear-gradient(transparent,#000 35%,#000 62%,transparent 92%);z-index:1;pointer-events:none;mix-blend-mode:screen;opacity:.95;
-  background:radial-gradient(40% 52% at 22% 70%,color-mix(in oklab,var(--g2) 72%,transparent),transparent 70%),
-    radial-gradient(36% 48% at 78% 64%,color-mix(in oklab,var(--g3) 72%,transparent),transparent 70%),
-    radial-gradient(32% 40% at 50% 84%,color-mix(in oklab,var(--g1) 66%,transparent),transparent 70%);
-  animation:aur 11s ease-in-out infinite alternate}
-@keyframes aur{0%{transform:translate3d(-6%,2%,0) scale(1)}50%{transform:translate3d(4%,-5%,0) scale(1.12)}100%{transform:translate3d(7%,1%,0) scale(.96)}}
-.hcap{z-index:2}
-.eyebrow::before{background:linear-gradient(90deg,transparent,var(--g1));opacity:1}
-.eyebrow::after{background:linear-gradient(90deg,var(--g3),transparent);opacity:1}
-@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hero::before{mix-blend-mode:normal;opacity:.66}}
 
 /* 主要的鈕：漸層底 */
 .chip.go,.bar .chip.go{position:relative;overflow:hidden;background:var(--grad);color:var(--on-g);box-shadow:var(--glow)}
@@ -686,17 +584,7 @@ html,body{touch-action:pan-x pan-y}
 .who .chip.on svg,.who .chip.on small{color:var(--on-g)}
 .who .chip.on .av{background:rgba(255,255,255,.24);color:var(--on-g)}
 
-/* 回憶圓圈：靜態柔光漸層細環，電腦滑過才微微流轉 */
-.mring{background:none;isolation:isolate}
-.mring::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:50%;background:conic-gradient(from 210deg,var(--g1),var(--g2),var(--g3),var(--g2),var(--g1))}
-@media (hover:hover){.mem:not(.seen):hover .mring::before{animation:spin 7s linear infinite}}
-.mem.seen .mring::before{animation:none;background:color-mix(in oklab,var(--tx) 16%,transparent)}
-.mem.seen .mring{background:none;box-shadow:none}
-@keyframes spin{to{transform:rotate(1turn)}}
-.mems .mem{animation:memin var(--t-slow) var(--dec) both}
 @keyframes memin{from{opacity:0;translate:0 14px;scale:.9}to{opacity:1;translate:0 0;scale:1}}
-.mems .mem:nth-child(2){animation-delay:.06s}.mems .mem:nth-child(3){animation-delay:.12s}.mems .mem:nth-child(4){animation-delay:.18s}
-.mems .mem:nth-child(5){animation-delay:.24s}.mems .mem:nth-child(n+6){animation-delay:.3s}
 
 /* 每一章：極淡中性細線，讓視覺焦點留在照片上 */
 .dh,.mh{border-bottom:0;background:linear-gradient(90deg,var(--line),var(--line) 65%,transparent) left bottom/100% 1px no-repeat}
@@ -705,12 +593,11 @@ html,body{touch-action:pan-x pan-y}
 }
 @keyframes chb{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
 
-/* 地圖、選取、上傳、限時動態：同一組顏色 */
+/* 地圖、選取、上傳：同一組顏色 */
 .route .rt{stroke:var(--g2)}
 .route .rdot{stroke:var(--g2);filter:drop-shadow(0 0 6px var(--g2))}
 .mk i{background:var(--grad);color:var(--on-g)}
 .ubar i{background:var(--grad)}
-.syp b{background:var(--grad)}
 .ph:focus-visible{outline-color:var(--g2)}
 
 /* 結尾：標誌當作句點 */
@@ -718,7 +605,6 @@ html,body{touch-action:pan-x pan-y}
 .fin::before{background:linear-gradient(90deg,transparent,var(--g1));box-shadow:none;opacity:1}
 .fin::after{background:linear-gradient(90deg,var(--g3),transparent);box-shadow:none;opacity:1}
 
-@media (prefers-reduced-motion:reduce){.hero::before,.mring::before{animation:none}}
 
 /* ═════════ 畫布背景保持純淨安靜，讓照片本身成為視覺主角 ═════════ */
 
@@ -915,32 +801,6 @@ html,body{touch-action:pan-x pan-y}
 @media (min-width:900px){.stats,.stats:is(*){grid-template-columns:none;grid-auto-columns:minmax(0,1fr)}}
 
 
-/* ── 參考 Exposure、Pic-Time、Glass、Polarsteps 加的 ── */
-/* 開場片頭：封面從放大慢慢退回來，相簿名稱一個字一個字浮出 */
-.hcap h1{opacity:1;animation:none}
-/* 相簿名稱一個字一個字浮出：透明度用前後都慢的曲線（以前跟著 --dec，第一成時間就到七成，iPhone 上看起來是直接跳出來） */
-.hcap h1 .ch{display:inline-block;opacity:0}
-/* 不用模糊（filter）：iPhone 上字在跑模糊時，後面那團光整個畫不出來，字跑完光才突然出現 */
-@keyframes chin{from{transform:translateY(.45em) scale(.94)}to{transform:none}}
-@keyframes chfa{from{opacity:0}to{opacity:1}}
-/* 大標題：後面一團照片顏色的光慢慢呼吸，字每隔幾秒有一道光從左到右掠過（字微微浮起、發光） */
-/* 後面那團光是 h1 旁邊自己一個元素（.hglo），不放在 h1 裡面當 z-index:-1 的 ::before：iPhone 上字在動的時候，h1 裡面墊在後面的東西整個畫不出來，字動完光才突然冒出來（5.11 錄影） */
-.htw{position:relative}
-.hcap h1{position:relative;z-index:1}
-.hglo{position:absolute;left:50%;top:50%;width:min(130%,900px);height:260%;translate:-50% -56%;z-index:0;pointer-events:none;border-radius:50%;
-  background:radial-gradient(closest-side,color-mix(in oklab,var(--g2) 46%,transparent),color-mix(in oklab,var(--g3) 22%,transparent) 55%,transparent);
-  opacity:0}
-/* 開場的動畫等 .rdy 加上去才掛上（不用先暫停再放開：iPhone 上暫停過的動畫常常不會接著跑，等別的東西變了才一下子跳到最後，後面那團光就突然出現） */
-.hero.rdy .hglo{animation:hglo 1.4s ease-out .5s forwards,hbre 6s ease-in-out 1.9s infinite alternate}
-@keyframes hglo{from{opacity:0;scale:.6}to{opacity:.9;scale:1}}
-@keyframes hbre{from{opacity:.9;scale:1}to{opacity:.55;scale:1.14}}
-/* 字的陰影很糊（30px），掠過時的光暈更大（1.4em）：每個字外面留一圈夠大的空間（padding 加回負的 margin，排版不變），iPhone 把在動的字單獨畫時光暈才不會被切成一個方框 */
-.hcap h1 .ch{--hs:0 2px 30px rgba(0,0,0,.35);text-shadow:var(--hs)}
-.hero.rdy .hcap h1 .ch{animation:chin 1.4s ease-out calc(.4s + var(--i) * .1s) forwards,chfa 1.2s ease-in-out calc(.4s + var(--i) * .1s) forwards}
-@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hcap h1 .ch{--hs:0 1px 24px color-mix(in oklab,var(--bg) 60%,transparent)}}
-.hmeta{animation-delay:1.2s}
-@keyframes kb{0%{transform:scale(1.3)}14%{transform:scale(1.07)}100%{transform:none}}
-
 /* 每天一張大圖開章：這天第一張橫的放整排，日期、地點疊在上面，捲動時照片慢一點（視差） */
 .day.cov{position:relative}
 .day.cov .dh{position:absolute;left:0;right:0;top:0;height:var(--fh);margin:0;padding:clamp(18px,3.2vw,40px);z-index:2;pointer-events:none;align-content:end;
@@ -1104,9 +964,7 @@ html.scrubbing .ph,html.scrubbing .ph .hi{transition:none;animation:none}
 html.scrubbing .ph .lq{filter:none;transform:none}
 html.scrubbing .ph .hi{filter:none;transform:none}
 .bar{transition:transform var(--t-mid) var(--ease),background-color var(--t-mid) var(--ease)}
-/* 封面、回憶圓圈捲出畫面時，裡面一直跑的動畫先停（字的光、流動的線每一格都要重畫；跟著捲動走的視差 .cv、.hcap 不停） */
-.hero.away :not(.cv,.hcap),.hero.away::before,.hero.away::after,.hero.away :not(.cv,.hcap)::before,.hero.away :not(.cv,.hcap)::after,.mems.away *,.mems.away *::before{animation-play-state:paused!important}
-html.dock-off .scrub{opacity:0;pointer-events:none}
+
 
 /* 器材：用了哪幾台相機、哪幾顆鏡頭、常用焦段（點了只看那台拍的） */
 .gear{max-width:var(--wmax);margin:clamp(40px,8vw,96px) auto 0;padding:0 var(--pad)}
@@ -1258,9 +1116,6 @@ button.dct:active{transform:scale(.92)}
 .day.cov .dsum{color:rgba(255,255,255,.94);text-shadow:0 1px 3px rgba(0,0,0,.4),0 1px 10px rgba(0,0,0,.4)}
 .wall[data-z="2"] .dsum,.wall[data-z="3"] .dsum{display:none}
 .dsum em{font-style:normal;white-space:nowrap}
-.hmeta [data-pl]{order:-1}                                     /* 地點固定自己一排在上面，按鈕一排在下面（以前照字數有時 2＋2、有時 3＋1） */
-.hmeta:has([data-pl])::before{content:"";flex-basis:100%;order:0}
-@media (max-width:399px){.hmeta{gap:8px 6px}.hmeta .chip{padding:0 11px;gap:5px}}   /* 窄手機：四顆按鈕（有「放照片」時）也排得下一排 */
 .sct .dsum{color:rgba(255,255,255,.85);font-size:var(--fs-l);max-width:30em;margin-top:4px}
 
 /* 「回覆」平常藏著：點那則留言（電腦滑鼠指著）才出現 */
@@ -1526,7 +1381,6 @@ html.splx #spl::before{opacity:0;scale:2.4;transition:opacity var(--t-slow) var(
 #spl .gl{transform:translateX(0) skewX(-18deg);animation:splGl 1.8s var(--ease) .78s infinite}
 @keyframes splGl{0%{transform:translateX(0) skewX(-18deg)}45%,100%{transform:translateX(140px) skewX(-18deg)}}
 html.splx #spl svg{animation:splOut var(--t-mid) var(--ease) forwards}
-html.splx .hero .cv{transition-duration:var(--t-fast)}
 @keyframes splOut{to{opacity:0;transform:scale(1.14)}}
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]) #spl svg{filter:drop-shadow(0 14px 24px rgba(30,40,90,.22))}}
 /* 進度線：照片清單、封面、字型到了一格一格往前；光圈：六片葉片邊轉邊移開（只動 transform，交給顯示卡） */
@@ -1552,7 +1406,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 #shyc small{font-size:var(--fs-s);color:var(--tx2)}
 
 /* 圓角裡的進度條、長條：裡面那條在動（位移、縮放）時，有些瀏覽器只照方框切、不照圓角切，顏色會從圓角溢出去；用 clip-path 照圓角切 */
-.ubar,.syp i,.vtr i,#spl .spb{clip-path:inset(0 round var(--r-pill))}
+.ubar,.vtr i,#spl .spb{clip-path:inset(0 round var(--r-pill))}
 .gsb span{clip-path:inset(0 round 4px)}
 .gsb span i{border-radius:inherit}
 .ph.wt{clip-path:inset(0 round var(--r-sm))}
@@ -1650,7 +1504,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 @media (hover:hover){.adock>button:not(.on):hover{color:var(--tx)}}
 @media (max-width:420px){.adock>button{padding:0 13px;gap:5px;height:42px;font-size:var(--fs-xs)}}
 @media (min-width:900px){.adock{bottom:22px;padding:6px}.adock>.slide{top:6px;bottom:6px}.adock>button{height:44px;padding:0 20px}}
-/* 大圖、幻燈片、限時動態、選取列、上傳列或快速捲動時自動收起分頁膠囊（以明確 class 切換，避免手機 :has() 重繪閃爍） */
+/* 大圖、幻燈片、選取列、上傳列或快速捲動時自動收起分頁膠囊（以明確 class 切換，避免手機 :has() 重繪閃爍） */
 html.dock-off .adock,html.selm .adock,html.scrubbing .adock{transform:translate3d(-50%,calc(100% + 44px),0);opacity:0;pointer-events:none}
 html.has-dock .foot{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
 html.has-dock .tpane:not([data-pane="photos"]){padding-bottom:calc(108px + env(safe-area-inset-bottom))}
@@ -1735,10 +1589,6 @@ html.bar-on body::before{opacity:1}
 /* ── 首次轉檔與順暢載入：開場提示、回憶淡入、大圖解碼提示、幻燈片／動態無縫升級、頂部最佳化進度膠囊 ── */
 #spl .spt{position:absolute;left:50%;top:calc(50% + clamp(88px,24vmin,124px) * .62 + 38px);translate:-50% 0;font-size:var(--fs-xs);font-weight:550;letter-spacing:.04em;color:var(--tx3);white-space:nowrap;opacity:0;animation:spbIn var(--t-slow) var(--ease) 1.15s forwards}
 html.splx #spl .spt{animation:none;opacity:0;transition:opacity var(--t-fast) var(--ease)}
-.mems .mring img{opacity:0;transition:opacity var(--t-mid) var(--ease)}
-.mems .mring img.ok{opacity:1}
-.mems .mring.wt{overflow:hidden}
-.mems .mring.wt::after{content:"";position:absolute;inset:3px;border-radius:50%;pointer-events:none;background:linear-gradient(100deg,transparent,color-mix(in oklab,var(--tx) 10%,transparent),transparent);transform:translateX(-100%);animation:wtshim 1.5s var(--ease) infinite}
 .zw .s1b{opacity:0;transition:opacity var(--t-fast) var(--ease)}
 .zw .s1b.ok{opacity:1}
 .zw .lbmsg,.zw .vstat{position:absolute;left:50%;top:calc(50% + 26px);transform:translateX(-50%);z-index:2;padding:6px 14px;border-radius:var(--r-pill);white-space:nowrap;pointer-events:none;
@@ -1749,8 +1599,8 @@ html.splx #spl .spt{animation:none;opacity:0;transition:opacity var(--t-fast) va
 .zw .lbmsg.on,.zw .vstat{opacity:1}
 .zw .vstat{top:calc(50% + 48px)}
 .zw.playing .vstat{opacity:0}
-.sfg .hi2,.syf .hi2{opacity:0;transition:opacity var(--t-mid) var(--ease)}
-.sfg .hi2.ok,.syf .hi2.ok{opacity:1}
+.sfg .hi2{opacity:0;transition:opacity var(--t-mid) var(--ease)}
+.sfg .hi2.ok{opacity:1}
 .prepb{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));z-index:calc(var(--z-bar) + 2);transform:translate3d(-50%,0,0);
   display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:var(--r-pill);max-width:calc(100vw - 28px);
   background-color:var(--glass);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);border:1px solid var(--glass-b);box-shadow:var(--sh-float);
@@ -1763,39 +1613,35 @@ html.dock-off .prepb{opacity:0;transform:translate3d(-50%,-18px,0)}
 html.bar-on .prepb{top:calc(70px + env(safe-area-inset-top))}
 @media (min-width:900px){html.bar-on .prepb{top:calc(74px + env(safe-area-inset-top))}}
 
-/* ── Apple 編輯風格開屏首頁：照片為主角、無彩光干擾、左對齊階層、純白主鈕與霧面工具鈕 ── */
-.hero{height:min(78svh,680px);min-height:400px}
-@media (min-width:900px){.hero{height:min(86svh,820px)}}
-.hero::before{display:none}
-.hero::after{background:linear-gradient(180deg,rgba(0,0,0,.22) 0%,transparent 22%,transparent 42%,rgba(0,0,0,.46) 76%,rgba(0,0,0,.78) 100%)}
-@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hero{border-radius:0 0 var(--r-xl) var(--r-xl);box-shadow:0 18px 44px -24px rgba(15,23,42,.32)}}
-.hero .hcap{text-align:left;padding:0 var(--pad) clamp(26px,4.5svh,52px);display:flex;flex-direction:column;align-items:flex-start}
-.hsub{display:flex;flex-wrap:wrap;align-items:center;gap:6px 0;margin:0 0 10px;font-size:var(--fs-s);font-weight:600;letter-spacing:.02em;color:rgba(255,255,255,.82);text-shadow:0 1px 12px rgba(0,0,0,.45);
-  opacity:0;transform:translate3d(0,12px,0);transition:opacity .48s var(--dec) .06s,transform .48s var(--dec) .06s}
-.hsub>*+*{display:inline-flex;align-items:center}
-.hsub>*+*::before{content:"·";margin:0 8px;opacity:.65}
-.hsub .hpl{display:inline-flex;align-items:center;gap:5px}
-.hsub .hpl svg{width:14px;height:14px;opacity:.85}
-.hsub .hfl{display:inline-flex;align-items:center}
-.hsub .hfl img{width:17px;height:12px;border-radius:2.5px;box-shadow:0 1px 4px rgba(0,0,0,.35)}
-.hero .hcap h1{margin:0;font-family:var(--font);font-weight:750;font-size:clamp(34px,8.2vw,74px);line-height:1.06;letter-spacing:-.028em;color:#fff;text-shadow:0 4px 28px rgba(0,0,0,.42);max-width:16ch;
-  opacity:0;transform:translate3d(0,14px,0);transition:opacity .52s var(--dec) .12s,transform .52s var(--dec) .12s}
-.hero .hmeta{justify-content:flex-start;flex-wrap:nowrap;align-items:center;gap:10px;margin-top:20px;animation:none;
-  opacity:0;transform:translate3d(0,14px,0);transition:opacity .52s var(--dec) .18s,transform .52s var(--dec) .18s}
-.hero.rdy .hsub,.hero.rdy .hcap h1,.hero.rdy .hmeta{opacity:1;transform:translate3d(0,0,0)}
-.hero .chip{height:44px;padding:0 18px;background:var(--glass);color:var(--tx);box-shadow:var(--sh-dock);
-  -webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float)}
+/* 攝影集封面：照片保有本身的亮度，標題放在實色區。 */
+.hero{display:grid;max-width:var(--wmax);margin:0 auto}
+.hero .cv{position:relative;min-width:0;height:clamp(180px,42svh,440px);overflow:hidden;background:var(--s1)}
+.hero .cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero .cv .lq{filter:blur(24px);transform:scale(1.15)}
+.hero .cv .hi{opacity:0;transition:opacity var(--t-slow) var(--ease)}
+.hero .cv .hi.ok{opacity:1}
+.hero .hcap{min-width:0;padding:clamp(18px,4vw,40px) var(--pad)}
+.hero h1{margin:0;color:var(--tx);font-size:clamp(34px,7vw,76px);font-weight:750;line-height:1.08;overflow-wrap:anywhere}
+.hsub{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin-top:10px;color:var(--tx2);font-size:var(--fs-s)}
+.hsub .hpl{display:inline-flex;min-width:0;align-items:center;gap:5px;overflow-wrap:anywhere}
+.hsub .hpl svg{width:14px;height:14px;flex:none}
+.hsub .hfl{display:inline-flex;flex:none}
+.hsub .hfl img{width:17px;height:12px;border-radius:2.5px}
+.hmeta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:18px}
+.hero .chip{height:44px;padding:0 12px;background:var(--s2);color:var(--tx);box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none}
 .hero .chip svg{width:17px;height:17px;color:currentColor}
-.hero .chip.go{padding:0 22px;background:#fff;color:#111;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.hero .chip.go{padding:0 16px;background:var(--tx);color:var(--bg)}
+#photos{scroll-margin-top:calc(env(safe-area-inset-top) + 76px)}
 @media (max-width:699px){
   .hero .chip.ic{width:44px;padding:0;justify-content:center}
   .hero .chip.ic span{display:none}
 }
-@media (prefers-reduced-motion:reduce){
-  .hsub,.hero .hcap h1,.hero .hmeta{opacity:1;transform:none;transition:none}
+@media (min-width:900px){
+  .hero{grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:center;padding:var(--pad) var(--pad) 0}
+  .hero .cv{height:clamp(300px,56svh,640px);border-radius:var(--r-xl)}
+  .hero .hcap{padding-inline:clamp(28px,4vw,84px) 0}
 }
-
-
 
 /* 照片資訊與搜尋建議的內容卡片使用實色。 */
 .inf .idt{letter-spacing:-.015em}
