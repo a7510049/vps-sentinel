@@ -380,11 +380,13 @@ html.dhid .dash>.view,html.dhid .dash.m>.stage{content-visibility:hidden;contain
 .dtop.stuck::before{opacity:1}
 .dtop.stuck .dtt{opacity:1;transform:none}
 .dscroll{overflow-x:hidden}
-@supports (animation-timeline:view()) and (timeline-scope:--a){
-  .dscroll{--bar:62px;timeline-scope:--hn}
-  .det .hname{view-timeline:--hn block;view-timeline-inset:var(--bar) 0}
-  .dtop::before{transition:none;animation:barOn linear both;animation-timeline:--hn;animation-range:exit 0% exit 70%}
-  .dtt{transition:none;animation:ttlOn linear both;animation-timeline:--hn;animation-range:exit 25% exit 100%}
+@media (hover:hover) and (pointer:fine){
+  @supports (animation-timeline:view()) and (timeline-scope:--a){
+    .dscroll{--bar:62px;timeline-scope:--hn}
+    .det .hname{view-timeline:--hn block;view-timeline-inset:var(--bar) 0}
+    .dtop::before{transition:none;animation:barOn linear both;animation-timeline:--hn;animation-range:exit 0% exit 70%}
+    .dtt{transition:none;animation:ttlOn linear both;animation-timeline:--hn;animation-range:exit 25% exit 100%}
+  }
 }
 @keyframes barOn{from{opacity:0}to{opacity:1}}
 @keyframes ttlOn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}

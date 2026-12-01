@@ -996,9 +996,7 @@ function barDate(){
   const s = $(".bar small"), bar = $(".bar"); if (!s || !bar) return;
   let t = cntTxt();
   if (!HUE && TAB === "photos" && bar.classList.contains("on")) {
-    const top = bar.getBoundingClientRect().bottom + 8, xs = innerWidth / 2;
-    const at = y => { const e = document.elementFromPoint(xs, y), c = e && e.closest && (e.closest(".wall .ph") || e.closest(".wall .row,.wall .day")), ph = c && (c.matches(".ph") ? c : c.querySelector(".ph")); return ph ? PH[+ph.dataset.i] : null; };   // 點到照片中間的縫、標題：用那一排／那天第一張
-    const a = at(top + 4), b = at(innerHeight - 24) || at(innerHeight * .7);
+    const a = rowPhotoAt(scrollY + 72), b = rowPhotoAt(scrollY + innerHeight - 24) || rowPhotoAt(scrollY + innerHeight * .7);
     const da = a && !a.o && pd(a.x.dt), db = b && !b.o && pd(b.x.dt);
     if (a && a.o && (!b || b.o)) t = "其他圖片";
     else if (da || db) {
@@ -1427,7 +1425,7 @@ function tile(p, i){
   badgeEl(el, p, i);
   const hi = el.querySelector(".hi");
   let retried = 0;
-  hi.addEventListener("load", () => { p.broken = 0; el.classList.remove("wt"); el.classList.add("ld"); hi.decoding = "sync";   /* 換大小時照片會被拿下來再放回去：載好的改同步解碼，放回去那一格不會空白 */ hi.classList.add("ok"); setTimeout(() => { const q = el.querySelector(".lq"); if (q) q.remove(); }, T.slow * 2); sharp(el); }, {once:true});
+  hi.addEventListener("load", () => { p.broken = 0; el.classList.remove("wt"); el.classList.add("ld"); hi.classList.add("ok"); setTimeout(() => { const q = el.querySelector(".lq"); if (q) q.remove(); }, T.slow * 2); sharp(el); }, {once:true});
   hi.addEventListener("error", () => {
     const wait = [1500, 3000, 5000, 8000][retried++];
     if (wait) { setTimeout(() => { if (hi.isConnected && !hi.naturalWidth) hi.src = src(p, "s") + `&r=${retried}`; }, wait); return; }
@@ -1501,6 +1499,7 @@ function layout(force){
     });
     box.replaceChildren(frag);
   });
+  SCR.rows = null;
 }
 let RZ, WRO;
 function wallWatch(){                                         // 照片牆的寬度一變就重排（打開時量到的寬度偶爾不對，只靠視窗大小改變不夠）
@@ -1524,7 +1523,7 @@ addEventListener("resize", () => { clearTimeout(RZ); RZ = setTimeout(() => {
 /* 捲過封面與標題後顯示工具列。 */
 let SCQ = 0;
 let HEROH = 0, BARON = null;
-addEventListener("resize", () => { HEROH = 0; SCR.rgc = null; SCR.th = 0; });
+addEventListener("resize", () => { HEROH = 0; SCR.rgc = null; SCR.rows = null; SCR.th = 0; });
 function onScroll(){
   if (SCQ) return;
   SCQ = requestAnimationFrame(() => {
@@ -1584,12 +1583,17 @@ function scrubMarks(sc, rg){                                 // 軌道上每個�
     return f >= 0 && f <= 1 ? `<b style="top:calc(${(f * 100).toFixed(2)}% )"></b>` : "";
   }).join("");
 }
-function scrubLabel(y){                                      // 那個位置的那一排，第一張的日期（二分搜尋，上千張也瞬間找到）
+function rowAt(t){                                           // 二分搜尋找到文件座標 t 所屬的那一排（快取一次，捲動不觸發 hit-test）
   if (!SCR.rows) SCR.rows = [...document.querySelectorAll(".wall .row")].map(r => [r.getBoundingClientRect().top + scrollY, r.firstElementChild ? +r.firstElementChild.dataset.i : -1]);
-  const rows = SCR.rows, t = y + innerHeight * .3;
+  const rows = SCR.rows;
+  if (!rows.length) return null;
   let lo = 0, hi = rows.length - 1, idx = 0;
   while (lo <= hi) { const mid = (lo + hi) >> 1; if (rows[mid][0] <= t) { idx = mid; lo = mid + 1; } else hi = mid - 1; }
-  const best = rows[idx];
+  return rows[idx];
+}
+function rowPhotoAt(t){ const best = rowAt(t); return best && best[1] >= 0 ? PH[best[1]] : null; }
+function scrubLabel(y){                                      // 那個位置的那一排，第一張的日期（二分搜尋，上千張也瞬間找到）
+  const best = rowAt(y + innerHeight * .3);
   const p = best && PH[best[1]], d = p && pd(p.x.dt);
   SCR.p = p; SCR.pi = best ? best[1] : -1;
   if (HUE) return p && p._hk ? HUEN(p._hk[0]) : "";
@@ -1620,10 +1624,9 @@ function scrubLabel(y){                                      // 那個位置的�
   const up = () => { if (!SCR.drag) return; if (SCR.raf) { cancelAnimationFrame(SCR.raf); go(); } SCR.drag = false; SCR.rg = null; const sc = $(".scrub"); if (sc) sc.classList.remove("drag"); document.documentElement.classList.remove("scrubbing"); scrubSync(); };
   document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
 }
-(() => {                                                     // 兩指捏照片牆（手勢開始時快取 offsetTop，並以 rAF 合併高刷螢幕的 touchmove）
-  let p0 = null, raf = 0;
+(() => {                                                     // 兩指捏照片牆：只在雙指觸碰時動態掛上 non-passive touchmove，單指捲動保持純原生非同步合成
+  let p0 = null, raf = 0, pmOn = false;
   const mid = t => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2], dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-  document.addEventListener("touchstart", e => { if (e.touches.length === 2 && !LB && !SS && e.target.closest(".wall")) { const w = $(".wall"); p0 = {d:dist(e.touches), m:mid(e.touches), k:1, w, top:w.offsetTop}; } }, {passive:true});
   const live = () => {                                       // 捏的時候照片牆跟著手指縮放（越過門檻就有阻力）
     raf = 0;
     if (!p0 || !p0.w.isConnected) return;
@@ -1631,15 +1634,26 @@ function scrubLabel(y){                                      // 那個位置的�
     p0.w.style.transformOrigin = `${p0.m[0]}px ${p0.m[1] + scrollY - p0.top}px`;
     p0.w.style.transform = `scale3d(${Math.max(.6, Math.min(1.6, d)).toFixed(4)},${Math.max(.6, Math.min(1.6, d)).toFixed(4)},1)`;
   };
-  document.addEventListener("touchmove", e => {
+  const onPinchMove = e => {
+    if (e.touches.length > 1 && IOS) e.preventDefault();
     if (!p0 || e.touches.length !== 2) return;
     e.preventDefault();
     p0.k = dist(e.touches) / p0.d; p0.m = mid(e.touches);
     const go = p0.k > 1.22 && ZL > 0 ? -1 : p0.k < .82 && ZL < 3 ? 1 : 0;
     if (go) { if (raf) { cancelAnimationFrame(raf); raf = 0; } zoomWall(ZL + go, p0.m[0], p0.m[1], wallRects()); p0.d = dist(e.touches); p0.k = 1; p0.top = p0.w.offsetTop; return; }   // 捏到就換，手指不用放開，可以一路捏下去
     if (!raf) raf = requestAnimationFrame(live);
-  }, {passive:false});
-  const end = () => {
+  };
+  const setPM = on => {
+    if (on === pmOn) return;
+    pmOn = on;
+    (on ? addEventListener : removeEventListener)("touchmove", onPinchMove, {passive:false});
+  };
+  document.addEventListener("touchstart", e => {
+    if (e.touches.length >= 2) setPM(true);
+    if (e.touches.length === 2 && !LB && !SS && e.target.closest(".wall")) { const w = $(".wall"); p0 = {d:dist(e.touches), m:mid(e.touches), k:1, w, top:w.offsetTop}; }
+  }, {passive:true});
+  const end = e => {
+    if (!e || e.touches.length < 2) setPM(false);
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     if (!p0) return; const w = p0.w; p0 = null;
     const was = w.style.transform;
@@ -1647,11 +1661,10 @@ function scrubLabel(y){                                      // 那個位置的�
     w.style.transform = "";
     if (anim()) w.animate([{transform:was}, {transform:"scale3d(1,1,1)"}], {duration:T.mid, easing:DEC});
   };
-  document.addEventListener("touchend", end); document.addEventListener("touchcancel", end);
-  /* iPhone 的 Safari 會跟著整頁放大（照片牆、看大圖都是自己縮放），一律擋掉，只讓照片動 */
-  if (IOS) {                                                  // 只有 iPhone、iPad 要擋（安卓多掛一個要等程式的手指事件，捲動起步會慢）
+  document.addEventListener("touchend", end, {passive:true}); document.addEventListener("touchcancel", end, {passive:true});
+  /* iPhone 的 Safari 會跟著整頁放大（照片牆、看大圖都是自己縮放），用原生 gesture 事件擋掉，不掛常駐 touchmove 拖慢單指捲動 */
+  if (IOS) {
     ["gesturestart", "gesturechange", "gestureend"].forEach(t => document.addEventListener(t, e => e.preventDefault(), {passive:false}));
-    document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preventDefault(); }, {passive:false});
   }
   let wt = 0;
   addEventListener("wheel", e => {                           // 觸控板捏、Ctrl＋滾輪

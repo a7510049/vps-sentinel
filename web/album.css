@@ -1374,9 +1374,9 @@ html.splx #spl .spb{animation:none;opacity:0;transition:opacity var(--t-fast) va
 
 /* 離開畫面、按截圖快速鍵時照片先糊掉（album.js 的 shy）：一下子蓋上，回來慢慢淡掉 */
 body::after{content:"";position:fixed;inset:0;z-index:var(--z-shy);pointer-events:none;visibility:hidden;opacity:0;
-  -webkit-backdrop-filter:blur(40px) saturate(.6);backdrop-filter:blur(40px) saturate(.6);background:color-mix(in oklab,var(--bg) 35%,transparent);
+  -webkit-backdrop-filter:none;backdrop-filter:none;background:color-mix(in oklab,var(--bg) 35%,transparent);
   transition:opacity var(--t-mid) var(--ease),visibility 0s linear var(--t-mid)}
-html.shy body::after{visibility:visible;opacity:1;transition:none}
+html.shy body::after{visibility:visible;opacity:1;-webkit-backdrop-filter:blur(40px) saturate(.6);backdrop-filter:blur(40px) saturate(.6);transition:none}
 html.shy,html.shy body{overflow:hidden}
 #shyc{position:fixed;inset:0;z-index:calc(var(--z-shy) + 1);display:grid;place-content:center;justify-items:center;gap:6px;pointer-events:none;text-align:center;color:var(--tx);
   visibility:hidden;opacity:0;scale:.94;transition:opacity var(--t-mid) var(--ease),scale var(--t-mid) var(--ease),visibility 0s linear var(--t-mid)}
@@ -1441,7 +1441,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){
     --glass-modal:color-mix(in oklab,var(--s1) 73%,transparent);
   }}
-  @media (pointer:coarse){:root{--blur-float:blur(8px);--blur-modal:blur(14px)}}
+  @media (pointer:coarse){:root{--blur-float:none;--blur-modal:blur(12px);--glass:color-mix(in srgb,var(--s1) 92%,transparent);--glass-header:color-mix(in srgb,var(--s1) 90%,transparent)}}
 }
 @media (prefers-reduced-transparency:reduce){
   :root,:root:not([data-mode="dark"]){
