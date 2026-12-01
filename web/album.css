@@ -51,13 +51,13 @@ svg{display:block}
 .chip.go svg{color:var(--on-p)}
 button.chip,a.chip{transition:transform var(--sp-fast),filter var(--t-fast) var(--ease)}
 button.chip:active,a.chip:active{transform:scale(.95)}
-@media (hover:hover){button.chip:hover,a.chip:hover{filter:brightness(1.12)}}
+@media (hover:hover) and (pointer:fine){button.chip:hover,a.chip:hover{filter:brightness(1.12)}}
 @keyframes up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 
 /* ── 捲過封面後上面浮出一條 ── */
 .bar{position:fixed;top:0;left:0;right:0;z-index:var(--z-bar);display:flex;align-items:center;gap:12px;padding:calc(env(safe-area-inset-top) + 10px) var(--pad) 10px;
   background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.7);backdrop-filter:blur(22px) saturate(1.7);box-shadow:0 1px 0 var(--line);
-  transform:translateY(-105%);transition:transform var(--t-mid) var(--ease)}
+  transform:translateY(-105%)}
 .bar.on{transform:none}
 .bar b{flex:1;min-width:0;font-size:var(--fs-l);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar small{color:var(--tx3);font-weight:500;margin-left:8px;font-size:var(--fs-s)}
@@ -77,12 +77,12 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .dh span{font-size:var(--fs-s);color:var(--tx3);font-weight:500}
 .row{display:flex;gap:var(--gap);margin-bottom:var(--gap)}
 .ph{position:relative;flex:none;overflow:hidden;contain:layout paint;border-radius:var(--r-xs);background:var(--s2);cursor:zoom-in;
-  opacity:0;transform:translateY(14px) scale(.985);transition:opacity var(--t-slow) var(--ease),transform var(--t-slow) var(--dec)}
+  opacity:0;transform:translate3d(0,10px,0) scale(.985);transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--dec)}
 @media (min-width:700px){.ph{border-radius:var(--r-sm)}}
 .ph.in{opacity:1;transform:none}
 .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;-webkit-user-drag:none}
 .ph .lq{filter:blur(12px);transform:scale(1.12)}
-.ph .hi{opacity:0;transition:opacity var(--t-mid) var(--ease),transform var(--t-slow) var(--ease)}
+.ph .hi{opacity:0;transition:opacity var(--t-mid) var(--ease),transform .48s var(--dec)}
 .ph .hi.ok{opacity:1}
 .ph.gone,.lbo{visibility:hidden}
 .ph.wt::after{content:"";position:absolute;top:0;bottom:0;left:0;width:60%;background:linear-gradient(100deg,transparent,color-mix(in oklab,var(--tx) 9%,transparent),transparent);transform:translateX(-100%);animation:wtshim 1.5s var(--ease) infinite}
@@ -91,7 +91,7 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .zw .lbw.off{opacity:0}
 .ph .nope{position:absolute;inset:0;display:grid;place-items:center;color:var(--tx3)}
 .ph .nope svg{width:28px;height:28px}
-@media (hover:hover){.ph:hover .hi{transform:scale(1.035)}}
+@media (hover:hover) and (pointer:fine){.ph:hover .hi{transform:scale(1.03)}}
 .ph:focus-visible{outline:2px solid var(--p);outline-offset:2px}
 
 /* ── 拍攝地點地圖 ── */
@@ -119,8 +119,6 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 
 /* ── 等待、密碼、失效 ── */
 .gate{min-height:100svh;display:grid;place-items:center;padding:24px;position:relative;overflow:hidden}
-.gate::before{content:"";position:absolute;inset:-30%;background:radial-gradient(40% 40% at 30% 30%,color-mix(in oklab,var(--seed) 34%,transparent),transparent 70%),
-  radial-gradient(36% 36% at 72% 66%,color-mix(in oklab,var(--seed) 22%,transparent),transparent 70%);filter:blur(30px);animation:drift 18s var(--ease) infinite alternate}
 @keyframes drift{to{transform:translate(4%,-3%) rotate(8deg)}}
 .card{position:relative;width:min(380px,100%);padding:32px 26px 26px;border-radius:var(--r-xl);background:var(--glass);box-shadow:var(--sh-card),var(--hl);text-align:center;
   -webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6);animation:up var(--t-slow) var(--dec) both}
@@ -151,16 +149,16 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .zw .s2{opacity:0;transition:opacity var(--t-mid) var(--ease)}
 .zw .s2.ok{opacity:1}
 .zw .nope{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.5);text-align:center;font-size:var(--fs-m)}
-.lbt,.lbb{position:absolute;left:0;right:0;display:flex;align-items:center;gap:10px;padding:0 14px;transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--ease),right var(--t-mid) var(--ease);z-index:2}
+.lbt,.lbb{position:absolute;left:0;right:0;display:flex;align-items:center;gap:10px;padding:0 14px;transition:opacity var(--t-fast) var(--ease),transform var(--t-fast) var(--ease);z-index:2}
 .lbt{top:0;padding-top:calc(env(safe-area-inset-top) + 10px);padding-bottom:30px}
 .lbb{bottom:0;padding-bottom:calc(env(safe-area-inset-bottom) + 12px);padding-top:34px}
 .lbt::before,.lbb::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(rgba(0,0,0,.5),transparent);transition:opacity var(--t-slow) var(--ease)}
 .lbb::before{background:linear-gradient(transparent,rgba(0,0,0,.55))}
 .lb.ng .lbt::before,.lb.ng .lbb::before{opacity:0}
-.lb.bare .lbt{opacity:0;transform:translateY(-12px);pointer-events:none}
-.lbt .rb{transition:opacity var(--t-mid) var(--ease),transform var(--sp-fast),background var(--t-fast) var(--ease)}
+.lb.bare .lbt{opacity:0;transform:translate3d(0,-10px,0);pointer-events:none}
+.lbt .rb{transition:opacity var(--t-fast) var(--ease),transform var(--sp-fast),background var(--t-fast) var(--ease)}
 .lb.up.info .lbt .rb{opacity:0;transform:scale(.8);pointer-events:none}
-.lb.bare .lbb{opacity:0;transform:translateY(12px);pointer-events:none}
+.lb.bare .lbb{opacity:0;transform:translate3d(0,10px,0);pointer-events:none}
 /* 上面中間：日期、時間兩行（學 iOS／Google，取代張數） */
 .lbt .ttl{flex:1;min-width:0;display:grid;justify-items:center;line-height:1.25;text-align:center}
 .lbt .ttl b{max-width:100%;font-size:var(--fs-m);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -175,7 +173,7 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .lbm svg{width:20px;height:20px}
 .lbm .bad{color:var(--bad)}
 .lbm .bad.arm{background:rgba(255,80,80,.22)}
-@media (hover:hover){.lbm>*:hover{background:var(--glass-sub)}}
+@media (hover:hover) and (pointer:fine){.lbm>*:hover{background:var(--glass-sub)}}
 .lbm>*:active{background:var(--glass-sub)}
 /* 下面一顆玻璃膠囊：分享、愛心、留言、資訊（大拇指按得到） */
 .tbar{display:flex;align-items:center;gap:2px;padding:4px;box-sizing:border-box;flex:none;border-radius:var(--r-pill)}
@@ -195,8 +193,8 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .rb svg{width:22px;height:22px}
 .rb:active{transform:scale(.9)}
 .rb.on{background:#fff;color:#000}
-@media (hover:hover){.rb:hover{background:rgba(255,255,255,.22)}.rb.on:hover{background:#fff}}
-.nav{position:absolute;top:50%;margin-top:-26px;width:52px;height:52px;z-index:2;display:none;transition:transform var(--sp-fast),background var(--t-fast) var(--ease),opacity var(--t-mid) var(--ease),right var(--t-mid) var(--ease)}
+@media (hover:hover) and (pointer:fine){.rb:hover{background:rgba(255,255,255,.22)}.rb.on:hover{background:#fff}}
+.nav{position:absolute;top:50%;margin-top:-26px;width:52px;height:52px;z-index:2;display:none;transition:transform var(--t-mid) var(--ease),background var(--t-fast) var(--ease),opacity var(--t-fast) var(--ease)}
 .nav.l{left:18px}.nav.r{right:18px}
 @media (hover:hover) and (min-width:700px){.nav{display:grid}}
 .lb.bare .nav{opacity:0;pointer-events:none}
@@ -253,7 +251,8 @@ button.chip:active,a.chip:active{transform:scale(.95)}
   .inf::before{display:none}
   .lb.info .stage{bottom:0;right:380px}
   .lb.info .lbt,.lb.info .lbb{right:380px}
-  .lb.info .nav.r{right:398px}
+  .lb.info .nav.r{transform:translate3d(-380px,0,0)}
+  .lb.info .nav.r:active{transform:translate3d(-380px,0,0) scale(.9)}
 }
 .idt{font-size:var(--fs-xl);font-weight:750;letter-spacing:-.01em}
 .itm{color:var(--tx3);font-size:var(--fs-s);margin-top:2px}
@@ -270,6 +269,7 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .imap .tl.ok{opacity:1}
 .imap .pin{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:var(--p);border:3px solid #fff;box-shadow:var(--sh-pop);z-index:1}
 .imap .pin::after{content:"";position:absolute;inset:-12px;border-radius:50%;background:var(--p);opacity:.25;animation:ring 2.4s var(--ease) infinite}
+.lb:not(.info) .imap .pin::after{animation-play-state:paused}
 .imap .cone{position:absolute;left:50%;top:50%;width:90px;height:90px;margin:-90px 0 0 -45px;transform-origin:50% 100%;background:conic-gradient(from -25deg at 50% 100%,color-mix(in oklab,var(--p) 45%,transparent) 0 50deg,transparent 0);clip-path:polygon(50% 100%,0 0,100% 0);opacity:.8}
 @keyframes ring{0%{transform:scale(.4);opacity:.5}100%{transform:scale(1.6);opacity:0}}
 .icam{padding:16px}
@@ -589,7 +589,7 @@ html,body{touch-action:pan-x pan-y}
 /* 每一章：極淡中性細線，讓視覺焦點留在照片上 */
 .dh,.mh{border-bottom:0;background:linear-gradient(90deg,var(--line),var(--line) 65%,transparent) left bottom/100% 1px no-repeat}
 @supports (animation-timeline:view()){
-  .dh b,.dh span,.dh .dsum{animation:chb linear both;animation-timeline:view();animation-range:entry 10% entry 80%}
+  .dh b,.dh span,.dh .dsum{animation:chb linear both;animation-timeline:view();animation-range:entry 0% entry 45%}
 }
 @keyframes chb{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
 
@@ -627,12 +627,11 @@ html,body{touch-action:pan-x pan-y}
 .dct{grid-column:2;grid-row:1 / span 2;align-self:end;font-style:normal;font-size:var(--fs-xs);font-weight:700;color:var(--tx2);height:24px;min-width:24px;padding:0 9px;border-radius:var(--r-pill);
   display:grid;place-items:center;background:color-mix(in oklab,var(--g2) 14%,var(--s2))}
 
-/* 照片：圓角大一點、電腦上指著時浮起來、帶照片顏色的影子 */
+/* 照片：圓角大一點、電腦上指著時微浮起來（純合成層，避免大量格子重繪陰影） */
 .ph{border-radius:var(--r-sm)}
 @media (min-width:700px){.ph{border-radius:var(--r-md)}}
 .wall[data-z="2"] .ph,.wall[data-z="3"] .ph{border-radius:var(--r-xs)}
-@media (hover:hover){.ph{transition:opacity var(--t-slow) var(--ease),transform var(--t-slow) var(--dec),box-shadow var(--t-mid) var(--ease)}
-  .ph.in:hover{transform:translateY(-3px);box-shadow:0 14px 30px -14px color-mix(in oklab,var(--g2) 60%,transparent)}}
+@media (hover:hover) and (pointer:fine){.ph.in:hover{transform:translate3d(0,-2px,0)}}
 
 /* 結尾：三張照片疊成一疊，點了播放 */
 .fcol{position:relative;width:min(240px,56vw);aspect-ratio:1.15;margin:0 auto 18px;display:block}
@@ -819,9 +818,9 @@ html,body{touch-action:pan-x pan-y}
   @keyframes fpar{from{translate:0 -6%}to{translate:0 6%}}
 }
 
-/* 照片慢慢顯影：從淡淡、稍微放大慢慢變清楚（只動合成層屬性，捲動不掉幀） */
-.ph .hi:not(.ok){transform:scale(1.05)}
-.ph .hi.ok{transition:opacity var(--t-slow) var(--ease),transform .9s var(--dec)}
+/* 照片慢慢顯影：從淡淡、微放大俐落變清楚（只動合成層屬性，捲動不掉幀） */
+.ph .hi:not(.ok){transform:scale(1.025)}
+.ph .hi.ok{transition:opacity var(--t-mid) var(--ease),transform .48s var(--dec)}
 .selm .ph .hi,.selm .ph .lq{transition:opacity var(--t-mid) var(--ease),transform var(--sp-fast)}
 
 /* 看大圖：後面透出這張照片的顏色 */
@@ -832,13 +831,13 @@ html,body{touch-action:pan-x pan-y}
 /* 電腦看大圖：下面一排小圖，點了直接跳過去 */
 .lb.strip .stage,.lb.strip.info .stage{bottom:88px}
 .lb.strip .lbb{bottom:88px}
-.lbs{position:absolute;left:0;right:0;bottom:0;height:88px;z-index:2;overflow-x:auto;padding:14px 20px 18px;transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--ease),right var(--t-mid) var(--ease)}
+.lbs{position:absolute;left:0;right:0;bottom:0;height:88px;z-index:2;overflow-x:auto;padding:14px 20px 18px;transition:opacity var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
 .lbsr{display:flex;gap:6px;width:max-content;margin:0 auto}
 .lbst{flex:none;width:56px;height:56px;border-radius:var(--r-xs);overflow:hidden;opacity:.42;transition:opacity var(--t-fast) var(--ease),transform var(--sp-fast),box-shadow var(--t-fast) var(--ease)}
 .lbst img{width:100%;height:100%;object-fit:cover;display:block}
 .lbst:hover{opacity:.85}
 .lbst.on{opacity:1;transform:scale(1.1);box-shadow:0 0 0 2px #fff}
-.lb.bare .lbs{opacity:0;transform:translateY(12px);pointer-events:none}
+.lb.bare .lbs{opacity:0;transform:translate3d(0,12px,0);pointer-events:none}
 @media (min-width:900px){.lb.info .lbs{right:380px}}
 
 /* 精選：最多愛心的幾張，大圖左右滑 */
@@ -856,8 +855,8 @@ html,body{touch-action:pan-x pan-y}
 .hlc{position:relative;flex:none;height:clamp(230px,58vw,440px);aspect-ratio:var(--ar);max-width:84vw;border-radius:var(--r-lg);overflow:hidden;overflow:clip;scroll-snap-align:start;background:var(--s2);
   box-shadow:var(--sh-card),0 24px 40px -26px color-mix(in oklab,var(--g2) 75%,transparent);animation:hlin var(--t-slow) var(--dec) both;transition:transform var(--sp-fast)}
 @keyframes hlin{from{opacity:0;translate:0 16px}}
-.hlc img{width:100%;height:100%;object-fit:cover;display:block;transition:transform var(--t-long) var(--dec)}
-@media (hover:hover){.hlc:hover img{transform:scale(1.04)}}
+.hlc img{width:100%;height:100%;object-fit:cover;display:block;transition:transform var(--t-slow) var(--dec)}
+@media (hover:hover) and (pointer:fine){.hlc:hover img{transform:scale(1.035)}}
 .hlc:active{transform:scale(.98)}
 .hlc i,.hlc em{position:absolute;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px;border-radius:var(--r-pill);background:rgba(0,0,0,.58);color:#fff;font:700 var(--fs-xs)/1 var(--font);font-style:normal;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
 .hlc i{left:12px;bottom:12px}
@@ -919,7 +918,7 @@ html,body{touch-action:pan-x pan-y}
 .rxp button{width:46px;height:46px;border-radius:50%;font-size:28px;line-height:1;display:grid;place-items:center;transition:transform var(--sp-fast),background var(--t-fast) var(--ease);animation:rxin var(--t-mid) var(--dec) both;animation-delay:calc(var(--i) * 35ms)}
 .rxp button.on{background:var(--pill-bg)}
 .rxp button:active{transform:scale(1.25)}
-@media (hover:hover){.rxp button:hover{transform:translateY(-4px) scale(1.18)}}
+@media (hover:hover) and (pointer:fine){.rxp button:hover{transform:translateY(-4px) scale(1.18)}}
 @keyframes rxin{from{opacity:0;transform:translateY(10px) scale(.6)}to{opacity:1;transform:none}}
 .rxfly{position:fixed;z-index:calc(var(--z-veil) + 3);font-size:30px;font-style:normal;pointer-events:none;line-height:1}
 .italk .th .rxe{font-style:normal;font-size:14px;margin-right:2px}
@@ -940,18 +939,19 @@ html,body{touch-action:pan-x pan-y}
 @media not ((hover:hover) and (pointer:fine)){.ph .hv{display:none}}
 .selm .ph .hv{display:none}
 
-/* 右邊的日期捲軸 */
+/* 右邊的日期捲軸（拉桿直接用 JS 設定 translate3d，避免每格更新父層變數造成整區樣式重算） */
 .scrub{position:fixed;right:0;top:84px;bottom:28px;width:30px;z-index:var(--z-bar);pointer-events:none;opacity:0;transition:opacity var(--t-mid) var(--ease)}
 .scrub.on{opacity:1}
 .scrub .stk2{position:absolute;right:8px;top:0;bottom:0;width:6px;opacity:0;transition:opacity var(--t-mid) var(--ease)}
 .scrub.drag .stk2{opacity:1}   /* 每個月的小點只在拖的時候出現 */
 .scrub .stk2 b{position:absolute;left:1px;width:4px;height:4px;border-radius:50%;background:color-mix(in oklab,var(--tx) 35%,transparent)}
-.sth{position:absolute;right:4px;width:8px;height:44px;top:0;transform:translateY(calc(var(--f,0) * (var(--th,600px) - 44px)));will-change:transform;border-radius:var(--r-pill);background:var(--s1,var(--bg));box-shadow:var(--sh-pop),var(--hl);
-  touch-action:none;cursor:grab;transition:width var(--sp-fast),right var(--sp-fast)}
-.sth::before{content:"";position:absolute;inset:14px 3px;border-radius:var(--r-pill);background:var(--grad,var(--p))}
+.sth{position:absolute;right:4px;width:10px;height:44px;top:0;will-change:transform;border-radius:var(--r-pill);background:var(--s1,var(--bg));box-shadow:var(--sh-pop),var(--hl);
+  touch-action:none;cursor:grab}
+.sth::before{content:"";position:absolute;inset:13px 3px;border-radius:var(--r-pill);background:var(--grad,var(--p));transition:transform var(--sp-fast)}
 .sth::after{content:"";position:absolute;inset:-6px -14px -6px -24px}
 .scrub.on .sth{pointer-events:auto}
-.scrub.drag .sth{width:14px;right:4px;cursor:grabbing}
+.scrub.drag .sth{cursor:grabbing}
+.scrub.drag .sth::before{transform:scale(1.35,1.18)}
 /* 捲軸不用毛玻璃（拖的時候底下的照片每一格都在換，手機重算模糊很吃力，切換時還會閃）；拖的時候新出現的照片直接出現，不跑顯影動畫 */
 html.scrubbing .ph,html.scrubbing .ph .hi{transition:none;animation:none}
 .sbl{position:absolute;right:calc(100% + 12px);top:50%;transform:translate(8px,-50%) scale(.9);transform-origin:right center;opacity:0;white-space:nowrap;padding:9px 16px;border-radius:var(--r-pill);
@@ -963,7 +963,6 @@ html.scrubbing .ph,html.scrubbing .ph .hi{transition:none;animation:none}
 .sbl .sbi[hidden]{display:none}
 html.scrubbing .ph .lq{filter:none;transform:none}
 html.scrubbing .ph .hi{filter:none;transform:none}
-.bar{transition:transform var(--t-mid) var(--ease),background-color var(--t-mid) var(--ease)}
 
 
 /* 器材：用了哪幾台相機、哪幾顆鏡頭、常用焦段（點了只看那台拍的） */
@@ -1087,13 +1086,6 @@ button.dct:active{transform:scale(.92)}
 .shg i{position:absolute;right:6px;bottom:6px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.45);color:#fff}
 .shg i svg{width:10px;height:10px;fill:currentColor;stroke:none}
 .shg button:active{transform:scale(.96)}
-
-/* 相簿介紹（主人寫的一段話，封面下面） */
-.intro{max-width:680px;margin:clamp(28px,5vw,56px) auto 0;padding:0 var(--pad);text-align:center}
-.intro p{font-family:var(--serif);font-size:clamp(16px,2vw,19px);line-height:1.9;letter-spacing:.04em;color:var(--tx2);text-wrap:pretty;animation:intro var(--t-long) var(--dec) both}
-.intro p::before,.intro p::after{content:"";display:block;width:28px;height:1px;margin:0 auto 18px;background:var(--grad);opacity:.7}
-.intro p::after{margin:18px auto 0}
-@keyframes intro{from{opacity:0;transform:translateY(10px)}}
 
 /* 留言簿（結尾給整本留一句話） */
 .gbk{max-width:1100px;margin:clamp(48px,8vw,96px) auto 0;padding:0 var(--pad)}
@@ -1545,7 +1537,6 @@ html.has-dock .toast{bottom:calc(82px + env(safe-area-inset-bottom))}
 
 /* 連拍疊：收合狀態加上細微堆疊層次感，一眼辨識是一疊照片 */
 .ph.stkc{box-shadow:0 -2px 0 -1px color-mix(in oklab,var(--tx) 28%,transparent),0 -5px 0 -3px color-mix(in oklab,var(--tx) 14%,transparent)}
-@media (hover:hover){.ph.in.stkc:hover{box-shadow:0 -3px 0 -1px color-mix(in oklab,var(--tx) 36%,transparent),0 -6px 0 -3px color-mix(in oklab,var(--tx) 18%,transparent),0 14px 30px -14px color-mix(in oklab,var(--g2) 60%,transparent)}}
 
 /* ── 手機頂部列減壓：左側兩行寬敞標題＋日期，右側僅搜尋＋「⋯」選單 ── */
 .bar .btl{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px;overflow:hidden}
@@ -1569,7 +1560,7 @@ html.has-dock .toast{bottom:calc(82px + env(safe-area-inset-bottom))}
   -webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);box-shadow:var(--sh-dock)}
 .lb .rb.on{background:var(--pill-bg)}
 .lb .rb.arm{background:var(--bad);color:var(--bg)}
-@media (hover:hover){.lb .rb:not(.arm):hover{background:var(--pill-bg)}}
+@media (hover:hover) and (pointer:fine){.lb .rb:not(.arm):hover{background:var(--pill-bg)}}
 
 /* ── 上鎖相簿密碼頁：Apple Liquid Glass 登入卡與膠囊輸入框 ── */
 .gate .card{padding:36px 28px 30px;border-radius:var(--r-xl);background-color:var(--glass-modal);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);border:1px solid var(--glass-b);box-shadow:var(--sh-float)}
@@ -1611,34 +1602,45 @@ html.dock-off .prepb{opacity:0;transform:translate3d(-50%,-18px,0)}
 html.bar-on .prepb{top:calc(70px + env(safe-area-inset-top))}
 @media (min-width:900px){html.bar-on .prepb{top:calc(74px + env(safe-area-inset-top))}}
 
-/* 攝影集封面：照片保有本身的亮度，標題放在實色區。 */
-.hero{display:grid;max-width:var(--wmax);margin:0 auto}
-.hero .cv{position:relative;min-width:0;height:clamp(180px,42svh,440px);overflow:hidden;background:var(--s1)}
-.hero .cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* 沈浸式電影封面：照片當主角，底部柔暗漸層承接標題、介紹與操作，四周透出一點封面主色的柔光 */
+.hero{max-width:var(--wmax);margin:0 auto clamp(14px,2vw,24px);padding:calc(env(safe-area-inset-top) + 12px) var(--pad) 0}
+.hero .cv{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-width:0;min-height:clamp(410px,62svh,560px);
+  border-radius:var(--r-xl);overflow:hidden;overflow:clip;background:var(--s1);isolation:isolate;
+  box-shadow:0 28px 64px -28px color-mix(in oklab,var(--g2,var(--seed)) 48%,rgba(0,0,0,.85)),0 10px 26px -14px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.14)}
+@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hero .cv{
+  box-shadow:0 26px 56px -26px color-mix(in oklab,var(--g2,var(--seed)) 34%,rgba(20,24,45,.44)),0 10px 24px -14px rgba(20,24,45,.2),inset 0 0 0 1px rgba(255,255,255,.32)}}
+.hero .cv::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(to top,rgba(7,8,12,.86) 0%,rgba(7,8,12,.62) 26%,rgba(7,8,12,.22) 52%,transparent 74%)}
+.hero .cv>img{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover}
 .hero .cv .lq{filter:blur(24px);transform:scale(1.15)}
-.hero .cv .hi{opacity:0;transition:opacity var(--t-slow) var(--ease)}
+.hero .cv .hi{opacity:0}
+html.splx .hero .cv .hi{transition:opacity var(--t-slow) var(--ease)}
 .hero .cv .hi.ok{opacity:1}
-.hero .hcap{min-width:0;padding:clamp(18px,4vw,40px) var(--pad)}
-.hero h1{margin:0;color:var(--tx);font-size:clamp(34px,7vw,76px);font-weight:750;line-height:1.08;overflow-wrap:anywhere}
-.hsub{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin-top:10px;color:var(--tx2);font-size:var(--fs-s)}
+.hero .hcap{position:relative;z-index:2;min-width:0;display:grid;gap:18px;padding:clamp(96px,16svh,148px) clamp(20px,3.6vw,48px) clamp(22px,3.4vw,40px)}
+.hero .htxt{min-width:0;max-width:660px}
+.hero h1{margin:6px 0 0;color:#fff;font-size:clamp(30px,5.2vw,60px);font-weight:750;line-height:1.08;letter-spacing:-.02em;overflow-wrap:anywhere;text-shadow:0 2px 24px rgba(0,0,0,.38)}
+.hsub{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;color:rgba(255,255,255,.8);font-size:var(--fs-s);font-weight:550;letter-spacing:.01em;text-shadow:0 1px 10px rgba(0,0,0,.35)}
 .hsub .hpl{display:inline-flex;min-width:0;align-items:center;gap:5px;overflow-wrap:anywhere}
 .hsub .hpl svg{width:14px;height:14px;flex:none}
 .hsub .hfl{display:inline-flex;flex:none}
 .hsub .hfl img{width:17px;height:12px;border-radius:2.5px}
-.hmeta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:18px}
-.hero .chip{height:44px;padding:0 12px;background:var(--s2);color:var(--tx);box-shadow:none;
-  -webkit-backdrop-filter:none;backdrop-filter:none}
+.hintro{margin:10px 0 0;max-width:56ch;color:rgba(255,255,255,.84);font-size:clamp(14px,1.5vw,16.5px);line-height:1.68;letter-spacing:.02em;text-wrap:pretty;text-shadow:0 1px 12px rgba(0,0,0,.36)}
+.hmeta{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.hero .chip{height:44px;padding:0 15px;background:rgba(255,255,255,.16);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);
+  -webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5)}
 .hero .chip svg{width:17px;height:17px;color:currentColor}
-.hero .chip.go{padding:0 16px;background:var(--tx);color:var(--bg)}
+.hero .chip.go{padding:0 20px;background:#fff;color:#111;box-shadow:0 8px 24px -10px rgba(0,0,0,.55);-webkit-backdrop-filter:none;backdrop-filter:none}
+.hero .chip.go svg{color:#111}
 #photos{scroll-margin-top:calc(env(safe-area-inset-top) + 76px)}
 @media (max-width:699px){
   .hero .chip.ic{width:44px;padding:0;justify-content:center}
   .hero .chip.ic span{display:none}
 }
 @media (min-width:900px){
-  .hero{grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:center;padding:var(--pad) var(--pad) 0}
-  .hero .cv{height:clamp(300px,56svh,640px);border-radius:var(--r-xl)}
-  .hero .hcap{padding-inline:clamp(28px,4vw,84px) 0}
+  .hero{padding:clamp(18px,2vw,28px) var(--pad) 0}
+  .hero .cv{min-height:clamp(460px,68svh,640px)}
+  .hero .hcap{grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:20px 32px}
+  .hero .hmeta{justify-content:flex-end;flex-wrap:nowrap}
 }
 
 /* 照片資訊與搜尋建議的內容卡片使用實色。 */
@@ -1652,15 +1654,15 @@ html.bar-on .prepb{top:calc(70px + env(safe-area-inset-top))}
 .sqg>small::after{content:"";flex:1;height:1px;background:var(--line)}
 .sqg .chip{transition:transform var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
 .sqg .chip:active{transform:scale(.95)}
-@media (hover:hover){.sqg .chip:hover{background:color-mix(in oklab,var(--tx) 10%,transparent)}}
+@media (hover:hover) and (pointer:fine){.sqg .chip:hover{background:color-mix(in oklab,var(--tx) 10%,transparent)}}
 .sqg.col>div{gap:10px}
 .sqg .chip.dot{width:34px;height:34px;padding:0;justify-content:center;border-radius:50%}
 .sqg .chip.dot .cdot{width:22px;height:22px}
 .sqt button{border-radius:var(--r-md)}
 .sqn .sq0{color:var(--tx3)}
 
-/* 3. 照片牆角標：學「照片」App——不用黑色膠囊，白字配柔和陰影，底部加一層很淡的暗角讓字在亮照片上也看得清楚 */
-.bdg>span{height:18px;padding:0;background:none;box-shadow:none;font:600 12px/1 var(--font);letter-spacing:.01em;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+/* 3. 照片牆角標：學「照片」App——不用黑色膠囊，白字配柔和陰影，底部加一層很淡的暗角讓字在亮照片上也看得清楚（用 text-shadow 避免每格開濾鏡圖層） */
+.bdg>span{height:18px;padding:0;background:none;box-shadow:none;font:600 12px/1 var(--font);letter-spacing:.01em;text-shadow:0 1px 3px rgba(0,0,0,.62)}
 .bdg.lo::before{content:"";position:absolute;left:0;right:0;bottom:0;height:40%;max-height:60px;background:linear-gradient(transparent,rgba(0,0,0,.34));border-radius:inherit}
 .bdg .vt{right:8px;bottom:6px}
 .bdg .vt svg{width:10px;height:10px;fill:currentColor}
@@ -1668,8 +1670,8 @@ html.bar-on .prepb{top:calc(70px + env(safe-area-inset-top))}
 .bdg .lvt{left:7px;top:7px;width:auto}
 .bdg .lvt svg{width:17px;height:17px}
 .wall[data-z="2"] .bdg .vt{right:5px;bottom:4px;height:16px;padding:0;font-size:11px}
-/* 連拍是按鈕，保留膠囊但改小顆玻璃 */
-.bdg .stk{background:rgba(0,0,0,.3);-webkit-backdrop-filter:blur(10px) saturate(160%);backdrop-filter:blur(10px) saturate(160%);border:1px solid rgba(255,255,255,.22);filter:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+/* 連拍是按鈕，保留半透明膠囊但不在照片牆裡開即時模糊，捲動不掉幀 */
+.bdg .stk{background:rgba(14,16,22,.56);border:1px solid rgba(255,255,255,.22);text-shadow:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
 .bdg .stk.op{background:var(--p);border-color:transparent}
 
 /* 5. 小浮動元件統一：提示泡泡改液態玻璃膠囊（帶圖示），日期氣泡改厚玻璃（拖動時底下一直換，不加模糊），多選列等工具欄先退場再浮上來 */
@@ -1685,7 +1687,7 @@ html.bar-on .prepb{top:calc(70px + env(safe-area-inset-top))}
 .selb .chip.go{box-shadow:none}
 .selb .chip.go:not(:disabled){background:var(--p);color:var(--on-p)}
 .selb .chip.go svg{color:currentColor}
-@media (hover:hover){.selb .chip:disabled:hover{filter:none}}
+@media (hover:hover) and (pointer:fine){.selb .chip:disabled:hover{filter:none}}
 @media (max-width:360px){
   .selb{gap:4px}
   .selb b{min-width:0;padding-right:2px}
@@ -1693,7 +1695,8 @@ html.bar-on .prepb{top:calc(70px + env(safe-area-inset-top))}
 }
 
 @media (prefers-reduced-transparency:reduce){
-  .bdg .stk{background:rgba(0,0,0,.6);-webkit-backdrop-filter:none;backdrop-filter:none}
+  .hero .chip:not(.go){background:rgba(14,16,22,.82);-webkit-backdrop-filter:none;backdrop-filter:none}
+  .bdg .stk{background:rgba(0,0,0,.72)}
 }
 @media (prefers-reduced-motion:reduce){
   .toast,.toast.on{transform:translate(-50%,0)}
