@@ -57,6 +57,7 @@ const I = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 /* 安卓完全不用 HDR（使用者決定）：HDR 照片一律拿不帶增益圖的大圖（d／y）。Chrome 畫面上一出現增益圖，整頁就重畫、閃一下 */
 const SDRK = /Android/i.test(navigator.userAgent) ? {l:"d", x:"y"} : {};
 const src = (p, k) => `${BASE}/i/${p.i}/${p.hdr && SDRK[k] || k}?v=${p.v}`;
+const sdr = p => `${BASE}/i/${p.i}/${p.hdr ? "d" : "l"}?v=${p.v}`;   // 首頁封面、精選、照片牆一律用 SDR 大圖，點開大圖才進 HDR
 const anim = () => !RM.matches;
 const isVid = p => !!p.vd;
 const dur = t => { t = Math.max(0, Math.round(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
@@ -261,28 +262,20 @@ function afterSpl(fn){                                        // 畫面外的東
   const go = () => (window.requestIdleCallback ? requestIdleCallback(fn, {timeout:600}) : setTimeout(fn, 60));
   document.getElementById("spl") ? SPLQ.push(go) : go();
 }
-function splGo(fn){
+function splGo(fn, fast){
   const s = document.getElementById("spl");
   if (!s || s.dataset.go) return fn && fn();
   s.dataset.go = 1;
-  setTimeout(() => {                                          // 開場那段至少放完（約 1 秒），之後照片好了就開
+  const wait = fast ? 0 : Math.max(0, 280 - performance.now());
+  setTimeout(() => {
     let done = 0;
     const end = () => { if (done++) return; s.remove(); const q = SPLQ; SPLQ = []; q.forEach(f => f()); };
     fn && fn();
     document.documentElement.classList.add("splx");
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !s.animate) return s.animate ? (s.animate([{opacity:1}, {opacity:0}], {duration:T.mid, fill:"forwards"}).onfinish = end) : end();
-    const R = Math.ceil(Math.hypot(innerWidth, innerHeight) / 2) + 4, ir = document.createElement("div");
-    ir.className = "iris"; ir.innerHTML = "<i></i>".repeat(6);
-    let a;
-    [...ir.children].forEach((b, j) => {                      // 每片是半邊的大方塊，六片合起來蓋滿；往外移 R 就整個打開
-      const r0 = 60 * j + 90;
-      b.style.width = 2 * R + "px"; b.style.height = R + "px";
-      a = b.animate([{transform:`rotate(${r0}deg) translate(-50%,-100%)`}, {transform:`rotate(${r0 + 70}deg) translate(-50%,calc(-100% - ${R}px))`}],
-        {duration:T.long, delay:T.fast * .6, easing:DEC, fill:"both"});
-    });
-    s.prepend(ir); s.classList.add("open");
-    a.onfinish = end; setTimeout(end, T.long + 800);
-  }, Math.max(0, 1050 - performance.now()));
+    if (!anim()) return end();
+    s.addEventListener("transitionend", e => { if (e.target === s) end(); }, {once:true});
+    setTimeout(end, T.mid + 120);
+  }, wait);
 }
 
 /* ═════════ 進場：讀照片清單（要密碼就先問） ═════════ */
@@ -410,19 +403,27 @@ async function refresh(){                                  // 地名、首次轉
     if (D.prep ? ++REF < 120 : ALL.some(p => p.vr === -1) ? ++REF < 90 : ALL.some(p => p.g && !p.p) && ++REF < 5) setTimeout(refresh, D.prep ? 4000 : 8000);
   } catch (e) {}
 }
-function gate(ic, title, form, sub){
+function gate(ic, title, form, sub, onReady){
   document.title = title;
   $("#app").innerHTML = `<div class="gate"><div class="glow"></div><form class="card"><div class="ic">${I(ic)}</div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ""}${form || ""}</form></div>`;
-  splGo();
+  const g = $(".gate");
+  splGo(() => {
+    if (!g || !g.isConnected) return;
+    void g.offsetWidth;
+    g.classList.add("ready");
+    if (onReady) setTimeout(() => { if (g.isConnected) onReady(); }, anim() ? T.fast : 0);
+  }, true);
   return $(".card");
 }
 function askPw(){
-  const f = gate("lock", "這本相簿上了鎖", `<input class="field" type="password" autocomplete="current-password" aria-label="密碼" placeholder="密碼" required><button class="btn">打開相簿</button><div class="msg"></div>`);
-  const inp = f.querySelector("input"), btn = f.querySelector("button"), msg = f.querySelector(".msg");
-  setTimeout(() => inp.focus(), 300);
+  let inp;
+  const f = gate("lock", "這本相簿上了鎖", `<div class="pwbar"><input type="password" autocomplete="current-password" aria-label="密碼" placeholder="輸入密碼" required><button class="pwgo" aria-label="打開相簿">${I("r")}</button></div><div class="msg"></div>`, "輸入密碼即可瀏覽", () => { if (inp && matchMedia("(pointer:fine)").matches) inp.focus({preventScroll:true}); });
+  inp = f.querySelector("input");
+  const bar = f.querySelector(".pwbar"), btn = f.querySelector("button"), msg = f.querySelector(".msg");
+  inp.addEventListener("input", () => { bar.classList.remove("err"); msg.textContent = ""; });
   f.addEventListener("submit", async e => {
     e.preventDefault();
-    btn.disabled = true; msg.textContent = "";
+    btn.disabled = true; msg.textContent = ""; bar.classList.remove("err");
     try {
       const r = await fetch(BASE + "/open", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({pw:inp.value})});
       const d = await r.json().catch(() => ({}));
@@ -431,6 +432,8 @@ function askPw(){
         return;
       }
       msg.textContent = d.message || "密碼不對";
+      bar.classList.add("err");
+      if (anim()) bar.animate([{transform:"translate3d(0,0,0)"}, {transform:"translate3d(-7px,0,0)"}, {transform:"translate3d(6px,0,0)"}, {transform:"translate3d(-4px,0,0)"}, {transform:"translate3d(0,0,0)"}], {duration:320, easing:EASE});
       inp.select();
     } catch (err) { msg.textContent = "連不上，等一下再試"; }
     btn.disabled = false;
@@ -1079,7 +1082,7 @@ function heroReel(cover){
     if (dead || !inView || document.hidden || !anim()) return;
     timer = setTimeout(() => { if (LB || SS) return arm(); step((idx + 1) % picks.length); }, 5800);
   };
-  const pre = k => { const im = new Image(); im.decoding = "async"; im.src = src(picks[k], "l"); };
+  const pre = k => { const im = new Image(); im.decoding = "async"; im.src = sdr(picks[k]); };
   const step = next => {
     if (dead || next === idx || !cv.isConnected) return arm();
     const my = ++seq, p = picks[next], [hx, hy] = DIRS[next % DIRS.length];
@@ -1097,7 +1100,7 @@ function heroReel(cover){
       setTimeout(() => { olds.forEach(o => o.remove()); pre((idx + 1) % picks.length); }, 1450);
       arm();
     };
-    im.src = src(p, "l");
+    im.src = sdr(p);
     const ready = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(put);
     if (im.complete && im.naturalWidth) ready();
     else { im.addEventListener("load", ready, {once:true}); im.addEventListener("error", () => { if (my === seq) arm(); }, {once:true}); }
@@ -1121,7 +1124,7 @@ function draw(){
   const FIND = ALL.filter(p => !p.u).length >= 12;                // 照片夠多才放搜尋
   const pl = (D.places || []).slice(0, 3).join("・");
   $("#app").innerHTML = `
-    <header class="hero"><div class="cv">${cover.q ? `<img class="lq" alt="" src="data:image/jpeg;base64,${cover.q}">` : ""}<img class="hi" alt="" src="${src(cover, "l")}">
+    <header class="hero"><div class="cv">${cover.q ? `<img class="lq" alt="" src="data:image/jpeg;base64,${cover.q}">` : ""}<img class="hi" alt="" src="${sdr(cover)}">
       <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
         <div class="hmeta"><button class="chip go" data-ss>${I("play")}<span>播放回憶</span></button>${FIND ? `<button class="chip ic" data-find aria-label="搜尋" title="搜尋">${I("find")}<span>搜尋</span></button>` : ""}${D.dl ? `<button class="chip ic" data-sel aria-label="下載" title="下載">${I("dl")}<span>下載</span></button>` : ""}${D.up ? `<button class="chip ic" data-up aria-label="放照片" title="放照片">${I("up")}<span>放照片</span></button>` : ""}</div></div></div></header>
     <div class="bar"><div class="btl"><b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${IOS ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-kind aria-label="種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
@@ -1144,7 +1147,7 @@ function draw(){
   hi.addEventListener("load", hok, {once:true});
   hi.addEventListener("error", () => {
     const wait = [1200, 2500, 4500, 7000][hTries++];
-    if (wait) setTimeout(() => { if (hi.isConnected && !hi.naturalWidth) hi.src = src(cover, "l") + `&r=${hTries}`; }, wait);
+    if (wait) setTimeout(() => { if (hi.isConnected && !hi.naturalWidth) hi.src = sdr(cover) + `&r=${hTries}`; }, wait);
   });
   /* 等好再開：封面解好、中文字型到了、主執行緒閒下來才打開光圈（字型晚到整頁會重排，開場動畫會掉格）；最多等到打開網頁後 4 秒 */
   const cov = new Promise(r => { if (hi.complete && hi.naturalWidth) return r(); hi.addEventListener("load", r, {once:true}); hi.addEventListener("error", r, {once:true}); })
@@ -1400,7 +1403,7 @@ function sharp(el, h){
   if (h) el._h = h; else h = el._h;                         // 格子高度用看得到時量好的（不在這裡讀 clientHeight：快速滑動時每張都逼瀏覽器重排）
   if (!h || !hi || !p || p.broken || hi.dataset.sh || !hi.complete || !hi.naturalHeight) return;
   const dpr = Math.min(3, devicePixelRatio || 1); if (h * dpr < hi.naturalHeight * 1.2) return;
-  hi.dataset.sh = 1; const u = src(p, "l"), im = new Image(); im.decoding = "async";
+  hi.dataset.sh = 1; const u = sdr(p), im = new Image(); im.decoding = "async";
   im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => { if (hi.isConnected) { hi.src = u; if (SIO) SIO.unobserve(el); } }); };
   im.onerror = () => { delete hi.dataset.sh; }; im.src = u;
 }
@@ -2038,14 +2041,14 @@ function tmac(el, pts, r, path, len){
   const fitW = () => { barW = bar.clientWidth; trkL = trk.offsetLeft; trkW = trk.clientWidth; labW = lab.offsetWidth; trk.style.setProperty("--bw", `${trkW}px`); };
   fitW(); if (window.ResizeObserver) (sec._tro = new ResizeObserver(() => { fitW(); seat(at); })).observe(bar);
   const bub = el.querySelector(".tmb"), ims = bub.querySelectorAll("img");
-  let at = n - 1, shown = -1, run = 0, flip = 0;
+  let at = n - 1, shown = -1, run = 0, flip = 0, dragId = null, trkR = null, dragK = null, dragRaf = 0;
   function set(k, from){
     at = Math.max(0, Math.min(n - 1, k));
     const a = Math.floor(at), b = Math.min(n - 1, a + 1), f = fr[a] + (fr[b] - fr[a]) * (at - a), idx = Math.round(at), q = pts[idx], p = PH[q.i];
     if (!el.classList.contains("tm")) { el.classList.add("tm"); }
     path.style.strokeDashoffset = (len * (1 - f)).toFixed(1);
     const pt = path.getPointAtLength(len * f);
-    bub.style.transform = `translate(${pt.x.toFixed(1)}px,${pt.y.toFixed(1)}px)`;
+    bub.style.transform = `translate3d(${pt.x.toFixed(1)}px,${pt.y.toFixed(1)}px,0)`;
     bar.setAttribute("aria-valuenow", idx + 1);
     if (idx !== shown) {
       shown = idx; flip ^= 1;
@@ -2055,7 +2058,7 @@ function tmac(el, pts, r, path, len){
       nx.complete && nx.naturalWidth ? on() : nx.onload = on;
       mks.forEach(([m, o]) => m.classList.toggle("fut", o > idx));
       label(idx);
-      if (from !== "play" && anim()) lab.animate([{opacity:.4}, {opacity:1}], {duration:T.fast, easing:DEC});
+      if (from !== "play" && from !== "drag" && anim()) lab.animate([{opacity:.4}, {opacity:1}], {duration:T.fast, easing:DEC});
     }
     seat(at);
   }
@@ -2073,18 +2076,37 @@ function tmac(el, pts, r, path, len){
     };
     requestAnimationFrame(step);
   }
-  const kx = e => { const b = trk.getBoundingClientRect(); return (e.clientX - b.left) / b.width * (n - 1); };
+  const kx = e => { const b = trkR || trk.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, (e.clientX - b.left) / (b.width || 1) * (n - 1))); };
+  const flushDrag = () => { dragRaf = 0; if (dragK != null) { const k = dragK; dragK = null; set(k, "drag"); } };
   bar.addEventListener("pointerdown", e => {
-    stop(); bar.setPointerCapture(e.pointerId); box.classList.add("drag");
+    stop(); if (!trkW) fitW();
+    trkR = trk.getBoundingClientRect(); dragId = e.pointerId;
+    try { bar.setPointerCapture(e.pointerId); } catch (er) {}
+    box.classList.add("drag");
     const target = kx(e), k0 = at, t0 = performance.now();
-    if (anim() && Math.abs(target - k0) > 1) {                  // 點一下：滑過去，不直接跳
+    const curPx = trkR.left + pos(k0) * trkR.width;
+    if (anim() && Math.abs(e.clientX - curPx) > 28 && Math.abs(target - k0) > 1) {   // 點遠處：滑過去；抓著小球旁直接跟手
       const me = run = -Math.random() - 1;
-      const step = now => { if (run !== me) return; const u = Math.min(1, (now - t0) / T.mid), ez = 1 - (1 - u) ** 3; set(k0 + (target - k0) * ez); if (u < 1) requestAnimationFrame(step); else run = 0; };
+      const step = now => { if (run !== me) return; const u = Math.min(1, (now - t0) / T.mid), ez = 1 - (1 - u) ** 3; set(k0 + (target - k0) * ez, "drag"); if (u < 1) requestAnimationFrame(step); else run = 0; };
       requestAnimationFrame(step);
-    } else set(target);
+    } else set(target, "drag");
   });
-  bar.addEventListener("pointermove", e => { if (!bar.hasPointerCapture(e.pointerId)) return; run = 0; set(kx(e)); });
-  const up = e => { if (bar.hasPointerCapture(e.pointerId)) bar.releasePointerCapture(e.pointerId); box.classList.remove("drag"); };
+  bar.addEventListener("pointermove", e => {
+    if (dragId !== e.pointerId) return;
+    run = 0;
+    const k = kx(e);
+    hd.style.transform = `translate3d(${(trkL + pos(k) * trkW).toFixed(1)}px,0,0)`;   // 小球零延遲緊跟手指
+    dragK = k;
+    if (!dragRaf) dragRaf = requestAnimationFrame(flushDrag);
+  });
+  const up = e => {
+    if (dragId !== e.pointerId) return;
+    dragId = null; trkR = null;
+    if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
+    if (dragK != null) { const k = dragK; dragK = null; set(k, "drag"); }
+    try { if (bar.hasPointerCapture(e.pointerId)) bar.releasePointerCapture(e.pointerId); } catch (er) {}
+    box.classList.remove("drag");
+  };
   bar.addEventListener("pointerup", up); bar.addEventListener("pointercancel", up);
   bar.addEventListener("keydown", e => { const d = {ArrowRight:1, ArrowUp:1, ArrowLeft:-1, ArrowDown:-1}[e.key]; if (d) { e.preventDefault(); stop(); set(Math.round(at) + d); } });
   play.addEventListener("click", go);
@@ -2432,7 +2454,7 @@ function openLb(i, from){
     const L = ri.left + ri.width / 2 - f.w * k / 2, Tp = ri.top + ri.height / 2 - f.h * k / 2;
     const x = L - sr.left - f.l, y = Tp - sr.top - f.t, c = v => Math.max(0, v / k).toFixed(2);
     const rd = (g.rads || [g.rad, g.rad, g.rad, g.rad]).map(v => (v / k).toFixed(2) + "px").join(" ");
-    return {t:`translate(${x}px,${y}px) scale(${k})`, c:`inset(${c(rc.top - Tp)}px ${c(L + f.w * k - rc.right)}px ${c(Tp + f.h * k - rc.bottom)}px ${c(rc.left - L)}px round ${rd})`};
+    return {t:`translate3d(${x}px,${y}px,0) scale(${k})`, c:`inset(${c(rc.top - Tp)}px ${c(L + f.w * k - rc.right)}px ${c(Tp + f.h * k - rc.bottom)}px ${c(rc.left - L)}px round ${rd})`};
   }
   function tgt(x, any){                                      // 格子（或精選卡片）在畫面上的哪裡；any：看不到也給
     if (!x || !x.isConnected) return null;
@@ -2473,7 +2495,7 @@ function openLb(i, from){
       requestAnimationFrame(() => requestAnimationFrame(() => {   // 露出來那一格畫好了才開始動
         if (LB !== S || S.closing) return;
         z.style.transform = ""; z.style.clipPath = ""; if (big) big.style.transition = ""; goneSet();
-        z.animate([{transform:a0.t, clipPath:a0.c}, {transform:"translate(0px,0px) scale(1)", clipPath:NOCLIP}], {duration:T.mid, easing:DEC});
+        z.animate([{transform:a0.t, clipPath:a0.c}, {transform:"translate3d(0px,0px,0) scale(1)", clipPath:NOCLIP}], {duration:T.mid, easing:DEC});
         bg.style.opacity = 1; bg.animate([{opacity:0}, {opacity:1}], {duration:T.mid - 40, easing:EASE});
         el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; if (!x.disabled) x.animate([{opacity:0}, {opacity:1}], {duration:T.mid - 40, delay:T.fast * .75, easing:EASE, fill:"backwards"}); });
         setTimeout(() => { S.hold = 0; bigQ(); }, T.mid + 40);
@@ -2968,7 +2990,7 @@ function openLb(i, from){
   }
   /* 手機照片資訊（同一頁往上捲）：照片跟著資訊一起往上捲；往下捲過停的位置、手放開又停下來時，捲到停的位置以下四分之一就收起來，不然彈回去 */
   { let raf = 0, idle = 0, touch = false;
-    const push = () => { raf = 0; infs.classList.toggle("end", infs.scrollTop >= infs.scrollHeight - infs.clientHeight - 2); if (S.info !== "info" || !PHONE() || S.closing) return; const d = infs.scrollTop - REST(); stage.style.translate = d > 0 ? `0 ${(-d).toFixed(1)}px` : ""; el.classList.toggle("up", d > infs.clientHeight * .25); };   // 資訊拉到快滿版：上面的 × 和 ⋯ 收起來（往下捲回去再出現）   // 同一頁：照片跟著資訊一起往上捲
+    const push = () => { raf = 0; infs.classList.toggle("end", infs.scrollTop >= infs.scrollHeight - infs.clientHeight - 24); if (S.info !== "info" || !PHONE() || S.closing) return; const d = infs.scrollTop - REST(); stage.style.translate = d > 0 ? `0 ${(-d).toFixed(1)}px` : ""; el.classList.toggle("up", d > infs.clientHeight * .25); };   // 資訊拉到快滿版：上面的 × 和 ⋯ 收起來（往下捲回去再出現）   // 同一頁：照片跟著資訊一起往上捲
     const settle = () => { if (touch || S.info !== "info" || !PHONE() || S.closing) return; const r = REST(), st = infs.scrollTop;
       if (st < r * .75) { stage.style.translate = ""; setInfo(false); } else if (st < r - 1) infs.scrollTo({top:r, behavior:anim() ? "smooth" : "auto"}); };
     /* 手放開後還在往下滑（iPhone 的慣性捲動）、已經過了收起的線：馬上收、照片同時回位，不等捲動停下來（以前資訊先滑走，照片過一下子才回去） */
@@ -3655,7 +3677,7 @@ function highlights(){
   const pick = ok.filter(([p]) => p.lk > 0).sort((a, b) => b[0].lk - a[0].lk).slice(0, 8);
   box.hidden = !!WHO || !!CITY || pick.length < 3;
   box.innerHTML = box.hidden ? "" : `<div class="hlh"><b>${I("heart")}大家最愛</b><span class="hla"><button class="rb" data-hlgo="-1" aria-label="往左" disabled>${I("l")}</button><button class="rb" data-hlgo="1" aria-label="往右">${I("r")}</button></span></div><div class="hlr">${pick.map(([p, i], k) =>
-    `<button class="hlc" data-hl="${esc(p.i)}" style="--ar:${Math.max(.6, Math.min(1.8, p.w / p.h)).toFixed(3)};animation-delay:${k * 70}ms"><img alt="" loading="lazy" draggable="false" src="${src(p, "l")}">${p.lk ? `<i class="num">${I("heart")}${p.lk}</i>` : ""}${isVid(p) ? `<em>${I("play")}</em>` : ""}</button>`).join("")}</div>`;
+    `<button class="hlc" data-hl="${esc(p.i)}" style="--ar:${Math.max(.6, Math.min(1.8, p.w / p.h)).toFixed(3)};animation-delay:${k * 70}ms"><img alt="" loading="lazy" draggable="false" src="${sdr(p)}">${p.lk ? `<i class="num">${I("heart")}${p.lk}</i>` : ""}${isVid(p) ? `<em>${I("play")}</em>` : ""}</button>`).join("")}</div>`;
   const r = box.querySelector(".hlr"); if (r) { requestAnimationFrame(() => { r.scrollLeft = 0; hlArrows(r); }); dragX(r); r.addEventListener("scroll", () => hlArrows(r), {passive:true}); }
 }
 function hlArrows(r){                                          // 電腦上的左右鈕：到頭了就不能按
