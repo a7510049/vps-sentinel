@@ -894,12 +894,12 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
   .smap{position:sticky;top:66px;height:calc(100svh - 86px);margin-top:var(--smap-top,6px);border-radius:var(--r-xl);overflow:hidden;background:var(--map-bg);box-shadow:var(--sh-card);isolation:isolate}
 }
 .smv,.sml{position:absolute;inset:0}
-.sml .tl{position:absolute;opacity:0;transition:opacity var(--t-slow) var(--ease);filter:var(--map-f);user-select:none;-webkit-user-drag:none}
+.sml .tl{position:absolute;opacity:0;filter:var(--map-f);user-select:none;-webkit-user-drag:none}
 .sml .tl.ok{opacity:1}
 .mlb{position:absolute;z-index:1;transform:translate(-50%,-50%);pointer-events:none;white-space:nowrap;font-family:var(--font);font-size:11.5px;font-weight:600;letter-spacing:.06em;
   color:color-mix(in oklab,var(--tx) 66%,transparent);text-shadow:0 1px 4px var(--map-bg),0 0 8px var(--map-bg)}
 .mlb.hi{font-size:12px;font-weight:700;color:color-mix(in oklab,var(--tx) 84%,transparent)}
-.sml::after{content:"";position:absolute;inset:0;background:color-mix(in oklab,var(--g2) 6%,transparent);pointer-events:none}
+.smap::after{content:"";position:absolute;inset:0;z-index:2;background:color-mix(in oklab,var(--g2) 6%,transparent);pointer-events:none}
 .smr{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;overflow:visible}
 .smr polyline{fill:none;stroke:var(--g2);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 9;opacity:.9}
 .sml .mk{z-index:2}
@@ -1658,8 +1658,11 @@ html.splx #spl .spt{animation:none;opacity:0;transition:opacity var(--t-fast) va
 
 /* 沈浸式電影封面：四邊原色背光柔暈＋照片緩慢推鏡與交叉溶鏡輪播，鎖定 GPU 圓角裁切不露白 */
 .hero{position:relative;isolation:isolate;max-width:var(--wmax);margin:0 auto clamp(14px,2vw,24px);padding:calc(env(safe-area-inset-top) + 12px) var(--pad) 0}
-.hero .hamb{position:absolute;left:max(0px,calc(var(--pad) - 22px));right:max(0px,calc(var(--pad) - 22px));top:calc(env(safe-area-inset-top) - 10px);bottom:-24px;z-index:0;pointer-events:none;opacity:.56;
-  -webkit-mask-image:radial-gradient(76% 74% at 50% 50%,#000 44%,transparent 100%);mask-image:radial-gradient(76% 74% at 50% 50%,#000 44%,transparent 100%)}
+.hero .hamb{position:absolute;left:max(0px,calc(var(--pad) - 44px));right:max(0px,calc(var(--pad) - 44px));top:calc(env(safe-area-inset-top) - 22px);bottom:-44px;z-index:0;pointer-events:none;opacity:.62;
+  -webkit-mask-image:linear-gradient(to right,transparent 0%,rgba(0,0,0,.04) 2%,rgba(0,0,0,.22) 5%,rgba(0,0,0,.62) 9%,#000 15%,#000 85%,rgba(0,0,0,.62) 91%,rgba(0,0,0,.22) 95%,rgba(0,0,0,.04) 98%,transparent 100%),linear-gradient(to bottom,transparent 0%,rgba(0,0,0,.04) 3%,rgba(0,0,0,.22) 8%,rgba(0,0,0,.62) 15%,#000 24%,#000 76%,rgba(0,0,0,.62) 85%,rgba(0,0,0,.22) 92%,rgba(0,0,0,.04) 97%,transparent 100%);
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(to right,transparent 0%,rgba(0,0,0,.04) 2%,rgba(0,0,0,.22) 5%,rgba(0,0,0,.62) 9%,#000 15%,#000 85%,rgba(0,0,0,.62) 91%,rgba(0,0,0,.22) 95%,rgba(0,0,0,.04) 98%,transparent 100%),linear-gradient(to bottom,transparent 0%,rgba(0,0,0,.04) 3%,rgba(0,0,0,.22) 8%,rgba(0,0,0,.62) 15%,#000 24%,#000 76%,rgba(0,0,0,.62) 85%,rgba(0,0,0,.22) 92%,rgba(0,0,0,.04) 97%,transparent 100%);
+  mask-composite:intersect}
 .hero .hamb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;will-change:opacity}
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hero .hamb{opacity:.34}}
 .hero .cv{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:flex-end;min-width:0;min-height:clamp(410px,62svh,560px);

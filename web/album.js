@@ -245,7 +245,7 @@ const mapUrl = (lat, lon, q, cc) => /iPhone|iPad|Macintosh/.test(navigator.userA
 const mapDark = () => { const m = document.documentElement.dataset.mode; return m === "dark" || (m !== "light" && matchMedia("(prefers-color-scheme: dark)").matches); };
 const lx = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z;
 const ly = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 2 ** z; };
-function tiles(el, cx, cy, z, W, H){
+function tiles(el, cx, cy, z, W, H, onReady){
   const Z = z, n = 2 ** Z, dp = mapDark() ? "d/" : "";
   const ox = Math.round(cx - W / 2), oy = Math.round(cy - H / 2);
   let h = "";
@@ -262,6 +262,7 @@ function tiles(el, cx, cy, z, W, H){
     if (shown) return; shown = true; clearTimeout(ft);
     ready.forEach(t => { if (t.parentNode === el) t.classList.add("ok"); });
     if (wait <= 0) el.classList.remove("tld");
+    if (onReady) onReady();
   };
   const done = t => {
     if (t && t.parentNode === el) { if (shown) t.classList.add("ok"); else ready.push(t); }
@@ -4009,8 +4010,20 @@ function smapGo(k, force){
   const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2 - 20;
   const old = [...box.querySelectorAll(".sml")];
   const ly2 = document.createElement("div"); ly2.className = "sml";
+  if (anim() && old.length) {
+    ly2.style.opacity = "0";
+    old.forEach(o => o.querySelectorAll(".smr,.mk,.mlb").forEach(x => x.animate([{opacity:1}, {opacity:0}], {duration:200, easing:EXIT, fill:"forwards"})));
+  }
   box.appendChild(ly2);
-  tiles(ly2, cx, cy, z, W, H);
+  let done = false;
+  const reveal = () => {
+    if (done || !ly2.isConnected) return; done = true;
+    if (anim() && old.length) {
+      ly2.style.opacity = "";
+      ly2.animate([{opacity:0, transform:"scale(1.02)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}).onfinish = () => old.forEach(o => o.remove());
+    } else old.forEach(o => o.remove());
+  };
+  tiles(ly2, cx, cy, z, W, H, reveal);
   const cl = [];
   ps.forEach(([p, i], n) => { const x = xs[n] - cx + W / 2, y = ys[n] - cy + H / 2, c = cl.find(c => Math.hypot(c.x - x, c.y - y) < 40);
     if (c) { c.n++; c.ids.push(i); } else cl.push({x, y, i, n:1, ids:[i]}); });
@@ -4018,10 +4031,6 @@ function smapGo(k, force){
   const pts = cl.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
   ly2.insertAdjacentHTML("beforeend", (cl.length > 1 ? `<svg class="smr" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline points="${pts}"/></svg>` : "")
     + cl.map((c, n) => `<button class="mk" data-i="${c.i}"${c.n > 1 ? ` data-cl="${c.ids.join(",")}"` : ""} style="left:${c.x.toFixed(1)}px;top:${c.y.toFixed(1)}px;animation-delay:${Math.min(n * 50, 500)}ms"><img alt="" loading="lazy" src="${src(PH[c.i], "s")}">${c.n > 1 ? `<i class="num">${c.n}</i>` : ""}</button>`).join(""));
-  if (anim() && old.length) {
-    old.forEach(o => o.querySelectorAll(".smr,.mk,.mlb").forEach(x => x.animate([{opacity:1}, {opacity:0}], {duration:200, easing:EXIT, fill:"forwards"})));
-    ly2.animate([{opacity:0, transform:"scale(1.02)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}).onfinish = () => old.forEach(o => o.remove());
-  } else old.forEach(o => o.remove());
   const d = k && pd(ps[0][0].x.dt), c = $(".smap .smc");
   if (c) {
     const n = dayNum(k);
