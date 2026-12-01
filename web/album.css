@@ -78,12 +78,12 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .dh b{font-size:var(--fs-xl);font-weight:750;letter-spacing:-.01em}
 .dh span{font-size:var(--fs-s);color:var(--tx3);font-weight:500}
 .row{display:flex;gap:var(--gap);margin-bottom:var(--gap)}
-.ph{position:relative;flex:none;overflow:hidden;contain:layout style;border-radius:var(--r-xs);background:var(--s2);cursor:zoom-in;
+.ph{position:relative;flex:none;overflow:hidden;overflow:clip;contain:layout style;border-radius:var(--r-xs);background:var(--s2);cursor:zoom-in;
   opacity:0;transform:translate3d(0,10px,0) scale(.985);transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--dec)}
 @media (min-width:700px){.ph{border-radius:var(--r-sm)}}
 .ph.in{opacity:1;transform:none}
 .ph.ld{background:transparent}
-.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;user-select:none;-webkit-user-drag:none}
+.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;-webkit-user-drag:none}
 .ph .lq{filter:blur(12px);transform:scale(1.12)}
 .ph .hi{opacity:0;transition:opacity var(--t-mid) var(--ease),transform .48s var(--dec)}
 .ph .hi.ok{opacity:1}
@@ -844,7 +844,9 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 
 /* 看大圖：後面透出這張照片的顏色 */
 .lb .bg{overflow:hidden;isolation:isolate}
-.lb .bg .amb{position:absolute;inset:-12%;width:124%;height:124%;object-fit:cover;opacity:0;will-change:opacity;transform:translateZ(0)}
+.lb .bg .amb{position:absolute;inset:-14%;width:128%;height:128%;object-fit:cover;opacity:0;will-change:opacity,transform;transform:translateZ(0);animation:ambGlow 14s ease-in-out infinite alternate}
+.lb.zm .bg .amb{animation-play-state:paused}
+@keyframes ambGlow{from{transform:scale(1.03) translate3d(-1.4%,-.9%,0)}to{transform:scale(1.12) translate3d(1.4%,.9%,0)}}
 .lb .bg::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 90% at 50% 45%,rgba(0,0,0,.2),rgba(0,0,0,.7))}
 
 /* 電腦看大圖：下面一排小圖，點了直接跳過去 */
@@ -894,7 +896,9 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .smv,.sml{position:absolute;inset:0}
 .sml .tl{position:absolute;opacity:0;transition:opacity var(--t-slow) var(--ease);filter:var(--map-f);user-select:none;-webkit-user-drag:none}
 .sml .tl.ok{opacity:1}
-.map .tlr,.sml .tlr,.imap .tlr{z-index:1;pointer-events:none;filter:none}
+.mlb{position:absolute;z-index:1;transform:translate(-50%,-50%);pointer-events:none;white-space:nowrap;font-family:var(--font);font-size:11.5px;font-weight:600;letter-spacing:.06em;
+  color:color-mix(in oklab,var(--tx) 66%,transparent);text-shadow:0 1px 4px var(--map-bg),0 0 8px var(--map-bg)}
+.mlb.hi{font-size:12px;font-weight:700;color:color-mix(in oklab,var(--tx) 84%,transparent)}
 .sml::after{content:"";position:absolute;inset:0;background:color-mix(in oklab,var(--g2) 6%,transparent);pointer-events:none}
 .smr{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;overflow:visible}
 .smr polyline{fill:none;stroke:var(--g2);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 9;opacity:.9}
@@ -1659,9 +1663,9 @@ html.splx #spl .spt{animation:none;opacity:0;transition:opacity var(--t-fast) va
   box-shadow:0 16px 32px -18px color-mix(in oklab,var(--g2,var(--seed)) 42%,rgba(0,0,0,.8))}
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hero .cv{
   box-shadow:0 16px 32px -18px color-mix(in oklab,var(--g2,var(--seed)) 30%,rgba(20,24,45,.36))}}
-.hero .cv::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:inherit;
+.hero .cv::after{content:"";position:absolute;inset:-1px;z-index:1;pointer-events:none;
   background:linear-gradient(to top,rgba(7,8,12,.78) 0%,rgba(7,8,12,.48) 26%,rgba(7,8,12,.16) 50%,transparent 72%)}
-.hero .cv>img{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.hero .cv>img{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover}
 .hero .cv .lq{filter:blur(24px);transform:scale(1.15)}
 .hero .cv .hi{opacity:0;transform:scale(1.08) translate3d(var(--hx,0%),var(--hy,0%),0);will-change:opacity,transform}
 html.splx .hero .cv .hi{transition:opacity 1.3s var(--ease),transform 7.8s linear}
@@ -1731,7 +1735,7 @@ html.splx .hero .cv .hi{transition:opacity 1.3s var(--ease),transform 7.8s linea
 
 /* 3. 照片牆角標：學「照片」App——不用黑色膠囊，白字配柔和陰影，底部加一層很淡的暗角讓字在亮照片上也看得清楚（用 text-shadow 避免每格開濾鏡圖層） */
 .bdg>span{height:18px;padding:0;background:none;box-shadow:none;font:600 12px/1 var(--font);letter-spacing:.01em;text-shadow:0 1px 3px rgba(0,0,0,.62)}
-.bdg.lo::before{content:"";position:absolute;left:0;right:0;bottom:0;height:40%;max-height:60px;background:linear-gradient(transparent,rgba(0,0,0,.34));border-radius:inherit}
+.bdg.lo::before{content:"";position:absolute;left:0;right:0;bottom:0;height:40%;max-height:60px;background:linear-gradient(transparent,rgba(0,0,0,.34))}
 .bdg .vt{right:8px;bottom:6px}
 .bdg .vt svg{width:10px;height:10px;fill:currentColor}
 .bdg .lkt{left:8px;bottom:6px}
@@ -1848,13 +1852,13 @@ html.bar-on body::before{opacity:0}
   --bg:color-mix(in oklab,var(--g2) 3.5%,#08090c);
   --s1:color-mix(in oklab,var(--g2) 5%,#121318);
   --s2:color-mix(in oklab,var(--g2) 6.5%,#1a1b22);
+  transition:--g1 .9s var(--ease),--g2 .9s var(--ease),--g3 .9s var(--ease);
 }
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){
   --bg:color-mix(in oklab,var(--g2) 3%,#f6f6f8);
   --s1:color-mix(in oklab,var(--g2) 1.5%,#fff);
   --s2:color-mix(in oklab,var(--g2) 4.5%,#eeeff3);
 }}
-.tpane[data-pane="photos"]{background:radial-gradient(68% 220px at 50% 0,color-mix(in oklab,var(--g2) 9%,transparent),transparent 72%)}
 .adock>.slide,.adock>button.on::before{background:color-mix(in oklab,var(--g2) 18%,var(--glass-sub))}
 .adock>button.on svg{color:var(--p)}
 
@@ -1863,7 +1867,7 @@ html.bar-on body::before{opacity:0}
   .bdg .stk{background:rgba(0,0,0,.72)}
 }
 @media (prefers-reduced-motion:reduce){
-  .gorbs i{animation:none}
+  .gorbs i,.lb .bg .amb{animation:none}
   .hero .cv .hi,.hero .cv .hi.ok,.hero .cv .hi.ok.kb{transform:none}
   .toast,.toast.on{transform:translate(-50%,0)}
   .selb.on{transition:none}

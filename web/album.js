@@ -248,17 +248,15 @@ const ly = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (.5 - M
 function tiles(el, cx, cy, z, W, H){
   const Z = z, n = 2 ** Z, dp = mapDark() ? "d/" : "";
   const ox = Math.round(cx - W / 2), oy = Math.round(cy - H / 2);
-  let h = "", hr = "";
+  let h = "";
   for (let tx = Math.floor((cx - W / 2) / 256); tx <= Math.floor((cx + W / 2) / 256); tx++)
     for (let ty = Math.floor((cy - H / 2) / 256); ty <= Math.floor((cy + H / 2) / 256); ty++) {
       if (ty < 0 || ty >= n) continue;
       const x = ((tx % n) + n) % n;
-      const pos = `left:${tx * 256 - ox}px;top:${ty * 256 - oy}px;width:257px;height:257px`;
-      h += `<img class="tl" alt="" draggable="false" style="${pos}" src="${BASE}/t/${dp}${Z}/${x}/${ty}">`;
-      hr += `<img class="tl tlr" alt="" draggable="false" style="${pos}" src="${BASE}/t/${dp}r/${Z}/${x}/${ty}">`;
+      h += `<img class="tl" alt="" draggable="false" style="left:${tx * 256 - ox}px;top:${ty * 256 - oy}px;width:257px;height:257px" src="${BASE}/t/${dp}${Z}/${x}/${ty}">`;
     }
-  el.insertAdjacentHTML("afterbegin", h + hr);
-  const ts = [...el.querySelectorAll(".tl:not(.tlr):not(.ok)")], ready = [];
+  el.insertAdjacentHTML("afterbegin", h);
+  const ts = [...el.querySelectorAll(".tl:not(.ok)")], ready = [];
   let wait = 0, shown = false, ft = 0;
   const flush = () => {
     if (shown) return; shown = true; clearTimeout(ft);
@@ -285,20 +283,39 @@ function tiles(el, cx, cy, z, W, H){
     t.addEventListener("error", () => fail(t));
     if (t.complete && !t.naturalWidth) fail(t);
   });
-  el.querySelectorAll(".tl.tlr:not(.ok)").forEach(t => {
-    if (t.complete && t.naturalWidth) t.classList.add("ok");
-    else if (t.complete && !t.naturalWidth) t.remove();
-    else {
-      t.addEventListener("load", () => { if (t.parentNode === el) t.classList.add("ok"); }, {once:true});
-      t.addEventListener("error", () => t.remove(), {once:true});
-    }
-  });
   if (!wait) flush();
   else {
     ft = setTimeout(flush, 420);                               // 等整批到齊再同步淡入（最多等 420ms，避免單格卡住整張地圖）
     const cs = anim() && el.isConnected && getComputedStyle(el);
     if (cs && cs.position !== "static" && /hidden|clip/.test(cs.overflow)) el.classList.add("tld");
   }
+}
+/* 繁體中文地名層：用內建全球繁中城市表＋相簿拍攝地繁中名，以全站 LINE Seed TW 字體柔和標註並避開重疊與照片圓標 */
+function mapLabels(el, cx, cy, z, W, H, avoid){
+  const list = [], seen = new Set();
+  PH.forEach(p => {
+    if (!p.g || !p.p) return;
+    const nm = (z >= 12 ? (p.p.n || p.p.c) : (p.p.c || p.p.n)) || "";
+    if (!nm || seen.has(nm) || !/[\u4e00-\u9fff]/.test(nm)) return;
+    seen.add(nm); list.push([p.g[0], p.g[1], nm, 1]);
+  });
+  ((D && D.mc) || []).forEach(c => {
+    if (!c || !c[2] || seen.has(c[2])) return;
+    seen.add(c[2]); list.push([c[0], c[1], c[2], 0]);
+  });
+  if (!list.length) return;
+  const placed = (avoid || []).map(a => [a.x, a.y, 44, 44]);
+  let out = "", cnt = 0;
+  for (const [lat, lon, nm, pri] of list) {
+    const x = lx(lon, z) - cx + W / 2, y = ly(lat, z) - cy + H / 2;
+    if (x < 34 || x > W - 34 || y < 26 || y > H - 26) continue;
+    const hw = Math.max(24, nm.length * 7 + 12), hh = 13;
+    if (placed.some(([px, py, pw, ph]) => Math.abs(x - px) < hw + pw && Math.abs(y - py) < hh + ph)) continue;
+    placed.push([x, y, hw, hh]);
+    out += `<span class="mlb${pri ? " hi" : ""}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px">${esc(nm)}</span>`;
+    if (++cnt >= (W > 700 ? 18 : 10)) break;
+  }
+  if (out) el.insertAdjacentHTML("beforeend", out);
 }
 
 /* ═════════ 開場動畫：一疊照片攤開（album.css 的 #spl），封面好了就像光圈打開一樣露出來 ═════════
@@ -1211,6 +1228,7 @@ function heroReel(cover){
       cv.insertBefore(im, dots);
       void im.offsetWidth;
       im.classList.add("ok");
+      tint(p);
       setTimeout(() => { olds.forEach(o => o.remove()); pre((idx + 1) % picks.length); }, 1450);
       arm();
     };
@@ -2015,7 +2033,7 @@ function bigMap(){
   let z = byCity ? 12 : 15;
   for (; z > 2; z--) {
     const xs = pts.map(([p]) => lx(p.g[1], z)), ys = pts.map(([p]) => ly(p.g[0], z));
-    if (Math.max(...xs) - Math.min(...xs) <= W - 130 && Math.max(...ys) - Math.min(...ys) <= H - 130) break;
+    if (Math.max(...xs) - Math.min(...xs) <= W - 140 && Math.max(...ys) - Math.min(...ys) <= H - 200) break;
   }
   if (pts.length === 1) z = byCity ? 10 : 13;
   const xs = pts.map(([p]) => lx(p.g[1], z)), ys = pts.map(([p]) => ly(p.g[0], z));
@@ -2045,6 +2063,7 @@ function bigMap(){
       ps.forEach(q => { q.x = Math.max(40, Math.min(W - 40, q.x)); q.y = Math.max(36, Math.min(H - 50, q.y)); });
       if (!mv) break;
     }
+    mapLabels(el, cx, cy, z, W, H, gs);
     el.insertAdjacentHTML("beforeend", gs.map((g, k) => { const c = g.cs[0], many = g.cs.length > 1;
       return `<button class="mk cmk${many ? " cmg" : ""}" ${many ? `data-mzf="${esc(g.cs.map(c => c.k).join("\n"))}"` : `data-city="${esc(c.k)}"`} style="left:${g.x.toFixed(1)}px;top:${g.y.toFixed(1)}px;animation-delay:${Math.min(k * 60, 600)}ms"><img alt="" loading="lazy" src="${src(c.ps[0], "s")}"><i class="num">${g.n}</i><em>${esc(g.cs.length > 2 ? `${c.c}等 ${g.cs.length} 個城市` : g.cs.map(c => c.c).join("・"))}</em></button>`; }).join("")
       + (MAPF ? `<button class="mback" data-mzx>${I("x")}<span>全部城市</span></button>` : ""));
@@ -2057,6 +2076,7 @@ function bigMap(){
     const x = xs[k] - cx + W / 2, y = ys[k] - cy + H / 2, c = cl.find(c => Math.hypot(c.x - x, c.y - y) < 54);   // 泡泡 48 寬，再近就會疊在一起
     if (c) { c.n++; c.ids.push(i); } else cl.push({x, y, i, n:1, ids:[i]});
   });
+  mapLabels(el, cx, cy, z, W, H, cl);
   el.insertAdjacentHTML("beforeend", cl.map((c, k) => `<button class="mk" data-i="${c.i}"${c.n > 1 ? ` data-cl="${c.ids.join(",")}"` : ""} style="left:${c.x.toFixed(1)}px;top:${c.y.toFixed(1)}px;animation-delay:${Math.min(k * 40, 600)}ms"><img alt="" loading="lazy" src="${src(PH[c.i], "s")}">${c.n > 1 ? `<i class="num">${c.n}</i>` : ""}</button>`).join(""));
   if (trip) route(el, pts.map(([p, i], k) => ({x:xs[k] - cx + W / 2, y:ys[k] - cy + H / 2, g:p.g, d:pd(p.x.dt), i})), W, H);
   else { el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove()); const kmEl = $("[data-km]"); if (kmEl) kmEl.textContent = `${cl.length} 個地方`; }
@@ -2525,38 +2545,62 @@ function openLb(i, from){
     NG = on; store.set("vsa-ng", on ? "1" : ""); el.classList.toggle("ng", on);
     el.querySelectorAll("[data-ng]").forEach(b => b.setAttribute("aria-pressed", on));
   }
-  function ambBake(img){                                     // 先在 48x48 小畫布烘焙模糊與飽和度，大圖捲動時完全免除全螢幕即時 CSS 濾鏡
+  function ambBake(img){                                     // 模擬電視 RGBIC 背光燈條：100% 從照片真實原色提取四邊色彩，在 64x64 小畫布烘焙柔和放射光（零即時全螢幕模糊）
     try {
-      const cv = document.createElement("canvas"); cv.width = 48; cv.height = 48;
+      const sm = document.createElement("canvas"); sm.width = 16; sm.height = 16;
+      const [sc] = ctx2d(sm, false); if (!sc) return "";
+      sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = "high";
+      sc.drawImage(img, 0, 0, 16, 16);
+      const cv = document.createElement("canvas"); cv.width = 64; cv.height = 64;
       const [cx] = ctx2d(cv, false); if (!cx) return "";
-      if ("filter" in cx) { cx.filter = "blur(5px) saturate(1.55)"; cx.drawImage(img, -6, -6, 60, 60); }
-      else {
-        const sm = document.createElement("canvas"); sm.width = 10; sm.height = 10;
-        const [sc] = ctx2d(sm, false); sc.drawImage(img, 0, 0, 10, 10);
-        cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high"; cx.drawImage(sm, -4, -4, 56, 56);
+      if ("filter" in cx) {
+        cx.filter = "blur(8px) saturate(2.1) contrast(1.14) brightness(1.08)";
+        cx.drawImage(sm, -10, -10, 84, 84);
+        cx.filter = "blur(5px) saturate(1.9)";
+        cx.globalAlpha = .72;
+        cx.drawImage(sm, 0, 0, 2, 16, 0, 0, 22, 64);          // 左邊原色往左放射
+        cx.drawImage(sm, 14, 0, 2, 16, 42, 0, 22, 64);        // 右邊原色往右放射
+        cx.drawImage(sm, 0, 0, 16, 2, 0, 0, 64, 22);          // 上邊原色往上放射
+        cx.drawImage(sm, 0, 14, 16, 2, 0, 42, 64, 22);        // 下邊原色往下放射
+        cx.globalAlpha = 1; cx.filter = "none";
+      } else {
+        cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high";
+        cx.drawImage(sm, -8, -8, 80, 80);
       }
-      return cv.toDataURL("image/jpeg", .82);
+      const vg = cx.createRadialGradient(32, 32, 10, 32, 32, 46);
+      vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.38)");
+      cx.fillStyle = vg; cx.fillRect(0, 0, 64, 64);
+      return cv.toDataURL("image/jpeg", .84);
     } catch (e) { return ""; }
   }
-  function amb(p){                                           // 後面透出這張的顏色：預先烘焙糊開的小圖，換張時慢慢變過去
+  let vAmbT = 0;
+  function amb(p){                                           // 後面透出這張的顏色：電視 LED 背光燈條效果，換張與播影片都即時同步
     if (p.broken) return;
-    const A = .55, raw = p.q ? qurl(p.q) : src(p, "s");
-    const show = url => {
+    tint(p);
+    clearInterval(vAmbT); vAmbT = 0;
+    const A = .74, raw = p.q ? qurl(p.q) : src(p, "s");
+    const show = (url, dur) => {
       if (S.closing || PH[S.i] !== p) return;
       const im = document.createElement("img"); im.className = "amb"; im.alt = ""; im.src = url;
       const old = [...bg.querySelectorAll(".amb")];
       bg.appendChild(im);
-      /* 新的淡入、舊的同時淡出，兩張疊起來的總亮度一直是 A（不會先變亮再突然變暗）；都用 WAAPI 交給顯示卡，iPhone、安卓都看得到漸變 */
       const go = () => {
         if (!anim()) { im.style.opacity = A; old.forEach(o => o.remove()); return; }
-        const st = [0, .2, .4, .6, .8, 1], sm = t => t * t * (3 - 2 * t);
-        im.animate(st.map(t => ({offset:t, opacity:A * sm(t)})), {duration:T.slow, fill:"forwards"});
+        const st = [0, .2, .4, .6, .8, 1], sm = t => t * t * (3 - 2 * t), ms = dur || T.slow;
+        im.animate(st.map(t => ({offset:t, opacity:A * sm(t)})), {duration:ms, fill:"forwards"});
         old.forEach(o => { const a0 = +getComputedStyle(o).opacity || A;
           o.getAnimations().forEach(x => x.cancel());
-          o.animate(st.map(t => { const n = A * sm(t); return {offset:t, opacity:Math.max(0, Math.min(a0, (A - n) / (1 - n) * (a0 / A)))}; }), {duration:T.slow, fill:"forwards"}).finished.then(() => o.remove(), () => {}); });
+          o.animate(st.map(t => { const n = A * sm(t); return {offset:t, opacity:Math.max(0, Math.min(a0, (A - n) / (1 - n) * (a0 / A)))}; }), {duration:ms, fill:"forwards"}).finished.then(() => o.remove(), () => {}); });
       };
       im.complete && im.naturalWidth ? go() : im.addEventListener("load", go, {once:true});
     };
+    if (isVid(p)) {
+      vAmbT = setInterval(() => {
+        if (S.closing || PH[S.i] !== p) { clearInterval(vAmbT); vAmbT = 0; return; }
+        const v = vid();
+        if (v && !v.paused && !v.ended && v.readyState >= 2) { const u = ambBake(v); if (u) show(u, 700); }
+      }, 850);
+    }
     if (p._amb) return show(p._amb);
     const pr = new Image(); pr.decoding = "async";
     pr.onload = () => { p._amb = ambBake(pr) || raw; show(p._amb); };
@@ -2687,7 +2731,7 @@ function openLb(i, from){
     if (from && anim()) track.animate([{transform:`translate3d(${from}px,0,0)`}, {transform:"none"}], {duration:Math.round(Math.max(180, Math.min(280, Math.abs(from) / Math.max(1, W()) * 320 + 160))), easing:DEC});
   }
   function close(flick){
-    if (S.closing) return; S.closing = 1;
+    if (S.closing) return; S.closing = 1; clearInterval(vAmbT); vAmbT = 0;
     clearTimeout(S.bqT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.palT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(tapT);
     if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; }
     if (S.pre) { S.pre = 0; el.style.visibility = ""; }
@@ -3958,12 +4002,12 @@ function smapGo(k, force){
   const cl = [];
   ps.forEach(([p, i], n) => { const x = xs[n] - cx + W / 2, y = ys[n] - cy + H / 2, c = cl.find(c => Math.hypot(c.x - x, c.y - y) < 40);
     if (c) { c.n++; c.ids.push(i); } else cl.push({x, y, i, n:1, ids:[i]}); });
+  mapLabels(ly2, cx, cy, z, W, H, cl);
   const pts = cl.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
   ly2.insertAdjacentHTML("beforeend", (cl.length > 1 ? `<svg class="smr" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline points="${pts}"/></svg>` : "")
     + cl.map((c, n) => `<button class="mk" data-i="${c.i}"${c.n > 1 ? ` data-cl="${c.ids.join(",")}"` : ""} style="left:${c.x.toFixed(1)}px;top:${c.y.toFixed(1)}px;animation-delay:${Math.min(n * 50, 500)}ms"><img alt="" loading="lazy" src="${src(PH[c.i], "s")}">${c.n > 1 ? `<i class="num">${c.n}</i>` : ""}</button>`).join(""));
-  if (anim()) {
-    ly2.animate([{opacity:0, transform:"scale(1.06)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC});
-    old.forEach(o => o.animate([{opacity:1}, {opacity:0, transform:"scale(.96)"}], {duration:T.mid, easing:EASE, fill:"forwards"}).onfinish = () => o.remove());
+  if (anim() && old.length) {
+    ly2.animate([{opacity:0, transform:"scale(1.03)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC}).onfinish = () => old.forEach(o => o.remove());
   } else old.forEach(o => o.remove());
   const d = k && pd(ps[0][0].x.dt), c = $(".smap .smc");
   if (c) {

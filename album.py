@@ -2946,7 +2946,7 @@ def alb_places():
     return ALB_PL["d"]
 
 
-def alb_near_city(lat, lon):
+def alb_ap_rows():
     rows = ALB["ap"]
     if rows is None:
         rows = []
@@ -2963,6 +2963,11 @@ def alb_near_city(lat, lon):
         except OSError:
             pass
         ALB["ap"] = rows
+    return rows
+
+
+def alb_near_city(lat, lon):
+    rows = alb_ap_rows()
     best, c = None, math.cos(math.radians(lat))
     for alat, alon, city, cc in rows:
         d = (alat - lat) ** 2 + ((alon - lon) * c) ** 2
@@ -2971,7 +2976,28 @@ def alb_near_city(lat, lon):
     return {"n": best[1], "a": "", "c": best[1], "cc": best[2]} if best and best[0] < 1 else None
 
 
-ALB_PLV = 5                                   # 地名格式版本：5 起非中文國家補查 Wikidata（zh-tw）與 BigDataCloud（zh-Hant），並將非日本簡體轉正體
+def alb_map_cities(pts):
+    """從內建全球繁中城市表取出相簿拍攝範圍周邊的主要城市，供地圖疊加繁體中文地名"""
+    if not pts:
+        return []
+    lats, lons = [p[0] for p in pts], [p[1] for p in pts]
+    la0, la1 = min(lats) - 6.0, max(lats) + 6.0
+    lo0, lo1 = min(lons) - 8.0, max(lons) + 8.0
+    out, seen = [], set()
+    for alat, alon, city, cc in alb_ap_rows():
+        if not (la0 <= alat <= la1 and lo0 <= alon <= lo1):
+            continue
+        nm = alb_zh(city, cc)
+        if not nm or nm in seen or not ALB_HAS_ZH.search(nm):
+            continue
+        seen.add(nm)
+        out.append([round(alat, 3), round(alon, 3), nm])
+        if len(out) >= 120:
+            break
+    return out
+
+
+ALB_PLV = 6                                   # 地名格式版本：6 起升級 zoom=18 並優先辨識車站／機場／景點地標
 _ALB_S2T_PAIRS = (
     '区區县縣广廣东東门門龙龍汉漢湾灣庆慶阳陽宁寧苏蘇无無锡錫连連乌烏鲁魯齐齊尔爾滨濱长長兰蘭银銀贵貴厦廈闽閩头頭余餘鸡雞济濟郑鄭开開岛島烟煙潍濰临臨扬揚镇鎮绍紹兴興温溫华華义義丽麗黄黃冈岡荆荊张張凤鳳贺賀钦欽琼瓊亚亞萨薩内內辽遼绥綏郸鄲庄莊沧滄云雲丰豐历歷乡鄉号號园園场場馆館楼樓桥橋庙廟宫宮观觀车車机機厅廳厂廠铺鋪业業体體学學医醫处處关關际際国國环環贸貿万萬达達荟薈汇匯滩灘闸閘宝寶静靜闵閔杨楊贤賢浔潯吴吳盘盤栖棲邺鄴罗羅岗崗盐鹽坝壩从從萝蘿顺順禅禪鹤鶴庐廬岭嶺坛壇纪紀层層阁閣湿濕风風点點级級线線铁鐵轨軌运運动動栋棟单單邮郵电電视視农農渔漁码碼仓倉储儲疗療养養卫衛艺藝术術剧劇戏戲书書图圖档檔饭飯宾賓证證险險网網络絡讯訊软軟产產经經试試验驗们們个個这這进進过過还還时時间間乐樂浑渾邓鄧谭譚陆陸陈陳刘劉孙孫赵趙许許韩韓冯馮郓鄆枣棗滦灤岚嵐兖兗泸瀘绵綿凉涼毕畢铜銅钟鐘随隨荡蕩娄婁怀懷浏瀏帅帥钢鋼铝鋁'
     '旧舊圣聖奥奧莱萊麦麥卢盧库庫顿頓爱愛飞飛马馬维維诺諾伦倫矶磯约約峡峽泽澤纽紐'
@@ -3033,11 +3059,15 @@ def alb_cc_fix(pl):
     return cc
 
 
+ALB_POI_KEYS = ("railway", "aeroway", "tourism", "historic", "leisure", "amenity", "man_made", "natural", "building")
+ALB_GENERIC_PLACE = re.compile(r"(街道|路|街|巷|弄|道|胡同|區|区|鎮|镇|鄉|乡|村)$")
+
+
 def alb_place_fmt(j):
     ad = j.get("address") or {}
     city = ad.get("city") or ad.get("town") or ad.get("village") or ad.get("county") or ""
     area = ad.get("suburb") or ad.get("city_district") or ad.get("quarter") or ad.get("neighbourhood") or ""
-    spot = j.get("name") if j.get("category") in ("tourism", "historic", "leisure", "amenity", "natural", "building", "aeroway", "railway", "shop") else ""
+    spot = (j.get("name") if j.get("category") in ("tourism", "historic", "leisure", "amenity", "natural", "building", "aeroway", "railway", "shop") else "") or next((str(ad.get(k) or "") for k in ALB_POI_KEYS if ad.get(k)), "")
     state, country = ad.get("state") or "", ad.get("country") or ""
     top = spot or area or city or state or country
     rest = [s for s in (area if spot else "", city, state if state != city else "", country) if s and s != top]
@@ -3108,6 +3138,50 @@ def alb_bdc_zh(lat, lon, cc=""):
         return "", ""
 
 
+def alb_poi_near(lat, lon, cc=""):
+    """當反查只落到「XX街道／XX路」時，查半徑 150 公尺內的主要車站、機場或知名景點（免金鑰）"""
+    if os.environ.get("SENTINEL_ALB_GEO"):          # 測試環境有自訂 geo 時不連外網
+        return ""
+    ov = (
+        f"[out:json][timeout:4];("
+        f"nwr(around:150,{lat:.5f},{lon:.5f})[railway~\"^(station|halt|subway_entrance)$\"][name];"
+        f"nwr(around:150,{lat:.5f},{lon:.5f})[aeroway~\"^(aerodrome|terminal)$\"][name];"
+        f"nwr(around:150,{lat:.5f},{lon:.5f})[tourism~\"^(attraction|museum|viewpoint|theme_park|zoo|aquarium)$\"][name];"
+        f"nwr(around:150,{lat:.5f},{lon:.5f})[historic~\"^(monument|castle|memorial|temple)$\"][name];"
+        f"nwr(around:150,{lat:.5f},{lon:.5f})[amenity~\"^(place_of_worship|ferry_terminal)$\"][name];"
+        f");out center tags 8;"
+    )
+    try:
+        req = urllib.request.Request(
+            "https://overpass-api.de/api/interpreter",
+            data=urllib.parse.urlencode({"data": ov}).encode(),
+            headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"},
+        )
+        with urllib.request.urlopen(req, timeout=5) as r:  # noqa: S310
+            els = (json.loads(r.read(256 << 10)) or {}).get("elements") or []
+        best = None
+        for el in els:
+            tg = el.get("tags") or {}
+            nm = str(tg.get("name:zh-TW") or tg.get("name:zh-Hant") or tg.get("name:zh") or tg.get("name") or "").strip()
+            if not nm:
+                continue
+            c = el.get("center") or el
+            ela, elo = float(c.get("lat", lat)), float(c.get("lon", lon))
+            d = (ela - lat) ** 2 + (elo - lon) ** 2
+            pri = 0 if tg.get("railway") in ("station", "halt") or tg.get("aeroway") else 1
+            cand = (pri, d, nm, tg.get("wikidata"))
+            if best is None or cand[:2] < best[:2]:
+                best = cand
+        if best:
+            nm = alb_zh(best[2], cc)[:40]
+            if not ALB_HAS_ZH.search(nm) and best[3]:
+                nm = alb_wikidata_zh(best[3], cc) or nm
+            return nm
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
 def alb_place(lat, lon, wait=False):
     k = f"{lat:.3f},{lon:.3f}"
     d = alb_places()
@@ -3119,7 +3193,7 @@ def alb_place(lat, lon, wait=False):
         if k in d and (d[k].get("v", 0) >= ALB_PLV or d[k].get("tmp")):
             return d[k]
         res = None
-        j = alb_geo_ask(lat, lon, 17)
+        j = alb_geo_ask(lat, lon, 18)
         if j:
             res = alb_place_fmt(j)
             ck = f"c3{lat:.2f},{lon:.2f}"                 # 城市那一級（一公里一格共用一次）
@@ -3146,6 +3220,10 @@ def alb_place(lat, lon, wait=False):
                     d[ck] = cn
             if cn:
                 res["c"] = cn
+            if not res["n"] or ALB_GENERIC_PLACE.search(res["n"]):   # 若只拿到一般街道／行政區：補查 150m 內車站／機場／景點
+                pn = alb_poi_near(lat, lon, res["cc"])
+                if pn:
+                    res["n"] = pn
             if res["n"] and not ALB_HAS_ZH.search(res["n"]):   # 地點名稱本身沒中文：補查 Wikidata 景點／城鎮繁中名
                 wn = alb_wikidata_zh((j.get("extratags") or {}).get("wikidata"), res["cc"])
                 if not wn:
@@ -3476,7 +3554,7 @@ def alb_manifest(a, th=""):
     wmo = a.get("wm") if a.get("wm") and not wm_bake else ""
     res = {"ok": True, "name": a["name"], "photos": out, "dl": alb_dl(a), "loc": a["loc"], "exp": a["exp"], "es": a.get("es") or a.get("t0", 0), "wmo": wmo, "wx": wx, "intro": a.get("intro", ""), "gb": talk.get(ALB_GB, {}).get("cm", []) if a.get("talk", True) else [],
            "talk": a.get("talk", True), "shy": a.get("shy", True), "snap": bool(a.get("snap")), "mu": bool(idx.get("mu")), "up": alb_up(a),
-           "places": [k for k, _ in sorted(places.items(), key=lambda x: -x[1])][:6], "ready": rdy}
+           "places": [k for k, _ in sorted(places.items(), key=lambda x: -x[1])][:6], "mc": alb_map_cities([x["g"] for x in out if x.get("g")]) if a["loc"] else [], "ready": rdy}
     if tot_n and done_n < tot_n:
         res["prep"] = [done_n, tot_n]
     return res
