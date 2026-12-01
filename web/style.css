@@ -1701,6 +1701,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 [data-plat="desktop"] .settings-scroll>.prof:has(+.group){border-radius:var(--r-xl) var(--r-xl) 0 0}
 [data-plat="desktop"] .settings-scroll>.prof+.group{margin-top:0;border-radius:0 0 var(--r-xl) var(--r-xl)}
 /* 三欄首頁的主機總覽 */
+.dash.d.side .dcol{container:desktop-workspace / inline-size}
 .dash.d.side .dcol .mwrap{margin-inline:0}
 .dash.d.side .dcol .desk-overview .mwrap{max-width:1120px}
 .dash.d.side .dcol>.scr>.tbar{padding-left:10px}
@@ -1737,6 +1738,16 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .desk-event>span:nth-child(2) span,.desk-event time,.desk-empty{color:var(--tx3)}
 .desk-event time{white-space:nowrap}
 .desk-empty{padding:12px 0;font-size:var(--fs-m)}
+/* 依右欄寬度排版，縮成半屏時會恢復上下排列。 */
+@container desktop-workspace (min-width:1300px){
+  .dash.d.side .dcol .desk-overview .mwrap{max-width:1760px}
+  .desk-overview .desk-overview-panel{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start;padding:0;background:none;box-shadow:none}
+  .desk-overview-panel>:is(.desk-hosts,.desk-recent-section){min-width:0;padding:16px;border-radius:var(--r-xl);background:var(--s1);box-shadow:var(--cs)}
+  .desk-overview-panel>.desk-recent-section{margin-top:0;border-top:0}
+  .host-monitor:has(.cgrid>[data-key="cp"]+[data-key="np"]) .mwrap{max-width:1560px}
+  .dash.d.side .host-monitor .cgrid:has(>[data-key="cp"]+[data-key="np"]){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dash.d.side .host-monitor .cgrid:has(>[data-key="cp"]+[data-key="np"])>:is([data-key="cp"],[data-key="np"]){grid-column:auto}
+}
 /* 電腦確認視窗：寬 320，沿用共用對話框圓角。 */
 [data-plat="desktop"] .dialog.dlga{max-width:320px;padding:13px 24px 8px;text-align:left}
 [data-plat="desktop"] .dialog.dlga>.ico.big{display:none}

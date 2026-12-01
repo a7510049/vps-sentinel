@@ -941,13 +941,14 @@ function desktopOverview(list){
       <span><b>${esc(e.h)}</b><span>${evTx(e)}</span></span><time class="num" datetime="${stamp}" data-x>${when(e.t)}</time></li>`;
   }).join("");
   const add = `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`;
-  return topbar({lead:"", title:"主機總覽", sub:LOST ? "資料未更新" : `${on}／${n} 台在線`, acts:add})
+  return topbar({lead:"", title:"主機總覽", sub:LOST ? "資料未更新" : `${on}／${n} 台在線`})
     + `<div class="mscroll desk-overview" data-key="overview"><div class="mwrap" data-key="mw">
-      <section class="cc desk-hosts" data-key="hosts"><h2>主機狀態</h2>
-        <div class="desk-host-rows" data-key="rows" data-keyed>${hosts.map(desktopHostRow).join("") || '<p class="desk-empty" data-key="empty">還沒有主機</p>'}</div>
+      <div class="cc desk-overview-panel" data-key="summary">
+        <section class="desk-hosts" data-key="hosts"><div class="desk-card-head"><h2>主機狀態</h2>${add}</div>
+          <div class="desk-host-rows" data-key="rows" data-keyed>${hosts.map(desktopHostRow).join("") || '<p class="desk-empty" data-key="empty">還沒有主機</p>'}</div></section>
         <section class="desk-recent-section" data-key="recent"><div class="desk-card-head"><h2>近期紀錄</h2><button class="hsb" data-logall="" data-key="all">查看全部</button></div>
           <ul class="desk-recent" data-key="events" data-keyed>${recent || '<li class="desk-empty" data-key="empty">目前沒有紀錄</li>'}</ul></section>
-      </section>
+      </div>
     </div></div>`;
 }
 /* ── 主機分頁：連線摘要＋全部主機（有狀況的篩選、新增） ── */
@@ -1065,7 +1066,7 @@ function hostScreen(s, desktop = false){
   const lead = desktop && STK.some(isHostId) ? backBtn("d") : undefined;
   const head = topbar({lead, av:`<button class="tav" data-go="i:${k}" title="主機資訊">${cav(s, false, true)}</button>`, title:esc(s.name), sub, acts, attr:` data-go="i:${k}" role="button" tabindex="0" aria-label="${esc(s.name)} 主機資訊"`});
   const body = s.online ? alerts(s, 1) + tiles(s) + hostMain(s) : offBox(s);
-  return head + `<div class="mscroll" data-key="ms"><div class="mwrap" data-key="mw">${body}</div></div>`;
+  return head + `<div class="mscroll host-monitor" data-key="ms"><div class="mwrap" data-key="mw">${body}</div></div>`;
 }
 function hostMain(s){
   const ph = !DESK.matches, hs = PREF.show.chart ? histFor(s) : null;

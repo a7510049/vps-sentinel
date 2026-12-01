@@ -41,7 +41,14 @@ async function fixture(){
     procs.push(spawn("python3", [path.join(ROOT, "sentinel.py")], {cwd: d, env: {...env, SENTINEL_CONF: path.join(d, "test.conf"), SENTINEL_REBOOT_CMD: "true"}, stdio: "ignore"}));
   }
   const url = `http://127.0.0.1:${pa}/`;
-  for (let i = 0; i < 80; i++) { try { const r = await fetch(url + "api/all", {headers: {"X-Token": TOKEN}}); if (r.ok && (await r.json()).length === 3) break; } catch(e) {} await wait(250); }
+  for (let i = 0; i < 80; i++) {
+    try {
+      const r = await fetch(url + "api/all", {headers: {"X-Token": TOKEN}});
+      const rows = r.ok ? await r.json() : [];
+      if (rows.length === 3 && rows.filter(s => s.online).length === 2) break;
+    } catch(e) {}
+    await wait(250);
+  }
   return {url, own: true, async stop(){
     await Promise.all(procs.map(p => new Promise(r => { if (p.exitCode != null) return r(); p.once("exit", r); p.kill(); setTimeout(r, 5000); })));
     try { fs.rmSync(dir, {recursive: true, force: true, maxRetries: 3}); } catch(e) {}
@@ -414,6 +421,31 @@ async function deskFlow(o, engine, plat, url){
     const w = await p.locator(".sbar").evaluate(e => e.offsetWidth);
     ok("D01", "1100 寬：側欄只剩圖示（滑鼠指著有名字）", !lab && w < 100 && await p.locator(".sbar .sbi[data-tab='home'][title='首頁']").count() === 1, String(w));
     await p.setViewportSize({width: 1440, height: 900}); await settle(p);
+  }
+  if (want("D02") && wide) {
+    await toList(p);
+    const beside = async (a, b) => {
+      const [left, right] = await Promise.all([p.locator(a).boundingBox(), p.locator(b).boundingBox()]);
+      return !!left && !!right && Math.abs(left.y - right.y) <= 1 && right.x >= left.x + left.width;
+    };
+    const noOverflow = () => p.locator(".dcol .scr:not(.gone)>.mscroll").evaluate(e => e.scrollWidth <= e.clientWidth + 1);
+    const hosts = ".desk-hosts", recent = ".desk-recent-section";
+    await p.setViewportSize({width: 2240, height: 1000});
+    ok("D02", "寬右欄：主機與紀錄並排，新增主機在主機區",
+      await beside(hosts, recent) && await noOverflow() && await p.locator(`${hosts} [data-addhost]`).count() === 1);
+    await p.setViewportSize({width: 1440, height: 900});
+    const [hostBox, recentBox] = await Promise.all([p.locator(hosts).boundingBox(), p.locator(recent).boundingBox()]);
+    ok("D02", "縮窄仍為三欄時：紀錄接回主機清單下方",
+      recentBox.y >= hostBox.y + hostBox.height - 1 && await noOverflow());
+    await p.locator(hostSel("東京")).first().click(); await settle(p);
+    const cp = '.host-monitor [data-key="cp"]', np = '.host-monitor [data-key="np"]';
+    await p.setViewportSize({width: 2240, height: 1000});
+    ok("D02", "寬右欄：兩張主要圖表並排", await beside(cp, np) && await noOverflow());
+    await p.setViewportSize({width: 1440, height: 900});
+    const cpu = await p.locator(cp).boundingBox(), net = await p.locator(np).boundingBox();
+    ok("D02", "縮窄後圖表恢復上下排列並保留選中的主機",
+      net.y >= cpu.y + cpu.height - 1 && (await look(p)).title === "東京測試主機" && await noOverflow());
+    await toList(p);
   }
   if (want("N05")) {   // 寬窄互換：選的主機、打開的視窗和打到一半的字都還在
     await toList(p);   // 前一項結束在首頁，主機列在「主機」分頁
