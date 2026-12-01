@@ -751,6 +751,7 @@ body:has(.app2) .flyv{--pw:1280px}
 .stage{position:fixed;inset:0;overflow:hidden;background:var(--bg)}
 .stage>.scr.under{z-index:0;pointer-events:none}
 .stage>.scr:not(.under,.gone){z-index:1}
+.stage>.scr.gone.returning{z-index:2}
 .stage>.scr:not(.under){box-shadow:-1px 0 0 var(--line)}
 .lscroll,.mscroll,.rscroll{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}   /* 只能上下捲：裡面有東西超出也不會整頁左右滑 */
 .dash.m .lscroll,.dash.m .mscroll,.dash.m .rscroll{padding-bottom:env(safe-area-inset-bottom)}

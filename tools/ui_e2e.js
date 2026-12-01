@@ -166,7 +166,25 @@ async function phoneFlow(o, engine, plat, url){
     ok("N01", "點頭像到主機資訊", s.title === "主機資訊", s.title);
     await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p); s = await look(p);
     ok("N01", "返回鈕退一層到那台主機", s.title === "東京測試主機", s.title);
+    const frameHandle = await p.evaluateHandle(() => {
+      const stage = document.querySelector(".stage");
+      const before = stage.querySelector(":scope>.scr:not(.gone,.under)");
+      const frame = {motion: !matchMedia("(prefers-reduced-motion: reduce)").matches};
+      const observer = new MutationObserver(() => {
+        const after = stage.querySelector(":scope>.scr:not(.gone,.under)");
+        if (!after || before === after) return;
+        observer.disconnect();
+        frame.retained = before.isConnected;
+        frame.inFront = frame.retained && +getComputedStyle(before).zIndex > +getComputedStyle(after).zIndex;
+        frame.playing = before.getAnimations().some(a => a.id === "ui" && a.playState === "running");
+      });
+      observer.observe(stage, {childList:true});
+      return frame;
+    });
     await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p); s = await look(p);
+    const frame = await frameHandle.jsonValue(); await frameHandle.dispose();
+    ok("N01", "返回動畫在上一頁上方播放，減少動態時直接切換",
+      frame.motion ? frame.inFront && frame.playing : frame.retained === false, JSON.stringify(frame));
     ok("N01", "再返回回到清單", s.title === listTitle && s.layers === 1, s.title);
   }
   if (want("N02")) {
