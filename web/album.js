@@ -823,7 +823,7 @@ function srchOpen(trigger){
   if (SH) return;
   const bg = document.createElement("div");
   bg.className = "shbg top";
-  bg.innerHTML = `<div class="sqshade sm-fade-in" aria-hidden="true"></div><div class="sh srh"><label class="sqf">${I("find")}<input type="search" enterkeyhint="search" placeholder="地點、日期、黃金時刻、晴天、紅色…" aria-label="搜尋照片" value="${esc(SQ)}"><button class="sqc" type="button" aria-label="清掉"${SQ ? "" : " hidden"}>${I("x")}</button></label>
+  bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><div class="sh srh"><label class="sqf">${I("find")}<input type="search" enterkeyhint="search" placeholder="地點、日期、黃金時刻、晴天、紅色…" aria-label="搜尋照片" value="${esc(SQ)}"><button class="sqc" type="button" aria-label="清掉"${SQ ? "" : " hidden"}>${I("x")}</button></label>
     <div class="sqr" hidden><div class="sqn num"></div><div class="sqt"></div></div><div class="sqs"></div></div>`;
   const inp = bg.querySelector("input"), sqs = bg.querySelector(".sqs"), sqr = bg.querySelector(".sqr"), clr = bg.querySelector(".sqc");
   let hits = [], shown = "", suggestions = "";
@@ -847,7 +847,7 @@ function srchOpen(trigger){
   };
   const go = (q, pid) => { SQ = q.trim(); popBack(); setTimeout(() => whoSet(WHO, true).then(() => {
     if (pid) { const i = PH.findIndex(p => p.i === pid); if (i >= 0) return openLb(i, TILES[i]); }
-    const w = $(".cityf"); if (w && !w.hidden) scrollTo({top:w.getBoundingClientRect().top + scrollY - 70, behavior:anim() ? "smooth" : "auto"}); }), 0); };
+    const w = $(".cityf"); if (w && !w.hidden) scrollTo({top:w.getBoundingClientRect().top + scrollY - 70, behavior:anim() ? "smooth" : "auto"}); }), anim() ? T.fast : 0); };
   inp.addEventListener("input", run);
   inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (hits.length || !inp.value.trim()) go(inp.value); } });
   clr.addEventListener("click", () => { inp.value = ""; run(); inp.focus(); });
@@ -857,18 +857,23 @@ function srchOpen(trigger){
     if (e.target === bg) return downBg && popBack();
     const c = e.target.closest("[data-sq]"); if (c) { inp.value = c.dataset.sq; run(); return; }
     if (e.target.closest("[data-sqgo]")) return go(inp.value);
-    if (e.target.closest("[data-hue]")) { const on = !HUE; popBack(); setTimeout(() => hueSet(on), 0); return; }
+    if (e.target.closest("[data-hue]")) { const on = !HUE; popBack(); setTimeout(() => hueSet(on), anim() ? T.fast : 0); return; }
     const t = e.target.closest("[data-sqi]"); if (t) return go(inp.value, t.dataset.sqi);
   });
   sugg(); run();
   document.body.appendChild(bg);
+  void bg.offsetWidth;
+  bg.classList.add("on");
   SH = {close(){
-    SH = null;
-    bg.remove();
-    if (trigger.isConnected) trigger.focus({preventScroll:true});
+    if (SH && SH.bg === bg) SH = null;
+    bg.classList.remove("on");
+    bg.style.pointerEvents = "none";
+    inp.blur();
+    setTimeout(() => bg.remove(), anim() ? T.mid + 40 : 0);
+    if (trigger && trigger.isConnected) trigger.focus({preventScroll:true});
   }, bg};
   history.pushState({sh:1}, "");
-  if (matchMedia("(pointer:fine)").matches) inp.focus({preventScroll:true});  // 手機由訪客點欄位才叫出鍵盤
+  if (matchMedia("(pointer:fine)").matches) setTimeout(() => { if (bg.isConnected) inp.focus({preventScroll:true}); }, anim() ? T.fast : 0);  // 手機由訪客點欄位才叫出鍵盤
   afterSpl(() => {
     if (SH?.bg !== bg) return;
     colorsAll().then(() => {

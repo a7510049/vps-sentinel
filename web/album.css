@@ -76,11 +76,12 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .dh b{font-size:var(--fs-xl);font-weight:750;letter-spacing:-.01em}
 .dh span{font-size:var(--fs-s);color:var(--tx3);font-weight:500}
 .row{display:flex;gap:var(--gap);margin-bottom:var(--gap)}
-.ph{position:relative;flex:none;overflow:hidden;contain:layout paint;border-radius:var(--r-xs);background:var(--s2);cursor:zoom-in;
+.ph{position:relative;flex:none;overflow:hidden;contain:layout style;border-radius:var(--r-xs);background:var(--s2);cursor:zoom-in;
   opacity:0;transform:translate3d(0,10px,0) scale(.985);transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--dec)}
 @media (min-width:700px){.ph{border-radius:var(--r-sm)}}
 .ph.in{opacity:1;transform:none}
-.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;-webkit-user-drag:none}
+.ph:has(>.hi.ok){background:transparent}
+.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;user-select:none;-webkit-user-drag:none}
 .ph .lq{filter:blur(12px);transform:scale(1.12)}
 .ph .hi{opacity:0;transition:opacity var(--t-mid) var(--ease),transform .48s var(--dec)}
 .ph .hi.ok{opacity:1}
@@ -803,18 +804,20 @@ html,body{touch-action:pan-x pan-y}
 /* 每天一張大圖開章：這天第一張橫的放整排，日期、地點疊在上面，捲動時照片慢一點（視差） */
 .day.cov{position:relative}
 .day.cov .dh{position:absolute;left:0;right:0;top:0;height:var(--fh);margin:0;padding:clamp(18px,3.2vw,40px);z-index:2;pointer-events:none;align-content:end;
-  border-radius:var(--r-sm);overflow:hidden;color:#fff;--a:calc(.44 + var(--cs,.5) * .28);
+  border-radius:var(--r-sm);clip-path:inset(0 round var(--r-sm));overflow:hidden;color:#fff;--a:calc(.44 + var(--cs,.5) * .28);
   background:linear-gradient(180deg,transparent 14%,rgba(0,0,0,calc(var(--a) * .48)) 52%,rgba(0,0,0,var(--a)) 100%),linear-gradient(90deg,rgba(0,0,0,calc(var(--a) * .38)),transparent 70%)}
 .day.cov .dh b,.day.cov .dh span,.day.cov .dh .dsum{animation:none}
-@media (min-width:700px){.day.cov .dh{border-radius:var(--r-md)}}
+@media (min-width:700px){.day.cov .dh{border-radius:var(--r-md);clip-path:inset(0 round var(--r-md))}}
 .day.cov .dh b{color:#fff;font-size:clamp(24px,3.8vw,44px);text-shadow:0 1px 3px rgba(0,0,0,.35),0 2px 18px rgba(0,0,0,.4)}
 .day.cov .dh span{color:rgba(255,255,255,.92);text-shadow:0 1px 3px rgba(0,0,0,.4)}
 .day.cov .dh span svg{color:#fff}
 .day.cov .dct{background:rgba(255,255,255,.22);color:#fff;align-self:end}
 .day.cov .dhr{color:rgba(255,255,255,.9);text-shadow:0 1px 3px rgba(0,0,0,.4)}
-.day.cov .row.feat .ph{background:var(--bg);overflow:clip;transform:none}
+.row.feat .ph{clip-path:inset(0 round var(--r-sm))}
+@media (min-width:700px){.row.feat .ph{clip-path:inset(0 round var(--r-md))}}
+.day.cov .row.feat .ph{background:transparent;overflow:hidden;transform:none}
 @media (hover:hover) and (pointer:fine){.day.cov .row.feat .ph.in:hover{transform:none}}
-.day.cov .row.feat .ph img{top:-12%;bottom:auto;height:124%}
+.day.cov .row.feat .ph img{top:-12%;bottom:auto;height:124%;border-radius:0}
 @supports (animation-timeline:view()){
   .day.cov .row.feat .ph img{animation:fpar linear both;animation-timeline:view()}
   @keyframes fpar{from{translate:0 -5%}to{translate:0 5%}}
@@ -1132,12 +1135,14 @@ button.dct:active{transform:scale(.92)}
 .scn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .scn em{font-style:normal;font-weight:650;font-size:var(--fs-xs);padding:2px 8px;border-radius:var(--r-pill);background:color-mix(in oklab,#ffb35c 18%,transparent);color:color-mix(in oklab,#ff9a3c 70%,var(--tx));flex:none}
 .scn small{margin-left:auto;font-size:var(--fs-xs);flex:none}
-/* 搜尋的毛玻璃直接繪在定位好的面板上，避免父層淡入時改變背景取樣範圍。 */
-.shbg.top{place-items:start center;background:none;opacity:1;transition:none}
-.sqshade{position:absolute;inset:0;background:rgba(0,0,0,.45);pointer-events:none}
+/* 搜尋的毛玻璃直接繪在面板上，遮罩獨立淡入、面板自行滑入／收起，避免父層改透明度破壞毛玻璃。 */
+.shbg.top{place-items:start center;background:none;opacity:1}
+.sqshade{position:absolute;inset:0;background:rgba(0,0,0,.45);pointer-events:none;opacity:0;transition:opacity var(--t-fast) var(--ease)}
+.shbg.top.on .sqshade{opacity:1}
 .sh.srh{text-align:left;width:min(640px,100%);padding:calc(env(safe-area-inset-top) + 14px) 16px 18px;border-radius:0 0 var(--r-xl) var(--r-xl);max-height:88dvh;overflow:auto;overscroll-behavior:contain}
-.shbg.top .srh{position:relative;transform:none;transition:none}
-@media (min-width:600px){.shbg.top{padding-top:9svh}.sh.srh{border-radius:var(--r-xl);max-height:82dvh}}
+.shbg.top .srh{position:relative;transform:translate3d(0,-100%,0);transition:transform var(--t-mid) var(--dec),opacity var(--t-fast) var(--ease)}
+@media (min-width:600px){.shbg.top{padding-top:9svh}.sh.srh{border-radius:var(--r-xl);max-height:82dvh}.shbg.top .srh{transform:translate3d(0,-18px,0) scale(.97);opacity:0}}
+.shbg.top.on .srh{transform:translate3d(0,0,0);opacity:1}
 .sqf{display:flex;align-items:center;gap:10px;height:50px;padding:0 6px 0 16px;border-radius:var(--r-lg);background:var(--s2);color:var(--tx3);transition:box-shadow var(--t-fast) var(--ease)}
 .sqf:focus-within{box-shadow:inset 0 0 0 1.5px var(--p)}
 .sqf>svg{width:20px;height:20px;flex:none}
@@ -1608,12 +1613,12 @@ html.bar-on .prepb{top:calc(70px + env(safe-area-inset-top))}
 .hero{max-width:var(--wmax);margin:0 auto clamp(14px,2vw,24px);padding:calc(env(safe-area-inset-top) + 12px) var(--pad) 0}
 .hero .cv{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-width:0;min-height:clamp(410px,62svh,560px);
   border-radius:var(--r-xl);overflow:hidden;overflow:clip;background:var(--bg);isolation:isolate;
-  box-shadow:0 28px 64px -28px color-mix(in oklab,var(--g2,var(--seed)) 48%,rgba(0,0,0,.85)),0 10px 26px -14px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.08)}
+  box-shadow:0 28px 64px -28px color-mix(in oklab,var(--g2,var(--seed)) 48%,rgba(0,0,0,.85)),0 10px 26px -14px rgba(0,0,0,.45)}
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hero .cv{
-  box-shadow:0 26px 56px -26px color-mix(in oklab,var(--g2,var(--seed)) 34%,rgba(20,24,45,.44)),0 10px 24px -14px rgba(20,24,45,.2),inset 0 0 0 1px rgba(255,255,255,.32)}}
-.hero .cv::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  box-shadow:0 26px 56px -26px color-mix(in oklab,var(--g2,var(--seed)) 34%,rgba(20,24,45,.44)),0 10px 24px -14px rgba(20,24,45,.2)}}
+.hero .cv::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:inherit;
   background:linear-gradient(to top,rgba(7,8,12,.78) 0%,rgba(7,8,12,.48) 26%,rgba(7,8,12,.16) 50%,transparent 72%)}
-.hero .cv>img{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover}
+.hero .cv>img{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .hero .cv .lq{filter:blur(24px);transform:scale(1.15)}
 .hero .cv .hi{opacity:0;transform:scale(1.08) translate3d(var(--hx,0%),var(--hy,0%),0);will-change:opacity,transform}
 html.splx .hero .cv .hi{transition:opacity 1.3s var(--ease),transform 7.8s linear}
