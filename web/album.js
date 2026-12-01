@@ -1530,7 +1530,7 @@ function onScroll(){
     SCQ = 0;
     const hero = $(".hero"); if (!hero) return;
     const y = scrollY, H = HEROH || (HEROH = hero.offsetHeight);   // 封面高度記著，不每一格逼瀏覽器重排
-    const barOn = y > H - 90;
+    const barOn = TAB === "photos" && y > H - 90;
     if (barOn !== BARON) {
       BARON = barOn;
       const bar = $(".bar"); if (bar) bar.classList.toggle("on", barOn);
