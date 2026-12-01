@@ -2181,6 +2181,32 @@ async function flyShare(){
   return new Promise(res => {
     const done = () => { if (v._d) return; v._d = 1; v.classList.add("closing"); setTimeout(() => { v.remove(); res(); }, 360); };
     v._esc = done;
+    const showLink = (url, canShare) => {
+      const dialog = v.querySelector(".dialog");
+      dialog.innerHTML = `<h3>分享連結已建立</h3><div class="form">
+        <label>分享網址<input class="field" data-url readonly></label></div>
+        <div class="btns"><button type="button" class="ubtn ghost" data-r>完成</button>
+        <button type="button" class="ubtn" data-copy>複製連結</button>
+        ${canShare ? '<button type="button" class="ubtn" data-retry>再次分享</button>' : ""}</div>`;
+      const field = dialog.querySelector("[data-url]");
+      field.value = url;
+      const copy = dialog.querySelector("[data-copy]");
+      copy.onclick = async () => {
+        try {
+          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url);
+          else { field.select(); if (!document.execCommand("copy")) throw new Error(); }
+          toast("已複製連結");
+        } catch { field.focus(); field.select(); toast("請長按網址複製", "bad"); }
+      };
+      const retry = dialog.querySelector("[data-retry]");
+      if (retry) retry.onclick = async () => {
+        retry.disabled = true;
+        try { await navigator.share({title:"機場起降", url}); }
+        catch (err) { if (err.name !== "AbortError") toast("開不了分享面板，請複製連結", "bad"); }
+        finally { retry.disabled = false; }
+      };
+      (retry || copy).focus();
+    };
     v.addEventListener("click", async e => {
       if (e.target === v || e.target.closest("[data-r]")) return done();
       if (busy) return;
@@ -2201,15 +2227,21 @@ async function flyShare(){
         const d = await shCall({secs:o.secs, devs:o.devs, ap:o.one ? FLYS.ap : "", name:v.querySelector('[data-k="name"]').value.trim()});
         if (!d.ok) throw new Error(d.error || "做不出連結");
         const url = location.origin + "/s/" + d.code.slice(3);
-        if (navigator.share && matchMedia("(pointer:coarse)").matches) { try { await navigator.share({title:"機場起降", url}); } catch(err) { /* 取消分享 */ } }
+        if (v._d) return;
+        if (navigator.share && matchMedia("(pointer:coarse)").matches) {
+          try { await navigator.share({title:"機場起降", url}); }
+          catch (err) { if (err.name !== "AbortError") { showLink(url, true); return; } }
+        }
         else {
-          if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(url);
-          else { const ta = document.createElement("textarea"); ta.value = url; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); if (!ok) throw new Error("複製不了"); }
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(url);
+            else { const ta = document.createElement("textarea"); ta.value = url; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); if (!ok) throw new Error("複製不了"); }
+          } catch { showLink(url, false); return; }
           toast("已複製連結");
         }
         shCall({op:"list"}).then(x => x.ok && v.isConnected && draw(x.list || []), () => {});
       } catch(err) { toast(err.message || "複製不了", "bad"); }
-      busy = false; go.disabled = false;
+      finally { busy = false; go.disabled = false; }
     });
   });
 }

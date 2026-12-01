@@ -2325,9 +2325,10 @@ function tidy(s){
   return s;
 }
 function render(list){
+  const previous = new Map(LIST.map(s => [keyOf(s), s]));
   // 更新剛完成：跳通知
   for (const s of list) {
-    const old = LIST.find(x => keyOf(x) === keyOf(s));
+    const old = previous.get(keyOf(s));
     if (old && old.update && old.update.running && s.update && !s.update.running) {
       const ok = s.update.last && s.update.last.ok, k = s.update.last && s.update.last.n;
       const msg = !ok ? `「${s.name}」更新失敗，可以再試一次` : k ? `「${s.name}」更新完成，裝好 ${k} 個更新 ✨` : k === 0 ? `「${s.name}」檢查完成，已經是最新的 ✨` : `「${s.name}」更新完成 ✨`;
@@ -2335,7 +2336,6 @@ function render(list){
     }
   }
   // 有紅色（異常）或橘色（注意）告警的主機排在最前面；同一級的照原本順序
-  const lvBefore = new Map(LIST.map(s => [keyOf(s), s.online ? lvOf(s) : "bad"]));   // 狀態變差或恢復的主機，等一下那一列亮一下
   if (list !== LIST) ORDER = list.map(keyOf);  // 原本的順序（工具的主機列不跟著告警重排，免得按到別台）；換分頁重畫時 LIST 已經排過，不能拿來當原本的順序
   list = [...list].map(tidy).sort((a, b) => LVRANK[lvOf(a)] - LVRANK[lvOf(b)]);
   LIST = list;
@@ -2346,8 +2346,8 @@ function render(list){
   const tl0 = [...document.querySelectorAll("#app .mscroll.tlb")].map(sc => [sc, sc.scrollHeight - sc.scrollTop - sc.clientHeight < 48]);   // 紀錄停在最新的：新的來了照樣停在最下面
   paint(shell(list, time));
   tbhSync();
-  list.forEach(s => { const was = lvBefore.get(keyOf(s)), now = s.online ? lvOf(s) : "bad";
-    if (was && was !== now) document.querySelectorAll(`[data-key="r:${CSS.escape(keyOf(s))}"]`).forEach(el => GM.ping(el, now)); });   // 變差亮橘紅、恢復亮綠
+  list.forEach(s => { const old = previous.get(keyOf(s)), now = s.online ? lvOf(s) : "bad";
+    if (old && (old.online ? lvOf(old) : "bad") !== now) document.querySelectorAll(`[data-key="r:${CSS.escape(keyOf(s))}"]`).forEach(el => GM.ping(el, now)); });   // 變差亮橘紅、恢復亮綠
   tlStick(tl0); logSelSync();
   if (RGDRAW) rgDraw();
   if (TIPX) drawTip(...TIPX);
@@ -3984,6 +3984,7 @@ function bkModal(node, label){
       d.running = true; syncBdg(); busy(runb, "備份中…");
       while (live) {
         await new Promise(r => setTimeout(r, 1500));
+        if (!live) break;
         try { d = await bkGet(node); } catch(e) { continue; }
         if (!d.running) break;
       }
@@ -4066,11 +4067,29 @@ function bkModal(node, label){
         } catch(err) { say(err.message, "bad"); }
         return;
       }
-      if (e.target.closest("[data-bkcp]")) {
+      const copyKey = e.target.closest("[data-bkcp]");
+      if (copyKey) {
+        if (copyKey.disabled) return;
+        copyKey.disabled = true;
         try {
-          const k = await loadKey(); if (!live || !k) return;
-          await navigator.clipboard.writeText(k); toast("已複製解開密碼");
-        } catch(err) { toast(err.message || "複製不了，請先點顯示再手動選取", "bad"); }
+          const clip = navigator.clipboard;
+          if (!bkKeyVal && clip?.write && typeof ClipboardItem === "function") {
+            // 點擊當下先啟動剪貼簿寫入，密碼等主機驗證完成才交給 WebKit。
+            const content = loadKey().then(key => {
+              if (!live || !key) throw new Error("未取得密碼");
+              return new Blob([key], {type:"text/plain"});
+            });
+            const write = async () => clip.write([new ClipboardItem({"text/plain":content})]);
+            await Promise.all([content, write()]);
+          } else {
+            const key = bkKeyVal || await loadKey();
+            if (!live || !key) return;
+            await clip.writeText(key);
+          }
+          if (live) toast("已複製解開密碼");
+        } catch(err) {
+          if (live) toast(bkKeyVal && err.name === "NotAllowedError" ? "請再按一次複製，或點顯示後手動選取" : "複製不了，請點顯示後手動選取", "bad");
+        } finally { copyKey.disabled = false; }
         return;
       }
       if (e.target.closest("[data-run]") && !runb.disabled) {
