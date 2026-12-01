@@ -4012,7 +4012,7 @@ function smapGo(k, force){
   const ly2 = document.createElement("div"); ly2.className = "sml";
   if (anim() && old.length) {
     ly2.style.opacity = "0";
-    old.forEach(o => o.querySelectorAll(".smr,.mk,.mlb").forEach(x => x.animate([{opacity:1}, {opacity:0}], {duration:200, easing:EXIT, fill:"forwards"})));
+    old.forEach(o => o.querySelectorAll(".smr,.mk,.mlb").forEach(x => x.animate([{opacity:1, transform:"none"}, {opacity:0, transform:"scale(.96)"}], {duration:160, easing:EXIT, fill:"forwards"})));
   }
   box.appendChild(ly2);
   let done = false;
@@ -4020,7 +4020,8 @@ function smapGo(k, force){
     if (done || !ly2.isConnected) return; done = true;
     if (anim() && old.length) {
       ly2.style.opacity = "";
-      ly2.animate([{opacity:0, transform:"scale(1.02)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}).onfinish = () => old.forEach(o => o.remove());
+      ly2.animate([{opacity:0, transform:"scale(1.03)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}).onfinish = () => old.forEach(o => o.remove());
+      ly2.querySelectorAll(".smr,.mk,.mlb").forEach(x => x.animate([{opacity:0}, {opacity:1}], {duration:240, delay:140, easing:DEC, fill:"backwards"}));
     } else old.forEach(o => o.remove());
   };
   tiles(ly2, cx, cy, z, W, H, reveal);
@@ -4313,7 +4314,7 @@ function nearInit(root){
   const r = root.querySelector(".inr"); if (!r) return;
   dragX(r);
   r.addEventListener("scroll", () => nearArrows(r), {passive:true});
-  requestAnimationFrame(() => { r.scrollLeft = 0; nearArrows(r); });
+  r.scrollLeft = 0; nearArrows(r);
 }
 /* 看片用中性灰背景：後面不透出照片的顏色，眼睛判斷顏色才準（記在這台） */
 let NG = store.get("vsa-ng") === "1";

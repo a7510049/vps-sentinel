@@ -1074,7 +1074,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 
 /* 看大圖：在這附近拍的其他照片 */
 .inear{padding:14px 16px 16px;border-top:1px solid var(--line)}
-.inh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.inh{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:26px;margin-bottom:12px}
 .inh b{font-size:var(--fs-s);font-weight:700}
 .inm{display:inline-flex;align-items:center;gap:8px}
 .inh .inm>span.num{font-size:var(--fs-xs);color:var(--tx3);font-weight:600}

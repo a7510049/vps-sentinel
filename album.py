@@ -2997,10 +2997,11 @@ def alb_map_cities(pts):
     return out
 
 
-ALB_PLV = 6                                   # 地名格式版本：6 起升級 zoom=18 並優先辨識車站／機場／景點地標
+ALB_PLV = 7                                   # 地名格式版本：7 起排除小餐廳／小店家、擴充大型地標白名單與 250m 搜尋半徑並完整簡轉繁
 _ALB_S2T_PAIRS = (
     '区區县縣广廣东東门門龙龍汉漢湾灣庆慶阳陽宁寧苏蘇无無锡錫连連乌烏鲁魯齐齊尔爾滨濱长長兰蘭银銀贵貴厦廈闽閩头頭余餘鸡雞济濟郑鄭开開岛島烟煙潍濰临臨扬揚镇鎮绍紹兴興温溫华華义義丽麗黄黃冈岡荆荊张張凤鳳贺賀钦欽琼瓊亚亞萨薩内內辽遼绥綏郸鄲庄莊沧滄云雲丰豐历歷乡鄉号號园園场場馆館楼樓桥橋庙廟宫宮观觀车車机機厅廳厂廠铺鋪业業体體学學医醫处處关關际際国國环環贸貿万萬达達荟薈汇匯滩灘闸閘宝寶静靜闵閔杨楊贤賢浔潯吴吳盘盤栖棲邺鄴罗羅岗崗盐鹽坝壩从從萝蘿顺順禅禪鹤鶴庐廬岭嶺坛壇纪紀层層阁閣湿濕风風点點级級线線铁鐵轨軌运運动動栋棟单單邮郵电電视視农農渔漁码碼仓倉储儲疗療养養卫衛艺藝术術剧劇戏戲书書图圖档檔饭飯宾賓证證险險网網络絡讯訊软軟产產经經试試验驗们們个個这這进進过過还還时時间間乐樂浑渾邓鄧谭譚陆陸陈陳刘劉孙孫赵趙许許韩韓冯馮郓鄆枣棗滦灤岚嵐兖兗泸瀘绵綿凉涼毕畢铜銅钟鐘随隨荡蕩娄婁怀懷浏瀏帅帥钢鋼铝鋁'
     '旧舊圣聖奥奧莱萊麦麥卢盧库庫顿頓爱愛飞飛马馬维維诺諾伦倫矶磯约約峡峽泽澤纽紐'
+    '发發润潤游遊胜勝迹跡购購货貨会會总總侨僑灯燈屿嶼务務费費儿兒态態览覽遗遺营營驿驛红紅绿綠蓝藍锦錦绣繡标標准準实實创創数數据據输輸筑築构構结結统統综綜设設計计规規則则矿礦队隊组組变變税稅写寫丝絲绸綢纸紙织織绳繩纬緯划劃专專台臺馆館'
 )
 ALB_S2T = str.maketrans(dict(zip(_ALB_S2T_PAIRS[0::2], _ALB_S2T_PAIRS[1::2])))
 ALB_HAS_ZH = re.compile(r"[\u4e00-\u9fff]")
@@ -3008,6 +3009,16 @@ ALB_HAS_ZH = re.compile(r"[\u4e00-\u9fff]")
 
 def alb_zh(s, cc):
     return s.translate(ALB_S2T) if s and cc != "JP" else s
+
+
+def alb_place_zh(res):
+    if not res or res.get("cc") == "JP":
+        return res
+    cc = res.get("cc", "")
+    n, a, c = alb_zh(res.get("n", ""), cc), alb_zh(res.get("a", ""), cc), alb_zh(res.get("c", ""), cc)
+    if n == res.get("n") and a == res.get("a") and c == res.get("c"):
+        return res
+    return {**res, "n": n, "a": a, "c": c}
 
 
 ALB_CITY_KEYS = ("city", "town", "municipality", "county", "state_district", "region", "district", "city_district", "province", "state")
@@ -3059,7 +3070,20 @@ def alb_cc_fix(pl):
     return cc
 
 
-ALB_POI_KEYS = ("railway", "aeroway", "tourism", "historic", "leisure", "amenity", "man_made", "natural", "building")
+ALB_POI_KEYS = ("aeroway", "railway", "mall", "retail", "tourism", "historic", "leisure", "natural", "man_made", "commercial")
+ALB_POI_TYPES = {
+    "aeroway": {"aerodrome", "terminal"},
+    "railway": {"station", "halt", "subway_entrance"},
+    "shop": {"mall", "department_store", "supermarket"},
+    "tourism": {"attraction", "museum", "gallery", "viewpoint", "theme_park", "zoo", "aquarium", "artwork", "resort", "alpine_hut", "camp_site"},
+    "historic": {"monument", "castle", "memorial", "temple", "shrine", "palace", "ruins", "archaeological_site", "fort", "city_gate", "lighthouse", "tower", "heritage", "manor", "bridge"},
+    "leisure": {"park", "garden", "nature_reserve", "stadium", "water_park", "beach_resort", "marina", "sports_centre", "resort"},
+    "natural": {"beach", "peak", "volcano", "bay", "cape", "glacier", "hot_spring", "waterfall", "lake", "island", "islet", "cliff", "cave_entrance", "valley"},
+    "amenity": {"place_of_worship", "ferry_terminal", "bus_station", "university", "college", "library", "theatre", "cinema", "arts_centre", "concert_hall", "exhibition_centre", "conference_centre", "planetarium", "marketplace", "public_bath", "townhall"},
+    "man_made": {"lighthouse", "pier", "tower", "bridge", "observatory", "windmill", "watermill"},
+    "place": {"square", "island", "islet"},
+    "landuse": {"retail"},
+}
 ALB_GENERIC_PLACE = re.compile(r"(街道|路|街|巷|弄|道|胡同|區|区|鎮|镇|鄉|乡|村)$")
 
 
@@ -3067,7 +3091,9 @@ def alb_place_fmt(j):
     ad = j.get("address") or {}
     city = ad.get("city") or ad.get("town") or ad.get("village") or ad.get("county") or ""
     area = ad.get("suburb") or ad.get("city_district") or ad.get("quarter") or ad.get("neighbourhood") or ""
-    spot = (j.get("name") if j.get("category") in ("tourism", "historic", "leisure", "amenity", "natural", "building", "aeroway", "railway", "shop") else "") or next((str(ad.get(k) or "") for k in ALB_POI_KEYS if ad.get(k)), "")
+    cat, typ = str(j.get("category") or ""), str(j.get("type") or "")
+    ok_spot = cat in ALB_POI_TYPES and (typ in ALB_POI_TYPES[cat] if typ else cat not in ("shop", "amenity", "place", "landuse"))
+    spot = (j.get("name") if ok_spot else "") or next((str(ad.get(k) or "") for k in ALB_POI_KEYS if ad.get(k)), "")
     state, country = ad.get("state") or "", ad.get("country") or ""
     top = spot or area or city or state or country
     rest = [s for s in (area if spot else "", city, state if state != city else "", country) if s and s != top]
@@ -3139,17 +3165,22 @@ def alb_bdc_zh(lat, lon, cc=""):
 
 
 def alb_poi_near(lat, lon, cc=""):
-    """當反查只落到「XX街道／XX路」時，查半徑 150 公尺內的主要車站、機場或知名景點（免金鑰）"""
+    """當反查只落到「XX街道／XX路」或略過小餐廳時，查半徑 250 公尺內的大型地標（交通樞紐、百貨商場、景點、古蹟、公園與自然景觀）"""
     if os.environ.get("SENTINEL_ALB_GEO"):          # 測試環境有自訂 geo 時不連外網
         return ""
     ov = (
         f"[out:json][timeout:4];("
-        f"nwr(around:150,{lat:.5f},{lon:.5f})[railway~\"^(station|halt|subway_entrance)$\"][name];"
-        f"nwr(around:150,{lat:.5f},{lon:.5f})[aeroway~\"^(aerodrome|terminal)$\"][name];"
-        f"nwr(around:150,{lat:.5f},{lon:.5f})[tourism~\"^(attraction|museum|viewpoint|theme_park|zoo|aquarium)$\"][name];"
-        f"nwr(around:150,{lat:.5f},{lon:.5f})[historic~\"^(monument|castle|memorial|temple)$\"][name];"
-        f"nwr(around:150,{lat:.5f},{lon:.5f})[amenity~\"^(place_of_worship|ferry_terminal)$\"][name];"
-        f");out center tags 8;"
+        f"nwr(around:250,{lat:.5f},{lon:.5f})[aeroway~\"^(aerodrome|terminal)$\"][name];"
+        f"nwr(around:250,{lat:.5f},{lon:.5f})[railway~\"^(station|halt|subway_entrance)$\"][name];"
+        f"nwr(around:250,{lat:.5f},{lon:.5f})[shop~\"^(mall|department_store|supermarket)$\"][name];"
+        f"nwr(around:250,{lat:.5f},{lon:.5f})[tourism~\"^(attraction|museum|gallery|viewpoint|theme_park|zoo|aquarium|resort)$\"][name];"
+        f"nwr(around:250,{lat:.5f},{lon:.5f})[historic~\"^(monument|castle|memorial|temple|shrine|palace|ruins|fort|city_gate|lighthouse|tower|bridge)$\"][name];"
+        f"nwr(around:250,{lat:.5f},{lon:.5f})[leisure~\"^(park|garden|nature_reserve|stadium|water_park|marina|sports_centre)$\"][name];"
+        f"nwr(around:250,{lat:.5f},{lon:.5f})[natural~\"^(beach|peak|volcano|bay|cape|glacier|hot_spring|waterfall|lake|island|islet|valley)$\"][name];"
+        f"nwr(around:250,{lat:.5f},{lon:.5f})[amenity~\"^(place_of_worship|ferry_terminal|bus_station|university|library|theatre|arts_centre|concert_hall|exhibition_centre|planetarium|marketplace|public_bath)$\"][name];"
+        f"nwr(around:250,{lat:.5f},{lon:.5f})[man_made~\"^(lighthouse|pier|tower|bridge|observatory)$\"][name];"
+        f"nwr(around:250,{lat:.5f},{lon:.5f})[place=\"square\"][name];"
+        f");out center tags 12;"
     )
     try:
         req = urllib.request.Request(
@@ -3168,7 +3199,7 @@ def alb_poi_near(lat, lon, cc=""):
             c = el.get("center") or el
             ela, elo = float(c.get("lat", lat)), float(c.get("lon", lon))
             d = (ela - lat) ** 2 + (elo - lon) ** 2
-            pri = 0 if tg.get("railway") in ("station", "halt") or tg.get("aeroway") else 1
+            pri = 0 if tg.get("aeroway") or tg.get("railway") in ("station", "halt") or tg.get("amenity") in ("ferry_terminal", "bus_station") else 1 if tg.get("shop") or tg.get("tourism") or tg.get("historic") else 2
             cand = (pri, d, nm, tg.get("wikidata"))
             if best is None or cand[:2] < best[:2]:
                 best = cand
@@ -3186,12 +3217,12 @@ def alb_place(lat, lon, wait=False):
     k = f"{lat:.3f},{lon:.3f}"
     d = alb_places()
     if k in d and (not wait or d[k].get("v", 0) >= ALB_PLV or d[k].get("tmp")):   # 舊版存的城市不準：背景補問一次
-        return d[k]
+        return alb_place_zh(d[k])
     if not wait:
         return None
     with ALB_PL["lock"]:
         if k in d and (d[k].get("v", 0) >= ALB_PLV or d[k].get("tmp")):
-            return d[k]
+            return alb_place_zh(d[k])
         res = None
         j = alb_geo_ask(lat, lon, 18)
         if j:
