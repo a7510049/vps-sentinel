@@ -958,9 +958,7 @@ function listScreen(list, sel){
   if (QF && (!many || !list.some(s => sev(s) === QF))) QF = "";   // 主機變少、那一種都好了：篩選自己拿掉
   const rows = byOrder(list).filter(s => !QF || sev(s) === QF);
   const add = `<button class="iconbtn nbt" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`;
-  const head = PLAT === "android"                    // Telegram Android DialogsActivity：標題靠左，右邊沒有選單；新增是右下圓鈕
-    ? topbar({lead:"", title:"主機", acts:"", cls:"lhd"})
-    : topbar({lead:"", title:"主機", acts:add, cls:"lhd"});   // 電腦靠左，右上新增
+  const head = topbar({lead:"", title:"主機", acts:PLAT === "android" ? "" : add, cls:"lhd pagebar"});
   /* 有狀況的主機：5 台以下不放（每台旁邊的數字就夠了）；多的時候一排小膠囊「🔴 1 異常」「🟠 2 要注意」，點了只看那幾台、再點一次回到全部；都正常不放 */
   const chip = (k, emo, n, l) => n ? `<button class="lfc ${k}${QF === k ? " on" : ""}" data-qf="${QF === k ? "" : k}" data-key="qf:${k}" aria-pressed="${QF === k}">${emo}<b class="num">${n}</b><span>${l}</span></button>` : "";
   const tabs = many && (nb || nw) ? `<div class="lfcs" data-key="lfcs">${chip("bad", "🔴", nb, "異常")}${chip("warn", "🟠", nw, "要注意")}</div>` : "";
@@ -971,20 +969,19 @@ function listScreen(list, sel){
 const tsShort = t => { const d = new Date(t * 1000), n = new Date(); return d.toDateString() === n.toDateString() ? hm(t) : `${d.getMonth() + 1}/${d.getDate()}`; };
 /* ── 中間：全部主機（重點數字＋所有主機的紀錄，像一個群組的訊息） ── */
 function allScreen(list, time, desktop = false){
-  const on = list.filter(s => s.online);
-  const sub = LOST ? "連線中斷，重試中…" : `${on.length}／${list.length} 台在線`;   // 跟 Telegram 群組一樣只寫在線幾個；天氣移到下面的總覽那排
   const fl = LOGH;   // 右上角只挑「哪一台」；種類用下面那排切換鈕
   const acts = LIST.length < 2 ? "" : COARSE.matches   // 手機：用系統自己的選擇器（iPhone 的選項清單、安卓的對話框）；電腦照舊用網頁選單
     ? `<label class="iconbtn natsel${fl ? " act" : ""}" title="篩選紀錄">${I("filter")}<select data-logsel data-keep aria-label="篩選紀錄"></select></label>`
     : `<button class="iconbtn${fl ? " act" : ""}" data-logmenu title="篩選紀錄">${I("filter")}</button>`;
   const lead = desktop ? `<button class="iconbtn" data-tab="home" title="返回總覽" aria-label="返回總覽">${I("back")}</button>` : "";
-  const head = topbar({lead, title:"紀錄", sub, acts});
+  const head = topbar({lead, title:"紀錄", acts, cls:"pagebar"});
   const is = issuesOf(list), lv = LOST || list.some(s => !s.online || lvOf(s) === "bad") ? "bad" : is.length ? "warn" : "ok";
   const pin = !desktop && is.length ? `<button class="pinb ${lv}" data-go="h:${esc(keyOf(is[0].s))}" data-key="pin"><i></i><span><b>${esc(LOST || is.length > 1 ? headline(list) : is[0].t ? "1 件事要留意" : "1 台主機連不上")}</b><small>${esc(is[0].t ? `${is[0].s.name}・${is[0].t}` : `${is[0].s.name} 連不上`)}${is.length > 1 ? `　還有 ${is.length - 1} 件` : ""}</small></span>${CHEV}</button>` : "";
   const ev0 = allEvents(list).filter(e => !LOGH || e.k === LOGH).filter(LOGK[LOGF] || LOGK[""]), ev = dropStart(LOGH ? ev0 : groupEv(ev0)).slice().reverse();   // 跟 Telegram 聊天一樣舊的在上、最新的在最下面
   const host = LOGH ? `<button class="fpill" data-logclear data-key="fh">${esc((list.find(x => keyOf(x) === LOGH) || {}).name || "")}${I("x")}</button>` : "";
   const chip = `<div class="fchipbar" data-key="fcb">${Object.keys(LOGL).map(k => `<button class="lfc${LOGF === k ? " on" : ""}" data-logf="${k}" data-key="lf:${k || "all"}" aria-pressed="${LOGF === k}">${LOGL[k]}</button>`).join("")}${host}</div>`;   // 篩選一直放在上面，不用打開選單才知道有哪些
-  return head + pin + chip + `<div class="mscroll tlb" data-key="ms"><div class="mwrap" data-key="mw">${timeline(ev, list.length > 1)}</div>`
+  const status = LOST && !pin ? `<div class="log-status" data-key="log-status" role="status">連線中斷，重試中…</div>` : "";
+  return head + chip + pin + status + `<div class="mscroll tlb" data-key="ms"><div class="mwrap" data-key="mw">${timeline(ev, list.length > 1)}</div>`
     + `<button class="tldn" data-tlend data-key="tldn" aria-label="跳到最新" tabindex="-1">${I("down")}</button></div>`;   // 黏在捲動區右下角（不會壓到分頁列）
 }
 /* 紀錄篩選的系統選擇器：選項跟網頁選單一樣（種類、哪一台）；選擇器打開時不動它 */
@@ -1135,7 +1132,7 @@ const SETP = {int:["通知與整合", "intg"], sec:["帳號與安全", "acct"], 
 function setScreen(list, id = "set"){
   const on = list.filter(s => s.online), self = on.some(s => !s.node), me = list.find(x => !x.node);
   const sub = id.startsWith("set:") ? id.slice(4) : "", page = SETP[sub];
-  const head = topbar({lead:sub ? backBtn("p") : "", title:page ? page[0] : "設定"});
+  const head = topbar({lead:sub ? backBtn("p") : "", title:page ? page[0] : "設定", cls:page ? "" : "pagebar"});
   const pk = PK_OK && self, sky = self && !SHARE;
   if (sub === "int") return head + `<div class="rscroll settings-scroll" data-key="ss">`
     + `<div class="group" data-key="g-tg">${setRow("data-tg", "bell", "Telegram 通知", "tgst")}</div>`
@@ -2300,7 +2297,7 @@ function paint(html){
 /* 毛玻璃標題列：內容的起點要留出標題列的高度（量標題列、放在那一層的 --tbh；標題列變高變矮時跟著改） */
 const TBO = typeof ResizeObserver === "function" ? new ResizeObserver(es => es.forEach(e => tbhSet(e.target))) : null;
 function tbhSet(b){ const s = b.parentElement; if (s) s.style.setProperty("--tbh", b.offsetHeight + "px"); }
-function tbhSync(){ document.querySelectorAll("#app .scr>.tbar").forEach(b => { tbhSet(b); if (TBO && !b._tbo) { b._tbo = 1; TBO.observe(b); } }); }
+function tbhSync(){ document.querySelectorAll("#app .scr>.tbar:not(.pagebar)").forEach(b => { tbhSet(b); if (TBO && !b._tbo) { b._tbo = 1; TBO.observe(b); } }); }
 const LVRANK = {bad:0, warn:1, ok:2};
 /* 其他主機傳來的資料：會直接放進畫面的數字一律轉成數字，免得被塞進網頁程式碼 */
 function tidy(s){

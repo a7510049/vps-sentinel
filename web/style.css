@@ -767,7 +767,7 @@ body:has(.app2) .flyv{--pw:1280px}
 .tav .cav{width:42px;height:42px;font-size:var(--fs-l)}
 .tav .cav img.flag{width:42px;height:42px}
 .tbar>.cav.brand.sm{width:42px;height:42px;margin-left:6px}
-.lhd{gap:4px;padding-right:12px}
+.tbar.pagebar{min-height:calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1));box-shadow:0 1px 0 var(--line)}
 /* 清單上面的分頁（全部／有狀況） */
 /* 主機多時才有的狀況小膠囊（跟紀錄裡的同一種紅、橘）：點了只看那幾台，選到的實心 */
 .lfcs{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px 2px}
@@ -863,11 +863,13 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .tldn svg{width:22px;height:22px}
 .tlup .tldn{opacity:1;transform:none;pointer-events:auto}
 .scr.root .tldn{bottom:calc(var(--tabh) + env(safe-area-inset-bottom) + 12px)}   /* 分頁列蓋在捲動區上面：鈕放在它上方 */
-.fchipbar{flex:none;background:var(--s1);display:flex;gap:8px;padding:8px 12px;overflow-x:auto;scrollbar-width:none}
+.log-status{flex:none;padding:8px 16px;background:var(--s1);color:var(--bad);font-size:var(--fs-s)}
+.fchipbar{flex:none;border-bottom:1px solid var(--line);background:var(--s1);display:flex;gap:8px;padding:8px 12px;overflow-x:auto;scrollbar-width:none}
 .fchipbar::-webkit-scrollbar{display:none}
 .fchipbar>*{flex:none}
 .fchipbar .lfc{padding:0 14px;justify-content:center}   /* 純文字的鈕：左右一樣寬，字才在正中間（原本的內距是留給前面的圖示） */
 .fchipbar .lfc.on{background:var(--pc);color:var(--on-pc);box-shadow:none}
+@media (max-width:360px){.fchipbar{gap:6px}.fchipbar .lfc{padding-inline:8px}}
 .fpill{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px 0 14px;border-radius:var(--r-pill);background:var(--pc);color:var(--on-pc);font-size:var(--fs-m);font-weight:500}
 .fpill svg{width:16px;height:16px}
 /* 紀錄：日期是置中的小膠囊（Telegram 的日期提示，捲動時停在上面），每一筆是泡泡 */
@@ -1604,8 +1606,8 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 [data-plat="android"][data-mode="light"]{--rip:rgba(0,0,0,.06)}
 [data-plat="android"] body{font-family:Roboto,"Noto Sans TC","Noto Sans CJK TC",system-ui,sans-serif}
 /* 標題列（ActionBar）：56 高、白底；標題靠左 20、粗；返回是 ← */
-[data-plat="android"] .tbar{min-height:56px;padding-left:4px;padding-right:4px;gap:2px;box-shadow:none}
-[data-plat="android"] .scr:not(.root) .tbar,[data-plat="android"] .lhd:not(:has(+.lscroll .ltabs)){box-shadow:0 1px 0 var(--line)}
+[data-plat="android"] .tbar{padding-left:4px;padding-right:4px;gap:2px;box-shadow:none}
+[data-plat="android"] .scr:not(.root) .tbar,[data-plat="android"] .tbar.pagebar{box-shadow:0 1px 0 var(--line)}
 [data-plat="android"] .tbt{padding:0 12px}
 [data-plat="android"] .tbl:empty+.tbt{padding-left:16px}
 [data-plat="android"] .tbt b{font-size:var(--fs-xl);font-weight:500}
@@ -1934,20 +1936,15 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .tbi:focus-visible{outline:2px solid var(--p);outline-offset:-4px}
 @media (pointer:coarse){.rng button{min-height:36px}}   /* 平板手指點：時間範圍鈕不要太矮 */
 
-/* ═════════ 毛玻璃標題列：手機每一頁、電腦中間和右邊兩欄 ═════════
+/* ═════════ 毛玻璃標題列：主機、紀錄、設定主頁使用正常排列的實色標題列 ═════════
    標題浮在內容上面，內容捲過去時隱約透出來。標題列高度不寫死（文字大小、瀏覽器頂端安全距離都會變），
    由 app.js 的 tbhSync 量好放在 .scr 的 --tbh，內容的起點留出一樣高，所以列表的位置跟以前一樣 */
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar{position:absolute;top:0;left:0;right:0;background:color-mix(in srgb,var(--s1) 72%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar:not(.pagebar){position:absolute;top:0;left:0;right:0;background:color-mix(in srgb,var(--s1) 72%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}
   [data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:color-mix(in srgb,var(--bg) 72%,transparent)}
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+:is(.lscroll,.mscroll,.rscroll){padding-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.pinb{margin-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}   /* 紀錄的置頂狀況條：實色，接在標題列下面 */
-  /* 紀錄上面的種類切換鈕：標題列自己長高 48 讓出位子，切換鈕疊在那塊上面；整塊是同一片玻璃，不會有縫（兩片玻璃接在一起，邊緣會透出一條縫） */
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar:has(+.fchipbar){padding-bottom:48px;min-height:calc(var(--hh) + 48px)}
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.fchipbar{position:absolute;top:calc(var(--tbh,0px) - 48px);left:0;right:0;z-index:var(--z-bar);background:none}
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar+.fchipbar+.mscroll{padding-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar:not(.pagebar)+:is(.lscroll,.mscroll,.rscroll){padding-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}
 }
 @media (prefers-reduced-transparency:reduce){
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar,[data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar:not(.pagebar),[data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
   [data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--bg)}
 }
