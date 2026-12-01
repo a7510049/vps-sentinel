@@ -275,11 +275,11 @@ function quoteOf(h){
 
 /* ═════════ 天氣：問候旁邊顯示目前位置的天氣和小提醒 ═════════ */
 // 位置用瀏覽器定位（只取到小數點後 2 位，約 1 公里）；天氣問 Open-Meteo、縣市名稱問 BigDataCloud 的反查地名，都是免費、不用帳號，同一個位置的縣市只問一次。
-// 不給定位、抓不到或網路不通，就安靜地不顯示；位置記 6 小時、天氣記 30 分鐘，不會每次打開都問。
+// 前景每分鐘確認位置；座標沒變時，天氣每 30 分鐘更新。
 const WXK = "vps-wx";
-let WX = null, wxTimer = 0;
+let WX = null, wxTimer = 0, wxRunId = 0;
 const wxMem = () => { try { return JSON.parse(store(WXK) || "{}"); } catch(e) { return {}; } };
-const WXV = 3;                                   // 加了縣市、提醒的寫法改過：舊版存的天氣不用，重新抓
+const WXV = 4;                                   // 舊版縣市可能和座標對不上，重新查一次
 (() => { const m = wxMem(); if (m.data && m.data.v === WXV && Date.now() - m.dt < 3 * 3600e3) WX = m.data; })();
 function wxWord(c, day){
   const W = [[0, day ? "☀️" : "🌙", "晴朗"], [1, day ? "🌤️" : "🌙", "大致晴朗"], [2, "⛅", "多雲"], [3, "☁️", "陰天"], [48, "🌫️", "有霧"],
@@ -318,30 +318,41 @@ async function wxPlace(lat, lon){
 }
 function wxRun(){
   clearTimeout(wxTimer);
-  if (!PREF.show.weather || !navigator.geolocation) return;
-  wxTimer = setTimeout(wxRun, 30 * 60e3);
-  const m = wxMem(), now = Date.now();
-  if (m.deny && now - m.deny < 3 * 86400e3) return;            // 剛拒絕定位：3 天內不再問
-  if (m.data && m.data.v === WXV && now - m.dt < 30 * 60e3) return;
-  const go = async (lat, lon) => {
+  const id = ++wxRunId;
+  if (!PREF.show.weather || !navigator.geolocation || document.hidden || !getTok()) return;
+  wxTimer = setTimeout(wxRun, 60e3);
+  const m = wxMem();
+  if (m.deny && Date.now() - m.deny < 3 * 86400e3) return;     // 剛拒絕定位：3 天內不再問
+  const isCurrent = () => id === wxRunId && !document.hidden && getTok();
+  navigator.geolocation.getCurrentPosition(async p => {
+    if (!isCurrent()) return;
+    const lat = +p.coords.latitude.toFixed(2), lon = +p.coords.longitude.toFixed(2);
+    const cached = m.lat === lat && m.lon === lon && m.data?.v === WXV;
+    if (cached && Date.now() - m.dt < 30 * 60e3) return;
+    if (!cached && WX) {
+      WX = null;
+      if (LIST.length) render(LIST);
+    }
+    if (!cached) store(WXK, "");
     try {
       const q = `latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,weather_code,is_day`
         + `&hourly=precipitation_probability,uv_index&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=2`;
       const r = await fetch("https://api.open-meteo.com/v1/forecast?" + q, {signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined});
       if (!r.ok) return;
       const d = await r.json(), c = d.current, [, icon, word] = wxWord(c.weather_code, c.is_day);
-      const place = (m.lat === lat && m.lon === lon && m.place) || await wxPlace(lat, lon);   // 同一個位置已經查過就不再問
+      if (!isCurrent()) return;
+      const place = (cached && m.place) || await wxPlace(lat, lon);
+      if (!isCurrent()) return;
       WX = {icon, word, t: Math.round(c.temperature_2m), tip: wxTip(d), place, v: WXV};
-      store(WXK, JSON.stringify({lat, lon, place, at: m.lat === lat && m.lon === lon && m.at ? m.at : now, data: WX, dt: Date.now()}));
+      store(WXK, JSON.stringify({lat, lon, place, data: WX, dt: Date.now()}));
       if (LIST.length) render(LIST);
     } catch(e) {}
-  };
-  if (m.lat != null && now - m.at < 6 * 3600e3) return go(m.lat, m.lon);
-  navigator.geolocation.getCurrentPosition(p => {
-    const lat = +p.coords.latitude.toFixed(2), lon = +p.coords.longitude.toFixed(2);
-    m.lat = lat; m.lon = lon; m.at = Date.now(); store(WXK, JSON.stringify(m));
-    go(lat, lon);
-  }, e => { if (e.code === 1) store(WXK, JSON.stringify({deny: Date.now()})); }, {timeout: 15000, maximumAge: 3600e3});
+  }, e => {
+    if (!isCurrent() || e.code !== 1) return;
+    store(WXK, JSON.stringify({deny: Date.now()}));
+    WX = null;
+    if (LIST.length) render(LIST);
+  }, {timeout: 15000, maximumAge: 0});
 }
 
 /* ═════════ 曲線圖 ═════════ */
@@ -703,12 +714,13 @@ function scrSwap(a, b){
   const dir = NAVDIR, sx = dir < 0 ? NAVSWIPE : 0; NAVSWIPE = 0; clearTimeout(NAVSWT);
   if (dir !== 1) requestAnimationFrame(() => { if (b.isConnected) scrBack(b); });
   const st = a.parentNode, u0 = st && st.querySelector(":scope>.scr.under"), uf = u0 && {transform:u0.style.transform, opacity:u0.style.opacity};   // 手指拖到哪：真的上一層從那裡接著滑，不跳回去
-  if (st) st.querySelectorAll(":scope>.scr.under").forEach(u => u.remove());   // 往右滑時先畫好的上一層：真的上一層要換上來了，拿掉
+  if (st) st.querySelectorAll(":scope>.scr.under,:scope>.scr.returning").forEach(u => u.remove());   // 移除手勢預覽和還沒退完的舊畫面
   if (!canAnim() || !a.isConnected) return a.replaceWith(b);
   a.replaceWith(b);
   if (dir === 2) { if (GM.enter(b)) return; const c = b.querySelector(":scope>:is(.lscroll,.mscroll,.rscroll)"); if (c) c.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:STD, id:"ui"}); return; }   // 換分頁：分頁列不動，內容一個接一個浮上來（標題先、圖表最後）；沒有可動的才整塊淡入
   if (!dir) { if (GM.enter(b)) return; b.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:STD, id:"ui"}); return; }
   if (dir > 0) GM.fill(b, T.fast, T.mid);                 // 推進一層：整層滑進來的同時，數字滾、條長出來、圖表畫出來
+  if (dir < 0 && st.classList.contains("stage")) a.classList.add("returning");   // 手機返回：滑出的畫面留在上一頁上方
   if (PLAT === "android" && !sx) {               // Telegram Android ActionBarLayout：新的一層從右邊 48dp 淡入（150ms），退回時往右 48dp 淡出；底下那層不動
     const top = dir > 0 ? b : a, o = {duration:T.fast, easing:dir > 0 ? DEC : EXIT, id:"ui"};
     if (dir < 0) { a._leaving = 1; a.style.pointerEvents = "none"; a.classList.add("gone"); b.parentNode.insertBefore(a, b.nextSibling); skipIntro(b, true); }
@@ -4777,7 +4789,12 @@ async function refreshNow(btn){
     if (touch) addEventListener("pointermove", move, {passive:true});
   }, {passive:true});
 })();
-document.addEventListener("visibilitychange",()=>{ if(!document.hidden && LIST.length && getTok()) tick(); });   // 登入、還原畫面不要重畫（打到一半的密碼、選好的檔案會不見）
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && LIST.length && getTok()) {
+    tick();                              // 登入、還原畫面不要重畫（打到一半的密碼、選好的檔案會不見）
+    wxRun();
+  }
+});
 SHARE ? flyLib().then(() => shareBoot(), () => setTimeout(() => location.reload(), 3000)) : tick();
 /* 不是按鈕但點得動的（IP、備份密碼、還原指令）：用鍵盤選到後按 Enter 或空白鍵也行 */
 document.addEventListener("keydown", e => {
