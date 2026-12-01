@@ -187,21 +187,21 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .lbt .ttl small{max-width:100%;font-size:var(--fs-xs);color:rgba(255,255,255,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lbt .ttl small:empty{display:none}
 /* 右上角「⋯」的選單：不常用的放這裡 */
-.lbm{position:absolute;top:calc(100% - 22px);right:14px;min-width:210px;padding:6px;border-radius:var(--r-lg);background:rgba(30,30,34,.82);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);
-  box-shadow:0 12px 40px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.1);transform-origin:top right;opacity:0;visibility:hidden;pointer-events:none;transition:visibility 0s var(--t-fast)}
+.lbm{position:absolute;top:calc(100% - 22px);right:14px;min-width:210px;padding:6px;border-radius:var(--r-lg);background:var(--glass-modal);-webkit-backdrop-filter:var(--blur-menu);backdrop-filter:var(--blur-menu);
+  box-shadow:var(--sh-float);transform-origin:top right;opacity:0;visibility:hidden;pointer-events:none;transition:visibility 0s var(--t-fast)}
 .lb.mo .lbm{opacity:1;visibility:visible;pointer-events:auto;transition:none}
-.lbm>*{display:grid;grid-template-columns:20px 1fr;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 12px;border-radius:var(--r-md);color:#fff;font-size:var(--fs-m);text-align:left;text-decoration:none}
+.lbm>*{display:grid;grid-template-columns:20px 1fr;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 12px;border-radius:var(--r-md);color:var(--tx);font-size:var(--fs-m);text-align:left;text-decoration:none}
 .lbm>[hidden]{display:none}
 .lbm svg{width:20px;height:20px}
-.lbm .bad{color:#ff7b7b}
+.lbm .bad{color:var(--bad)}
 .lbm .bad.arm{background:rgba(255,80,80,.22)}
-@media (hover:hover){.lbm>*:hover{background:rgba(255,255,255,.1)}}
-.lbm>*:active{background:rgba(255,255,255,.14)}
+@media (hover:hover){.lbm>*:hover{background:var(--glass-sub)}}
+.lbm>*:active{background:var(--glass-sub)}
 /* 下面一顆玻璃膠囊：分享、愛心、留言、資訊（大拇指按得到） */
-.tbar{display:flex;align-items:center;gap:2px;padding:4px;box-sizing:border-box;flex:none;border-radius:var(--r-pill);background:rgba(255,255,255,.12);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.tbar{display:flex;align-items:center;gap:2px;padding:4px;box-sizing:border-box;flex:none;border-radius:var(--r-pill)}
 .tbar>*{flex:none}
 .tbar .sb{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;min-width:44px;justify-content:center;padding:0 10px}
-.tbar .sb[data-inf].on{background:#fff;color:#000}
+.tbar .sb[data-inf].on{background:var(--pill-bg);color:var(--tx)}
 .tbar .sb[data-inf].on svg{fill:none;stroke:currentColor}
 .lbb .cap b:empty{display:none}
 @media (max-width:599px){.lbr{flex-direction:column;align-items:stretch;gap:10px}.lbr .tbar{align-self:center}}
@@ -227,10 +227,9 @@ button.chip:active,a.chip:active{transform:scale(.95)}
   transform:translateY(102%);transition:transform var(--t-mid) var(--ease);overflow-y:auto;overscroll-behavior:none;touch-action:pan-y;padding:10px 18px calc(24px + env(safe-area-inset-bottom))}
 /* 手機：上面的圓角那段做成邊框，裡面捲動的內容永遠到不了圓角（安卓捲動時圓角常常切不住，clip-path 也時好時壞）；拉桿畫在邊框上 */
 @media (max-width:899px){
-  .inf{box-shadow:none;border-top:var(--r-xl) solid var(--bg);padding-top:0;
+  .inf{box-shadow:none;border-top:var(--r-xl) solid transparent;padding-top:0;
     background-image:radial-gradient(circle,var(--s3) 2.5px,transparent 3px),radial-gradient(circle,var(--s3) 2.5px,transparent 3px),linear-gradient(var(--s3),var(--s3));
     background-size:6px 6px,6px 6px,34px 5px;background-position:calc(50% - 17px) 11.5px,calc(50% + 17px) 11.5px,50% 12px;background-repeat:no-repeat;background-origin:border-box}
-  .inf::before{display:none}
 }
 /* 手機的照片資訊：照片和資訊同一頁往上捲（學 iPhone 相簿）。.infs 是整個畫面的捲動頁，上面空一段（::before）讓照片露出來，資訊接在下面；
    只有一個捲動的地方，iOS 不會跟下拉重整、拉面板搶手勢；照片那段也是這一頁（往上滑一樣捲資訊，左右滑換張、點一下收起來由 album.js 處理）；
@@ -242,7 +241,7 @@ button.chip:active,a.chip:active{transform:scale(.95)}
   .infs::before{content:"";display:block;height:100%}
   .lb.info:not(.cmo) .infs{visibility:visible;transition:none}
   /* 資訊拉到快滿版：上面的日期時間變成資訊欄的標題列（同底色、細線），內容從它底下捲過去 */
-  .lbt::after{content:"";position:absolute;left:0;right:0;top:0;bottom:24px;z-index:-1;pointer-events:none;background:var(--bg);border-bottom:1px solid var(--line);opacity:0;transition:opacity var(--t-mid) var(--ease)}
+  .lbt::after{content:"";position:absolute;left:0;right:0;top:0;bottom:24px;z-index:-1;pointer-events:none;background:var(--glass-header);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);border-bottom:1px solid var(--line);opacity:0;transition:opacity var(--t-mid) var(--ease)}
   .lbt .ttl b,.lbt .ttl small{transition:color var(--t-mid) var(--ease)}
   .lb.up.info .lbt::after{opacity:1}
   /* 資訊、留言打開時下面那排（地點、分享、資訊鈕）淡掉：以前只是被資訊蓋住，iPhone 快速滑動、回彈露出縫時會跑出來 */
@@ -254,7 +253,9 @@ button.chip:active,a.chip:active{transform:scale(.95)}
   .infs.end{background:linear-gradient(transparent 55%,var(--bg) 55%)}
   .infs>.inf{position:relative;left:auto;right:auto;bottom:auto;height:auto;min-height:62vh;min-height:62dvh;overflow:visible;overscroll-behavior:auto;touch-action:auto}
 }
-.inf::before{content:"";display:block;width:40px;height:5px;border-radius:var(--r-pill);background:var(--s3);margin:0 auto 12px}
+@media (min-width:900px){
+  .inf::before{content:"";display:block;width:40px;height:5px;border-radius:var(--r-pill);background:var(--s3);margin:0 auto 12px}
+}
 .lb.info:not(.cmo) .inf:not(.cmp),.lb.cmo .cmp{transform:none}
 /* 留言面板：上面誰按了愛心，中間留言自己捲，輸入框一直在最下面 */
 .cmp{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
@@ -1054,9 +1055,9 @@ html,body{touch-action:pan-x pan-y}
 /* 其他表情 */
 .sb .rxe{font-style:normal;font-size:18px;line-height:1}
 .sb.rxb.on{background:rgba(255,255,255,.22)}
-.rxp{position:fixed;z-index:6;display:flex;gap:4px;padding:6px;border-radius:var(--r-pill);background-color:rgba(24,26,32,.48);background-image:linear-gradient(155deg,rgba(255,255,255,.16),rgba(255,255,255,.03) 45%,rgba(255,255,255,.07));-webkit-backdrop-filter:blur(26px) saturate(200%);backdrop-filter:blur(26px) saturate(200%);border:1px solid rgba(255,255,255,.2);box-shadow:0 16px 40px -12px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.28)}
+.rxp{position:fixed;z-index:6;display:flex;gap:4px;padding:6px;border-radius:var(--r-pill)}
 .rxp button{width:46px;height:46px;border-radius:50%;font-size:28px;line-height:1;display:grid;place-items:center;transition:transform var(--sp-fast),background var(--t-fast) var(--ease);animation:rxin var(--t-mid) var(--dec) both;animation-delay:calc(var(--i) * 35ms)}
-.rxp button.on{background:rgba(255,255,255,.18)}
+.rxp button.on{background:var(--pill-bg)}
 .rxp button:active{transform:scale(1.25)}
 @media (hover:hover){.rxp button:hover{transform:translateY(-4px) scale(1.18)}}
 @keyframes rxin{from{opacity:0;transform:translateY(10px) scale(.6)}to{opacity:1;transform:none}}
@@ -1285,7 +1286,7 @@ button.dct:active{transform:scale(.92)}
 .shbg.top{place-items:start center}
 .sh.srh{text-align:left;width:min(640px,100%);padding:calc(env(safe-area-inset-top) + 14px) 16px 18px;border-radius:0 0 var(--r-xl) var(--r-xl);transform:translateY(-100%);max-height:88svh;overflow:auto;overscroll-behavior:contain}
 @media (min-width:600px){.shbg.top{padding-top:9svh}.sh.srh{border-radius:var(--r-xl);transform:translateY(-16px) scale(.97)}}
-.sqf{display:flex;align-items:center;gap:10px;height:50px;padding:0 6px 0 16px;border-radius:var(--r-pill);background:var(--s2);color:var(--tx3);transition:box-shadow var(--t-fast) var(--ease)}
+.sqf{display:flex;align-items:center;gap:10px;height:50px;padding:0 6px 0 16px;border-radius:var(--r-lg);background:var(--s2);color:var(--tx3);transition:box-shadow var(--t-fast) var(--ease)}
 .sqf:focus-within{box-shadow:inset 0 0 0 1.5px var(--p)}
 .sqf>svg{width:20px;height:20px;flex:none}
 .sqf input{flex:1;min-width:0;height:100%;border:0;outline:0;background:none;color:var(--tx);font:500 var(--fs-input,16px)/1 var(--font)}
@@ -1711,18 +1712,12 @@ html.has-dock .toast{bottom:calc(82px + env(safe-area-inset-bottom))}
 .kmenu hr{border:0;height:1px;background:var(--line);margin:4px 8px}
 .kmenu button:disabled{opacity:.35;pointer-events:none}
 
-/* ── 大圖按鈕、選單與電腦側欄統一 Apple Liquid Glass 質感 ── */
-.lb .rb,.tbar{background-color:rgba(255,255,255,.12);background-image:linear-gradient(155deg,rgba(255,255,255,.2),rgba(255,255,255,.03) 48%,rgba(255,255,255,.08));
-  -webkit-backdrop-filter:blur(24px) saturate(200%);backdrop-filter:blur(24px) saturate(200%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.32),inset 0 -1px 0 rgba(255,255,255,.08),0 0 0 1px rgba(255,255,255,.14),0 8px 24px -8px rgba(0,0,0,.45)}
-.lb .rb.on{background:#fff;color:#000;box-shadow:0 6px 20px -4px rgba(0,0,0,.45)}
-.lbm{background-color:rgba(24,26,32,.48);background-image:linear-gradient(155deg,rgba(255,255,255,.16),rgba(255,255,255,.03) 45%,rgba(255,255,255,.07));
-  -webkit-backdrop-filter:blur(28px) saturate(200%);backdrop-filter:blur(28px) saturate(200%);border:1px solid rgba(255,255,255,.2);
-  box-shadow:0 18px 46px -14px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.28)}
-@media (min-width:900px){
-  .inf{background-color:var(--glass-modal);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);border-left:1px solid var(--glass-b);box-shadow:-16px 0 48px rgba(0,0,0,.38)}
-  .cmp .cform{background:transparent}
-}
+/* 大圖工具列與相簿底部分頁共用霧面樣式。 */
+.lb .rb,.tbar,.rxp{background:var(--glass);color:var(--tx);
+  -webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);box-shadow:var(--sh-dock)}
+.lb .rb.on{background:var(--pill-bg)}
+.lb .rb.arm{background:var(--bad);color:var(--bg)}
+@media (hover:hover){.lb .rb:not(.arm):hover{background:var(--pill-bg)}}
 
 /* ── 上鎖相簿密碼頁：Apple Liquid Glass 登入卡與膠囊輸入框 ── */
 .gate .card{padding:36px 28px 30px;border-radius:var(--r-xl);background-color:var(--glass-modal);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);border:1px solid var(--glass-b);box-shadow:var(--sh-float)}
@@ -1802,51 +1797,21 @@ html.bar-on .prepb{top:calc(70px + env(safe-area-inset-top))}
 
 
 
-/* ═════════ 5.58 第二輪液態玻璃統一：照片資訊抽屜、搜尋面板、照片牆角標、提示泡泡、日期氣泡、多選交接 ═════════ */
-/* 厚玻璃：放在純黑燈箱上的面板用不透明的「厚材質」（半透明玻璃疊在黑底上，淺色模式會變成髒灰色）；液態感靠斜向光澤、頂緣高光與裡面的玻璃卡片 */
-:root{--glass-thick:color-mix(in oklab,var(--s1) 72%,var(--bg));--glass-field:rgba(0,0,0,.26);--rim-top:rgba(255,255,255,.26);
-  --field-in:inset 0 1px 3px rgba(0,0,0,.32),inset 0 -1px 0 rgba(255,255,255,.07)}
-@media (prefers-color-scheme:light){:root:not([data-mode="dark"]){--glass-thick:var(--bg);--glass-field:rgba(15,23,42,.055);--rim-top:rgba(255,255,255,.95);
-  --field-in:inset 0 1px 2px rgba(15,23,42,.08),inset 0 -1px 0 rgba(255,255,255,.9)}}
-
-/* 1. 照片資訊抽屜：手機上滑的厚玻璃面板（拉桿、頂緣高光畫在圓角邊框區，邊框改透明讓底色透上來，拉桿才看得到） */
-@media (max-width:899px){
-  .inf{background-color:var(--glass-thick);border-top-color:transparent;
-    background-image:radial-gradient(circle,var(--s3) 2.5px,transparent 3px),radial-gradient(circle,var(--s3) 2.5px,transparent 3px),linear-gradient(var(--s3),var(--s3)),
-      linear-gradient(90deg,transparent 6%,var(--rim-top) 28%,var(--rim-top) 72%,transparent 94%);
-    background-size:6px 6px,6px 6px,34px 5px,100% 1px;
-    background-position:calc(50% - 17px) 11.5px,calc(50% + 17px) 11.5px,50% 12px,50% 0;background-repeat:no-repeat;background-origin:border-box}
-  .cmp .cform{background:var(--glass-thick)}
-  .infs.end{background:linear-gradient(transparent 55%,var(--glass-thick) 55%)}
-  /* 滿版資訊的標題列與相簿頂欄使用同樣的毛玻璃。 */
-  .lbt::after{background-color:var(--glass-header);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);border-bottom-color:var(--line)}
-}
-@media (min-width:900px){
-  .inf{background-color:var(--glass-thick);background-image:linear-gradient(180deg,var(--rim-top),transparent 1px);-webkit-backdrop-filter:none;backdrop-filter:none}
-}
+/* 照片資訊與搜尋建議的內容卡片使用實色。 */
 .inf .idt{letter-spacing:-.015em}
-/* 拍攝參數：一格一顆小玻璃磚，不再用細線切格子 */
 .iex{gap:6px;padding:10px;border-top:0}
-.iex div{border-radius:var(--r-md);background:var(--glass-sub);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
-.iex div+div{box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
-/* 下載／分享：次要鈕改玻璃膠囊，主要鈕保留實色並加頂部光澤 */
-.idl{margin-top:18px}
-.idl a,.idl button{background:var(--glass-sub);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
-.idl .pr{border:0;background-image:linear-gradient(180deg,rgba(255,255,255,.22),transparent 60%);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 8px 22px -10px color-mix(in oklab,var(--p) 70%,transparent)}
+.iex div{border-radius:var(--r-md);background:var(--s2)}
+.iex div+div{box-shadow:none}
 
-/* 2. 搜尋面板：凹進去的玻璃搜尋框、分組小標加細線、建議晶片改玻璃、顏色只用圓點 */
-.sqf{background:var(--glass-field);box-shadow:var(--field-in);transition:box-shadow var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
-.sqf:focus-within{box-shadow:var(--field-in),0 0 0 1.5px var(--p),0 0 0 5px color-mix(in oklab,var(--p) 20%,transparent)}
 .sqc{background:var(--glass-sub)}
 .sqg>small{display:flex;align-items:center;gap:10px}
 .sqg>small::after{content:"";flex:1;height:1px;background:var(--line)}
-.sqg .chip{background:var(--glass-sub);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.07);transition:transform var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
+.sqg .chip{transition:transform var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
 .sqg .chip:active{transform:scale(.95)}
 @media (hover:hover){.sqg .chip:hover{background:color-mix(in oklab,var(--tx) 10%,transparent)}}
 .sqg.col>div{gap:10px}
 .sqg .chip.dot{width:34px;height:34px;padding:0;justify-content:center;border-radius:50%}
-.sqg .chip.dot .cdot{width:22px;height:22px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14),inset 0 1px 0 rgba(255,255,255,.35)}
-.sqhue{background:var(--glass-sub);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
+.sqg .chip.dot .cdot{width:22px;height:22px}
 .sqt button{border-radius:var(--r-md)}
 .sqn .sq0{color:var(--tx3)}
 
@@ -1884,8 +1849,6 @@ html.bar-on .prepb{top:calc(70px + env(safe-area-inset-top))}
 }
 
 @media (prefers-reduced-transparency:reduce){
-  :root{--glass-field:var(--s2)}
-  .lbt::after{background-color:var(--glass-thick);-webkit-backdrop-filter:none;backdrop-filter:none}
   .bdg .stk{background:rgba(0,0,0,.6);-webkit-backdrop-filter:none;backdrop-filter:none}
 }
 @media (prefers-reduced-motion:reduce){
