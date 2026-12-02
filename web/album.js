@@ -1597,7 +1597,10 @@ async function whoSet(w, keep, land){
     smapOn(); sections(); layout(true); stats(); highlights(); bigMap(); gear(); gbook(); tabSync(); smapWatch();
     document.querySelectorAll(".hcnt, .bar small").forEach(x => { x.textContent = cntTxt(); });
     const nav = $(".who"), top = nav && !nav.hidden ? nav.getBoundingClientRect().top + scrollY - 70 : 0, lw = cut && $(land);
-    if (lw && !lw.hidden) scrollTo({top:Math.max(0, lw.getBoundingClientRect().top + scrollY - 70), behavior:"instant"});
+    if (lw && !lw.hidden) {
+      const fix = () => { const d = lw.getBoundingClientRect().top - 70; if (Math.abs(d) > 1) scrollTo({top:Math.max(0, scrollY + d), behavior:"instant"}); };
+      fix(); requestAnimationFrame(() => requestAnimationFrame(fix));   // 上面的區塊下一格才排好高度：淡入剛開始（還看不到）再對一次
+    }
     else if (nav && scrollY > top) scrollTo({top, behavior:"auto"});
     parts.forEach(x => { x.getAnimations().forEach(a => a.cancel()); if (anim()) x.animate([{opacity:0, transform:"translateY(6px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}); });
   } catch (e) { parts.forEach(x => x.getAnimations().forEach(a => a.cancel())); throw e; }
@@ -2151,7 +2154,8 @@ function gearSet(k, keep){
   if (WHOBZ) return;
   if (k === GEAR) { if (keep) return; k = ""; }
   GEAR = k;
-  whoSet(WHO, true).then(() => { const w = $(".cityf"); if (w && !w.hidden) scrollTo({top:w.getBoundingClientRect().top + scrollY - 70, behavior:anim() ? "smooth" : "auto"}); });
+  const far = TAB !== "photos";                                 // 從器材分頁點的：跟城市卡片一樣一步到位（whoSet 的 land）
+  whoSet(WHO, true, far ? ".cityf" : null).then(() => { if (far) return; const w = $(".cityf"); if (w && !w.hidden) scrollTo({top:w.getBoundingClientRect().top + scrollY - 70, behavior:anim() ? "smooth" : "auto"}); });
 }
 /* 拍攝習慣：光圈、快門、ISO 各分幾段（照相機上一級一級的刻度），點一段只看那樣拍的 */
 const HAB = {
