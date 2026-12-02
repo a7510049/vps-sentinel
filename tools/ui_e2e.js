@@ -595,7 +595,8 @@ async function refreshFlow(o, engine, plat, phone){
 }
 
 /* ═════════ 要小心的動作、連線出錯（只在 Chromium 跑一次，會改測試主機的資料） ═════════ */
-/* 相簿看大圖（L01）：從格子長大、縮回格子要從格子的形狀開始、回到格子的形狀，照片中途不變形，收完不殘留；
+/* 相簿看大圖（L01）：從格子長大、縮回格子要從格子的形狀開始、回到格子的形狀（照片範圍扣掉裁切），照片中途不變形，收完不殘留；
+   注意：量的是瀏覽器算出來的位置，iPhone 實機上某一層沒跟著動這種問題抓不到（以前兩層的寫法就是這樣漏掉的）；
    一般照片牆、小方格（照片被裁成方的）各跑一次，再加長大到一半就關、換到下一張再關 */
 async function albumFlow(br, engine, phone, url){
   cur = `${engine}・相簿・${phone ? "手機 390" : "電腦 1440"}`;
@@ -609,12 +610,16 @@ async function albumFlow(br, engine, phone, url){
     await p.goto(url); await p.waitForSelector(".wall .ph", {timeout: 30000}); await p.waitForTimeout(3000);   // 開場跑完
     const rec = () => p.evaluate(() => { window.__F = []; clearInterval(window.__R); window.__R = setInterval(() => {   // 每 8 毫秒量一次（跟 R04 一樣用計時器，不是畫面動畫）
       const lb = document.querySelector(".lb"), s = lb && lb.querySelector(".slide.cur"), z = s && s.firstChild;
-      if (z && getComputedStyle(lb).visibility !== "hidden") { const q = s.getBoundingClientRect(), r = z.getBoundingClientRect();
-        window.__F.push({c: [q.left, q.top, q.right, q.bottom], sq: Math.abs((r.width / r.height) / (z.offsetWidth / z.offsetHeight) - 1)}); }
+      if (z && getComputedStyle(lb).visibility !== "hidden") {   // 看得到的那塊＝照片在畫面上的範圍扣掉 clip-path 裁掉的
+        const r = z.getBoundingClientRect(), k = r.width / (z.offsetWidth || 1), cp = getComputedStyle(z).clipPath || "none";
+        let v = [0, 0, 0, 0];
+        if (cp.startsWith("inset(")) { const n = cp.slice(6).split("round")[0].match(/-?[\d.]+/g).map(Number); v = [n[0], n[1] ?? n[0], n[2] ?? n[0], n[3] ?? n[1] ?? n[0]]; }
+        window.__F.push({c: [r.left + v[3] * k, r.top + v[0] * k, r.right - v[1] * k, r.bottom - v[2] * k], sq: Math.abs((r.width / r.height) / (z.offsetWidth / z.offsetHeight) - 1)}); }
       if (window.__F.length >= 300) clearInterval(window.__R); }, 8); });
     const got = () => p.evaluate(() => { clearInterval(window.__R); return window.__F; });
-    const left = () => p.evaluate(() => ({lb: document.querySelectorAll(".lb").length, crop: document.querySelectorAll(".slide.crop").length, gone: document.querySelectorAll(".gone").length, lbo: document.querySelectorAll(".lbo").length}));
-    const clean = s => !s.lb && !s.crop && !s.gone && !s.lbo;
+    const left = () => p.evaluate(() => { const z = document.querySelector(".lb .slide.cur .zw"), cp = z ? getComputedStyle(z).clipPath : "none";
+      return {lb: document.querySelectorAll(".lb").length, clip: !!cp && cp !== "none" && !/^inset\(0(px)?( 0(px)?)*( round 0(px)?( 0(px)?)*)?\)$/.test(cp), gone: document.querySelectorAll(".gone").length, lbo: document.querySelectorAll(".lbo").length}; });
+    const clean = s => !s.lb && !s.gone && !s.lbo;
     const box = async k => { const t = p.locator(".wall .ph").nth(k); await t.scrollIntoViewIfNeeded(); await p.waitForTimeout(700);
       return {t, r: await t.evaluate(e => { const r = e.getBoundingClientRect(), im = e.querySelector("img.hi") || e.querySelector("img"); return [r.left, r.top, r.right, r.bottom, im && im.naturalWidth ? im.naturalWidth / im.naturalHeight : 0]; })}; };
     const off = (c, r) => c ? Math.max(...c.map((v, k) => Math.abs(v - r[k]))) : 999;
@@ -628,7 +633,7 @@ async function albumFlow(br, engine, phone, url){
       ok("L01", `${m}：長大的第一格就是格子的形狀`, F.length && off(F[0].c, r) <= 2, F.length ? off(F[0].c, r).toFixed(1) + " px" : "沒有大圖");
       ok("L01", `${m}：長大途中照片沒有變形`, F.length && Math.max(...F.map(f => f.sq)) <= .01, F.length ? (Math.max(...F.map(f => f.sq)) * 100).toFixed(2) + "%" : "");
       let s = await left();
-      ok("L01", `${m}：長大完外框收掉`, s.lb === 1 && !s.crop, JSON.stringify(s));
+      ok("L01", `${m}：長大完照片沒有裁切`, s.lb === 1 && !s.clip, JSON.stringify(s));
       await rec(); await p.keyboard.press("Escape"); await p.waitForTimeout(1100);
       F = await got(); s = await left();
       ok("L01", `${m}：縮回去最後一格是格子的形狀`, F.length && off(F[F.length - 1].c, r) <= 2.5, F.length ? off(F[F.length - 1].c, r).toFixed(1) + " px" : "沒有畫面");

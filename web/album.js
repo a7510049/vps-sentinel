@@ -2764,42 +2764,17 @@ function openLb(i, from){
   if (S.pre) el.style.visibility = "hidden";
   setAll();
   S.chrome = chrome; S.vToggle = vToggle;
-  /* 格子 ↔ 大圖：這張的 .slide 當外框裁成格子的形狀和圓角，裡面的 .zw 反著縮放所以照片不壓扁；外框、照片都只動 transform（圓角另一條），
-     Safari 也交給顯示卡跑，所有瀏覽器同一套（以前用 clip-path，WebKit 每格重畫，只好另外走一條不裁切的路，封面、精選那種裁過的格子會先露出整張再突然變形）。
-     位置都先記畫面座標，開始動的那一刻才換成相對照片框（關掉時資訊收起、上面那段推回來，照片框會移動） */
-  function tileAt(g, f){                                     // 格子：照格子裡那張圖真正的大小、位置（封面那張比格子大、有視差），裁成格子的形狀和圓角
+  /* 格子 ↔ 大圖：只動照片這一層（.zw 的 transform）；格子跟照片比例一樣（照片牆大多數）就只移動、縮放，最順；
+     封面、精選、小方格這種裁過的格子才在同一層加 clip-path 裁成格子的形狀和圓角，不會先露出整張再突然變形。
+     以前試過外框、照片分兩層各自動（外框裁切、照片反著縮放），iPhone 實機上裡面那層不會跟著動，照片被壓成扁扁一條（使用者錄影） */
+  const NOCLIP = "inset(0px 0px 0px 0px round 0px)";
+  function toTile(g, f, tr){                                 // 格子的位置（相對照片框 tr）：照格子裡那張圖真正的大小、位置（封面那張比格子大、有視差）；crop：格子有沒有裁掉照片
     const ri = g.ri, rc = g.rc, k = Math.max(ri.width / f.w, ri.height / f.h);
-    return {x:ri.left + ri.width / 2 - f.w * k / 2, y:ri.top + ri.height / 2 - f.h * k / 2, k, c:[rc.left, rc.top, rc.right, rc.bottom], rd:g.rads || [g.rad, g.rad, g.rad, g.rad]};
+    const L = ri.left + ri.width / 2 - f.w * k / 2, Tp = ri.top + ri.height / 2 - f.h * k / 2;
+    const ins = [rc.top - Tp, L + f.w * k - rc.right, Tp + f.h * k - rc.bottom, rc.left - L], c = v => Math.max(0, v / k).toFixed(2);
+    const rd = (g.rads || [g.rad, g.rad, g.rad, g.rad]).map(v => (v / k).toFixed(2) + "px").join(" ");
+    return {t:`translate(${(L - tr.left - f.l).toFixed(2)}px,${(Tp - tr.top - f.t).toFixed(2)}px) scale(${k.toFixed(5)})`, c:`inset(${ins.map(c).join("px ")}px round ${rd})`, crop:ins.some(v => v > 1)};
   }
-  function nowAt(zw, f){                                     // 這張現在在畫面上的樣子（放大、資訊往上推、還沒跑完的長大動畫都算進去）
-    const r = zw.getBoundingClientRect(), s = zw.parentNode, k = r.width / f.w || 1;
-    if (!s.classList.contains("crop")) return {x:r.left, y:r.top, k, c:[r.left, r.top, r.right, r.bottom], rd:[0, 0, 0, 0]};
-    const q = s.getBoundingClientRect(), cs = getComputedStyle(s), sx = q.width / (s.offsetWidth || 1);
-    return {x:r.left, y:r.top, k, c:[q.left, q.top, q.right, q.bottom], rd:["borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"].map(n => (parseFloat(cs[n]) || 0) * sx)};
-  }
-  const fullAt = (f, tr) => ({x:tr.left + f.l, y:tr.top + f.t, k:1, c:[tr.left + f.l, tr.top + f.t, tr.left + f.l + f.w, tr.top + f.t + f.h], rd:[0, 0, 0, 0]});
-  function cropKF(A, B, f, tr){                              // 一路上 25 格，照進度平均放（曲線交給動畫本身，兩層才會同步；格數少了照片中途會變形 2%）；tr：照片框（track）現在在畫面上的位置
-    const w = W() || 1, h = H() || 1, o = [], z = [], r = [], px = v => v.toFixed(2) + "px";
-    for (let n = 0; n <= 24; n++) {
-      const e = n / 24, L = (a, b) => a + (b - a) * e, k = L(A.k, B.k);
-      const cl = L(A.c[0], B.c[0]) - tr.left, ct = L(A.c[1], B.c[1]) - tr.top;
-      const sx = Math.max(1, L(A.c[2], B.c[2]) - tr.left - cl) / w, sy = Math.max(1, L(A.c[3], B.c[3]) - tr.top - ct) / h;
-      const rd = A.rd.map((v, j) => Math.max(0, L(v, B.rd[j])));
-      o.push({transform:`translate(${px(cl)},${px(ct)}) scale(${sx.toFixed(5)},${sy.toFixed(5)})`});
-      z.push({transform:`translate(${px((L(A.x, B.x) - tr.left - cl) / sx - f.l)},${px((L(A.y, B.y) - tr.top - ct) / sy - f.t)}) scale(${(k / sx).toFixed(5)},${(k / sy).toFixed(5)})`});
-      r.push({borderRadius:rd.map(v => px(v / sx)).join(" ") + " / " + rd.map(v => px(v / sy)).join(" ")});
-    }
-    return {o, z, r, round:A.rd.concat(B.rd).some(v => v > .5)};
-  }
-  function cropFly(zw, kf, opt){                             // 外框、照片（、圓角）一起動；動畫被取消也不影響之後的樣子（cropEnd 收尾）
-    const s = zw.parentNode;
-    [s, zw].forEach(x => x.getAnimations().forEach(a => a.cancel()));
-    s.classList.add("crop");
-    const a = s.animate(kf.o, opt); zw.animate(kf.z, opt);
-    if (kf.round) s.animate(kf.r, opt);
-    return a;
-  }
-  function cropEnd(s){ if (S.closing) return; [s, s.firstChild].forEach(x => x && x.getAnimations().forEach(a => a.cancel())); s.classList.remove("crop"); }   // 兩層同一刻換回原本的樣子（看起來一樣），不會有一格只剩一層
   function tgt(x, any){                                      // 格子（或精選卡片）在畫面上的哪裡；any：看不到也給
     if (!x || !x.isConnected) return null;
     const box = x.tagName === "IMG" ? x.closest(".ph,.hlc,.inp,.lbst,button,a") || x : x, im = x.tagName === "IMG" ? x : box.querySelector("img.hi") || box.querySelector("img") || box;
@@ -2825,8 +2800,8 @@ function openLb(i, from){
      現在先把照片放在格子的位置、等照片解碼好、畫面真的畫出來，下一格才開始長大；格子本身是 HDR 大圖（精選、每天封面）就直接用同一張，不再載一次 */
   const reveal = () => { if (!S.pre) return; S.pre = 0; el.style.visibility = ""; };   // 格子先留著（大圖蓋在同一個位置），開始長大時才空出來，iPhone 不會先看到一塊黑的
   if (anim() && g0) {
-    const z = cur(), zs = z.parentNode, tr0 = track.getBoundingClientRect(), kf = cropKF(tileAt(g0, f0), fullAt(f0, tr0), f0, tr0), st0 = zs.style.transform;
-    zs.classList.add("crop"); zs.style.transform = kf.o[0].transform; zs.style.borderRadius = kf.r[0].borderRadius; z.style.transform = kf.z[0].transform; bg.style.opacity = 0;
+    const z = cur(), a0 = toTile(g0, f0, track.getBoundingClientRect());
+    z.style.transform = a0.t; if (a0.crop) z.style.clipPath = a0.c; bg.style.opacity = 0;
     el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = 0; });
     const ti = t0 && (t0.tagName === "IMG" ? t0 : t0.querySelector("img.hi,img")), lu = new URL(src(PH[i], "l"), location.href).href;
     const big = z.querySelector("img.s2[data-src]"), sm = z.querySelectorAll("img.s1")[1], wait = [];
@@ -2837,9 +2812,8 @@ function openLb(i, from){
     const start = () => { if (started++ || LB !== S || S.closing) return; reveal();
       requestAnimationFrame(() => requestAnimationFrame(() => {   // 露出來那一格畫好了才開始動
         if (LB !== S || S.closing) return;
-        z.style.transform = ""; zs.style.transform = st0; zs.style.borderRadius = ""; if (big) big.style.transition = ""; goneSet();
-        const a = cropFly(z, kf, {duration:T.mid, easing:DEC, fill:"forwards"}), fin = () => cropEnd(zs);   // 停在最後一格：WebKit 有時外框先結束、照片晚一格，那一格照片會被拉長
-        a.finished.then(fin, () => {}); setTimeout(() => { if (a.playState !== "running") fin(); }, T.mid + 200);   // 動畫沒正常結束（被取消、背景暫停）也收掉外框
+        z.style.transform = ""; z.style.clipPath = ""; if (big) big.style.transition = ""; goneSet();
+        z.animate(a0.crop ? [{transform:a0.t, clipPath:a0.c}, {transform:"translate(0px,0px) scale(1)", clipPath:NOCLIP}] : [{transform:a0.t}, {transform:"translate(0px,0px) scale(1)"}], {duration:T.mid, easing:DEC});
         bg.style.opacity = 1; bg.animate([{opacity:0}, {opacity:1}], {duration:T.mid - 40, easing:EASE});
         el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; if (!x.disabled) x.animate([{opacity:0}, {opacity:1}], {duration:T.mid - 40, delay:T.fast * .75, easing:EASE, fill:"backwards"}); });
         setTimeout(() => { if (LB !== S || S.closing) return; S.hold = 0; bigQ(); amb(PH[S.i]); }, T.mid + 40);
@@ -2895,7 +2869,7 @@ function openLb(i, from){
     const bq = bar && br ? bar.getBoundingClientRect().bottom - br.top : 0;
     const zw = cur(), f = box0(), now = getComputedStyle(zw).transform, bgOp = getComputedStyle(bg).opacity;
     const sty = parseFloat((stage.style.translate || "0 0").split(" ")[1]) || 0;
-    const A = nowAt(zw, f), B = r ? tileAt(r, f) : null;
+    const zr = zw.getBoundingClientRect(), zk = zr.width / f.w || 1;   // 這張現在在畫面上的樣子（放大、資訊往上推都算進去）：起點照這個，資訊收起、照片框移動也不跳
     const bi = !ANDR && box && box.querySelector("img.hi,.hlc>img"), toHd = !!(bi && bi.currentSrc && bi.currentSrc === new URL(src(p, "l"), location.href).href);
     const hb = p.hdr && !toHd && zw.querySelector(".s2.ok"), sm = zw.querySelectorAll("img.s1")[1];
     /* 批次寫入 */
@@ -2920,7 +2894,9 @@ function openLb(i, from){
     bg.querySelectorAll(".amb").forEach(x => { x.style.animationPlayState = "paused"; });
     /* HDR 照片：縮回去的同時大圖（HDR）慢慢淡掉、露出底下的一般小圖，亮度慢慢降下來，不會回到照片牆才突然變暗 */
     if (hb && sm && sm.complete && sm.naturalWidth) hb.animate([{opacity:1}, {opacity:0}], {duration:cd, easing:EASE, fill:"forwards"});
-    if (B) cropFly(zw, cropKF(A, B, f, track.getBoundingClientRect()), {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
+    const tr = r ? track.getBoundingClientRect() : null, a1 = r ? toTile(r, f, tr) : null;   // 照片框現在的位置（資訊收起後會移動，這時才量）
+    const z0 = tr ? `translate(${(zr.left - tr.left - f.l).toFixed(2)}px,${(zr.top - tr.top - f.t).toFixed(2)}px) scale(${zk.toFixed(5)})` : "";
+    if (a1) zw.animate(a1.crop ? [{transform:z0, clipPath:NOCLIP}, {transform:a1.t, clipPath:a1.c}] : [{transform:z0}, {transform:a1.t}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
     else zw.animate([{opacity:1}, {opacity:0, transform:`${n0} scale(.92)`}], {duration:cd, easing:EXIT, fill:"forwards"}).onfinish = end;
     bg.animate([{opacity:bgOp}, {opacity:0}], {duration:cd, easing:EASE, fill:"forwards"});
   }
