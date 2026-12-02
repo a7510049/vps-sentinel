@@ -645,18 +645,18 @@ html,body{touch-action:pan-x pan-y}
 @media (hover:hover) and (pointer:fine){.ph.in:hover{transform:translate3d(0,-2px,0)}}
 
 /* 結尾：精選膠捲跑馬燈（無縫循環，捲進視窗才動；固定卡寬避免 WebKit max-content 撐爆，兩側漸層偽元素取代 mask-image 避免合成層掉圖） */
-.fmarq{--fmh:clamp(88px,12vw,136px);--fmg:10px;position:relative;width:100%;max-width:min(1180px,100%);margin:0 auto 22px;overflow:hidden;overflow:clip;padding:6px 0;opacity:0;transition:opacity var(--t-slow) var(--ease)}
+.fmarq{--fmh:clamp(88px,12vw,136px);--fmg:10px;position:relative;isolation:isolate;width:100%;max-width:min(1180px,100%);margin:0 auto 22px;overflow:hidden;overflow:clip;padding:6px 0;opacity:0;transition:opacity var(--t-slow) var(--ease)}
 .fmarq.rdy{opacity:1}
-.fmarq::before,.fmarq::after{content:"";position:absolute;top:0;bottom:0;width:clamp(28px,8%,88px);z-index:2;pointer-events:none}
-.fmarq::before{left:0;background:linear-gradient(90deg,var(--bg),transparent)}
-.fmarq::after{right:0;background:linear-gradient(270deg,var(--bg),transparent)}
+.fmarq::before,.fmarq::after{content:"";position:absolute;top:-1px;bottom:-1px;width:clamp(36px,10%,88px);z-index:2;pointer-events:none;transform:translateZ(0)}
+.fmarq::before{left:-2px;background:linear-gradient(90deg,var(--bg) 0%,var(--bg) 18%,transparent 100%)}
+.fmarq::after{right:-2px;background:linear-gradient(270deg,var(--bg) 0%,var(--bg) 18%,transparent 100%)}
 .fmtr{display:flex;width:max-content;transform:translate3d(0,0,0);animation:fmarq var(--md,48s) linear infinite;animation-play-state:paused}
 .fmg{display:flex;flex:none;gap:var(--fmg);padding-right:var(--fmg)}
 .fmarq.run .fmtr{animation-play-state:running}
 html.dock-off .fmarq .fmtr{animation-play-state:paused}
 @media (hover:hover) and (pointer:fine){.fmarq:hover .fmtr{animation-play-state:paused}}
 @keyframes fmarq{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}
-.fmi{position:relative;flex:none;width:calc(var(--fmh) * var(--ar,1.25));height:var(--fmh);border-radius:var(--r-md);overflow:hidden;overflow:clip;background:var(--s2);box-shadow:0 8px 20px -12px rgba(0,0,0,.65);
+.fmi{position:relative;flex:none;width:calc(var(--fmh) * var(--ar,1.25));height:var(--fmh);border-radius:var(--r-md);overflow:hidden;isolation:isolate;transform:translateZ(0);background:var(--s2);box-shadow:0 8px 20px -12px rgba(0,0,0,.65);
   transition:transform var(--sp-fast),opacity var(--t-fast) var(--ease)}
 .fmi img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity var(--t-mid) var(--ease)}
 .fmi img.ok{opacity:1}

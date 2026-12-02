@@ -2811,7 +2811,7 @@ function openLb(i, from){
       requestAnimationFrame(() => requestAnimationFrame(() => {   // 露出來那一格畫好了才開始動
         if (LB !== S || S.closing) return;
         z.style.transform = ""; z.style.clipPath = ""; if (big) big.style.transition = ""; goneSet();
-        if (noClip) z.animate([{transform:a0.t, opacity:.6}, {transform:"translate3d(0px,0px,0) scale(1)", opacity:1}], {duration:T.mid, easing:DEC});
+        if (noClip) z.animate([{transform:a0.t, opacity:.85}, {transform:"translate3d(0px,0px,0) scale(1)", opacity:1}], {duration:T.mid, easing:DEC});
         else z.animate([{transform:a0.t, clipPath:a0.c}, {transform:"translate3d(0px,0px,0) scale(1)", clipPath:NOCLIP}], {duration:T.mid, easing:DEC});
         bg.style.opacity = 1; bg.animate([{opacity:0}, {opacity:1}], {duration:T.mid - 40, easing:EASE});
         el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; if (!x.disabled) x.animate([{opacity:0}, {opacity:1}], {duration:T.mid - 40, delay:T.fast * .75, easing:EASE, fill:"backwards"}); });
@@ -2892,8 +2892,11 @@ function openLb(i, from){
     const n0 = `translate(0px,${sty.toFixed(1)}px) ` + (now === "none" ? "translate(0px,0px) scale(1)" : now);
     /* HDR 照片：縮回去的同時大圖（HDR）慢慢淡掉、露出底下的一般小圖，亮度慢慢降下來，不會回到照片牆才突然變暗 */
     if (hb && sm && sm.complete && sm.naturalWidth) hb.animate([{opacity:1}, {opacity:0}], {duration:cd, easing:EASE, fill:"forwards"});
-    if (a1 && WEBKIT) zw.animate([{transform:n0, opacity:1}, {transform:a1.t, opacity:.25}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
-    else if (a1) zw.animate([{transform:n0, clipPath:NOCLIP}, {transform:a1.t, clipPath:a1.c}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
+    if (a1 && WEBKIT) {
+      if (S.gone) { S.gone.classList.remove("gone"); S.gone = null; }
+      if (S.ob) S.ob.classList.remove("lbo");
+      zw.animate([{transform:n0, opacity:1}, {transform:a1.t, opacity:0}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
+    } else if (a1) zw.animate([{transform:n0, clipPath:NOCLIP}, {transform:a1.t, clipPath:a1.c}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
     else zw.animate([{opacity:1}, {opacity:0, transform:`${n0} scale(.92)`}], {duration:cd, easing:EXIT, fill:"forwards"}).onfinish = end;
     bg.animate([{opacity:bgOp}, {opacity:0}], {duration:cd, easing:EASE, fill:"forwards"});
   }
