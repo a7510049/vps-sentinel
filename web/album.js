@@ -1706,11 +1706,27 @@ function soft(el){
 }
 const SIO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) sharp(e.target, e.boundingClientRect.height); }), {rootMargin:"40% 0px"}) : null;
 const FIO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) soft(e.target); }), {rootMargin:"120% 0px"}) : null;
+/* 還沒有縮圖的格子：底色用這張的平均色（調得很淡，style.css 的 .ph），上面照舊一道光掃過；不再放大模糊預覽圖
+   （使用者說霧霧的很醜；iPhone 即時模糊很吃力，預覽圖、縮圖輪流換上時也會閃） */
+function phTint(el, p){
+  if (!el || !p || !p.q) return;
+  if (p._phc) return el.style.setProperty("--phc", p._phc);
+  const im = new Image();
+  im.onload = () => { try {
+    const c = document.createElement("canvas"); c.width = c.height = 8;
+    const g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(im, 0, 0, 8, 8);
+    const d = g.getImageData(0, 0, 8, 8).data, t = [0, 0, 0];
+    for (let k = 0; k < d.length; k += 4) { t[0] += d[k]; t[1] += d[k + 1]; t[2] += d[k + 2]; }
+    p._phc = `rgb(${t.map(v => Math.round(v / 64)).join(" ")})`; el.style.setProperty("--phc", p._phc);
+  } catch (e) {} };
+  im.src = qurl(p.q);
+}
+const notReady = el => !!(el && el.classList.contains("wt"));   // 主機還在做這張的縮圖：不能點開，看大圖時左右滑也跳過
 function tileRevive(el, p){                                  // 背景轉檔完成了：補上縮圖預覽並喚醒還在等的格子
   if (!el || !p) return;
   const hi = el.querySelector(".hi");
   if (hi && hi.classList.contains("ok")) return;
-  if (p.q && !el.querySelector(".lq")) el.insertAdjacentHTML("afterbegin", `<img class="lq" alt="" src="${qurl(p.q)}">`);
+  phTint(el, p);
   if (hi && !hi.naturalWidth) hi.src = src(p, "s") + `&rev=${Date.now() % 10000}`;
 }
 function tile(p, i){
@@ -1718,11 +1734,12 @@ function tile(p, i){
   el.className = p.q ? "ph" : "ph wt"; el.dataset.i = i; el.setAttribute("aria-label", p.n.split("/").pop());   // wt：主機還在做小圖，先跑一道光
   TM.set(p.i, el);
   const ld = i < 12 ? `loading="eager"${i < 4 ? ' fetchpriority="high"' : ""}` : `loading="lazy"`;
-  el.innerHTML = `${p.q ? `<img class="lq" alt="" src="${qurl(p.q)}">` : ""}<img class="hi" alt="" ${ld} decoding="async" draggable="false" src="${src(p, "s")}"><span class="bdg"></span><span class="ck">${I("ck")}</span>${hvTxt(p) ? `<span class="hv">${esc(hvTxt(p))}</span>` : ""}`;
+  phTint(el, p);
+  el.innerHTML = `<img class="hi" alt="" ${ld} decoding="async" draggable="false" src="${src(p, "s")}"><span class="bdg"></span><span class="ck">${I("ck")}</span>${hvTxt(p) ? `<span class="hv">${esc(hvTxt(p))}</span>` : ""}`;
   badgeEl(el, p, i);
   const hi = el.querySelector(".hi");
   let retried = 0;
-  hi.addEventListener("load", () => { p.broken = 0; el.classList.remove("wt"); el.classList.add("ld"); hi.classList.add("ok"); setTimeout(() => { const q = el.querySelector(".lq"); if (q) q.remove(); }, T.slow * 2); sharp(el); }, {once:true});
+  hi.addEventListener("load", () => { p.broken = 0; el.classList.remove("wt"); hi.classList.add("ok"); setTimeout(() => el.classList.add("ld"), T.mid + 50); /* 底色等縮圖淡入完才拿掉（以前一載好就變透明，淡入那一下格子是空的，會閃） */ setTimeout(() => { const q = el.querySelector(".lq"); if (q) q.remove(); }, T.slow * 2); sharp(el); }, {once:true});
   hi.addEventListener("error", () => {
     const wait = [1500, 3000, 5000, 8000][retried++];
     if (wait) { setTimeout(() => { if (hi.isConnected && !hi.naturalWidth) hi.src = src(p, "s") + `&r=${retried}`; }, wait); return; }
@@ -2023,6 +2040,7 @@ addEventListener("dragstart", e => { if (e.target.tagName === "IMG") e.preventDe
     if (performance.now() - q.at >= 500) return;
     const si = +q.t.dataset.i;
     if (stkTap(si, e.target)) { STKT = performance.now(); return stackToggle(si); }
+    if (notReady(q.t)) return toast("這張還在最佳化");
     openLb(si); }, true);
   document.addEventListener("pointercancel", () => { if (pt) clearTimeout(pt.lp); pt = null; }, true);
 }
@@ -2033,6 +2051,7 @@ document.addEventListener("click", e => {
   if (t && SEL.on) { if (!e.detail) selFlip(+t.dataset.i); return; }   // 鍵盤按的才在這裡切換（手指、滑鼠在 pointerup）
   if (t && performance.now() - STKT < 600) return;
   if (t && stkTap(+t.dataset.i, e.target)) return e.detail ? undefined : stackToggle(+t.dataset.i);   // 滑鼠、手指在 pointerup 已經處理
+  if (t && notReady(t)) return toast("這張還在最佳化");
   if (t) return openLb(+t.dataset.i);
   if (e.target.closest(".bmenu button")) kmenuOff();
   if (e.target.closest("[data-bmore]")) return bmenu(e.target.closest("[data-bmore]"));
@@ -2530,7 +2549,8 @@ function openLb(i, from){
     }
   }
   function place(){ sl.forEach((s, k) => { s.classList.toggle("cur", k === 1); s.style.transform = `translateX(${(k - 1) * (W() + GAPX)}px)`; }); }
-  function setAll(){ fill(sl[0], S.i - 1); fill(sl[1], S.i); fill(sl[2], S.i + 1); place(); chrome(); xlSoon(); if (ZEB) zbMake(); bigQ(); }
+  const nb = (k, d) => { for (k += d; k >= 0 && k < PH.length; k += d) if (!notReady(TM.get(PH[k].i))) return k; return -1; };   // 往 d 方向下一張準備好的（還在做縮圖的跳過），沒有就 -1
+  function setAll(){ fill(sl[0], nb(S.i, -1)); fill(sl[1], S.i); fill(sl[2], nb(S.i, 1)); place(); chrome(); xlSoon(); if (ZEB) zbMake(); bigQ(); }
   /* 大圖 l 一張一張載：這張先、再左右兩張；在背景解碼好（decode）才淡入，iPhone 解 HDR 大圖時畫面不會卡住、照片不會突然跳出來 */
   function bigQ(){
     clearTimeout(S.bqT); const tk = S.bq = (S.bq || 0) + 1;
@@ -2723,7 +2743,7 @@ function openLb(i, from){
     const del = $("[data-del]", el); del.hidden = !p.um; if (moved) del.classList.remove("arm");
     { const c = STKOF.get(S.i), l = c != null && STK.get(c); $("[data-cmpb]", el).hidden = !(l && l.length > 1 && l.every(k => !isVid(PH[k]))); }   // 在一疊裡的才能比較
     const dl = $("[data-dl]", el); if (dl) dl.href = src(p, "o");
-    $(".nav.l", el).disabled = S.i === 0; $(".nav.r", el).disabled = S.i === PH.length - 1;
+    $(".nav.l", el).disabled = nb(S.i, -1) < 0; $(".nav.r", el).disabled = nb(S.i, 1) < 0;
     if (S.info === "info" && (moved || !inf.firstChild)) infSet(p, moved ? dir : 0, moved ? was : null);
     if (S.info === "cm" && moved) cmSet(p, dir);                     // 同一張不重畫：安卓跳出鍵盤會改畫面大小，重畫會把正在打字的留言收掉
     goneSet();
@@ -2798,6 +2818,7 @@ function openLb(i, from){
   }
   function jump(n){                                          // 點小圖直接跳過去：淡一下換好
     if (n === S.i || n < 0 || n >= PH.length) return;
+    if (notReady(TM.get(PH[n].i))) return toast("這張還在最佳化");
     finish(); stopAll(); setZoom(1, 0, 0);
     S.i = n; setAll();
     if (anim()) sl[1].animate([{opacity:0, transform:"scale(.97)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC});
@@ -2875,9 +2896,9 @@ function openLb(i, from){
 
   function go(d, vx){
     finish();                                                  // 上一張還在滑：先收好再算下一張（不然連按會白按一次）
-    const n = S.i + d;
+    const n = nb(S.i, d);
     stopAll();
-    if (n < 0 || n >= PH.length) return snap();
+    if (n < 0) return snap();
     clearTimeout(S.infT); sl.forEach(s => { s.style.visibility = ""; });
     const span = W() + GAPX, from = curX(), to = -d * span;
     const rem = Math.min(1, Math.abs(to - from) / Math.max(1, span));
@@ -2887,7 +2908,7 @@ function openLb(i, from){
     track.style.transform = `translate3d(${to}px,0,0)`;
     S.busy = () => { a.cancel(); S.busy = null;
       if (d > 0) sl = [sl[1], sl[2], sl[0]]; else sl = [sl[2], sl[0], sl[1]];
-      S.i = n; track.style.transform = ""; fill(sl[d > 0 ? 2 : 0], n + d); place(); chrome(); if (ZEB) zbMake(); bigQ(); };   // 過曝／死黑開著：換到的這張也標出來
+      S.i = n; track.style.transform = ""; fill(sl[d > 0 ? 2 : 0], nb(n, d)); place(); chrome(); if (ZEB) zbMake(); bigQ(); };   // 過曝／死黑開著：換到的這張也標出來
     const done = () => S.busy && S.busy();
     a.finished.then(done, done);
   }
@@ -3174,7 +3195,7 @@ function openLb(i, from){
       return setZoom(S.z.s, cx + (nx - cx) * .3, cy + (ny - cy) * .3);
     }
     if (g.type === "swipe") {
-      const edge = (dx > 0 && S.i === 0) || (dx < 0 && S.i === PH.length - 1);
+      const edge = (dx > 0 && nb(S.i, -1) < 0) || (dx < 0 && nb(S.i, 1) < 0);
       track.style.transform = `translate3d(${(edge ? dx * .3 : dx).toFixed(1)}px,0,0)`;
     } else if (g.type === "down" && !S.info) {
       const k = Math.min(1, Math.max(0, dy) / g.sh);
@@ -3199,8 +3220,8 @@ function openLb(i, from){
     const dx = e.clientX - g.x0, dy = e.clientY - g.y0, dt = performance.now() - g.t0, type = g.type, vx = g.vx, vy = g.vy, sw = g.sw, sh = g.sh;
     g = null;
     if (type === "swipe") {
-      if ((dx < -sw * .2 || vx < -.45) && S.i < PH.length - 1) return go(1, vx);
-      if ((dx > sw * .2 || vx > .45) && S.i > 0) return go(-1, vx);
+      if ((dx < -sw * .2 || vx < -.45) && nb(S.i, 1) >= 0) return go(1, vx);
+      if ((dx > sw * .2 || vx > .45) && nb(S.i, -1) >= 0) return go(-1, vx);
       return snap();
     }
     if (type === "down" && !S.info) {
@@ -3385,7 +3406,7 @@ function openLb(i, from){
     infs.addEventListener("pointercancel", () => { tp = null; });
     infs.addEventListener("pointerup", e => { const q = tp; tp = null; if (!q || S.closing) return;
       const dx = e.clientX - q.x, dy = e.clientY - q.y;
-      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) { const d = dx < 0 ? 1 : -1; if (PH[S.i + d]) go(d); }
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) { const d = dx < 0 ? 1 : -1; if (nb(S.i, d) >= 0) go(d); }
       else if (Math.hypot(dx, dy) < 10 && performance.now() - q.t < 350) setInfo(false); }); }
   /* 留言面板往下拉就關（捲到最上面時才算） */
   [[cmp, () => cmp.querySelector(".cml") || cmp]].forEach(([P, sc]) => {

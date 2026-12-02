@@ -85,6 +85,7 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .ph.ld{background:transparent}
 .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;-webkit-user-drag:none}
 .ph .lq{filter:blur(12px);transform:scale(1.12)}
+.ph,.day.cov .row.feat .ph.wt{background:color-mix(in oklab,var(--phc,var(--s2)) 32%,var(--s2))}   /* 還沒有縮圖：這張的平均色，調得很淡（album.js phTint）；封面那格平常是透明的，還在處理時也要有底色 */
 .ph .hi{opacity:0;transition:opacity var(--t-mid) var(--ease),transform .48s var(--dec)}
 .ph .hi.ok{opacity:1}
 .ph.gone,.lbo{visibility:hidden}
