@@ -144,6 +144,9 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 /* ═════════ 看大圖：全黑、左右滑、兩指放大、往下滑關掉 ═════════ */
 .lb{position:fixed;inset:0;z-index:var(--z-veil);touch-action:none;user-select:none;-webkit-user-select:none;color:#fff;overscroll-behavior:contain}
 .lb .bg{position:absolute;inset:0;background:#000;opacity:0}
+/* iOS 26 Safari 網址列放下方時，會從貼著畫面下緣的固定元件取色：看大圖時放一條 2 點高的純黑條，讓網址列染成純黑
+   （網址列展開時大圖開合、看資訊會卡，使用者把網址列改到上方就不卡；這條是試試看能不能減輕，沒效就拿掉） */
+.lbtint{position:fixed;left:0;right:0;bottom:0;height:2px;background:#000;pointer-events:none}
 .stage{position:absolute;inset:0}
 .track{position:absolute;inset:0;will-change:transform}
 .slide{position:absolute;inset:0}
