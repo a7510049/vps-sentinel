@@ -2835,16 +2835,17 @@ function openLb(i, from){
   if (S.pre) el.style.visibility = "hidden";
   setAll();
   S.chrome = chrome; S.vToggle = vToggle;
-  /* 格子 ↔ 大圖：只動照片這一層（.zw 的 transform）；格子跟照片比例一樣（照片牆大多數）就只移動、縮放，最順；
-     封面、精選、小方格這種裁過的格子才在同一層加 clip-path 裁成格子的形狀和圓角，不會先露出整張再突然變形。
+  /* 格子 ↔ 大圖：只動照片這一層（.zw 的 transform），同一層加 clip-path 裁成格子的形狀和圓角（裁過的格子不會先露出整張再突然變形，
+     圓角從格子的大小慢慢變成方角）；格子是方角又沒裁過才只移動、縮放。
      以前試過外框、照片分兩層各自動（外框裁切、照片反著縮放），iPhone 實機上裡面那層不會跟著動，照片被壓成扁扁一條（使用者錄影） */
   const NOCLIP = "inset(0px 0px 0px 0px round 0px)";
   function toTile(g, f, tr){                                 // 格子的位置（相對照片框 tr）：照格子裡那張圖真正的大小、位置（封面那張比格子大、有視差）；crop：格子有沒有裁掉照片
     const ri = g.ri, rc = g.rc, k = Math.max(ri.width / f.w, ri.height / f.h);
     const L = ri.left + ri.width / 2 - f.w * k / 2, Tp = ri.top + ri.height / 2 - f.h * k / 2;
     const ins = [rc.top - Tp, L + f.w * k - rc.right, Tp + f.h * k - rc.bottom, rc.left - L], c = v => Math.max(0, v / k).toFixed(2);
-    const rd = (g.rads || [g.rad, g.rad, g.rad, g.rad]).map(v => (v / k).toFixed(2) + "px").join(" ");
-    return {t:`translate(${(L - tr.left - f.l).toFixed(2)}px,${(Tp - tr.top - f.t).toFixed(2)}px) scale(${k.toFixed(5)})`, c:`inset(${ins.map(c).join("px ")}px round ${rd})`, crop:ins.some(v => v > 1)};
+    const rs = g.rads || [g.rad, g.rad, g.rad, g.rad], rd = rs.map(v => (v / k).toFixed(2) + "px").join(" ");
+    return {t:`translate(${(L - tr.left - f.l).toFixed(2)}px,${(Tp - tr.top - f.t).toFixed(2)}px) scale(${k.toFixed(5)})`, c:`inset(${ins.map(c).join("px ")}px round ${rd})`,
+      crop:ins.some(v => v > 1) || rs.some(v => v > .5)};   // 裁過的格子，或格子有圓角：都要邊動邊裁（圓角從格子的大小慢慢變成方角，使用者說剛點開四個角是尖的）
   }
   function tgt(x, any){                                      // 格子（或精選卡片）在畫面上的哪裡；any：看不到也給
     if (!x || !x.isConnected) return null;
