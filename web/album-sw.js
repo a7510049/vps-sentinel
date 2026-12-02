@@ -29,7 +29,7 @@ function keyOf(code, kid, fresh, gen){
 }
 
 /* 解開過的照片在這裡留一份（只在記憶體，關掉就沒了）：同一張再用到（看大圖、換大小、捲回來）直接給，不用再下載、再解開；iPhone 不留的話看大圖會先糊一秒 */
-const MEM = new Map(), MEMMAX = 48 * 1024 * 1024;
+const MEM = new Map(), MEMMAX = 96 * 1024 * 1024;
 let memSz = 0;
 function memPut(u, buf, type){
   if (buf.byteLength > 12 * 1024 * 1024) return;

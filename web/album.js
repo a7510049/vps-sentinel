@@ -1516,7 +1516,7 @@ function tabSet(id, silent){
     if (!silent) dockSlide(nav, prev, next);
     nav.querySelectorAll("button").forEach(b => { const on = b.dataset.tab === id; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   }
-  document.querySelectorAll(".tpane").forEach(p => { const on = p.dataset.pane === id; p.hidden = !on; p.classList.toggle("on", on); });
+  document.querySelectorAll(".tpane").forEach(p => { const on = p.dataset.pane === id; if (!on && !p.hidden) p.classList.add("seen"); p.hidden = !on; p.classList.toggle("on", on); });   // 離開的分頁記成看過：切回來時地圖標記、卡片不重播進場動畫（album.css .tpane.seen）
   const hero = $(".hero"), hy = hero ? (HEROH || (HEROH = hero.offsetHeight)) - (id === "photos" ? 52 : 0) : 0;
   if (!silent && hero && scrollY > hy + 40) scrollTo(0, Math.max(0, hy));
   if (!silent && anim()) {
@@ -1704,7 +1704,7 @@ function sharp(el, h){
   im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => { if (hi.isConnected && hi.dataset.sh) { hi.src = u; if (FIO) FIO.observe(el); } }); };   // 解好才換上；這段時間已經捲遠（soft）就不換
   im.onerror = () => { delete hi.dataset.sh; }; im.src = u;
 }
-/* 捲離畫面很遠（上下超過一個多螢幕）的格子換回小圖，放掉解開的大圖：以前換上就不換回來，捲越多記憶體裡的大圖越多，
+/* 捲離畫面很遠（上下超過 5 個螢幕高）的格子換回小圖，放掉解開的大圖：以前換上就不換回來，捲越多記憶體裡的大圖越多，
    iPhone 記憶體吃緊就重解、搬圖，開大圖跟著卡，重新整理才變順；捲回來到 40% 範圍內 sharp() 會先在背景解好大圖再換上，不閃 */
 function soft(el){
   const hi = el.querySelector("img.hi"), p = PH[+el.dataset.i];
@@ -1713,7 +1713,7 @@ function soft(el){
   delete hi.dataset.sh; hi.src = src(p, "s");               // 跟格子一開始那張同一個網址，瀏覽器手上就有，不用重抓
 }
 const SIO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) sharp(e.target, e.boundingClientRect.height); }), {rootMargin:"40% 0px"}) : null;
-const FIO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) soft(e.target); }), {rootMargin:"120% 0px"}) : null;
+const FIO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) soft(e.target); }), {rootMargin:"500% 0px"}) : null;
 /* 還沒有縮圖的格子：底色用這張的平均色（調得很淡，style.css 的 .ph），上面照舊一道光掃過；不再放大模糊預覽圖
    （使用者說霧霧的很醜；iPhone 即時模糊很吃力，預覽圖、縮圖輪流換上時也會閃） */
 function phTint(el, p){
