@@ -437,6 +437,79 @@ class Album(Server):
         shutil.rmtree(os.path.join(ROOT_DIR, "旅行", "台北", "朋友放的"))
         self.call({"action": "del", "id": aid})
 
+    def test_5_audit_regressions(self):
+        """稽核回歸測試：dl=0 禁下載 RAW、隱藏配對 RAW 禁直連、省略 secs 預設 7 天、pre-1980 ZIP、HEAD 405、超大 POST 拒收與簡轉繁修正"""
+        import ast
+        import hashlib
+        # 1. 簡轉繁不把「設計」「規則」轉成簡體
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(repo_root, "album.py"), encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        G = {"re": __import__("re")}
+        for n in tree.body:
+            if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in ("_ALB_S2T_PAIRS", "ALB_S2T") for t in n.targets):
+                exec(compile(ast.Module([n], []), "album.py", "exec"), G)  # noqa: S102
+        self.assertEqual("設計規則".translate(G["ALB_S2T"]), "設計規則")
+        self.assertEqual("设计规则".translate(G["ALB_S2T"]), "設計規則")
+
+        # 2. 建立含配對 RAW、pre-1980 mtime 與大小寫撞名檔案的資料夾
+        reg_dir = os.path.join(ROOT_DIR, "回歸測試")
+        os.makedirs(reg_dir, exist_ok=True)
+        p_jpg = os.path.join(reg_dir, "SAME.jpg")
+        p_raw = os.path.join(reg_dir, "SAME.rw2")
+        p_dup = os.path.join(reg_dir, "SAME.JPG")
+        with open(p_jpg, "wb") as f:
+            f.write(photo(gps=(25.033, 121.565)))
+        with open(p_raw, "wb") as f:
+            f.write(b"IIU\x00" + struct.pack("<IH", 8, 0) + b"\x00" * 32)
+        with open(p_dup, "wb") as f:
+            f.write(photo())
+        os.utime(p_jpg, (0, 0))                                # 1970-01-01（pre-1980）
+
+        # 省略 secs 應預設 7 天（exp > 0）；明確 secs=0 則永不過期（exp == 0）
+        s, d = self.call({"action": "add", "dir": "回歸測試", "dl": 0, "loc": False})
+        self.assertEqual(s, 200)
+        aid = d["id"]
+        a = next(x for x in d["list"] if x["id"] == aid)
+        code = a["code"]
+        self.assertGreater(a["exp"], time.time() + 6 * 86400)
+
+        # HEAD /a/{code} 應回 405
+        self.assertEqual(self.req("HEAD", f"/a/{code}")[0], 405)
+
+        # 超大 POST (>128 KiB) 應回 400
+        big_c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+        big_c.request("POST", "/api/album", body=b"{" + b" " * 140000 + b"}",
+                      headers={"X-Token": TOKEN, "Content-Type": "application/json"})
+        self.assertEqual(big_c.getresponse().status, 400)
+        big_c.close()
+
+        # dl=0 禁止下載 /o（即使有配對 RAW 且 loc=False）
+        s, b, h = self.req("GET", f"/a/{code}/m")
+        self.assertEqual(s, 200)
+        ck = h["Set-Cookie"].split(";")[0]
+        m = json.loads(b)
+        self.assertEqual(len(m["photos"]), 2)                  # SAME.rw2 收在 SAME.jpg 底下，不單獨列出
+        pid0 = m["photos"][0]["i"]
+        self.assertEqual(self.req("GET", f"/a/{code}/i/{pid0}/o", hdr={"Cookie": ck})[0], 403)
+        # 隱藏的配對 RAW 即使猜出 pid 也不得透過 /i/{raw_pid}/o 或 /s 讀取
+        raw_pid = hashlib.sha256(b"SAME.rw2").hexdigest()[:12]
+        self.assertEqual(self.req("GET", f"/a/{code}/i/{raw_pid}/s", hdr={"Cookie": ck})[0], 404)
+        self.assertEqual(self.req("GET", f"/a/{code}/i/{raw_pid}/o", hdr={"Cookie": ck})[0], 404)
+
+        # 開啟下載（dl=2, loc=True）測試 pre-1980 mtime 與大小寫同名去重 ZIP
+        self.call({"action": "edit", "id": aid, "dl": 2, "loc": True, "secs": 0})
+        a2 = next(x for x in self.call({"action": "list"})[1]["list"] if x["id"] == aid)
+        self.assertEqual(a2["exp"], 0)
+        s, b, _ = self.req("GET", f"/a/{code}/zip", hdr={"Cookie": ck})
+        self.assertEqual(s, 200)
+        with zipfile.ZipFile(io.BytesIO(b)) as zf:
+            names = [n.lower() for n in zf.namelist()]
+            self.assertEqual(len(names), len(set(names)))      # 檔名不可大小寫重複覆蓋
+            self.assertEqual(len(names), 2)
+        self.call({"action": "del", "id": aid})
+        shutil.rmtree(reg_dir, ignore_errors=True)
+
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "沒有 ffmpeg")
 class AlbumThumbs(Server):

@@ -1420,7 +1420,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .almcv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform var(--t-slow) var(--ease)}
 .almph svg{width:34px;height:34px}
 .almcpy{position:absolute;top:10px;left:10px;z-index:1;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;
-  background:color-mix(in oklab,black 45%,transparent);color:white;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  background:rgba(0,0,0,.62);color:white}
 .almcpy svg{width:14px;height:14px}
 @media (hover:hover){.almcpy:hover{background:var(--pf);color:var(--on-p);transform:scale(1.06)}}
 .almcard .almcap{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:2px;padding:34px 12px 12px;
@@ -1428,7 +1428,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .almcap b{font-weight:500;font-size:var(--fs-m);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .almcard .almcap small{color:white;font-size:var(--fs-xs);opacity:.84;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .almbdg{position:absolute;top:10px;right:10px;z-index:1;display:flex;align-items:center;gap:4px;height:26px;padding:0 8px;border-radius:var(--r-pill);
-  background:color-mix(in oklab,black 45%,transparent);color:white;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font-size:var(--fs-xs);font-weight:500}
+  background:rgba(0,0,0,.62);color:white;font-size:var(--fs-xs);font-weight:500}
 .almbdg svg{width:13px;height:13px}
 .almbdg.pend{background:var(--pf);color:var(--on-p)}
 .almbdg em{font-style:normal}
@@ -1453,6 +1453,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .almnew small{margin-left:auto;font-size:var(--fs-xs);color:var(--tx3);font-weight:500}
 .almnew .chev{width:18px;height:18px;flex:none;color:var(--tx3);transform:rotate(-90deg)}
 .almacts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media (max-width:440px){.almacts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .almacts span{white-space:nowrap;font-size:var(--fs-xs)}
 .almacts>*{text-decoration:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:76px;padding:10px 4px;border-radius:var(--r-md);background:var(--s2);
   color:var(--tx);font:inherit;font-size:var(--fs-s);font-weight:500;cursor:pointer}
@@ -1463,7 +1464,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .almtbody{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;position:relative;overflow:hidden}
 .almtbody>.swpane{gap:10px}
 .almfoot{justify-content:flex-end}
-.almups{display:grid;gap:14px;max-height:min(56vh,520px);overflow-y:auto;border-radius:var(--r-md)}
+.almups{display:grid;gap:14px;max-height:min(56vh,520px);max-height:min(56dvh,520px);overflow-y:auto;border-radius:var(--r-md)}
 .almups .almpk{max-height:none;overflow:visible}
 .almwho{display:grid;gap:8px}
 .almwho .almpkh small{margin-left:8px;color:var(--tx3);font-weight:500}
@@ -1489,7 +1490,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 /* 挑照片：方格，點一下拿掉／放回 */
 .almpkh{display:flex;align-items:center;gap:10px;padding:0 4px}
 .almpkh b{flex:1;font-weight:500}
-.almpk{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:4px;max-height:min(52vh,460px);overflow-y:auto;border-radius:var(--r-md)}
+.almpk{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:4px;max-height:min(52vh,460px);max-height:min(52dvh,460px);overflow-y:auto;border-radius:var(--r-md)}
 .almpk button{position:relative;aspect-ratio:1;overflow:hidden;overflow:clip;background:var(--s3);cursor:pointer;border-radius:var(--r-xs)}
 .almpk img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
 .almpk .lq{filter:blur(8px);transform:scale(1.1)}

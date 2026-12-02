@@ -104,6 +104,24 @@ class WebKitGuardTests(unittest.TestCase):
                     i += 1
         self.assertEqual(bad, [], "WebKit 守門：animation-timeline 請包在 @media (hover:hover) and (pointer:fine) 內")
 
+    def test_no_clip_path_on_scrolling_album_containers(self):
+        """禁止在相簿捲動區大卡片／圖磚／地圖上使用 clip-path: inset(...)，改用 overflow:hidden/clip + border-radius。"""
+        src = strip_css_comments(read_web("album.css"))
+        bad = []
+        for sel in (r"\.hero\s+\.cv", r"\.ph\.wt", r"\.map\.tld"):
+            rx = re.compile(sel + r"\s*\{[^}]*clip-path\s*:\s*inset\(", re.S)
+            if rx.search(src):
+                bad.append(sel)
+        self.assertEqual(bad, [], "WebKit 守門：捲動容器（.hero .cv / .ph.wt / .map.tld）不可使用 clip-path: inset()")
+
+    def test_coarse_pointer_overrides_light_mode(self):
+        """相簿 @media (pointer:coarse) 降級必須同時匹配 :root:not([data-mode=\"dark\"])，避免淺色模式特異度壓過降級。"""
+        src = strip_css_comments(read_web("album.css"))
+        m = re.search(r"@media\s*\(pointer\s*:\s*coarse\)\s*\{([^}]+)\}", src)
+        self.assertIsNotNone(m, "找不到 @media (pointer:coarse) 降級規則")
+        self.assertIn(':root:not([data-mode="dark"])', m.group(1),
+                      "WebKit 守門：@media (pointer:coarse) 須包含 :root:not([data-mode=\"dark\"]) 才能覆蓋淺色模式模糊")
+
 
 if __name__ == "__main__":
     unittest.main()

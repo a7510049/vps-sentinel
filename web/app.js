@@ -1487,7 +1487,7 @@ const ALMDL = [[0, "不給"], [1, "壓縮圖"], [2, "原圖"]];
 const ALMUP = [[0, "不開放"], [1, "要我確認"], [2, "直接放上去"]];
 const ALMUQ = [[1, "1 GB"], [5, "5 GB"], [20, "20 GB"]];
 const almGB = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(n ? 1 : 0, Math.round(n / 1e6))} MB`;
-const almLeft = a => !a.exp ? "不會過期" : (s => s > 172800 ? `${Math.round(s / 86400)} 天後失效` : s > 3600 ? `${Math.round(s / 3600)} 小時後失效` : "快失效了")(a.exp - Date.now() / 1000);
+const almLeft = a => !a.exp ? "不會過期" : (s => s <= 0 ? "已過期" : s > 172800 ? `${Math.round(s / 86400)} 天後失效` : s > 3600 ? `${Math.round(s / 3600)} 小時後失效` : "快失效了")(a.exp - Date.now() / 1000);
 const almAgo = t => { const s = Date.now() / 1000 - t; return s < 120 ? "剛剛" : s < 3600 ? `${Math.round(s / 60)} 分鐘前` : s < 86400 ? `${Math.round(s / 3600)} 小時前` : `${Math.round(s / 86400)} 天前`; };
 function albumModal(node, name){
   const q = node ? `?node=${encodeURIComponent(node)}` : "", ck = "alm:" + (node || "");
@@ -1499,6 +1499,10 @@ function albumModal(node, name){
   const head = v.querySelector(".almhead"), body = v.querySelector(".almb"), msg = v.querySelector(".msg");
   const base = () => (D && D.base) || location.origin;
   const link = a => `${base()}/a/${a.code}`;
+  const qurl = s => typeof s === "string" && /^[A-Za-z0-9+/=]+$/.test(s) ? `data:image/${s.startsWith("UklGR") ? "webp" : "jpeg"};base64,${s}` : "";
+  const thumbUrl = (srcObj, id, ver) => node
+    ? `/api/album-thumb?node=${encodeURIComponent(node)}&code=${encodeURIComponent(srcObj.code)}&i=${encodeURIComponent(id)}&v=${encodeURIComponent(ver ?? "")}&own=${encodeURIComponent(srcObj.own || "")}`
+    : `${srcObj.base || base()}/a/${encodeURIComponent(srcObj.code)}/i/${encodeURIComponent(id)}/s?v=${encodeURIComponent(ver ?? "")}&own=${encodeURIComponent(srcObj.own || "")}`;
   const call = async b => {
     const r = await api("/api/album" + q, {method:"POST", headers:{"X-Token":getTok(), "Content-Type":"application/json"}, body:JSON.stringify(b)});
     const x = await r.json().catch(() => ({}));
@@ -1516,6 +1520,7 @@ function albumModal(node, name){
   const sg = (k, list, val) => `<div class="seg" data-slide data-alms="${k}">${list.map(([s, l]) => `<button type="button" class="${val === s ? "on" : ""}" data-v="${s}">${l}</button>`).join("")}</div>`;
   const srow = (ic, l, k, list, val, side = "", extra = "") => `<div class="almrw col"${extra}><div class="almrh">${I(ic)}<span>${l}</span><small class="alms" data-side="${k}">${side}</small></div>${sg(k, list, val)}</div>`;
   const cover = a => a.cv ? `<img alt="" src="${esc(a.cv)}">` : `<i class="almph">${I("album")}</i>`;
+  const chipsHTML = a => `${a.pw ? `<span>${I("lock")}有密碼</span>` : ""}${a.dev ? `<span>${I("devices")}限 ${a.dev} 台</span>` : ""}${a.wm ? `<span>${I("edit")}浮水印</span>` : ""}<span>${I("dl")}${["不可下載", "壓縮圖", "原圖"][a.dl]}</span>`;
   const meta = a => `${[a.n - (a.nv || 0) ? `${a.n - (a.nv || 0)} 張` : "", a.nv ? `${a.nv} 段影片` : ""].filter(Boolean).join("・")}${a.all > a.n ? `（共 ${a.all}）` : ""}・${almLeft(a)}`;
   const dlSide = d => ["朋友只能看", "長邊 2048 的 JPEG", "跟雲端硬碟裡一樣"][d];
   const upSide = u => ["", "你確認了才出現", "朋友放了馬上出現"][u] || "";
@@ -1570,7 +1575,7 @@ function albumModal(node, name){
       const shareTxt = navigator.share && matchMedia("(pointer:coarse)").matches ? "分享" : "複製";
       return `<div class="almhero2"><span class="almcv">${cover(a)}</span><div class="almhinfo">
           <div class="codebox almurl"><code>${esc(link(a))}</code><button type="button" class="ubtn sm copybtn" data-alm="copy">${I("copy")}${shareTxt}</button></div>
-          <div class="almchips">${a.pw ? `<span>${I("lock")}有密碼</span>` : ""}${a.dev ? `<span>${I("devices")}限 ${a.dev} 台</span>` : ""}${a.wm ? `<span>${I("edit")}浮水印</span>` : ""}<span>${I("dl")}${["不可下載", "壓縮圖", "原圖"][a.dl]}</span></div>
+          <div class="almchips">${chipsHTML(a)}</div>
         </div></div>
       ${a.nup ? `<button type="button" class="almnew${a.npend ? " hot" : ""}" data-alm="pend">${I("upl")}<span>朋友放的照片</span><small>${a.npend ? `${a.npend} 個等你確認` : `共 ${a.nup} 個`}</small>${CHEV}</button>` : ""}
       <div class="almacts"><a href="${esc(link(a))}" target="_blank" rel="noopener noreferrer">${EXT}<span>打開看看</span><small>預覽相簿</small></a>
@@ -1584,26 +1589,27 @@ function albumModal(node, name){
       </div>
       <div class="tfootbar almfoot"><button type="button" class="ubtn sm ghost bad ntwipe" data-alm="del">${I("trash")}收回分享連結</button></div>`; },
     photos: () => { const n = PK.photos.filter(p => !p.hid).length;
+      if (!PK.photos.length) return `<div class="tcard dlempty">${I("album")}<b>資料夾裡目前沒有照片</b><small>把照片放進雲端硬碟資料夾就會出現在這裡</small></div>`;
       return `<div class="almpkh"><b>已選 <span class="num">${n}</span>／${PK.photos.length} 張</b><button type="button" class="ubtn sm ghost" data-alm="pkall">${n === PK.photos.length ? "全部不選" : "全選"}</button></div>
-      <div class="almpk">${PK.photos.map(p => `<button type="button" class="${p.hid ? "off" : ""}" data-almp="${p.i}" aria-pressed="${!p.hid}">${p.q ? `<img class="lq" alt="" src="data:image/jpeg;base64,${p.q}">` : ""}<img alt="" loading="lazy" src="${esc(`${PK.base || base()}/a/${PK.code}/i/${p.i}/s?v=${p.v}&own=${encodeURIComponent(PK.own)}`)}"><i>${I("ok")}</i>${p.vd ? `<em class="num">${Math.floor(p.vd / 60)}:${String(Math.round(p.vd % 60)).padStart(2, "0")}</em>` : ""}</button>`).join("")}</div>
+      <div class="almpk">${PK.photos.map(p => `<button type="button" class="${p.hid ? "off" : ""}" data-almp="${esc(p.i)}" aria-pressed="${!p.hid}">${qurl(p.q) ? `<img class="lq" alt="" src="${qurl(p.q)}">` : ""}<img alt="" loading="lazy" src="${esc(thumbUrl(PK, p.i, p.v))}"><i>${I("ok")}</i>${p.vd ? `<em class="num">${Math.floor(p.vd / 60)}:${String(Math.round(p.vd % 60)).padStart(2, "0")}</em>` : ""}</button>`).join("")}</div>
       <button type="button" class="ubtn" data-alm="pksave"${n ? "" : " disabled"}>${n ? "儲存挑選結果" : "至少留一張"}</button>`; },
     devs: () => `${DV.devs.length || DV.dev ? `<div class="almpkh"><b>${DV.dev ? `限 ${DV.dev} 台・已用 ${DV.devs.length} 台` : `${DV.devs.length} 台設備看過`}</b></div>` : ""}
       ${DV.devs.length ? `<div class="pklist">${DV.devs.map(d => `<div class="pkrow almdv">${almIcon(d)}<span><b>${esc(almDv(d)[0])}</b>${almDv(d)[1] ? `<small>${esc(almDv(d)[1])}</small>` : ""}<small>${d.lk ? `${almAgo(d.lk)}按了截圖，鎖住了` : `${almAgo(d.t)}・看了 ${d.c} 次`}</small></span>${d.lk ? `<button type="button" class="ubtn sm" data-almunlk="${esc(d.h)}">解除</button>` : ""}<button type="button" class="ubtn sm ghost bad" data-almkick="${esc(d.h)}">踢掉</button></div>`).join("")}</div>`
         : `<div class="tcard dlempty">${I("devices")}<b>還沒有人打開</b><small>把連結傳給朋友後，看過的設備會列在這裡</small></div>`}`
   };
-  const pkImg = p => `${p.q ? `<img class="lq" alt="" src="data:image/jpeg;base64,${p.q}">` : ""}<img alt="" loading="lazy" src="${esc(`${PK.base || base()}/a/${PK.code}/i/${p.i}/s?v=${p.v}&own=${encodeURIComponent(PK.own)}`)}"><i>${I("ok")}</i>`;
+  const pkImg = p => `${qurl(p.q) ? `<img class="lq" alt="" src="${qurl(p.q)}">` : ""}<img alt="" loading="lazy" src="${esc(thumbUrl(PK, p.i, p.v))}"><i>${I("ok")}</i>`;
   pane.pend = () => { const L = PK.pend, n = L.filter(p => p.sel).length, np = L.filter(p => p.sel && p.pend).length, who = [...new Set(L.map(p => p.u))];
     return `<div class="almpkh"><b>已選 <span class="num">${n}</span>／${L.length}</b><button type="button" class="ubtn sm ghost" data-alm="pdall">${n === L.length ? "全部不選" : "全選"}</button></div>
       <div class="almups">${who.map(w => { const G = L.filter(p => p.u === w), k = G.filter(p => p.sel).length;
         return `<div class="almwho"><div class="almpkh"><b>${esc(w)}<small class="num">${G.length}</small></b><button type="button" class="ubtn sm ghost" data-almw="${esc(w)}">${k === G.length ? "不選" : "選這個人全部"}</button></div>
         <div class="almpk">${G.map(p => `<button type="button" class="${p.sel ? "" : "off"}" data-almq="${p.i}" aria-pressed="${!!p.sel}">${pkImg(p)}${p.pend ? `<em class="ub">等你確認</em>` : ""}</button>`).join("")}</div></div>`; }).join("")}</div>
       <div class="almin almq">${L.some(p => p.pend) ? `<button type="button" class="ubtn" data-alm="okup"${np ? "" : " disabled"}>放上去</button>` : ""}<button type="button" class="ubtn ghost bad" data-alm="noup"${n ? "" : " disabled"}>${I("trash")}刪掉</button></div>`; };
-  pane.talk = () => { const im = (i, ver) => esc(`${TK.base || base()}/a/${TK.code}/i/${i}/s?v=${ver}&own=${encodeURIComponent(TK.own)}`);
+  pane.talk = () => { const im = (i, ver) => esc(thumbUrl(TK, i, ver));
     return `${TK.likes.length ? `<div class="almpkh"><b>最多愛心</b></div><div class="almlk">${TK.likes.map(l => `<span><img alt="" loading="lazy" src="${im(l.i, l.v)}"><em class="num">${I("heart")}${l.n}</em></span>`).join("")}</div>` : ""}
       <div class="almpkh"><b>${TK.c.length ? `${TK.c.length} 則留言` : "還沒有人留言"}</b></div>
       ${TK.c.length ? `<div class="pklist almtk">${TK.c.map(c => `<div class="pkrow">${c.gb ? `<span class="almgb">${I("chat")}</span>` : `<img alt="" loading="lazy" src="${im(c.i, c.v)}">`}<span><b>${esc(c.n)}<small>${almAgo(c.t)}</small></b><small>${esc(c.s)}</small></span><button type="button" class="ubtn sm ghost bad" data-almtk="${esc(c.i)}|${esc(c.id)}" aria-label="刪掉">${I("trash")}</button></div>`).join("")}</div>`
         : `<div class="tcard dlempty">${I("chat")}<b>還沒有人留言</b><small>朋友在相簿按讚或留一句話會出現在這裡</small></div>`}`; };
-  const draw = init => { paintHead(); const h = pane[view](); if (init) body.innerHTML = h; else swapHTML(body, h); };
+  const draw = init => { if (view === "one" && !curA()) view = "list"; paintHead(); const h = pane[view](); if (init) body.innerHTML = h; else swapHTML(body, h); };
   const share = async a => {
     const url = link(a);
     if (navigator.share && matchMedia("(pointer:coarse)").matches) { try { await navigator.share({title:a.name, url}); } catch (e) { /* 取消分享 */ } return; }
@@ -1613,10 +1619,20 @@ function albumModal(node, name){
   const side = (k, t) => { const s = v.querySelector(`[data-side="${k}"]`); if (s) s.textContent = t; };
   if (D && D.cloud) draw(true);
   mountLate(v);
-  run({action:"list"}).then(x => { if (!x || v._d) return; if (!x.cloud) { paintHead(); swapHTML(body, `<p class="ntx">這台沒有雲端硬碟</p>`); return; } if (view === "list") draw(); });
+  call({action:"list"}).then(x => {
+    if (!x || v._d) return;
+    if (x.list) { D = x; TOOLCACHE[ck] = x; }
+    if (!x.cloud) { paintHead(); swapHTML(body, `<p class="ntx">這台沒有雲端硬碟</p>`); return; }
+    if (view === "list") draw();
+  }).catch(e => { if (!v._d && !D) sayTo(msg, e.message); });
   return new Promise(res => {
     const done = () => { if (v._d) return; v._d = 1; v.classList.add("closing"); setTimeout(() => { v.remove(); res(); }, 360); };
     v._esc = done;
+    v.addEventListener("keydown", e => {
+      if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-almid]")) {
+        e.preventDefault(); cur = e.target.dataset.almid; view = "one"; tab = "basic"; draw();
+      }
+    });
     v.addEventListener("change", async e => {
       const t = e.target.closest("[data-almo]"); if (!t) return;
       if (view === "opts") { o[t.dataset.almo] = t.checked; return; }
@@ -1639,17 +1655,26 @@ function albumModal(node, name){
       }
       const sb = t.closest("[data-alms] button");
       if (sb) {
+        if (busy) return;
         const k = sb.parentNode.dataset.alms, val = +sb.dataset.v;
         if (k !== "secs" && sb.classList.contains("on")) return;
+        const prev = sb.parentNode.querySelector("button.on"), prevSide = (v.querySelector(`[data-side="${k}"]`) || {}).textContent || "";
+        const uq = k === "up" ? v.querySelector("[data-almuq]") : null, prevUq = uq ? !uq.hidden : false;
         slideSel(() => sb.parentNode.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === sb)));
         if (k === "dl") side("dl", dlSide(val));
-        if (k === "up") { side("up", upSide(val)); const uq = v.querySelector("[data-almuq]"); if (uq) reveal(uq, val > 0); }
+        if (k === "up") { side("up", upSide(val)); if (uq) reveal(uq, val > 0); }
         if (view === "opts") { o[k] = val; return; }
-        const x = await run({action:"edit", id:cur, [k]:val}); if (!x) return;
+        const x = await run({action:"edit", id:cur, [k]:val});
+        if (!x) {
+          slideSel(() => sb.parentNode.querySelectorAll("button").forEach(b0 => b0.classList.toggle("on", b0 === prev)));
+          if (k === "dl" || k === "up") side(k, prevSide);
+          if (uq) reveal(uq, prevUq);
+          return;
+        }
         const a = curA();
         if (k === "secs") { toast(val ? `從現在起 ${sb.textContent}` : "不會過期了"); if (a) { side("secs", almLeft(a)); const sp = head.querySelector(".thead-t p"); if (sp) txt(sp, meta(a)); } }
-        if (k === "dev") { toast(val ? `只給 ${val} 台設備看` : "幾台設備都能看"); if (a) side("dev", val ? `${a.ndev} 台在看` : "不限"); }
-        if (k === "dl") toast(["朋友不能下載了", "只能下載壓縮圖", "可以下載原圖"][val]);
+        if (k === "dev") { toast(val ? `只給 ${val} 台設備看` : "幾台設備都能看"); if (a) { side("dev", val ? `${a.ndev} 台在看` : "不限"); const ch = v.querySelector(".almchips"); if (ch) ch.innerHTML = chipsHTML(a); } }
+        if (k === "dl") { toast(["朋友不能下載了", "只能下載壓縮圖", "可以下載原圖"][val]); if (a) { const ch = v.querySelector(".almchips"); if (ch) ch.innerHTML = chipsHTML(a); } }
         if (k === "up") { toast(["朋友不能放照片了", "朋友放的要你確認", "朋友放的馬上出現"][val]); if (a && val === 2 && a.npend) { const nw = v.querySelector(".almnew"); if (nw) { nw.classList.remove("hot"); const sm = nw.querySelector("small"); if (sm) txt(sm, `共 ${a.nup} 個`); } } }
         if (k === "uq") toast(`朋友最多放 ${val} GB`);
         return;
@@ -1729,7 +1754,15 @@ function albumModal(node, name){
         view = PK.pend.length ? "pend" : "one"; return draw(); }
       if (act === "devs") { const x = await run({action:"devs", id:cur}); if (x) { DV = x; view = "devs"; draw(); } return; }
       if (act === "talk") { const x = await run({action:"talk", id:cur}); if (x) { TK = x; view = "talk"; draw(); } return; }
-      if (act === "pkall") { const all = PK.photos.every(p => !p.hid); PK.photos.forEach(p => { p.hid = all; }); return draw(); }
+      if (act === "pkall") {
+        const all = PK.photos.every(p => !p.hid);
+        PK.photos.forEach(p => { p.hid = all; });
+        v.querySelectorAll("[data-almp]").forEach(btn => { btn.classList.toggle("off", all); btn.setAttribute("aria-pressed", String(!all)); });
+        const n = all ? 0 : PK.photos.length, h = v.querySelector(".almpkh .num"); if (h) h.textContent = n;
+        const sv = v.querySelector('[data-alm="pksave"]'); if (sv) { sv.disabled = !n; sv.textContent = n ? "儲存挑選結果" : "至少留一張"; }
+        b.textContent = all ? "全選" : "全部不選";
+        return;
+      }
       if (act === "pksave") { if (await run({action:"edit", id:cur, hide:PK.photos.filter(p => p.hid).map(p => p.i)})) { toast("存好了"); view = "one"; draw(); } return; }
       if (act === "pw" || act === "nopw") {
         const pw = act === "pw" ? v.querySelector('[data-almk="pw"]').value : "";

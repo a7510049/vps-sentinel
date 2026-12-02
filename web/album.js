@@ -56,9 +56,9 @@ const P = {
 const I = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
 /* 安卓完全不用 HDR（使用者決定）：HDR 照片一律拿不帶增益圖的大圖（d／y）。Chrome 畫面上一出現增益圖，整頁就重畫、閃一下 */
 const SDRK = /Android/i.test(navigator.userAgent) ? {l:"d", x:"y"} : {};
-const src = (p, k) => `${BASE}/i/${p.i}/${p.hdr && SDRK[k] || k}?v=${p.v}`;
-const sdr = p => `${BASE}/i/${p.i}/${p.hdr ? "d" : "l"}?v=${p.v}`;   // 首頁封面、精選、照片牆一律用 SDR 大圖，點開大圖才進 HDR
-const qurl = q => q ? `data:image/${q.startsWith("UklGR") ? "webp" : "jpeg"};base64,${q}` : "";
+const src = (p, k) => `${BASE}/i/${encodeURIComponent(p.i)}/${p.hdr && SDRK[k] || k}?v=${encodeURIComponent(p.v ?? "")}`;
+const sdr = p => `${BASE}/i/${encodeURIComponent(p.i)}/${p.hdr ? "d" : "l"}?v=${encodeURIComponent(p.v ?? "")}`;   // 首頁封面、精選、照片牆一律用 SDR 大圖，點開大圖才進 HDR
+const qurl = q => typeof q === "string" && /^[A-Za-z0-9+/=]+$/.test(q) ? `data:image/${q.startsWith("UklGR") ? "webp" : "jpeg"};base64,${q}` : "";
 const ctx2d = (c, freq) => {
   try {
     const g = c.getContext("2d", freq ? {colorSpace:"display-p3", willReadFrequently:true} : {colorSpace:"display-p3"});
@@ -363,11 +363,12 @@ async function swOn(){                                       // 照片加密送�
 const swClear = () => { try { navigator.serviceWorker?.controller?.postMessage({type:"clear", code:CODE}); } catch (e) {} };
 let SWOK = false;
 async function boot(){
+  if (!/^[A-Za-z0-9]{10}$/.test(CODE)) return gate("off", "相簿連結不正確", "", "請確認分享網址是否完整");
   let r;
   SWOK = await swOn();                                       // 不能在背景解開的瀏覽器（例如 LINE 裡面的）跟主機說一聲，照舊給一般圖片
   try { r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store"}); }
-  catch (e) { return gate("off", "連不上，等一下再試"); }
-  if (r.status === 401) return askPw();
+  catch (e) { return gate("off", "連不上，等一下再試", `<button type="button" class="btn" data-retry>再試一次</button>`); }
+  if (r.status === 401) { swClear(); return askPw(); }
   if (r.status === 403) { swClear(); const x = await r.json().catch(() => ({}));
     if (x.lock) return gate("phone", "這台設備已被停用", "", "按了截圖，等主人解除");
     return gate("phone", x.ban ? "這台設備不能看這本相簿" : "名額已經滿了", "", x.ban ? "" : "這本相簿只給指定的設備看"); }
@@ -377,6 +378,7 @@ async function boot(){
   splStep();
   devInfo();
   ALL = D.photos || [];
+  ALL.forEach(p => { if (!(p.w > 0 && p.h > 0)) { p.w = 4; p.h = 3; } });
   if (!ALL.some(p => !p.u) && ALL.length) WHO = ALL[0].u;
   PH = pickW();
   document.title = D.name;
@@ -385,9 +387,13 @@ async function boot(){
   if (D.prep || (D.loc && ALL.some(p => p.g && !p.p)) || ALL.some(p => p.vr === -1)) setTimeout(refresh, D.prep ? 4000 : 6000);
 }
 /* ── 首次轉檔無感進度：頂端 2px 極細光線，僅在訪客滑到尚未載好的照片格時低調輕聲提示 ── */
+let PREPT = 0;
 function prepHint(){
   const pr = D && D.prep, h = $(".preph");
   if (!pr || pr[0] >= pr[1]) { if (h) { h.classList.add("off"); setTimeout(() => h.remove(), T.mid + 50); } return; }
+  const now = performance.now();
+  if (now - PREPT < 150) return;
+  PREPT = now;
   let seen = false;
   if (TAB === "photos") {
     for (const t of document.querySelectorAll(".wall .ph.wt")) {
@@ -479,12 +485,13 @@ async function refresh(){                                  // 地名、首次轉
     const wasPrep = !!D.prep;
     D.prep = d.prep || null;
     prepSync();
-    ALL.forEach(p => { const n = by[p.i]; if (!n) return; p.p = n.p;
+    ALL.forEach(p => { const n = by[p.i]; if (!n) return;
+      if (n.p !== p.p) { p.p = n.p; p._st = ""; }
       const gotQ = !p.q && n.q;
       if (gotQ) p.q = n.q;
       if (gotQ || (wasPrep && !D.prep)) { const el = TM.get(p.i); if (el) tileRevive(el, p); }
       if (n.vr !== p.vr || n.lv !== p.lv || n.gf !== p.gf) { p.vr = n.vr; p.lv = n.lv; p.gf = n.gf; const k = PH.indexOf(p); if (k >= 0) { badge(k); if (LB && LB.i === k) LB.chrome(); } } });
-    D.places = d.places;
+    D.places = d.places || [];
     const ch = $(".hsub [data-pl]");
     if (ch && D.places.length) ch.lastChild.textContent = D.places.slice(0, 3).join("・");
     else if (!ch && D.places.length) {
@@ -522,7 +529,8 @@ function askPw(){
       const r = await fetch(BASE + "/open", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({pw:inp.value})});
       const d = await r.json().catch(() => ({}));
       if (r.ok) {
-        f.animate([{opacity:1, transform:"none"}, {opacity:0, transform:"scale(.96)"}], {duration:T.fast, easing:EXIT, fill:"forwards"}).onfinish = boot;
+        if (!anim()) return boot();
+        f.animate([{opacity:1, transform:"none"}, {opacity:0, transform:"scale(.96)"}], {duration:T.fast, easing:EXIT, fill:"forwards"}).finished.then(boot, boot);
         return;
       }
       msg.textContent = d.message || "密碼不對";
@@ -572,28 +580,31 @@ let STKT = 0, STKBZ = 0;
 const stkTap = (i, el) => STK.has(i) && ZL < 2 && (!STKOPEN.has(i) || !!el.closest("[data-stk]"));   // 收著的整張點了攤開；攤開後點右上角收起
 const stkHid = i => STKOF.has(i) && STKOF.get(i) !== i && !STKOPEN.has(STKOF.get(i)) && ZL < 2;
 function stackToggle(c){                                    // 攤開／收起：照片從原本的位置滑到新位置（跟換大小一樣）
-  if (!STK.has(c) || STKBZ) return;
+  const members = STK.get(c);
+  if (!members || STKBZ) return;
   STKBZ = 1;
   const vis = wallRects(), h0 = new Map();
   document.querySelectorAll(".dh[data-k],.scn[data-k]").forEach(h => h0.set(h.dataset.k, h.getBoundingClientRect().top));
   const OUT = [".msec", ".foot"].map(q => $(q)).filter(Boolean), o0 = OUT.map(e => e.getBoundingClientRect().top);
   const open = !STKOPEN.has(c);
-  if (open && vis.has(c)) STK.get(c).forEach(i => { if (!vis.has(i)) vis.set(i, vis.get(c)); });   // 攤開：從那一疊長出來
+  if (open && vis.has(c)) members.forEach(i => { if (!vis.has(i)) vis.set(i, vis.get(c)); });   // 攤開：從那一疊長出來
   const go = () => {
-    STKBZ = 0;
-    if (open) STKOPEN.add(c); else STKOPEN.delete(c);
-    STK.get(c).forEach(i => badge(i));
-    layout(true);
-    if (!anim()) return;
-    flyTiles(vis, ZDUR * .8);
-    document.querySelectorAll(".dh[data-k]").forEach(h => { const y0 = h0.get(h.dataset.k), y1 = h.getBoundingClientRect().top; if (y0 != null && Math.abs(y0 - y1) > 1) h.animate([{transform:`translateY(${y0 - y1}px)`}, {transform:"none"}], {duration:ZDUR * .8, easing:DEC}); });
-    OUT.forEach((e, k) => { const d = o0[k] - e.getBoundingClientRect().top; if (Math.abs(d) > 1) e.animate([{transform:`translateY(${d}px)`}, {transform:"none"}], {duration:ZDUR * .8, easing:DEC}); });
+    try {
+      if (STK.get(c) !== members) return;
+      if (open) STKOPEN.add(c); else STKOPEN.delete(c);
+      members.forEach(i => badge(i));
+      layout(true);
+      if (!anim()) return;
+      flyTiles(vis, ZDUR * .8);
+      document.querySelectorAll(".dh[data-k]").forEach(h => { const y0 = h0.get(h.dataset.k), y1 = h.getBoundingClientRect().top; if (y0 != null && Math.abs(y0 - y1) > 1) h.animate([{transform:`translateY(${y0 - y1}px)`}, {transform:"none"}], {duration:ZDUR * .8, easing:DEC}); });
+      OUT.forEach((e, k) => { const d = o0[k] - e.getBoundingClientRect().top; if (Math.abs(d) > 1) e.animate([{transform:`translateY(${d}px)`}, {transform:"none"}], {duration:ZDUR * .8, easing:DEC}); });
+    } finally { STKBZ = 0; }
   };
-  if (!open && anim()) {                                      // 收起：攤開的那幾張先縮回第一張那裡
+  if (!open && anim() && TILES[c]) {                          // 收起：攤開的那幾張先縮回第一張那裡
     const r0 = TILES[c].getBoundingClientRect();
-    Promise.all(STK.get(c).filter(i => i !== c).map(i => { const t = TILES[i], r = t.getBoundingClientRect();
+    Promise.all(members.filter(i => i !== c && TILES[i]).map(i => { const t = TILES[i], r = t.getBoundingClientRect();
       return t.animate([{opacity:1, transform:"none"}, {opacity:0, transform:`translate(${r0.left - r.left}px,${r0.top - r.top}px) scale(.6)`}], {duration:T.mid, easing:EXIT, fill:"forwards"}).finished.catch(() => {}); }))
-      .then(() => { STK.get(c).forEach(i => TILES[i].getAnimations().forEach(a => a.cancel())); go(); });
+      .then(() => { members.forEach(i => TILES[i]?.getAnimations().forEach(a => a.cancel())); go(); }, () => { STKBZ = 0; });
   } else go();
 }
 /* 照片牆的大小：0 大格、1 一般、2 小方格、3 按月份的小方格（兩指捏、Ctrl＋滾輪、＋－鍵） */
@@ -621,8 +632,14 @@ function groupsOf(z){
   return tail([{k:"", list:PH.map((_, i) => i).filter(i => real(PH[i]))}]);
 }
 function sections(){
+  const w = $(".wall"); if (!w) return;
+  w.dataset.z = ZL;
+  if (!PH.length) {
+    GROUPS = [];
+    w.innerHTML = `<div class="empty">${I("photo")}<b>沒有符合條件的照片</b>${CITY || GEAR || KIND || SQ || HUE ? `<button type="button" class="chip" data-clrflt>清除篩選</button>` : ""}</div>`;
+    return;
+  }
   GROUPS = groupsOf(ZL);
-  const w = $(".wall"); w.dataset.z = ZL;
   w.innerHTML = GROUPS.map((g, gi) => `<section class="day" data-g="${gi}">${g.c != null ? `<div class="dh hue" data-k="${g.k}"><b>${hueDot(g.c)}${HUEN(g.c)}</b><span class="num">${g.list.length} 張</span></div>` : g.o ? `<div class="dh oth" data-k="o"><b>其他圖片</b><span>截圖、沒有拍攝資訊的<em class="dc num">${g.list.length} 張</em></span></div>` : g.k && g.d ? g.m
     ? `<div class="dh" data-k="m${g.k}"><b>${g.d.y}年${g.d.mo}月</b><span class="num">${g.list.length} 張</span></div>`
     : `<div class="dh" data-day="${g.k}" data-k="d${g.k}"><b>${fday(g.d, YR)}${wxTag(g.k)}</b>${((pl, sm) => `<span>${pl ? `${I("pin")}${esc(sm ? pl.split("・")[0] : pl)}` : ""}<em class="dc num">${g.list.length} 張</em></span>${sm ? `<i class="dsum">${sumWrap(sm)}</i>` : ""}`)(dayPlaces(g.k, g.list), daySum(g.k, g.list))}</div>` : ""}<div class="rows"></div></section>`).join("");
@@ -634,8 +651,9 @@ function wxIco(c){ return c <= 1 ? "wsun" : c <= 3 ? "wpart" : c <= 48 ? "wfog" 
 const WXN = {wsun:"晴", wpart:"多雲", wcld:"陰", wfog:"霧", wrain:"雨", wsnow:"雪", wstorm:"雷雨"};
 function wxTag(k){
   const w = D.wx && D.wx[k]; if (!w) return "";
-  const ic = wxIco(w[0]);
-  return `<i class="dwx ${ic}" title="${WXN[ic]}">${I(ic)}<span class="num">${w[1]}°<small>${w[2]}°</small></span></i>`;
+  const ic = wxIco(Number(w[0]) || 0), hi = Math.round(Number(w[1])), lo = Math.round(Number(w[2]));
+  if (!Number.isFinite(hi) || !Number.isFinite(lo)) return "";
+  return `<i class="dwx ${ic}" title="${WXN[ic]}">${I(ic)}<span class="num">${hi}°<small>${lo}°</small></span></i>`;
 }
 /* 每天的標題下面一行：這天從幾點拍到幾點（「☀ 早上 7:30 → 🌙 晚上 8:10」，白天太陽、晚上月亮） */
 function dayClock(list){
@@ -723,7 +741,7 @@ function daySum(k, list){
   const src = list ? list.map(i => PH[i]) : PH;
   const ps = src.filter(p => !p.x.dtf && p.p && (list || (pd(p.x.dt) || {}).k === k));
   if (ps.length < 3) return "";
-  const SG = ["早上", "中午", "下午", "晚上"], by = [{}, {}, {}, {}];
+  const SG = ["早上", "中午", "下午", "晚上"], by = [Object.create(null), Object.create(null), Object.create(null), Object.create(null)];
   ps.forEach(p => { const d = pd(p.x.dt); if (!d) return; const h = d.h, s = h < 5 ? 3 : h < 11 ? 0 : h < 14 ? 1 : h < 18 ? 2 : 3; by[s][p.p.n] = (by[s][p.p.n] || 0) + 1; });
   const parts = [];
   let last = "";
@@ -735,7 +753,7 @@ function daySum(k, list){
   return parts.length > 1 || (parts.length && km) ? [...parts, km].filter(Boolean).join("，") : "";
 }
 function dayPlaces(k, list){                                 // 這天的城市＋最常拍的地方，例如「阿雷佐・聖方濟各聖殿」
-  const c = {}, cc = {};
+  const c = Object.create(null), cc = Object.create(null);
   (list ? list.map(i => PH[i]) : PH).forEach(p => { if (!p.p) return; if (!list) { const d = pd(p.x.dt); if (!d || d.k !== k) return; } c[p.p.n] = (c[p.p.n] || 0) + 1; if (p.p.c) cc[p.p.c] = (cc[p.p.c] || 0) + 1; });
   const city = Object.keys(cc).sort((a, b) => cc[b] - cc[a])[0] || "";
   return [city, ...Object.keys(c).filter(n => n !== city).sort((a, b) => c[b] - c[a]).slice(0, city ? 1 : 2)].filter(Boolean).join("・");
@@ -811,9 +829,9 @@ function scenesOf(list){
   return sc.length > 1 ? sc : null;
 }
 function sceneHead(s, k){
-  const ps = s.list.map(i => PH[i]), p0 = ps.find(p => !p.x.dtf && pd(p.x.dt)), d = p0 && pd(p0.x.dt), pl = {};
+  const ps = s.list.map(i => PH[i]), p0 = ps.find(p => !p.x.dtf && pd(p.x.dt)), d = p0 && pd(p0.x.dt), pl = Object.create(null);
   ps.forEach(p => { if (p.p) pl[p.p.n] = (pl[p.p.n] || 0) + 1; });
-  const name = Object.keys(pl).sort((a, b) => pl[b] - pl[a])[0] || "", lt = {};
+  const name = Object.keys(pl).sort((a, b) => pl[b] - pl[a])[0] || "", lt = Object.create(null);
   ps.forEach(p => { const l = lightOf(p); if (l) lt[l] = (lt[l] || 0) + 1; });
   const lg = Object.keys(lt).sort((a, b) => lt[b] - lt[a])[0], gold = lg && lt[lg] * 2 >= ps.length ? lg : "";
   const n = ps.reduce((a, p, j) => a + (STK.has(s.list[j]) ? STK.get(s.list[j]).length : 1), 0);
@@ -828,7 +846,7 @@ let SQ = "";
 const COLS = [["紅", 0, "#e5484d"], ["橘", 28, "#f08a3c"], ["黃", 55, "#f2c94c"], ["綠", 120, "#46a758"], ["青", 180, "#30b5c4"], ["藍", 222, "#3e7bfa"], ["紫", 275, "#8e5cf7"], ["粉", 330, "#f076b8"]];
 const SYN = {晴天:"晴", 下雨:"雨", 雨天:"雨", 陰天:"陰", 雪景:"雪", 下雪:"雪", 夕陽:"日落", 黃昏:"日落", 晚霞:"日落", 朝陽:"日出", 夜晚:"夜景", 半夜:"深夜",
   橙:"橘", 粉紅:"粉", 黑白照:"黑白", 直式:"直", 直的:"直", 橫式:"橫", 橫的:"橫", 動圖:"gif", 喜歡:"愛心", 最愛:"愛心", 金色時刻:"黃金時刻", 魔幻時刻:"黃金時刻", 藍色時刻:"藍調時刻"};
-const sqTerms = q => q.toLowerCase().split(/[\s,，、]+/).filter(Boolean).map(t => SYN[t] || (t.length > 1 && /[色天]$/.test(t) && COLS.some(c => c[0] === t[0]) ? t[0] : t));
+const sqTerms = q => q.toLowerCase().split(/[\s,，、]+/).filter(Boolean).map(t => ownGet(SYN, t) || (t.length > 1 && /[色天]$/.test(t) && COLS.some(c => c[0] === t[0]) ? t[0] : t));
 let DAYN = null;
 /* 第幾天：日期照「一趟」分（隔超過 2 天就算另一趟），從那一趟的第一天算；那一趟只有一天就不寫（不小心混進一張兩年前的，不會變成第二天） */
 function dayNum(k){
@@ -898,7 +916,7 @@ function srchSugg(){                                         // 建議：這本�
     const terms = sqTerms(q);
     return base.reduce((n, p) => n + Number(sqHit(p, terms)), 0);
   };
-  const top = (f, n) => { const c = {}; base.forEach(p => { const v = f(p); if (v) c[v] = (c[v] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, n); };
+  const top = (f, n) => { const c = Object.create(null); base.forEach(p => { const v = f(p); if (v) c[v] = (c[v] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, n); };
   const add = (g, list) => { const l = list.map(x => Array.isArray(x) ? x : [x, cnt(x)]).filter(x => x[1] > 0 && x[1] < base.length); if (l.length) out.push([g, l]); };
   const cs = top(p => p.p && p.p.c, 8);
   add("地點", cs.length > 1 ? cs : top(p => p.p && p.p.n, 8));
@@ -912,15 +930,15 @@ function srchSugg(){                                         // 建議：這本�
 }
 const SQL = {hdr:"HDR", raw:"RAW", gif:"GIF"};
 function sqChip(q, n, dot){
-  const c = COLS.find(x => x[0] === q);
-  if (dot) return `<button class="chip dot" data-sq="${esc(q)}" aria-label="${esc(SQL[q] || q)}・${n} 張" title="${esc(SQL[q] || q)}・${n} 張">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : `<i class="cdot bw"></i>`}</button>`;   // 顏色那組只放圓點（學照片 App）
-  return `<button class="chip" data-sq="${esc(q)}">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : q === "黑白" ? `<i class="cdot bw"></i>` : ""}<span>${esc(SQL[q] || q)}</span><small class="num">${n}</small></button>`;
+  const c = COLS.find(x => x[0] === q), lb = ownGet(SQL, q) || q;
+  if (dot) return `<button class="chip dot" data-sq="${esc(q)}" aria-label="${esc(lb)}・${n} 張" title="${esc(lb)}・${n} 張">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : `<i class="cdot bw"></i>`}</button>`;   // 顏色那組只放圓點（學照片 App）
+  return `<button class="chip" data-sq="${esc(q)}">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : q === "黑白" ? `<i class="cdot bw"></i>` : ""}<span>${esc(lb)}</span><small class="num">${n}</small></button>`;
 }
 function srchOpen(trigger){
   if (SH) return;
   const bg = document.createElement("div");
   bg.className = "shbg top";
-  bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><div class="sh srh"><label class="sqf">${I("find")}<input type="search" enterkeyhint="search" placeholder="地點、日期、黃金時刻、晴天、紅色…" aria-label="搜尋照片" value="${esc(SQ)}"><button class="sqc" type="button" aria-label="清掉"${SQ ? "" : " hidden"}>${I("x")}</button></label>
+  bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><div class="sh srh" role="dialog" aria-modal="true" aria-label="搜尋照片"><label class="sqf">${I("find")}<input type="search" enterkeyhint="search" placeholder="地點、日期、黃金時刻、晴天、紅色…" aria-label="搜尋照片" value="${esc(SQ)}"><button class="sqc" type="button" aria-label="清掉"${SQ ? "" : " hidden"}>${I("x")}</button></label>
     <div class="sqr" hidden><div class="sqn num"></div><div class="sqt"></div></div><div class="sqs"></div></div>`;
   const inp = bg.querySelector("input"), sqs = bg.querySelector(".sqs"), sqr = bg.querySelector(".sqr"), clr = bg.querySelector(".sqc");
   let hits = [], shown = "", suggestions = "";
@@ -970,7 +988,7 @@ function srchOpen(trigger){
     if (trigger && trigger.isConnected) trigger.focus({preventScroll:true});
   }, bg};
   dockSync();
-  history.pushState({sh:1}, "");
+  histPush({sh:1});
   if (matchMedia("(pointer:fine)").matches) setTimeout(() => { if (bg.isConnected) inp.focus({preventScroll:true}); }, anim() ? T.fast : 0);  // 手機由訪客點欄位才叫出鍵盤
   setTimeout(() => afterSpl(() => {
     if (SH?.bg !== bg) return;
@@ -1299,6 +1317,9 @@ function heroReel(cover){
 function draw(){
   if (HEROSTOP) { HEROSTOP(); HEROSTOP = null; }
   if (FINIO) { FINIO.disconnect(); FINIO = null; }
+  const om = $(".map"); if (om) { if (om._ro) { om._ro.disconnect(); om._ro = null; } if (om._rio) { om._rio.disconnect(); om._rio = null; } }
+  const oms = $(".msec"); if (oms && oms._tro) { oms._tro.disconnect(); oms._tro = null; }
+  TM.clear();
   HAMB = "";
   const ds = PH.map(p => pd(p.x.dt)).filter(Boolean), real = PH.filter(p => !p.x.dtf).map(p => pd(p.x.dt)).filter(Boolean);
   const rd = real.length ? real : ds, a = rd[0], b = rd[rd.length - 1];
@@ -1383,7 +1404,8 @@ function dockSlide(nav, prev, next){
   nav.classList.add("sliding");
   const an = pill.animate([{transform:`translate3d(${x0}px,0,0) scaleX(${w0 / w1})`}, {transform:`translate3d(${x1}px,0,0) scaleX(1)`}],
     {duration:320, easing:"cubic-bezier(.22,1,.36,1)"});
-  an.onfinish = () => { if (tk !== DOCK_TK) return; nav.classList.remove("sliding"); pill.remove(); };
+  const fin = () => { if (tk !== DOCK_TK) return; nav.classList.remove("sliding"); pill.remove(); };
+  an.finished.then(fin, fin);
 }
 function tabSync(){
   const nav = $(".adock"); if (!nav) return;
@@ -1476,10 +1498,11 @@ async function hueSet(on){
 async function whoSet(w, keep){
   if (w === WHO && !keep) return;
   if (WHOBZ) return; WHOBZ = 1;
+  let parts = [];
   try {
     if (SEL.on) popBack();
     if (TAB !== "photos") tabSet("photos", true);
-    const parts = [".stats", ".hl", ".cityf", ".wall", ".gear", ".msec", ".smap", ".gbk"].map(q => $(q)).filter(Boolean);
+    parts = [".stats", ".hl", ".cityf", ".wall", ".gear", ".msec", ".smap", ".gbk"].map(q => $(q)).filter(Boolean);
     if (anim()) await Promise.all(parts.map(x => x.animate([{opacity:1}, {opacity:0, transform:"translateY(6px)"}], {duration:T.fast, easing:EXIT, fill:"forwards"}).finished.catch(() => {})));
     if (!keep || w !== WHO) { CITY = ""; GEAR = ""; SQ = ""; HUE = 0; KIND = ""; }
     WHO = w; PH = pickW(); citybar(); stackCalc();
@@ -1492,7 +1515,8 @@ async function whoSet(w, keep){
     const nav = $(".who"), top = nav && !nav.hidden ? nav.getBoundingClientRect().top + scrollY - 70 : 0;
     if (nav && scrollY > top) scrollTo({top, behavior:"auto"});
     parts.forEach(x => { x.getAnimations().forEach(a => a.cancel()); if (anim()) x.animate([{opacity:0, transform:"translateY(6px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}); });
-  } finally { WHOBZ = 0; }
+  } catch (e) { parts.forEach(x => x.getAnimations().forEach(a => a.cancel())); throw e; }
+  finally { WHOBZ = 0; }
 }
 /* 整頁顏色跟著封面照片：抓照片裡最多、最鮮豔的幾個色相，算成三個顏色（亮度、彩度固定，深淺模式都好讀） */
 function oklchOf(r, g, b){
@@ -1637,10 +1661,11 @@ function rxBadge(p){                                        // 愛心＋其他�
 let LW = 0;
 function layout(force){
   const wall = $(".wall"); if (!wall) return;
+  const rbox = wall.querySelector(".rows"); if (!rbox) return;
   SCR.rgc = null;
   const cs = getComputedStyle(document.documentElement), rh = (parseFloat(cs.getPropertyValue("--rh")) || 200) * ZMUL[ZL], gap = ZL >= 2 ? 2 : parseFloat(cs.getPropertyValue("--gap")) || 4;
-  const W = wall.querySelector(".rows").clientWidth;
-  if (!force && Math.abs(W - LW) < 1) return;
+  const W = rbox.clientWidth;
+  if (!W || (!force && Math.abs(W - LW) < 1)) return;
   LW = W;
   GROUPS.forEach((g, gi) => {
     const box = wall.querySelector(`[data-g="${gi}"] .rows`), rows = [];
@@ -1804,7 +1829,7 @@ function scrubLabel(y){                                      // 那個位置的�
   document.addEventListener("pointerdown", e => { const th = e.target.closest(".scrub.on .sth"); if (!th) return;
     e.preventDefault(); SCR.drag = false; SCR.rg = scrubRange(); SCR.drag = true; SCR.rows = null; SCR.y = null; clearTimeout(SCR.t);
     const sc = th.closest(".scrub"), r = sc.getBoundingClientRect(); SCR.top = r.top; SCR.h = SCR.th = r.height;
-    sc.classList.add("drag"); document.documentElement.classList.add("scrubbing"); th.setPointerCapture(e.pointerId);
+    sc.classList.add("drag"); document.documentElement.classList.add("scrubbing"); try { th.setPointerCapture(e.pointerId); } catch (er) {}
     sblSet(sc, scrubLabel(scrollY)); });
   document.addEventListener("pointermove", e => { if (SCR.drag) at(e); });
   const up = () => { if (!SCR.drag) return; if (SCR.raf) { cancelAnimationFrame(SCR.raf); go(); } SCR.drag = false; SCR.rg = null; const sc = $(".scrub"); if (sc) sc.classList.remove("drag"); document.documentElement.classList.remove("scrubbing"); scrubSync(); };
@@ -1817,7 +1842,7 @@ function scrubLabel(y){                                      // 那個位置的�
     raf = 0;
     if (!p0 || !p0.w.isConnected) return;
     const k = p0.k, d = k >= 1 ? 1 + (k - 1) * (ZL > 0 ? .9 : .25) : 1 - (1 - k) * (ZL < 3 ? .9 : .25);
-    p0.w.style.transformOrigin = `${p0.m[0]}px ${p0.m[1] + scrollY - p0.top}px`;
+    p0.w.style.transformOrigin = `${p0.m[0] + scrollX - p0.left}px ${p0.m[1] + scrollY - p0.top}px`;
     p0.w.style.transform = `scale3d(${Math.max(.6, Math.min(1.6, d)).toFixed(4)},${Math.max(.6, Math.min(1.6, d)).toFixed(4)},1)`;
   };
   const onPinchMove = e => {
@@ -1826,7 +1851,7 @@ function scrubLabel(y){                                      // 那個位置的�
     e.preventDefault();
     p0.k = dist(e.touches) / p0.d; p0.m = mid(e.touches);
     const go = p0.k > 1.22 && ZL > 0 ? -1 : p0.k < .82 && ZL < 3 ? 1 : 0;
-    if (go) { if (raf) { cancelAnimationFrame(raf); raf = 0; } zoomWall(ZL + go, p0.m[0], p0.m[1], wallRects()); p0.d = dist(e.touches); p0.k = 1; p0.top = p0.w.offsetTop; return; }   // 捏到就換，手指不用放開，可以一路捏下去
+    if (go) { if (raf) { cancelAnimationFrame(raf); raf = 0; } zoomWall(ZL + go, p0.m[0], p0.m[1], wallRects()); const wr = p0.w.getBoundingClientRect(); p0.d = Math.max(1, dist(e.touches)); p0.k = 1; p0.top = wr.top + scrollY; p0.left = wr.left + scrollX; return; }   // 捏到就換，手指不用放開，可以一路捏下去
     if (!raf) raf = requestAnimationFrame(live);
   };
   const setPM = on => {
@@ -1836,7 +1861,7 @@ function scrubLabel(y){                                      // 那個位置的�
   };
   document.addEventListener("touchstart", e => {
     if (e.touches.length >= 2) setPM(true);
-    if (e.touches.length === 2 && !LB && !SS && e.target.closest(".wall")) { const w = $(".wall"); p0 = {d:dist(e.touches), m:mid(e.touches), k:1, w, top:w.offsetTop}; }
+    if (e.touches.length === 2 && !LB && !SS && e.target.closest(".wall")) { const w = $(".wall"), wr = w.getBoundingClientRect(); p0 = {d:Math.max(1, dist(e.touches)), m:mid(e.touches), k:1, w, top:wr.top + scrollY, left:wr.left + scrollX}; }
   }, {passive:true});
   const end = e => {
     if (!e || e.touches.length < 2) setPM(false);
@@ -1848,9 +1873,9 @@ function scrubLabel(y){                                      // 那個位置的�
     if (anim()) w.animate([{transform:was}, {transform:"scale3d(1,1,1)"}], {duration:T.mid, easing:DEC});
   };
   document.addEventListener("touchend", end, {passive:true}); document.addEventListener("touchcancel", end, {passive:true});
-  /* iPhone 的 Safari 會跟著整頁放大（照片牆、看大圖都是自己縮放），用原生 gesture 事件擋掉，不掛常駐 touchmove 拖慢單指捲動 */
+  /* iPhone 的 Safari 會跟著整頁放大（照片牆、看大圖都是自己縮放），只在縮放區域擋掉原生 gesture，其他文字區照樣可無障礙縮放 */
   if (IOS) {
-    ["gesturestart", "gesturechange", "gestureend"].forEach(t => document.addEventListener(t, e => e.preventDefault(), {passive:false}));
+    ["gesturestart", "gesturechange", "gestureend"].forEach(t => document.addEventListener(t, e => { if (e.target && e.target.closest && e.target.closest(".wall,.lb,.cmpv")) e.preventDefault(); }, {passive:false}));
   }
   let wt = 0;
   addEventListener("wheel", e => {                           // 觸控板捏、Ctrl＋滾輪
@@ -1859,7 +1884,7 @@ function scrubLabel(y){                                      // 那個位置的�
     if (performance.now() - wt < 450 || Math.abs(e.deltaY) < 2) return;
     wt = performance.now(); zoomWall(ZL + (e.deltaY > 0 ? 1 : -1), e.clientX, e.clientY);
   }, {passive:false});
-  addEventListener("keydown", e => { if (LB || SS || e.target.closest("input")) return;
+  addEventListener("keydown", e => { if (LB || SS || SH || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest("input,textarea,[contenteditable]"))) return;
     if (e.key === "+" || e.key === "=") zoomWall(ZL - 1, innerWidth / 2, innerHeight / 2); else if (e.key === "-") zoomWall(ZL + 1, innerWidth / 2, innerHeight / 2); });
 })();
 addEventListener("contextmenu", e => { if (!(e.target.closest && e.target.closest("input,textarea,[contenteditable]"))) e.preventDefault(); });   // 整頁都不跳長按選單（精選、城市卡片、回憶…的照片都算）
@@ -1883,10 +1908,12 @@ function snapHit(){                                          // 主人開了「�
   SNAPD = 1;
   fetch(BASE + "/snap", {method:"POST", credentials:"same-origin"}).then(r => r.json()).then(j => { if (j.lock) { swClear(); location.reload(); } else SNAPD = 0; }).catch(() => { SNAPD = 0; });
 }
-const SNAPK = e => e.key === "PrintScreen" || (e.metaKey && e.shiftKey && /^(Digit[345]|KeyS)$/.test(e.code));
-addEventListener("keydown", e => {                            // PrintScreen、Mac 的 ⌘⇧3／4／5、Windows 的 Win+Shift+S：按下 ⌘／Win＋Shift 就先糊
-  if (SNAPK(e)) snapHit();
-  if (e.key === "PrintScreen" || (e.metaKey && e.shiftKey)) return shy(true, 6000);
+const MACOS = /Macintosh/i.test(navigator.userAgent);
+const SNAPK = e => e.key === "PrintScreen" || (e.metaKey && e.shiftKey && (MACOS ? /^Digit[345]$/.test(e.code) : e.code === "KeyS"));
+addEventListener("keydown", e => {                            // PrintScreen、Mac 的 ⌘⇧3／4／5、Windows 的 Win+Shift+S：依系統比對截圖鍵，避免 Mac 另存新檔誤鎖
+  const inEd = !!(e.target && e.target.closest && e.target.closest("input,textarea,[contenteditable]"));
+  if (SNAPK(e)) { snapHit(); return shy(true, 6000); }
+  if (e.key === "PrintScreen" || (e.metaKey && e.shiftKey && !inEd)) return shy(true, 6000);
   if (!["Meta", "Shift", "OS"].includes(e.key) && document.documentElement.classList.contains("shy") && document.hasFocus()) shy(false);
 }, true);
 addEventListener("keyup", e => { if (e.key === "PrintScreen") { snapHit(); shy(true, 6000); } }, true);
@@ -1911,6 +1938,8 @@ addEventListener("dragstart", e => { if (e.target.tagName === "IMG") e.preventDe
   document.addEventListener("pointercancel", () => { if (pt) clearTimeout(pt.lp); pt = null; }, true);
 }
 document.addEventListener("click", e => {
+  if (e.target.closest("[data-retry]")) return boot();
+  if (e.target.closest("[data-clrflt]")) { CITY = ""; GEAR = ""; KIND = ""; SQ = ""; HUE = 0; return whoSet(WHO, true); }
   const t = e.target.closest(".ph");
   if (t && SEL.on) { if (!e.detail) selFlip(+t.dataset.i); return; }   // 鍵盤按的才在這裡切換（手指、滑鼠在 pointerup）
   if (t && performance.now() - STKT < 600) return;
@@ -2000,11 +2029,12 @@ function cityCards(cs){
   flagFix(box);
 }
 function citySet(k){
-  if (k === CITY) return;
+  if (k === CITY || WHOBZ) return;
   CITY = k;
   whoSet(WHO, true).then(() => { const w = $(".cityf"); if (w && !w.hidden) scrollTo({top:w.getBoundingClientRect().top + scrollY - 70, behavior:anim() ? "smooth" : "auto"}); });
 }
 function gearSet(k, keep){
+  if (WHOBZ) return;
   if (k === GEAR) { if (keep) return; k = ""; }
   GEAR = k;
   whoSet(WHO, true).then(() => { const w = $(".cityf"); if (w && !w.hidden) scrollTo({top:w.getBoundingClientRect().top + scrollY - 70, behavior:anim() ? "smooth" : "auto"}); });
@@ -2238,13 +2268,19 @@ function tmac(el, pts, r, path, len){
     });
     if (curD !== onDay) { if (onDay >= 0) segs[onDay].classList.remove("on"); if (curD >= 0) segs[curD].classList.add("on"); onDay = curD; }
   }
+  const labWC = new Map();
+  let labKey = "", labRaf = 0;
   function label(idx){
     const p = PH[pts[idx].i], d = p.x.dtf ? null : pd(p.x.dt);
-    lab.querySelector("b").textContent = d ? `${dayNum(d.k) ? `第 ${dayNum(d.k)} 天・` : ""}${ftod(p, d)}` : "";
-    lab.querySelector("span").textContent = p.p ? p.p.n : "";
-    labW = lab.offsetWidth;
+    const t1 = d ? `${dayNum(d.k) ? `第 ${dayNum(d.k)} 天・` : ""}${ftod(p, d)}` : "", t2 = p.p ? p.p.n : "", key = t1 + "|" + t2;
+    if (key === labKey) return;
+    labKey = key;
+    lab.querySelector("b").textContent = t1;
+    lab.querySelector("span").textContent = t2;
+    if (labWC.has(key)) { labW = labWC.get(key); return; }
+    if (!labRaf) labRaf = requestAnimationFrame(() => { labRaf = 0; if (!lab.isConnected) return; labW = lab.offsetWidth; labWC.set(labKey, labW); seat(at); });
   }
-  const fitW = () => { barW = bar.clientWidth; trkL = trk.offsetLeft; trkW = trk.clientWidth; labW = lab.offsetWidth; trk.style.setProperty("--bw", `${trkW}px`); };
+  const fitW = () => { barW = bar.clientWidth; trkL = trk.offsetLeft; trkW = trk.clientWidth; labWC.clear(); labW = lab.offsetWidth; trk.style.setProperty("--bw", `${trkW}px`); };
   fitW(); if (window.ResizeObserver) (sec._tro = new ResizeObserver(() => { fitW(); seat(at); })).observe(bar);
   const bub = el.querySelector(".tmb"), ims = bub.querySelectorAll("img");
   let at = n - 1, shown = -1, run = 0, flip = 0, dragId = null, trkR = null, dragK = null, dragRaf = 0;
@@ -2334,6 +2370,7 @@ function openLb(i, from){
   el.className = "lb";
   const STRIP = matchMedia("(pointer:fine) and (min-width:900px)").matches && PH.length > 1;
   el.className = (STRIP ? "lb strip" : "lb") + (NG ? " ng" : "") + (AFON ? " afon" : "") + (ZEB ? " zbon" : "");
+  el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "檢視照片");
   el.innerHTML = `<div class="bg"></div><div class="stage"><div class="track"></div></div>
     <div class="lbt"><button class="rb" data-x aria-label="關閉">${I("x")}</button><div class="ttl"><b></b><small class="num"></small></div><button class="rb lvb" data-lv aria-label="原況">${I("live")}</button><button class="rb" data-more aria-label="更多" aria-expanded="false">${I("more")}</button>
       <div class="lbm" role="menu"><button role="menuitem" data-ssi>${I("play")}<span>從這張開始播放</span></button><button role="menuitem" data-cmpb hidden>${I("cmp")}<span>跟同一疊的比較</span></button>${D.dl ? `<a role="menuitem" data-dl download>${I("dl")}<span>${D.dl > 1 ? "下載原圖" : "下載"}</span></a>` : ""}<button role="menuitem" class="bad" data-del hidden>${I("trash")}<span>刪掉</span></button></div></div>
@@ -2365,14 +2402,16 @@ function openLb(i, from){
     if (r && (t < r.t || t + fh > h - r.b) && h - r.t - r.b > h * .55) { const k2 = Math.min(w / p.w, (h - r.t - r.b) / p.h); fw = p.w * k2; fh = p.h * k2; t = r.t + (h - r.t - r.b - fh) / 2; }
     return {l:(w - fw) / 2, t, w:fw, h:fh}; }
   const box0 = () => { const z = cur(); return {l:z.offsetLeft, t:z.offsetTop, w:z.offsetWidth, h:z.offsetHeight}; };   // 這張現在真正的位置（手勢、關掉用這個，不重算）
+  const freeVids = root => root.querySelectorAll("video").forEach(v => { v.pause(); v.removeAttribute("src"); v.load(); });
   function fill(s, idx){
     s.dataset.i = idx;
     const zw = s.firstChild, p = PH[idx];
     zw.style.transform = "";
-    if (!p) { zw.innerHTML = ""; return; }
+    if (!p) { freeVids(zw); zw.innerHTML = ""; zw.dataset.i = ""; return; }
     const f = fit(p);
     Object.assign(zw.style, {left:f.l + "px", top:f.t + "px", width:f.w + "px", height:f.h + "px"});
     if (zw.dataset.i === String(idx)) return;
+    freeVids(zw);
     zw.dataset.i = idx;
     if (p.broken) { zw.innerHTML = `<div class="nope">${I("off")}</div>`; return; }
     zw.innerHTML = `<img class="s1" alt="" draggable="false" src="${p.q ? qurl(p.q) : src(p, "s")}"><img class="s1 s1b" alt="" draggable="false" src="${src(p, "s")}"><img class="s2" alt="" draggable="false" decoding="async" data-src="${src(p, "l")}">`
@@ -2727,7 +2766,7 @@ function openLb(i, from){
     };
     Promise.all(wait).then(start); setTimeout(start, 350);      // 解碼太久也不等超過 0.35 秒
   } else { S.hold = 0; reveal(); goneSet(); bigQ(); bg.style.opacity = 1; el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; }); }
-  if (POPSKIP) S.push = 1; else history.pushState({lb:1}, "");   // 上一張的返回還沒處理完：等它處理完再記
+  histPush({lb:1});   // 上一張的返回還沒處理完：等它處理完再記
 
   function go(d, vx){
     finish();                                                  // 上一張還在滑：先收好再算下一張（不然連按會白按一次）
@@ -2744,7 +2783,8 @@ function openLb(i, from){
     S.busy = () => { a.cancel(); S.busy = null;
       if (d > 0) sl = [sl[1], sl[2], sl[0]]; else sl = [sl[2], sl[0], sl[1]];
       S.i = n; track.style.transform = ""; fill(sl[d > 0 ? 2 : 0], n + d); place(); chrome(); if (ZEB) zbMake(); bigQ(); };   // 過曝／死黑開著：換到的這張也標出來
-    a.onfinish = () => S.busy && S.busy();
+    const done = () => S.busy && S.busy();
+    a.finished.then(done, done);
   }
   const finish = () => S.busy && S.busy();
   function curX(){ const m = /translate(?:3d|X)\((-?[\d.]+)px/.exec(track.style.transform); return m ? +m[1] : 0; }
@@ -2755,6 +2795,7 @@ function openLb(i, from){
   }
   function close(flick){
     if (S.closing) return; S.closing = 1; clearInterval(vAmbT); vAmbT = 0;
+    if (RXP) RXP.close();
     clearTimeout(S.bqT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.palT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(tapT);
     if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; }
     if (S.pre) { S.pre = 0; el.style.visibility = ""; }
@@ -2990,13 +3031,13 @@ function openLb(i, from){
   const L = box0;
   stage.addEventListener("pointerdown", e => {
     if (S.closing) return;
-    stage.setPointerCapture(e.pointerId);
+    try { stage.setPointerCapture(e.pointerId); } catch (er) {}
     ptr.set(e.pointerId, {x:e.clientX, y:e.clientY});
     clearTimeout(S.lvT);
     const f = L(), sw = W(), sh = H();
     if (ptr.size === 1) { finish(); g = {type:null, x0:e.clientX, y0:e.clientY, t0:performance.now(), lx:e.clientX, ly:e.clientY, lt:performance.now(), vx:0, vy:0, z0:{...S.z}, f, sw, sh};
       if (PH[S.i].lv && !PH[S.i].gf && S.z.s < 1.02) { const gg = g; S.lvT = setTimeout(() => { if (g === gg && !g.type) { g.type = "live"; live(); } }, 260); } }
-    else if (ptr.size === 2) { if (g && g.type === "live") liveOff(); const [a, b] = [...ptr.values()]; g = {type:"pinch", d0:Math.hypot(a.x - b.x, a.y - b.y), m0:{x:(a.x + b.x) / 2, y:(a.y + b.y) / 2}, z0:{...S.z}, sr:stage.getBoundingClientRect(), f, sw, sh}; }
+    else if (ptr.size === 2) { if (g && g.type === "live") liveOff(); const [a, b] = [...ptr.values()]; g = {type:"pinch", d0:Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), m0:{x:(a.x + b.x) / 2, y:(a.y + b.y) / 2}, z0:{...S.z}, sr:stage.getBoundingClientRect(), f, sw, sh}; }
   });
   stage.addEventListener("pointermove", e => {
     if (!ptr.has(e.pointerId) || !g) return;
@@ -3176,6 +3217,9 @@ function openLb(i, from){
     const gb = e.target.closest("[data-gear]");                // 點相機、鏡頭：關掉大圖，照片牆只看那台拍的
     if (gb) { lbBack(S); setTimeout(() => gearSet(gb.dataset.gear, true), anim() ? T.mid + 60 : 0); return; }
   });
+  inf.addEventListener("keydown", e => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-af]")) { e.preventDefault(); afSet(!AFON); }
+  });
   cmp.addEventListener("click", e => {
     const f = $(".cform", cmp);
     const rp = e.target.closest("[data-crep]");                // 回覆：輸入框上面寫「回覆 某某」
@@ -3201,7 +3245,8 @@ function openLb(i, from){
   function cmList(nw){                                       // 只換留言那幾則，輸入框不動
     const l = cmp.querySelector(".cml"); if (!l) return;
     l.innerHTML = talkList(PH[S.i]);
-    const n = nw && l.querySelector(`.cmt[data-cid="${nw}"]`);
+    const escId = nw ? (window.CSS && CSS.escape ? CSS.escape(String(nw)) : String(nw).replace(/["\\]/g, "\\$&")) : "";
+    const n = escId && l.querySelector(`.cmt[data-cid="${escId}"]`);
     if (n) { l.scrollTo({top:l.scrollHeight, behavior:anim() ? "smooth" : "auto"}); if (anim()) n.animate([{opacity:0, transform:"translateY(8px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}); }
     else if (anim() && !l.querySelector(".cmt")) l.firstChild.animate([{opacity:0}, {opacity:1}], {duration:T.mid, easing:EASE});
   }
@@ -3279,7 +3324,7 @@ function openLb(i, from){
     });
   });
   S.key = e => {
-    if (e.target.closest && e.target.closest("input,textarea")) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest("input,textarea,[contenteditable]"))) return;
     if (e.key === " " && isVid(PH[S.i])) { e.preventDefault(); return vToggle(); }
     if (e.key === "g" || e.key === "G") return ngSet(!NG);
     if ((e.key === "f" || e.key === "F") && PH[S.i] && (PH[S.i].x.afp || PH[S.i].x.fcs)) return afSet(!AFON);
@@ -3291,13 +3336,18 @@ function openLb(i, from){
     else if (e.key === "i" || e.key === "I") setInfo(S.info !== "info");
   };
 }
-addEventListener("keydown", e => { if (SH) return e.key === "Escape" && popBack();
-  if (SS) SS.key(e); else if (LB) LB.key(e); else if (SEL.on && e.key === "Escape") popBack(); });
+addEventListener("keydown", e => {
+  if (e.key === "Escape" && $(".kmenu")) return kmenuOff();
+  if (SH) return e.key === "Escape" && popBack();
+  if (SS) SS.key(e); else if (LB) LB.key(e); else if (SEL.on && e.key === "Escape") popBack();
+});
 /* 自己關大圖（×、往下滑、Esc）時馬上開始收，不等瀏覽器的返回（iPhone 上要等一下，這段時間點別張會沒反應） */
 let POPSKIP = 0;
+const POPQ = [];
+function histPush(st){ if (POPSKIP) POPQ.push(st); else history.pushState(st, ""); }
 function lbBack(o, f){ if (o.closing) return; o.close(f); POPSKIP++; history.back(); }
 addEventListener("popstate", () => {
-  if (POPSKIP) { POPSKIP--; if (LB && LB.push) { LB.push = 0; history.pushState({lb:1}, ""); } return; }
+  if (POPSKIP) { POPSKIP--; if (!POPSKIP && POPQ.length) { while (POPQ.length) history.pushState(POPQ.shift(), ""); } return; }
   if (SH) SH.close(); else if (SS) SS.close(); else if (LB) LB.close(); else if (SEL.on) selOff(); });
 
 /* ── 愛心、留言 ── */
@@ -3308,6 +3358,7 @@ async function talk(i, body){
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { toast(d.message || "沒有送出去，等一下再試"); return false; }
     Object.assign(p, {lk:d.lk, me:d.me, cm:d.cm, rx:d.rx || {}, mr:d.mr || "", lkn:d.lkn || []});
+    p._st = "";
     const k = PH.indexOf(p);
     if (k >= 0) badge(k);
     return true;
@@ -3321,7 +3372,7 @@ function like(i, btn, after){
     const sv = btn.querySelector("svg"), bq = btn.getBoundingClientRect(), sq = sv.getBoundingClientRect();   // 圈圈的中心對準愛心（按鈕有沒有數字都一樣）
     btn.insertAdjacentHTML("beforeend", `<i class="burst" style="left:${(sq.left + sq.width / 2 - bq.left - btn.clientLeft).toFixed(1)}px;top:${(sq.top + sq.height / 2 - bq.top - btn.clientTop).toFixed(1)}px"></i>`); setTimeout(() => { const b = btn.querySelector(".burst"); if (b) b.remove(); }, T.slow + 100);
   }
-  talk(i, {like:on}).then(ok => { if (!ok) { p.me = !on; p.lk = Math.max(0, p.lk + (on ? -1 : 1)); } after(); });
+  talk(i, {like:on}).then(ok => { if (!ok) { p.me = !on; p.lk = Math.max(0, p.lk + (on ? -1 : 1)); const k = PH.indexOf(p); if (k >= 0) badge(k); } after(); });
 }
 /* 愛心以外的表情：一支手機一個，再按一次同一個就拿掉（跟主機的 ALB_RX 一樣） */
 const RXS = ["😂", "😮", "👍", "🥹"];
@@ -3409,9 +3460,19 @@ document.addEventListener("click", e => {
   gbPost({del:b.dataset.gbdel}).then(ok => { if (!ok) return;
     if (c && anim()) c.animate([{opacity:1}, {opacity:0, transform:"scale(.96)"}], {duration:T.fast, easing:EXIT, fill:"forwards"}).finished.then(() => gbook(), () => gbook()); else gbook(); });
 });
-function talkOrder(cs){                                        // 回覆排在那一則下面（那一則被刪了就照時間放）
-  const ids = new Set(cs.map(c => c.id)), top = cs.filter(c => !c.r || !ids.has(c.r)), out = [];
-  top.forEach(c => { out.push(c); cs.forEach(x => { if (x.r === c.id) out.push(x); }); });
+function talkOrder(cs){                                        // 回覆排在那一則（或最上層原留言）下面，不會因為回覆的回覆被吃掉
+  const by = new Map(cs.map(c => [c.id, c])), kids = new Map(), top = [], out = [];
+  const rootOf = c => {
+    let cur = c, seen = new Set([c.id]);
+    while (cur.r && by.has(cur.r) && !seen.has(cur.r)) { cur = by.get(cur.r); seen.add(cur.id); }
+    return cur.id;
+  };
+  cs.forEach(c => {
+    const rid = rootOf(c);
+    if (rid === c.id) top.push(c);
+    else { if (!kids.has(rid)) kids.set(rid, []); kids.get(rid).push(c); }
+  });
+  top.forEach(c => { out.push(c); (kids.get(c.id) || []).forEach(x => out.push(x)); });
   return out;
 }
 const talkHead = p => `<b>留言</b>${p.lk ? `<span class="num lkw">${I("heart")}${lkWho(p)}</span>` : ""}${Object.entries(p.rx || {}).filter(r => r[1] > 0).map(([e, n]) => `<span class="num"><i class="rxe">${esc(e)}</i>${n}</span>`).join("")}`;
@@ -3425,7 +3486,7 @@ function talkHTML(p){
     <form class="cform"><div class="cre" hidden><span></span><button type="button" data-crex aria-label="不回覆了">${I("x")}</button></div>${nm ? "" : `<input class="cin nm" name="n" maxlength="20" placeholder="你的名字" autocomplete="nickname">`}<div class="crow"><input class="cin" name="s" maxlength="300" placeholder="說點什麼…" autocomplete="off"><button class="csend" aria-label="送出">${I("send")}</button></div></form></div>`;
 }
 /* ═════════ 選幾張一起下載 ═════════ */
-const SEL = {on:false, s:new Set()};
+const SEL = {on:false, s:new Set(), tm:0};
 const ALBMAX = 500;
 function popBack(){ POPSKIP++; if (SH) SH.close(); else if (SEL.on) selOff(); history.back(); }
 function selOn(i){
@@ -3434,11 +3495,12 @@ function selOn(i){
   document.documentElement.classList.add("selm");
   if (i != null) { selFlip(i); if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) {} }
   else selBar();
-  history.pushState({sel:1}, "");
+  histPush({sel:1});
 }
 function selOff(){
   if (!SEL.on) return;
   SEL.on = false;
+  clearTimeout(SEL.tm); SEL.tm = 0;
   selClear();
   document.documentElement.classList.remove("selm");
   selBar();
@@ -3479,13 +3541,20 @@ function selBar(){
       const db = e.target.closest("[data-seldl]");
       if (db && SEL.s.size && !db.classList.contains("busy")) {
         const a = document.createElement("a"), tk = Math.random().toString(36).slice(2, 10).padEnd(8, "0"), n = SEL.s.size;
-        a.href = (n >= PH.length && !ALL.some(p => p.u) ? `${BASE}/zip?` : `${BASE}/zip?ids=${[...SEL.s].sort((x, y) => x - y).map(k => PH[k].i).join(",")}&`) + "t=" + tk; a.download = "";   // 全選：整本一起打包
+        const full = n >= ALL.length && PH.length === ALL.length && !ALL.some(p => p.u) && !CITY && !GEAR && !KIND && !SQ && !WHO;
+        a.href = (full ? `${BASE}/zip?` : `${BASE}/zip?ids=${[...SEL.s].sort((x, y) => x - y).map(k => PH[k].i).join(",")}&`) + "t=" + tk; a.download = "";   // 未篩選且全選才整本打包
         document.body.appendChild(a); a.click(); a.remove();
         /* 準備中：主機開始送檔案時會留一個記號（cookie vsadl），看到了才收起來；最多等 30 秒 */
         const was = db.innerHTML, t0 = Date.now(); db.classList.add("busy"); db.innerHTML = `<i class="spin"></i><span>準備中</span>`;
-        const chk = () => { if (!document.cookie.includes("vsadl=" + tk) && Date.now() - t0 < 30000) return setTimeout(chk, 250);
-          db.classList.remove("busy"); db.innerHTML = was; toast(`開始下載 ${n} 個`); popBack(); };
-        setTimeout(chk, 250);
+        clearTimeout(SEL.tm);
+        const chk = () => {
+          const ok = document.cookie.includes("vsadl=" + tk);
+          if (!ok && Date.now() - t0 < 30000) { SEL.tm = setTimeout(chk, 250); return; }
+          SEL.tm = 0; db.classList.remove("busy"); db.innerHTML = was;
+          if (ok) { toast(`開始下載 ${n} 個`); if (SEL.on) popBack(); }
+          else toast("打包逾時或下載未開始，請再試一次");
+        };
+        SEL.tm = setTimeout(chk, 250);
       }
     });
     void b.offsetWidth;
@@ -3505,13 +3574,13 @@ function placeSheet(ids){                                     // 地圖上一顆
   const p0 = PH[ids[0]], d0 = pd(p0.x.dt), d1 = pd(PH[ids[ids.length - 1]].x.dt);
   const bg = document.createElement("div");
   bg.className = "shbg";
-  bg.innerHTML = `<div class="sh shp"><div class="shh"><b>${esc(p0.p ? p0.p.n : "這裡")}</b><span class="num">${ids.length} 張${d0 && d1 ? `・${esc(frange(d0, d1))}` : ""}</span></div>
+  bg.innerHTML = `<div class="sh shp" role="dialog" aria-modal="true"><div class="shh"><b>${esc(p0.p ? p0.p.n : "這裡")}</b><span class="num">${ids.length} 張${d0 && d1 ? `・${esc(frange(d0, d1))}` : ""}</span></div>
     <div class="shg">${ids.map((k, n) => `<button data-shi="${k}" style="--i:${Math.min(n, 12)}"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}">${isVid(PH[k]) ? `<i>${I("play")}</i>` : ""}</button>`).join("")}</div></div>`;
   document.body.appendChild(bg);
   void bg.offsetWidth; bg.classList.add("on");
   SH = {close(){ if (SH && SH.bg === bg) { SH = null; dockSync(); } bg.classList.remove("on"); bg.style.pointerEvents = "none"; setTimeout(() => bg.remove(), T.mid + 50); }, bg};
   dockSync();
-  history.pushState({sh:1}, "");
+  histPush({sh:1});
   bg.addEventListener("click", e => {
     if (e.target === bg) return popBack();
     const b = e.target.closest("[data-shi]"); if (!b) return;
@@ -3522,7 +3591,7 @@ function nameSheet(then){                                    // 第一次放照�
   if (SH) return;
   const bg = document.createElement("div");
   bg.className = "shbg";
-  bg.innerHTML = `<form class="sh"><div class="ic">${I("up")}</div><h3>你的名字</h3><p>照片上會寫是你放的</p><input class="field" name="n" maxlength="20" autocomplete="nickname" aria-label="你的名字" required><button class="btn">好</button></form>`;
+  bg.innerHTML = `<form class="sh" role="dialog" aria-modal="true"><div class="ic">${I("up")}</div><h3>你的名字</h3><p>照片上會寫是你放的</p><input class="field" name="n" maxlength="20" autocomplete="nickname" aria-label="你的名字" required><button class="btn">好</button></form>`;
   document.body.appendChild(bg);
   const f = bg.querySelector("form"), inp = f.querySelector("input");
   inp.value = store.get(NMK);
@@ -3530,7 +3599,7 @@ function nameSheet(then){                                    // 第一次放照�
   setTimeout(() => inp.focus(), T.fast);
   SH = {close(){ if (SH && SH.bg === bg) { SH = null; dockSync(); } bg.classList.remove("on"); bg.style.pointerEvents = "none"; setTimeout(() => bg.remove(), T.mid + 50); }, bg};
   dockSync();
-  history.pushState({sh:1}, "");
+  histPush({sh:1});
   bg.addEventListener("click", e => { if (e.target === bg) popBack(); });
   f.addEventListener("submit", e => {
     e.preventDefault();
@@ -3549,14 +3618,15 @@ function cmpOpen(list, a, b){
     if (p.fm) t.push(`<em class="bad">可能跑焦</em>`); else if (shakeOf(p)) t.push(`<em class="bad">可能手震</em>`);
     const ex = [x.f ? `ƒ${+x.f.toFixed(1)}` : "", shutter(x.et).replace(" 秒", " s"), x.iso ? `ISO ${x.iso}` : "", x.ev != null ? `${x.ev > 0 ? "+" : x.ev < 0 ? "−" : "±"}${Math.abs(+x.ev.toFixed(1))} EV` : ""].filter(Boolean).join("・");
     const d = pd(x.dt), ss = /^\d\d$/.test(x.dt.slice(17, 19)) ? `:${x.dt.slice(17, 19)}` : ""; return `${t.join("")}<span class="num">${esc(ex)}${d ? `${ex ? "・" : ""}${ftime(d)}${ss}` : ""}</span>`; };
-  bg.className = "cmpv";
+  bg.className = "cmpv"; bg.setAttribute("role", "dialog"); bg.setAttribute("aria-modal", "true"); bg.setAttribute("aria-label", "並排比較");
   bg.innerHTML = `<div class="cmpt"><button class="rb" data-x aria-label="關閉">${I("x")}</button><b>比較</b><span class="num">${list.length} 張</span></div>
     <div class="cmpp">${[0, 1].map(j => `<div class="cp${j === act ? " on" : ""}" data-j="${j}"><div class="cz"><img alt="" draggable="false"></div><div class="cpl"></div></div>`).join("")}</div>
     <div class="cmps">${list.map(k => `<button class="cmpk" data-k="${k}" aria-label="換成這張"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}"></button>`).join("")}</div>`;
   document.body.appendChild(bg);
   const panes = [...bg.querySelectorAll(".cp")], wrap = bg.querySelector(".cmpp"), seq = [0, 0];
   const put = j => { const k = sel[j], p = PH[k], im = panes[j].querySelector("img"), my = ++seq[j];
-    const u = src(p, z.s > 1.5 && Math.max(p.w, p.h) >= 2700 ? "x" : "l");
+    const hi = z.s > 1.5 && Math.max(p.w, p.h) >= 2700, u = src(p, hi ? "x" : "l");
+    panes[j].dataset.hi = hi ? String(p.i) : "";
     panes[j].querySelector(".cpl").innerHTML = lab(k); mark();
     const swap = () => { if (seq[j] !== my || !im.isConnected) return; im.src = u;
       if (anim()) panes[j].animate([{opacity:.55}, {opacity:1}], {duration:T.mid, easing:DEC}); };
@@ -3571,7 +3641,7 @@ function cmpOpen(list, a, b){
     z.x = Math.max(-mx, Math.min(mx, z.x)); z.y = Math.max(-my, Math.min(my, z.y));
     const tf = z.s === 1 ? "" : `translate3d(${z.x.toFixed(1)}px,${z.y.toFixed(1)}px,0) scale(${z.s.toFixed(4)})`;
     czs.forEach(c => { c.style.transform = tf; });
-    if (z.s > 1.5 && !bg.dataset.hi) { bg.dataset.hi = 1; [0, 1].forEach(j => { const p = PH[sel[j]]; if (Math.max(p.w, p.h) >= 2700) { const u = src(p, "x"), pre = new Image(); pre.decoding = "async"; pre.src = u; (pre.decode ? pre.decode() : new Promise(r => { pre.onload = r; })).then(() => { if (bg.isConnected && sel[j] === PH.indexOf(p)) panes[j].querySelector("img").src = u; }).catch(() => {}); } }); } };
+    if (z.s > 1.5) [0, 1].forEach(j => { const p = PH[sel[j]]; if (p && Math.max(p.w, p.h) >= 2700 && panes[j].dataset.hi !== String(p.i)) { panes[j].dataset.hi = String(p.i); const u = src(p, "x"), pre = new Image(); pre.decoding = "async"; pre.src = u; (pre.decode ? pre.decode() : new Promise(r => { pre.onload = r; })).then(() => { if (bg.isConnected && sel[j] === PH.indexOf(p)) panes[j].querySelector("img").src = u; }).catch(() => {}); } }); };
   const zoomAt = (s1, cx, cy, smooth) => {                      // 照指著的那一點放大（兩張同一個位置）
     if (!prects) syncRects();
     const r = prects.find(q => cx >= q.left && cx <= q.right && cy >= q.top && cy <= q.bottom) || prects[0];
@@ -3592,14 +3662,14 @@ function cmpOpen(list, a, b){
   void bg.offsetWidth; bg.classList.add("on");
   SH = {close(){ if (SH && SH.bg === bg) { SH = null; dockSync(); } if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; } bg.classList.remove("on"); bg.style.pointerEvents = "none"; setTimeout(() => bg.remove(), T.mid + 50); }, bg};
   dockSync();
-  history.pushState({sh:1}, "");
+  histPush({sh:1});
   const pts = new Map(); let last = null, moved = 0;
-  wrap.addEventListener("pointerdown", e => { if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; wz.t = 0; } czs.forEach(c => c.getAnimations().forEach(a => a.cancel())); syncRects(); wrap.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); last = null; moved = 0; });
+  wrap.addEventListener("pointerdown", e => { if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; wz.t = 0; } czs.forEach(c => c.getAnimations().forEach(a => a.cancel())); syncRects(); try { wrap.setPointerCapture(e.pointerId); } catch (er) {} pts.set(e.pointerId, [e.clientX, e.clientY]); last = null; moved = 0; });
   wrap.addEventListener("pointermove", e => {
     if (!pts.has(e.pointerId)) return;
     const p0 = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pts.size === 2) { const [q1, q2] = [...pts.values()], d = Math.hypot(q1[0] - q2[0], q1[1] - q2[1]), cx = (q1[0] + q2[0]) / 2, cy = (q1[1] + q2[1]) / 2;
-      if (last) zoomAt(z.s * d / last, cx, cy); last = d; moved = 9; }
+      if (last) zoomAt(z.s * d / Math.max(1, last), cx, cy); last = Math.max(1, d); moved = 9; }
     else if (z.s > 1) { z.x += e.clientX - p0[0]; z.y += e.clientY - p0[1]; moved += Math.abs(e.clientX - p0[0]) + Math.abs(e.clientY - p0[1]); tz(); }
   });
   const up = e => { if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId); last = null;
@@ -3714,7 +3784,7 @@ async function reload(){
 let TT;
 function toast(t){
   let el = $(".toast");
-  if (!el) { el = document.createElement("div"); el.className = "toast"; document.body.appendChild(el); }
+  if (!el) { el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite"); document.body.appendChild(el); }
   const ok = /好了|刪掉了|開始下載/.test(t);                  // 做完的事打勾，其他（提醒、出錯）用 i 圖示
   el.innerHTML = `${I(ok ? "ck" : "info")}<span>${esc(t)}</span>`; el.classList.toggle("ok", ok); el.classList.add("on");
   clearTimeout(TT); TT = setTimeout(() => el.classList.remove("on"), 2400);
@@ -3731,21 +3801,22 @@ function show(start, day){
   const seq = []; let prev = null;
   list.forEach(i => { const k = dk(i); if ((allDays.length > 1 || day) && k && k !== prev) seq.push({ch:k, i}); prev = k; seq.push({i}); });
   const nph = list.length, phAt = k => seq.slice(0, k + 1).filter(x => !x.ch).length;
-  let at = start ? Math.max(0, seq.findIndex(x => !x.ch && x.i === start)) : 0, timer = 0, paused = false, hideT = 0, t0 = 0, left = SSD;
+  let at = start ? Math.max(0, seq.findIndex(x => !x.ch && x.i === start)) : 0, timer = 0, paused = false, ended = false, hideT = 0, t0 = 0, left = SSD, fadeTk = 0;
   const el = document.createElement("div");
-  el.className = "ss";
+  el.className = "ss"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "幻燈片");
   el.innerHTML = `<div class="ssv"></div><i class="spin ssw"></i><div class="ssp"><i></i></div>
     <div class="ssc"><button class="rb" data-sx aria-label="關閉">${I("x")}</button><span></span>${D.mu ? `<button class="rb" data-smu aria-label="音樂">${I("snd")}</button>` : ""}<button class="rb" data-spp aria-label="暫停">${I("pause")}</button></div>
     <div class="ssn"><button class="rb" data-sp aria-label="上一張">${I("l")}</button><button class="rb" data-sn aria-label="下一張">${I("r")}</button></div>`;
   document.body.appendChild(el);
   const view = $(".ssv", el), bar = $(".ssp i", el);
+  const relVids = root => root.querySelectorAll("video").forEach(v => { v.pause(); v.removeAttribute("src"); v.load(); });
   let wake = null;
-  try { navigator.wakeLock && navigator.wakeLock.request("screen").then(w => { wake = w; }).catch(() => {}); } catch (e) {}
+  try { navigator.wakeLock && navigator.wakeLock.request("screen").then(w => { if (S.closing) { try { w.release(); } catch (e) {} return; } wake = w; }).catch(() => {}); } catch (e) {}
   let audio = null;
-  if (D.mu) { audio = new Audio(BASE + "/music"); audio.loop = true; audio.volume = 0; audio.play().then(() => fade(audio, .8)).catch(() => {}); }
+  if (D.mu) { audio = new Audio(BASE + "/music"); audio.loop = true; audio.volume = 0; audio.play().then(() => { if (S.closing) { audio.pause(); return; } fade(audio, .8); }).catch(() => {}); }
   function fade(a, to, done){
-    const from = a.volume, st = performance.now();
-    const step = () => { const k = Math.min(1, (performance.now() - st) / 1200); try { a.volume = from + (to - from) * k; } catch (e) {} if (k < 1) requestAnimationFrame(step); else if (done) done(); };
+    const tk = ++fadeTk, from = a.volume, st = performance.now();
+    const step = () => { if (tk !== fadeTk) return; const k = Math.min(1, (performance.now() - st) / 1200); try { a.volume = from + (to - from) * k; } catch (e) {} if (k < 1) requestAnimationFrame(step); else if (done) done(); };
     step();
   }
   function layer(it){
@@ -3772,8 +3843,11 @@ function show(start, day){
     f.animate([{transform:"scale(1.02) translate3d(0,0,0)"}, {transform:`scale(1.12) translate3d(${x}%,${y}%,0)`}], {duration:ms + SSF, easing:"cubic-bezier(.4,0,.6,1)", fill:"forwards"});
   }
   function go(k, first){
+    if (S.closing) return;
     clearTimeout(timer);
     if (k >= seq.length) return end();
+    ended = false;
+    view.querySelectorAll(".ssend").forEach(x => x.remove());
     at = Math.max(0, k);
     const old = view.querySelector(".ssl:not(.out)"), L = layer(seq[at]);
     view.appendChild(L);
@@ -3788,11 +3862,11 @@ function show(start, day){
     $(".ssc span", el).textContent = `${phAt(at) || 1} / ${nph}`;
     bar.style.transition = "none"; bar.style.transform = "scaleX(0)";
     const reveal = () => {                                    // 縮圖好了立刻開播、大圖在背景無縫淡入（不黑屏空等）
-      if (me !== at || !L.isConnected || !el.isConnected) return;
+      if (S.closing || me !== at || !L.isConnected || !el.isConnected) return;
       el.classList.remove("wait");
       kb(L, v ? 0 : ms);
       L.classList.add("in");
-      if (old) { old.classList.add("out"); setTimeout(() => old.remove(), SSF + 50); }
+      if (old) { old.classList.add("out"); setTimeout(() => { relVids(old); old.remove(); }, SSF + 50); }
       left = ms; t0 = performance.now();
       void bar.offsetWidth; bar.style.transition = `transform ${ms}ms linear`; bar.style.transform = "scaleX(1)";
       if (paused) pause(true);
@@ -3806,6 +3880,7 @@ function show(start, day){
     } else requestAnimationFrame(reveal);
   }
   function pause(on){
+    if (ended || S.closing) return;
     paused = on;
     $("[data-spp]", el).innerHTML = I(on ? "play" : "pause");
     const v = view.querySelector(".ssl:not(.out) video");
@@ -3823,8 +3898,9 @@ function show(start, day){
     poke();
   }
   function end(){
+    ended = true;
     clearTimeout(timer);
-    const old = view.querySelector(".ssl:not(.out)"); if (old) old.classList.add("out");
+    const old = view.querySelector(".ssl:not(.out)"); if (old) { old.querySelectorAll("video").forEach(v => v.pause()); old.classList.add("out"); }
     view.insertAdjacentHTML("beforeend", `<div class="ssend"><div class="fin">${esc(D.name)}</div><button class="chip go" data-sa>${I("again")}<span>再看一次</span></button></div>`);
     if (audio) fade(audio, 0, () => audio.pause());
     el.classList.remove("bare");
@@ -3836,20 +3912,21 @@ function show(start, day){
   function close(){
     if (S.closing) return; S.closing = 1;
     clearTimeout(timer); clearTimeout(hideT);
-    try { wake && wake.release(); } catch (e) {}
+    try { wake && wake.release(); wake = null; } catch (e) {}
     try { document.fullscreenElement && document.exitFullscreen(); } catch (e) {}
     if (audio) fade(audio, 0, () => audio.pause());
     let done = false;
-    const fin = () => { if (done) return; done = true; el.remove(); if (SS === S) { SS = null; dockSync(); } };
+    const fin = () => { if (done) return; done = true; relVids(el); el.remove(); if (SS === S) { SS = null; dockSync(); } };
     el.style.pointerEvents = "none";
     if (!anim()) return fin();
     setTimeout(fin, T.mid + 200);
     const t0 = getComputedStyle(el).transform;
-    el.animate([{transform:t0 === "none" ? "none" : t0, opacity:1}, {transform:t0 === "none" ? "none" : `${t0} translateY(18%) scale(.9)`, opacity:0}], {duration:T.mid, easing:EASE, fill:"forwards"}).onfinish = fin;
+    el.animate([{transform:t0 === "none" ? "none" : t0, opacity:1}, {transform:t0 === "none" ? "none" : `${t0} translateY(18%) scale(.9)`, opacity:0}], {duration:T.mid, easing:EASE, fill:"forwards"}).finished.then(fin, fin);
   }
   const S = {close, key:e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "Escape") lbBack(S);
-    else if (e.key === " ") { e.preventDefault(); pause(!paused); }
+    else if (e.key === " " && !ended) { e.preventDefault(); pause(!paused); }
     else if (e.key === "ArrowRight") { go(at + 1); poke(); }
     else if (e.key === "ArrowLeft") { go(at - 1); poke(); }
   }};
@@ -3861,7 +3938,7 @@ function show(start, day){
     if (e.target.closest("[data-spp]")) return pause(!paused);
     if (e.target.closest("[data-sn]")) { go(at + 1); return poke(); }
     if (e.target.closest("[data-sp]")) { go(at - 1); return poke(); }
-    if (e.target.closest("[data-sa]")) { const x = view.querySelector(".ssend"); if (x) x.remove(); if (audio) { audio.currentTime = 0; audio.play().then(() => fade(audio, .8)).catch(() => {}); } go(0); return poke(); }
+    if (e.target.closest("[data-sa]")) { const x = view.querySelector(".ssend"); if (x) x.remove(); if (audio) { audio.currentTime = 0; audio.play().then(() => { if (S.closing) { audio.pause(); return; } fade(audio, .8); }).catch(() => {}); } go(0); return poke(); }
     if (e.target.closest("[data-smu]")) { audio.muted = !audio.muted; if (!audio.muted && !paused) audio.play().catch(() => {}); e.target.closest("[data-smu]").innerHTML = I(audio.muted ? "mute" : "snd"); return poke(); }
     if (el.classList.contains("bare")) poke(); else { clearTimeout(hideT); el.classList.add("bare"); }
   });
@@ -3890,8 +3967,8 @@ function show(start, day){
     }
   };
   el.addEventListener("pointerup", ssup); el.addEventListener("pointercancel", ssup);
-  history.pushState({ss:1}, "");
-  if (matchMedia("(pointer:fine)").matches && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+  histPush({ss:1});
+  if (matchMedia("(pointer:fine)").matches && el.requestFullscreen) el.requestFullscreen().then(() => { if (S.closing && document.fullscreenElement === el) document.exitFullscreen().catch(() => {}); }).catch(() => {});
   if (anim()) el.animate([{opacity:0}, {opacity:1}], {duration:T.slow, easing:EASE});
   go(at, true);
   poke();
@@ -3960,9 +4037,10 @@ function deepLink(){
   if (!DEEP) return; DEEP = 0;
   const m = /^#p=(.+)$/.exec(location.hash); if (!m) return;
   history.replaceState(history.state, "", location.pathname + location.search);
-  const id = decodeURIComponent(m[1]), a = ALL.find(p => String(p.i) === id); if (!a) return;
-  const open = () => { const k = PH.indexOf(a); if (k >= 0) { tileOf(k).scrollIntoView({block:"center"}); setTimeout(() => openLb(k), 60); } };
-  if ((a.u || "") !== WHO) whoSet(a.u || "").then(() => setTimeout(open, T.mid)); else setTimeout(open, anim() ? T.slow : 0);
+  let id; try { id = decodeURIComponent(m[1]); } catch (e) { return; }
+  const a = ALL.find(p => String(p.i) === id); if (!a) return;
+  const open = () => { const k = PH.indexOf(a); if (k >= 0) { const tl = tileOf(k); if (tl) tl.scrollIntoView({block:"center"}); setTimeout(() => openLb(k), 60); } };
+  afterSpl(() => { if ((a.u || "") !== WHO) whoSet(a.u || "").then(() => setTimeout(open, T.mid)); else open(); });
 }
 
 /* ── 電腦上地圖跟著捲動：右邊固定一張地圖，捲到哪一天就飛到那天拍照的地方 ── */
@@ -4191,9 +4269,11 @@ const gBolt = on => `<svg class="gin gb${on ? "" : " off"}" viewBox="0 0 24 24" 
 /* 照片的五個主要顏色：小圖畫到畫布上、照顏色分堆，越多的那段越長 */
 function palette(p){
   if (p.pal) return Promise.resolve(p.pal);
-  return new Promise(ok => {
+  if (p._palP) return p._palP;
+  return p._palP = new Promise(ok => {
     const im = new Image();
     im.onload = () => {
+      p._palP = null;
       try {
         p.gam = gamut(im);                                   // 先畫進 P3 畫布：Chrome 第一次畫成哪一種顏色，之後都沿用那一份（先畫一般的就被裁掉了）
         const N = 40, c = document.createElement("canvas"); c.width = c.height = N;
@@ -4219,7 +4299,7 @@ function palette(p){
       } catch (e) { p.pal = []; }
       ok(p.pal);
     };
-    im.onerror = () => { p.pal = []; ok(p.pal); };
+    im.onerror = () => { p._palP = null; ok([]); };
     im.src = src(p, "s");
   });
 }
@@ -4321,32 +4401,36 @@ let NG = store.get("vsa-ng") === "1";
 let AFON = store.get("vsa-af") === "1";                         // 看大圖時標出對焦點
 function infoHTML(p){
   const x = p.x, d = pd(x.dt), cam = camName(x), lens = lensName(x), ext = (p.n.split(".").pop() || "").toUpperCase().replace("JPG", "JPEG");
-  const mp = p.w * p.h / 1e6, f35 = x.f35 || 0, fl = x.fl || 0;
+  const pw = Number(p.w) || 0, ph = Number(p.h) || 0;
+  const mp = pw * ph / 1e6, f35 = Number(x.f35) || 0, fl = Number(x.fl) || 0;
   let hm = "", h = "";   // 照片資訊的順序（學 iOS／Google）：相機那張摘要先、再來地圖、拍攝時間（手機上先開一半時看得到前兩塊）
   const hd = d && !p.o && !x.dtf && d.h != null ? gSun(d) : "";   // 太陽位置只放圖、在相機名稱那一排右邊（使用者說字太多；以前自己一排「太陽位置・UTC+08」，在卡片外面）      // 日期時間已經寫在最上面，這裡不重寫
   if (p.g) {
-    const [lat, lon, alt, dir] = p.g, nm = p.p ? p.p.n : "拍攝地點", sub = p.p && p.p.a ? p.p.a : `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
-    hm += `<div class="ibox"><a class="imap" href="${mapUrl(lat, lon, nm, p.p && p.p.cc)}"${mapTgt(p.p && p.p.cc)} aria-label="在地圖上打開">${dir != null ? `<span class="cone" style="transform:rotate(${dir}deg)"></span>` : ""}<span class="pin"></span><span class="attr">© Esri</span></a>
-      <a class="ipl" href="${mapUrl(lat, lon, nm, p.p && p.p.cc)}"${mapTgt(p.p && p.p.cc)}><span class="pi">${I("pin")}</span><span><b>${esc(nm)}</b><span>${esc(sub)}</span></span><span class="go">${I("ext")}</span></a>${nearHTML(p)}</div>`;
+    const [lat, lon, alt, dir0] = p.g, dir = dir0 != null && Number.isFinite(Number(dir0)) ? Number(dir0) : null;
+    const nm = p.p ? p.p.n : "拍攝地點", sub = p.p && p.p.a ? p.p.a : `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+    const mu = esc(mapUrl(lat, lon, nm, p.p && p.p.cc));
+    hm += `<div class="ibox"><a class="imap" href="${mu}"${mapTgt(p.p && p.p.cc)} aria-label="在地圖上打開">${dir != null ? `<span class="cone" style="transform:rotate(${dir}deg)"></span>` : ""}<span class="pin"></span><span class="attr">© Esri</span></a>
+      <a class="ipl" href="${mu}"${mapTgt(p.p && p.p.cc)}><span class="pi">${I("pin")}</span><span><b>${esc(nm)}</b><span>${esc(sub)}</span></span><span class="go">${I("ext")}</span></a>${nearHTML(p)}</div>`;
   }
   const fe = f35 || (fl ? Math.round(fl) : 0);
-  const zr = zoomOf(x), zp = zr ? Math.max(0, Math.min(1, Math.log(x.fl / zr[0]) / Math.log(zr[1] / zr[0]))) : 0;   // 變焦環照對數放（跟鏡頭上的刻度一樣，廣角那頭比較寬）
-  const zh = zr ? `<div class="izr num" aria-label="變焦範圍 ${+zr[0]}–${+zr[1]} mm，這張 ${+x.fl.toFixed(1)} mm"><small>${+zr[0]}</small><span class="zt"><i class="zf" style="width:${(zp * 100).toFixed(1)}%"></i><i class="zk" style="left:${(zp * 100).toFixed(1)}%"></i></span><small>${+zr[1]} mm</small></div>` : "";
+  const zr = zoomOf(x), zp = zr ? Math.max(0, Math.min(1, Math.log(fl / zr[0]) / Math.log(zr[1] / zr[0]))) : 0;   // 變焦環照對數放（跟鏡頭上的刻度一樣，廣角那頭比較寬）
+  const zh = zr ? `<div class="izr num" aria-label="變焦範圍 ${+zr[0]}–${+zr[1]} mm，這張 ${+fl.toFixed(1)} mm"><small>${+zr[0]}</small><span class="zt"><i class="zf" style="width:${(zp * 100).toFixed(1)}%"></i><i class="zk" style="left:${(zp * 100).toFixed(1)}%"></i></span><small>${+zr[1]} mm</small></div>` : "";
   const cells = [["光圈", x.f ? `ƒ${+x.f.toFixed(2)}` : manLens(x) ? "手動" : "", x.f ? gIris(x.f) : "", "f"], ["快門", shutter(x.et).replace(" 秒", " s"), x.et ? gShut(x.et) : "", "et"],
     ["ISO", x.iso || "", x.iso ? gIso(x.iso) : "", "iso"], ["焦距", fe ? `${fe} mm` : "", f35 ? gFov(f35) : "", "fl"], ["曝光", x.ev != null ? `${x.ev > 0 ? "+" : ""}${+x.ev.toFixed(1)} ev` : "", x.ev != null ? gEv(x.ev) : "", "ev"]];
   const hasCells = cells.filter(c => c[1]);
-  const dim = [isVid(p) ? (p.vd ? `影片 ${dur(p.vd)}` : "影片") : "", isVid(p) && x.fps ? `${+x.fps.toFixed(2)} fps` : "", isVid(p) && x.vb ? `${x.vb >= 10 ? Math.round(x.vb) : x.vb} Mbps` : "", !isVid(p) && mp >= .1 ? `${mp >= 10 ? Math.round(mp) : mp.toFixed(1)} MP` : "", p.w && p.h ? `${p.w} × ${p.h}` : "", p.sz ? size(p.sz) : ""].filter(Boolean).join("・");
+  const vb = Number(x.vb);
+  const dim = [isVid(p) ? (p.vd ? `影片 ${dur(p.vd)}` : "影片") : "", isVid(p) && x.fps ? `${+x.fps.toFixed(2)} fps` : "", isVid(p) && Number.isFinite(vb) && vb > 0 ? `${vb >= 10 ? Math.round(vb) : +vb.toFixed(1)} Mbps` : "", !isVid(p) && mp >= .1 ? `${mp >= 10 ? Math.round(mp) : mp.toFixed(1)} MP` : "", pw && ph ? `${Math.round(pw)} × ${Math.round(ph)}` : "", p.sz ? size(p.sz) : ""].filter(Boolean).join("・");
   h += `<div class="ibox"><div class="icam"><div class="t">${cam && !isVid(p) ? `<button class="igear" data-gear="c:${esc(cam)}">${brandSvg(x)}<b>${esc(brandSvg(x) ? cam.replace(new RegExp("^" + (ownGet(MKS, (x.mk || "").toLowerCase()) || x.mk || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\\s_]+", "i"), "") : cam)}</b>${I("r")}</button>` : `<b>${esc(cam || (isVid(p) ? "影片" : "照片資訊"))}</b>`}${hd}</div>
-      ${appleLens(x) || phoneLens(x) ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button>${f35 ? `・${f35} mm` : ""}</div>`
+      ${appleLens(x) || phoneLens(x) ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button>${f35 ? `・${esc(f35)} mm` : ""}</div>`
         : lens || f35 ? `<div class="l">${esc(f35 ? `${lensKind(f35)}・等效${x.f35e ? "約" : ""} ${f35} mm` : "")}${lens ? `${f35 ? "　" : ""}<button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button>` : ""}</div>` : ""}${zh}
-      <div class="l2 num">${p.w && p.h ? `<i class="gar" style="aspect-ratio:${p.w} / ${p.h}"></i>` : ""}<span>${dim}</span><span class="tgs"><span class="tag">${esc(ext)}</span>${p.rw && p.rw !== ext ? `<span class="tag">+${esc(p.rw)}</span>` : ""}${p.cs ? `<span class="tag">${esc(p.cs.replace("Display ", ""))}</span>` : ""}${p.hdr && !isVid(p) ? `<span class="tag hdr">HDR</span>` : ""}${isVid(p) && x.vc ? `<span class="tag">${esc(x.vc)}</span>` : ""}${isVid(p) && (x.gm || p.hdr) ? `<span class="tag hdr">${esc(x.gm || (p.hdr === "pq" ? "HDR PQ" : "HLG"))}</span>` : ""}</span></div></div>
+      <div class="l2 num">${pw && ph ? `<i class="gar" style="aspect-ratio:${pw} / ${ph}"></i>` : ""}<span>${esc(dim)}</span><span class="tgs"><span class="tag">${esc(ext)}</span>${p.rw && p.rw !== ext ? `<span class="tag">+${esc(p.rw)}</span>` : ""}${p.cs ? `<span class="tag">${esc(p.cs.replace("Display ", ""))}</span>` : ""}${p.hdr && !isVid(p) ? `<span class="tag hdr">HDR</span>` : ""}${isVid(p) && x.vc ? `<span class="tag">${esc(x.vc)}</span>` : ""}${isVid(p) && (x.gm || p.hdr) ? `<span class="tag hdr">${esc(x.gm || (p.hdr === "pq" ? "HDR PQ" : "HLG"))}</span>` : ""}</span></div></div>
     ${hasCells.length ? `<div class="iex num">${hasCells.map(([k, v, g, gk]) => `<div data-gk="${gk}">${g || SV(`<circle cx="16" cy="16" r="12" class="gt"/>`)}<b${String(v).length >= 8 ? ` class="sm"` : ""}>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>` : ""}</div>`;
   h += hm;
-  const ms = x.ms;
-  if (ms && (ms.st || ms.lut || ms.k || ms.ws)) {
-    const mono = /單色|ACROS|黑白|棕褐/.test(ms.st || ""), kp = ms.k ? Math.max(0, Math.min(100, (Math.log(ms.k) - Math.log(2000)) / (Math.log(12000) - Math.log(2000)) * 100)) : 0;
+  const ms = x.ms, msk = ms && Number.isFinite(Number(ms.k)) && Number(ms.k) > 0 ? Math.round(Number(ms.k)) : 0;
+  if (ms && (ms.st || ms.lut || msk || ms.ws)) {
+    const mono = /單色|ACROS|黑白|棕褐/.test(ms.st || ""), kp = msk ? Math.max(0, Math.min(100, (Math.log(msk) - Math.log(2000)) / (Math.log(12000) - Math.log(2000)) * 100)) : 0;
     h += `<div class="ibox isty">${ms.st || ms.lut ? `<i class="${mono ? "mono" : ""}"></i><div><small>${esc(ms.sl || "風格")}</small><b>${esc(ms.st || ms.lut)}</b></div>${[...(ms.fx || []), ...(ms.st && ms.lut ? [`LUT ${ms.lut}`] : [])].map(t => `<span class="tag">${esc(t)}</span>`).join("")}` : ""}
-      ${ms.k ? `<div class="kel"><small>白平衡</small><b class="num">${ms.k} K</b><span class="kbar"><i style="left:${kp.toFixed(1)}%"></i></span></div>` : ""}${ms.ws ? wbsHTML(ms.ws) : ""}</div>`;
+      ${msk ? `<div class="kel"><small>白平衡</small><b class="num">${msk} K</b><span class="kbar"><i style="left:${kp.toFixed(1)}%"></i></span></div>` : ""}${ms.ws ? wbsHTML(ms.ws) : ""}</div>`;
   }
   if (!isVid(p)) h += `<div class="ibox ipal"><div class="ipw" data-pal aria-label="直方圖和主要顏色">${palHTML(p)}</div><button class="ngb" data-ng aria-pressed="${!!NG}">${I("ng")}<span>中性灰背景</span><i class="sw"></i></button><button class="ngb" data-zb aria-pressed="${!!ZEB}">${I("zeb")}<span>過曝／死黑</span><small class="num" data-zbn>${ZEB ? zbTxt(p) : ""}</small><i class="sw"></i></button></div>`;
   const kv = [];
@@ -4372,8 +4456,8 @@ function infoHTML(p){
   { const sk = shakeOf(p); if (sk) st.push([gShake, "可能手震", `安全快門 1/${sk}`, ` class="warn"`]); }
   { const c = STKOF.get(PH.indexOf(p)); if (c != null && STKB.has(c)) { const ev = STK.get(c).map(i => PH[i].x.ev).sort((a, b) => a - b);
     kv.push(["包圍曝光", `${ev.length} 張・${ev.map(v => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(+v.toFixed(1))}`).join(" / ")} EV`]); } }
-  if (p.g && p.g[2] != null) kv.push(["海拔", `${Math.round(p.g[2])} 公尺`, gMtn]);
-  if (p.g && p.g[3] != null) kv.push(["拍攝方向", `${DIR8[Math.round(p.g[3] / 45) % 8]}（${p.g[3]}°）`, gArrow(p.g[3])]);
+  if (p.g && p.g[2] != null && Number.isFinite(Number(p.g[2]))) kv.push(["海拔", `${Math.round(Number(p.g[2]))} 公尺`, gMtn]);
+  if (p.g && p.g[3] != null && Number.isFinite(Number(p.g[3]))) { const d3 = Number(p.g[3]); kv.push(["拍攝方向", `${DIR8[((Math.round(d3 / 45) % 8) + 8) % 8]}（${Math.round(d3)}°）`, gArrow(d3)]); }
   if (p.g) kv.push(["座標", `${p.g[0].toFixed(5)}, ${p.g[1].toFixed(5)}`]);
   if (x.sw) kv.push(["軟體", x.sw]);
   kv.push(["檔名", p.n.split("/").pop()]);
