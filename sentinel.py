@@ -515,6 +515,10 @@ def rs_undo(journal):
         raise RuntimeError("回復舊檔失敗：" + "、".join(errors))
 
 
+# 哨兵自己抓來的資料（機場起降的飛機資料庫、標誌、航班表、照片、相簿縮圖／地圖快取）：還原後會自己重抓，不用備份
+BK_REGEN = ("aircraft-db", "fly-logos", "flags", "fids", "fly-photos.json", "fly-owners.json", "fly-aircraft.json", "peers-cache.json", "album-cache", "album-tiles")
+
+
 def rs_run(rs, tgz):
     with tarfile.open(tgz, "r:gz") as tar:
         try:
@@ -646,11 +650,34 @@ def rs_run(rs, tgz):
                     rs.say(f"舊檔暫存未清除：{exc}")
         rs.say(f"   放回 {sum(1 for m in members if not m.isdir())} 個檔案")
 
+    conf = rs_conf(rs.p(conf_path))
+    if items["sentinel"] and not rs.dry:
+        # 清掉還原前留下來的快取（例如舊鑰匙加密的相簿縮圖），讓服務重啟後重新產生
+        ddir = rs.p(conf.get("DATA_DIR") or "/var/lib/vps-sentinel-lite")
+        for name in BK_REGEN:
+            p = os.path.join(ddir, name)
+            try:
+                if os.path.islink(p) or os.path.isfile(p):
+                    os.unlink(p)
+                elif os.path.isdir(p):
+                    shutil.rmtree(p)
+            except OSError:
+                pass
+
     # 5. 讓服務回到原本的樣子
     rs.say("⑤ 啟動服務")
     rs.sh(["systemctl", "daemon-reload"])
     if items["acme"] and (rs.dry or os.path.exists(rs.p("/root/.acme.sh/acme.sh"))):
         rs.sh([rs.p("/root/.acme.sh/acme.sh"), "--install-cronjob"])    # 憑證自動更新的排程
+    if items["cloud"] and conf.get("CLOUD_GB"):
+        mount = rs.p("/srv/cloud")
+        ok = True
+        if rs.dry or not os.path.isdir(mount):
+            rs.say("   重新建立雲端硬碟…")
+            ok = rs.sh(["bash", os.path.join(RS_SRC, "cloud.sh"), conf["CLOUD_GB"]], timeout=1800, quiet=False)
+        ok = ok and rs.sh(["mountpoint", "-q", mount])
+        rs.result.append(("雲端硬碟", ok))
+        rs.say("  ✅ 雲端硬碟" if ok else "  ❌ 雲端硬碟重建或掛載失敗")
     for c in man.get("containers") or []:
         if c.get("compose"):
             rs.sh(["docker", "compose", "up", "-d"], cwd=None if rs.dry else rs.p(c["compose"]))
@@ -662,16 +689,6 @@ def rs_run(rs, tgz):
         if s != "x-ui" or not xui_missing:
             rs.sh(["systemctl", "enable", s])
             rs.sh(["systemctl", "restart", s])
-    conf = rs_conf(rs.p(conf_path))
-    if items["cloud"] and conf.get("CLOUD_GB"):
-        mount = rs.p("/srv/cloud")
-        ok = True
-        if rs.dry or not os.path.isdir(mount):
-            rs.say("   重新建立雲端硬碟…")
-            ok = rs.sh(["bash", os.path.join(RS_SRC, "cloud.sh"), conf["CLOUD_GB"]], timeout=1800, quiet=False)
-        ok = ok and rs.sh(["mountpoint", "-q", mount])
-        rs.result.append(("雲端硬碟", ok))
-        rs.say("  ✅ 雲端硬碟" if ok else "  ❌ 雲端硬碟重建或掛載失敗")
 
     # 6. 檢查
     rs.say("\n還原結果：")
@@ -725,52 +742,59 @@ SEAL_FILES = ("tls-pins.json", "pin.json", "sessions.json", "passkeys.json", "st
 SEAL_TXT = "vse1:"                                # 設定檔裡加密過的值
 SEAL_BIN = b"VSE1"                                # 加密過的檔案開頭
 SEAL = {"lib": None, "key": None, "ok": None}
+SEAL_LOCK = __import__("threading").Lock()
 
 
 def _seal_lib():
     """系統的 libcrypto（OpenSSL）；找不到或對不上標準測試值就回傳 None"""
     if SEAL["ok"] is not None:
         return SEAL["lib"]
-    SEAL["ok"] = False
-    try:
-        import ctypes
-        import ctypes.util
-        lib = None
-        for n in (ctypes.util.find_library("crypto"), "libcrypto.so.3", "libcrypto.so.1.1", "libcrypto.so"):
-            if n:
-                try:
-                    lib = ctypes.CDLL(n)
-                    break
-                except OSError:
-                    continue
-        if lib is None:
-            return None
-        vp, cp, ci = ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int
-        pi = ctypes.POINTER(ci)
-        for name, res, args in (("EVP_CIPHER_CTX_new", vp, []), ("EVP_CIPHER_CTX_free", None, [vp]),
-                                ("EVP_aes_256_gcm", vp, []), ("EVP_chacha20_poly1305", vp, []), ("EVP_CIPHER_CTX_ctrl", ci, [vp, ci, ci, vp]),
-                                ("EVP_EncryptInit_ex", ci, [vp, vp, vp, cp, cp]), ("EVP_DecryptInit_ex", ci, [vp, vp, vp, cp, cp]),
-                                ("EVP_EncryptUpdate", ci, [vp, cp, pi, cp, ci]), ("EVP_DecryptUpdate", ci, [vp, cp, pi, cp, ci]),
-                                ("EVP_EncryptFinal_ex", ci, [vp, cp, pi]), ("EVP_DecryptFinal_ex", ci, [vp, cp, pi])):
-            fn = getattr(lib, name)
-            fn.restype, fn.argtypes = res, args
-        SEAL["lib"], SEAL["ct"] = lib, ctypes
-        k = bytes(32)                              # NIST 的 GCM 標準測試值（Test Case 14）：算出來一樣才用
-        if _gcm(False, k, bytes(12), bytes(16), b"") != bytes.fromhex("cea7403d4d606b6e074ec5d3baf39d18d0d1c8a799996bf0265b98b5d48ab919"):
+    with SEAL_LOCK:
+        if SEAL["ok"] is not None:
+            return SEAL["lib"]
+        try:
+            import ctypes
+            import ctypes.util
+            lib = None
+            for n in (ctypes.util.find_library("crypto"), "libcrypto.so.3", "libcrypto.so.1.1", "libcrypto.so"):
+                if n:
+                    try:
+                        lib = ctypes.CDLL(n)
+                        break
+                    except OSError:
+                        continue
+            if lib is None:
+                SEAL["ok"] = False
+                return None
+            vp, cp, ci = ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int
+            pi = ctypes.POINTER(ci)
+            for name, res, args in (("EVP_CIPHER_CTX_new", vp, []), ("EVP_CIPHER_CTX_free", None, [vp]),
+                                    ("EVP_aes_256_gcm", vp, []), ("EVP_chacha20_poly1305", vp, []), ("EVP_CIPHER_CTX_ctrl", ci, [vp, ci, ci, vp]),
+                                    ("EVP_EncryptInit_ex", ci, [vp, vp, vp, cp, cp]), ("EVP_DecryptInit_ex", ci, [vp, vp, vp, cp, cp]),
+                                    ("EVP_EncryptUpdate", ci, [vp, cp, pi, cp, ci]), ("EVP_DecryptUpdate", ci, [vp, cp, pi, cp, ci]),
+                                    ("EVP_EncryptFinal_ex", ci, [vp, cp, pi]), ("EVP_DecryptFinal_ex", ci, [vp, cp, pi])):
+                fn = getattr(lib, name)
+                fn.restype, fn.argtypes = res, args
+            SEAL["lib"], SEAL["ct"] = lib, ctypes
+            k = bytes(32)                              # NIST 的 GCM 標準測試值（Test Case 14）：算出來一樣才用
+            if _gcm(False, k, bytes(12), bytes(16), b"") != bytes.fromhex("cea7403d4d606b6e074ec5d3baf39d18d0d1c8a799996bf0265b98b5d48ab919"):
+                SEAL["lib"] = None
+                SEAL["ok"] = False
+                return None
+            lady = (b"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, "
+                    b"sunscreen would be it.")                 # RFC 8439 的 ChaCha20-Poly1305 標準測試值（2.8.2）
+            got = _gcm(False, bytes(range(0x80, 0xa0)), bytes.fromhex("070000004041424344454647"), lady,
+                       bytes.fromhex("50515253c0c1c2c3c4c5c6c7"), cc=True)
+            if got[-16:] != bytes.fromhex("1ae10b594f09e26a7e902ecbd0600691"):
+                SEAL["lib"] = None
+                SEAL["ok"] = False
+                return None
+            SEAL["ok"] = True
+        except Exception as e:  # noqa: BLE001
             SEAL["lib"] = None
-            return None
-        lady = (b"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, "
-                b"sunscreen would be it.")                 # RFC 8439 的 ChaCha20-Poly1305 標準測試值（2.8.2）
-        got = _gcm(False, bytes(range(0x80, 0xa0)), bytes.fromhex("070000004041424344454647"), lady,
-                   bytes.fromhex("50515253c0c1c2c3c4c5c6c7"), cc=True)
-        if got[-16:] != bytes.fromhex("1ae10b594f09e26a7e902ecbd0600691"):
-            SEAL["lib"] = None
-            return None
-        SEAL["ok"] = True
-    except Exception as e:  # noqa: BLE001
-        SEAL["lib"] = None
-        print("找不到可用的加密程式庫，資料照舊不加密：", e, file=sys.stderr, flush=True)
-    return SEAL["lib"]
+            SEAL["ok"] = False
+            print("找不到可用的加密程式庫，資料照舊不加密：", e, file=sys.stderr, flush=True)
+        return SEAL["lib"]
 
 
 def _gcm(dec, key, iv, data, aad, cc=False):
@@ -1253,8 +1277,6 @@ TG_FILE_MAX = 49 * 1024 * 1024                    # Telegram 機器人最多只�
 TG_PART = int(os.environ.get("SENTINEL_TG_PART") or 45 * 1024 * 1024)   # 備份比這個大就切成好幾段傳（每段都在 50 MB 以下）
 TG_PARTS_MAX = 20                                  # 最多切幾段（大約 900 MB）；再大就不傳 Telegram
 BK_SKIP_DIRS = {"cache", ".cache", "tmp", "log", "logs", "node_modules"}
-# 哨兵自己抓來的資料（機場起降的飛機資料庫、標誌、航班表、照片）：還原後會自己重抓，不用備份
-BK_REGEN = ("aircraft-db", "fly-logos", "flags", "fids", "fly-photos.json", "fly-owners.json", "fly-aircraft.json", "peers-cache.json", "album-cache", "album-tiles")
 BK_RUN = threading.Lock()                         # 同一時間只跑一次備份
 BK_MAKE = threading.Lock()                        # 同一時間只打包一份
 BK = {"last": None, "ok_t": None, "day": None, "key_t": 0, "names": {}, "tg": {}, "running": False}  # 會存檔
@@ -2736,7 +2758,8 @@ def recheck_need(path, d):
     return (path == "/api/token" or (path == "/api/pin" and act in ("set", "off"))
             or (path == "/api/passkey" and act in ("begin", "delete")) or (path == "/api/telegram" and act == "save")
             or (path == "/api/backup" and act in ("key", "show_key", "tg_pw")) or (path == "/api/pair-admin" and act == "code")
-            or (path == "/api/sec" and act in ("fix", "undo", "key", "gen")) or (path == "/api/notes" and act in ("on", "show", "new", "wipe")))
+            or (path == "/api/sec" and act in ("fix", "undo", "key", "gen")) or (path == "/api/notes" and act in ("on", "show", "new", "wipe"))
+            or (path == "/api/album" and act == "add"))
 
 
 def recheck_ok(a, host, source):
@@ -4908,12 +4931,15 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def read_body(self, limit):
-        """安全讀取請求內文：拒絕負值或非數字 Content-Length，避免 rfile.read(-1) 無上限吃光記憶體"""
+        """安全讀取請求內文：拒絕負值、非數字或超過上限的 Content-Length，避免讀爆記憶體或 keep-alive 錯位"""
         raw = (self.headers.get("Content-Length") or "0").strip()
         if not re.fullmatch(r"\d+", raw):
             self.close_connection = True
             return None
-        n = min(int(raw), limit)
+        n = int(raw)
+        if n > limit:
+            self.close_connection = True
+            return None
         try:
             return self.rfile.read(n) if n else b""
         except OSError:
@@ -5307,6 +5333,8 @@ class Handler(BaseHTTPRequestHandler):
             return ab_proxy(self)
         if self.is_cloud():
             return self.proxy_cloud()
+        if urllib.parse.urlsplit(self.path).path.startswith("/a/"):
+            return self.send(405, b"", extra=[("Allow", "GET, POST")])
         self.send_response(200)
         self.end_headers()
 
@@ -5409,6 +5437,40 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(COL.history(rng)))
         if path in ("/api/backup", "/api/backup-file"):
             return self.backup_get(path)
+        if path == "/api/album-thumb":                  # 其他主機的相簿縮圖：由這台代抓，免得被瀏覽器 CSP 或自簽憑證擋掉
+            if not self.authed():
+                time.sleep(1)
+                return self.send(401, '{"error":"密碼錯誤"}')
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            node = q.get("node", [""])[0]
+            code = q.get("code", [""])[0]
+            pid = q.get("i", [""])[0]
+            kind = q.get("k", ["s"])[0]
+            v = q.get("v", [""])[0]
+            own = q.get("own", [""])[0]
+            if (kind not in ("s", "l") or not re.fullmatch(r"[A-Za-z0-9]{10}", code)
+                    or not re.fullmatch(r"[0-9a-f]{12}", pid) or not re.fullmatch(r"[A-Za-z0-9._-]{0,32}", v)
+                    or not re.fullmatch(r"[0-9a-f]{0,64}", own)):
+                return self.send(400, '{"error":"參數不對"}')
+            peer = next((p for p in PEERS if p["name"] == node), None)
+            if not peer:
+                return self.send(404, '{"error":"找不到這台主機"}')
+            qs = urllib.parse.urlencode([(k, val) for k, val in (("v", v), ("own", own)) if val])
+            url = f"{peer['url'].rstrip('/')}/a/{code}/i/{pid}/{kind}" + (f"?{qs}" if qs else "")
+            try:
+                req = urllib.request.Request(url, headers={"X-Token": peer["token"]})
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    ct = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                    if not ct.startswith("image/"):
+                        return self.send(502, '{"error":"不是圖片"}')
+                    data = r.read((8 << 20) + 1)
+                    if len(data) > (8 << 20):
+                        return self.send(502, '{"error":"圖片太大"}')
+                    return self.send(200, data, ct, cache=False)
+            except urllib.error.HTTPError as e:
+                return self.send(e.code, '{"error":"抓不到縮圖"}')
+            except Exception as e:  # noqa: BLE001
+                return self.send(502, json.dumps({"error": peer_error(e, peer["url"])}, ensure_ascii=False))
         if path == "/api/restore":                      # 網頁還原：沒有代碼只回答「有沒有在等待還原」
             if self.authed() or self.restore_code_ok():
                 return self.send(200, json.dumps({"ok": True, **rsw_status()}, ensure_ascii=False))
@@ -5673,7 +5735,7 @@ class Handler(BaseHTTPRequestHandler):
                 req = urllib.request.Request(peer["url"] + u.path, data=body, method="POST",
                                              headers={"X-Token": peer["token"],
                                                       "Content-Type": "application/json"})
-                with urllib.request.urlopen(req, timeout=20) as r:
+                with urllib.request.urlopen(req, timeout=60 if u.path == "/api/album" else 20) as r:
                     data = r.read()
                     try:
                         x = json.loads(data)

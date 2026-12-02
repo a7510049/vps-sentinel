@@ -19,7 +19,7 @@ PIC_PRIM = {                                       # 原色和白點（CIE xy）
 }
 PIC_D65 = (0.3127, 0.3290)
 PIC_D50 = (0.9642, 1.0, 0.8249)
-PIC_CSN = {"p3": "Display P3", "adobe": "Adobe RGB", "2020": "Rec. 2020"}
+PIC_CSN = {"p3": "Display P3", "adobe": "Adobe RGB", "2020": "Rec. 2020", "srgb": "sRGB"}
 PIC_ICC = {}
 
 
@@ -151,17 +151,21 @@ def pic_icc_name(icc):
 
 def pic_jpeg_segs(b, limit=None):
     """JPEG 的每一段：(標記, 內容開始, 內容結束)，到 SOS 為止"""
+    if len(b) < 4 or b[:2] != b"\xff\xd8":
+        return
     p, n = 2, len(b) if limit is None else min(len(b), limit)
     while p + 4 <= n and b[p] == 0xFF:
         mk = b[p + 1]
         if mk == 0xFF:
             p += 1
             continue
+        if mk in (0x00, 0xD9):
+            return
         if mk in (0xD8, 0x01) or 0xD0 <= mk <= 0xD7:
             p += 2
             continue
         ln = struct.unpack(">H", b[p + 2:p + 4])[0]
-        if ln < 2:
+        if ln < 2 or p + 2 + ln > n:
             return
         yield mk, p + 4, p + 2 + ln
         if mk == 0xDA:
@@ -171,11 +175,15 @@ def pic_jpeg_segs(b, limit=None):
 
 def pic_jpeg_icc(b):
     """JPEG 裡的 ICC（APP2 ICC_PROFILE，可能分好幾段）"""
-    parts = {}
+    parts, tot = {}, None
     for mk, s, e in pic_jpeg_segs(b):
-        if mk == 0xE2 and e >= s + 14 and s + 14 <= len(b) and b[s:s + 12] == b"ICC_PROFILE\0":
-            parts[b[s + 12]] = b[s + 14:e]
-    return b"".join(parts[k] for k in sorted(parts)) if parts else None
+        if mk == 0xE2 and e >= s + 14 and b[s:s + 12] == b"ICC_PROFILE\0":
+            seq, n = b[s + 12], b[s + 13]
+            if not (1 <= seq <= n) or (tot is not None and n != tot):
+                return None
+            tot = n
+            parts[seq] = b[s + 14:e]
+    return b"".join(parts[k] for k in range(1, tot + 1)) if tot and len(parts) == tot else None
 
 
 def pic_icc_put(jpeg, icc):
@@ -190,20 +198,23 @@ def pic_icc_put(jpeg, icc):
             at = e
         if mk == 0xE2 and jpeg[s:s + 12] == b"ICC_PROFILE\0":
             keep.append((s - 4, e))
-    out, p = b"", 0
+    chunks, p = [], 0
     for s, e in keep:
-        out += jpeg[p:s]
+        chunks.append(jpeg[p:s])
         p = e
-    out += jpeg[p:]
+    chunks.append(jpeg[p:])
+    out = b"".join(chunks)
     at -= sum(e - s for s, e in keep if s < at)
     if not icc:
         return out
     n = (len(icc) + 65518) // 65519
-    seg = b""
+    if n > 255:
+        return out
+    segs = []
     for i in range(n):
         c = icc[i * 65519:(i + 1) * 65519]
-        seg += b"\xff\xe2" + struct.pack(">H", 2 + 14 + len(c)) + b"ICC_PROFILE\0" + bytes([i + 1, n]) + c
-    return out[:at] + seg + out[at:]
+        segs.append(b"\xff\xe2" + struct.pack(">H", 2 + 14 + len(c)) + b"ICC_PROFILE\0" + bytes([i + 1, n]) + c)
+    return out[:at] + b"".join(segs) + out[at:]
 
 
 def pic_png_icc(path):
@@ -212,18 +223,22 @@ def pic_png_icc(path):
             b = f.read(1 << 20)
     except OSError:
         return None
+    if len(b) < 20 or b[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
     p = 8
-    while p + 8 <= len(b):
+    while p + 12 <= len(b):
         ln, typ = struct.unpack(">I4s", b[p:p + 8])
+        if p + 12 + ln > len(b):
+            return None
         if typ == b"iCCP":
             d = b[p + 8:p + 8 + ln]
             z = d.find(b"\0")
-            if z < 0 or z + 2 >= len(d):
+            if z < 0 or z + 2 >= len(d) or d[z + 1] != 0:
                 return None
             try:
                 dec = _pz.decompressobj()
                 out = dec.decompress(d[z + 2:], (2 << 20) + 1)
-                return out if len(out) <= (2 << 20) and not dec.unconsumed_tail else None
+                return out if dec.eof and len(out) <= (2 << 20) and not dec.unconsumed_tail else None
             except (_pz.error, ValueError):
                 return None
         if typ in (b"IDAT", b"IEND"):
@@ -246,6 +261,8 @@ def pic_webp_icc(path):
     p = 12
     while p + 8 <= len(b):
         typ, ln = b[p:p + 4], struct.unpack("<I", b[p + 4:p + 8])[0]
+        if p + 8 + ln > len(b):
+            return None
         if typ == b"ICCP":
             return b[p + 8:p + 8 + ln]
         if typ in (b"VP8 ", b"VP8L", b"ANIM"):
@@ -292,7 +309,7 @@ def pic_webp_icc_put(webp, icc):
 
 
 # ── TIFF（EXIF）的每一格：給相機專屬資訊、色彩空間、Apple 的 HDR 數值用 ──
-def pic_tiff_walk(b, base=0, e=None, off=None, depth=0, kind="0", _vis=None, _bud=None):
+def pic_tiff_walk(b, base=0, e=None, off=None, depth=0, kind="0", _vis=None, _bud=None, max_end=None):
     """走過 TIFF 的 IFD：產生 (哪一層, 標籤, 型別, 個數, 值在 b 的位置)；e 是位元組順序"""
     if e is None:
         if len(b) < base + 8 or b[base:base + 2] not in (b"II", b"MM"):
@@ -319,23 +336,25 @@ def pic_tiff_walk(b, base=0, e=None, off=None, depth=0, kind="0", _vis=None, _bu
             tag, typ, cnt = struct.unpack_from(e + "HHI", b, p)
             sz = TIFF_SZ.get(typ, 0) * cnt
             vo = p + 8 if sz <= 4 else base + struct.unpack_from(e + "I", b, p + 8)[0]
-            if not sz or vo + sz > len(b):
+            lim = max_end if (max_end is not None and tag == 0x2E and typ == 7) else len(b)
+            if not sz or vo < 0 or vo + sz > lim:
                 continue
             yield kind, tag, typ, cnt, vo, e
             sub = {0x8769: "x", 0x8825: "g", 0xA005: "i"}.get(tag)
-            if sub and typ in (4, 13) and sub not in sub_done:
+            if sub and typ in (4, 13) and sub not in sub_done and vo + 4 <= len(b):
                 sub_done.add(sub)
-                yield from pic_tiff_walk(b, base, e, struct.unpack_from(e + "I", b, vo)[0], depth + 1, sub, _vis, _bud)
+                yield from pic_tiff_walk(b, base, e, struct.unpack_from(e + "I", b, vo)[0], depth + 1, sub, _vis, _bud, max_end)
             elif tag == 0x014A and kind == "0" and typ in (4, 13) and "s" not in sub_done:    # SubIFDs（相機原始檔的大圖在這裡）
                 sub_done.add("s")
                 for j in range(min(cnt, 8)):
                     if vo + 4 * j + 4 <= len(b):
-                        yield from pic_tiff_walk(b, base, e, struct.unpack_from(e + "I", b, vo + 4 * j)[0], depth + 1, "s", _vis, _bud)
-        if kind != "0":
+                        yield from pic_tiff_walk(b, base, e, struct.unpack_from(e + "I", b, vo + 4 * j)[0], depth + 1, f"s{j}", _vis, _bud, max_end)
+        if kind not in ("0", "1", "2", "3"):
             return
         p = p0 + 2 + n * 12
         off = struct.unpack_from(e + "I", b, p)[0] if p + 4 <= len(b) else 0
-        kind, seen = "1", seen + 1
+        seen += 1
+        kind = str(seen)
 
 
 def pic_tval(b, typ, cnt, vo, e):
@@ -417,6 +436,15 @@ PIC_FUJI_SH = {0: "m", 1: "e", 2: "e", 3: "efc"}
 PIC_NIKON_SH = {0: "m", 16: "e", 48: "efc", 64: "e", 80: "m", 81: "efc", 96: "e"}
 
 
+PIC_MKN_TAGS = {
+    "pana": {0x07, 0x1A, 0x44, 0x45, 0x46, 0x47, 0x4D, 0x4E, 0x51, 0x89, 0x9F, 0xAC, 0xD2, 0xD4, 0xE9, 0xF1, 0xF3, 0xF4, 0xF5},
+    "fuji": {0x1002, 0x1003, 0x1005, 0x100A, 0x1031, 0x1047, 0x1048, 0x1050, 0x1100, 0x1401, 0x4100, 0x4103},
+    "sony": {0x2027, 0xB020, 0xB021},
+    "canon": {0x04, 0x26, 0x3C, 0x95, 0xA0},
+    "nikon": {0x23, 0x34, 0xB7},
+}
+
+
 def pic_maker(b, more):
     """回傳 {"sl": 這家怎麼叫, "st": 風格, "fx": [效果], "lut": LUT, "is": 防手震, "af": 對焦, "sub": 辨識, "ln": 鏡頭}；讀不到的不放"""
     mk = more.get("mkn")
@@ -445,12 +473,24 @@ def pic_maker(b, more):
             name = "canon"
         else:
             return {}
+        want = PIC_MKN_TAGS[name]
+        tot_b = 0
         for kind, tag, typ, cnt, vo, e in walk:
-            if vo + TIFF_SZ.get(typ, 0) * cnt > s + n + (1 << 16):   # 跑出製造商資料太遠的不算
+            if tag not in want:
+                continue
+            sz = TIFF_SZ.get(typ, 0) * cnt
+            if vo + sz > s + n + (1 << 16):   # 跑出製造商資料太遠的不算
+                continue
+            if tag in (0x26, 0x3C, 0xB7) and name in ("canon", "nikon"):   # 對焦點的整段資料（比 pic_tval 讀的 64 格長）
+                if sz <= (64 << 10) and tot_b + sz <= (256 << 10):
+                    raw[tag] = (b[vo:vo + sz], e)
+                    tot_b += sz
+                continue
+            if typ in (1, 2, 6, 7) and (cnt > 4096 or tot_b + cnt > (256 << 10)):
                 continue
             v[tag] = (typ, pic_tval(b, typ, cnt, vo, e))
-            if tag in (0x26, 0x3C, 0xB7) and name in ("canon", "nikon"):   # 對焦點的整段資料（比 pic_tval 讀的 64 格長）
-                raw[tag] = (b[vo:vo + TIFF_SZ.get(typ, 0) * cnt], e)
+            if typ in (1, 2, 6, 7):
+                tot_b += cnt
     except (struct.error, IndexError, ValueError):
         return {}
 
@@ -668,6 +708,8 @@ def _bx(b, s, e):
         sz, t = struct.unpack_from(">I4s", b, s)
         hl = 8
         if sz == 1:
+            if s + 16 > e:
+                return
             sz, hl = struct.unpack_from(">Q", b, s + 8)[0], 16
         elif sz == 0:
             sz = e - s
@@ -682,25 +724,42 @@ def pic_heif_meta(mb):
     try:
         kids = {t: (s, e) for t, s, e in _bx(mb, 4, len(mb))}
         if "pitm" in kids:
-            s = kids["pitm"][0]
-            H["pitm"] = struct.unpack_from(">H" if mb[s] == 0 else ">I", mb, s + 4)[0]
+            s, e = kids["pitm"]
+            if s + 4 < e:
+                need = 6 if mb[s] == 0 else 8
+                if s + need <= e:
+                    H["pitm"] = struct.unpack_from(">H" if mb[s] == 0 else ">I", mb, s + 4)[0]
         if "iinf" in kids:
             s, e = kids["iinf"]
-            for t, bs, be in _bx(mb, s + (6 if mb[s] == 0 else 8), e):
-                if t != "infe" or mb[bs] < 2:
-                    continue
-                v = mb[bs]
-                iid, typ = (struct.unpack_from(">H", mb, bs + 4)[0], mb[bs + 8:bs + 12]) if v == 2 else (struct.unpack_from(">I", mb, bs + 4)[0], mb[bs + 10:bs + 14])
-                H["it"][iid] = {"t": typ.decode("latin-1"), "p": [], "ext": [], "cm": 0}
+            if s < e:
+                off = 6 if mb[s] == 0 else 8
+                if s + off <= e:
+                    for t, bs, be in _bx(mb, s + off, e):
+                        if t != "infe" or bs >= be or mb[bs] < 2:
+                            continue
+                        v = mb[bs]
+                        if (v == 2 and bs + 12 > be) or (v != 2 and bs + 14 > be):
+                            continue
+                        iid, typ = (struct.unpack_from(">H", mb, bs + 4)[0], mb[bs + 8:bs + 12]) if v == 2 else (struct.unpack_from(">I", mb, bs + 4)[0], mb[bs + 10:bs + 14])
+                        H["it"][iid] = {"t": typ.decode("latin-1"), "p": [], "ext": [], "cm": 0}
         if "iref" in kids:
             s, e = kids["iref"]
-            v = mb[s]
-            w = ">H" if v == 0 else ">I"
-            n = 2 if v == 0 else 4
-            for t, bs, be in _bx(mb, s + 4, e):
-                fr = struct.unpack_from(w, mb, bs)[0]
-                c = struct.unpack_from(">H", mb, bs + n)[0]
-                H["ref"].setdefault(t, {})[fr] = [struct.unpack_from(w, mb, bs + n + 2 + n * j)[0] for j in range(c)]
+            if s + 4 <= e:
+                v = mb[s]
+                w = ">H" if v == 0 else ">I"
+                n = 2 if v == 0 else 4
+                tot_ref = 0
+                for t, bs, be in _bx(mb, s + 4, e):
+                    if bs + n + 2 > be:
+                        continue
+                    fr = struct.unpack_from(w, mb, bs)[0]
+                    c = struct.unpack_from(">H", mb, bs + n)[0]
+                    if bs + n + 2 + n * c > be or tot_ref + c > 8192:
+                        break
+                    tot_ref += c
+                    H["ref"].setdefault(t, {}).setdefault(fr, []).extend(
+                        struct.unpack_from(w, mb, bs + n + 2 + n * j)[0] for j in range(c)
+                    )
         if "idat" in kids:
             H["idat"] = mb[kids["idat"][0]:kids["idat"][1]]
         if "iloc" in kids:
@@ -738,28 +797,39 @@ def pic_heif_meta(mb):
                 if iid in H["it"]:
                     H["it"][iid]["ext"], H["it"][iid]["cm"] = ext, cm
         if "iprp" in kids:
-            ip = {t: (s, e) for t, s, e in _bx(mb, *kids["iprp"])}
-            if "ipco" in ip:
-                H["props"] = [(t, mb[s:e]) for t, s, e in _bx(mb, *ip["ipco"])]
-            if "ipma" in ip:
-                s, e = ip["ipma"]
+            ipco, ipmas = None, []
+            for t, s, e in _bx(mb, *kids["iprp"]):
+                if t == "ipco" and ipco is None:
+                    ipco = (s, e)
+                elif t == "ipma":
+                    ipmas.append((s, e))
+            if ipco is not None:
+                H["props"] = [(t, mb[s:e]) for t, s, e in _bx(mb, *ipco)]
+            for s, e in ipmas:
+                if s + 8 > e:
+                    continue
                 v, fl = mb[s], int.from_bytes(mb[s + 1:s + 4], "big")
                 p = s + 4
                 n = struct.unpack_from(">I", mb, p)[0]
                 p += 4
+                id_sz = 2 if v < 1 else 4
+                ix_sz = 2 if fl & 1 else 1
                 for _ in range(min(n, 8192)):
+                    if p + id_sz + 1 > e:
+                        break
                     iid = struct.unpack_from(">H" if v < 1 else ">I", mb, p)[0]
-                    p += 2 if v < 1 else 4
+                    p += id_sz
                     c = mb[p]
                     p += 1
+                    if p + c * ix_sz > e:
+                        break
                     for _ in range(c):
                         if fl & 1:
                             ix = struct.unpack_from(">H", mb, p)[0] & 0x7FFF
-                            p += 2
                         else:
                             ix = mb[p] & 0x7F
-                            p += 1
-                        if iid in H["it"] and 1 <= ix <= len(H["props"]):
+                        p += ix_sz
+                        if iid in H["it"] and 1 <= ix <= len(H["props"]) and len(H["it"][iid]["p"]) < 64:
                             H["it"][iid]["p"].append(H["props"][ix - 1])
     except (struct.error, IndexError, ValueError):
         return None
@@ -772,7 +842,7 @@ def pic_heif_prop(H, iid, typ):
 
 def pic_heif_data(f, H, iid, cap=64 << 20):
     it = H["it"].get(iid)
-    if not it or cap <= 0:
+    if not it or cap <= 0 or it["cm"] not in (0, 1):
         return b""
     parts, tot = [], 0
     for off, ln in it["ext"]:
@@ -792,15 +862,25 @@ def pic_heif_data(f, H, iid, cap=64 << 20):
     return b"".join(parts)
 
 
-def pic_heif_target(H, iid):
-    """iden（換個說法的同一張）就跟過去"""
-    for _ in range(4):
+def pic_heif_chain(H, iid):
+    """沿著 iden 衍生鏈走到實體圖，回傳 (底層項目 ID, [底層, ..., 最外層])"""
+    chain, seen = [], set()
+    for _ in range(5):
+        if iid is None or iid in seen:
+            break
+        seen.add(iid)
+        chain.append(iid)
         it = H["it"].get(iid)
         if it and it["t"] == "iden":
             iid = (H["ref"].get("dimg", {}).get(iid) or [None])[0]
         else:
-            return iid
-    return iid
+            return iid, list(reversed(chain))
+    return iid, list(reversed(chain))
+
+
+def pic_heif_target(H, iid):
+    """iden（換個說法的同一張）就跟過去"""
+    return pic_heif_chain(H, iid)[0]
 
 
 def pic_hvcc_ps(hv):
@@ -840,7 +920,7 @@ def pic_annexb(data, nl):
 
 def pic_heif_hevc(path, H, iid):
     """一張（單張或拼圖）→ {"bs": HEVC 位元組, "c": 幾欄, "r": 幾列, "w": 寬, "h": 高, "vf": 裁切轉向}；做不到回 None"""
-    iid = pic_heif_target(H, iid)
+    iid, chain = pic_heif_chain(H, iid)
     it = H["it"].get(iid)
     if not it:
         return None
@@ -851,6 +931,8 @@ def pic_heif_hevc(path, H, iid):
                 tiles, cols, rows = [iid], 1, 1
                 isp = pic_heif_prop(H, iid, "ispe")
                 ow, oh = struct.unpack_from(">II", isp, 4) if isp and len(isp) >= 12 else (0, 0)
+                if not (ow > 0 and oh > 0 and ow * oh <= max_px):
+                    return None
             elif it["t"] == "grid":
                 g = pic_heif_data(f, H, iid, cap=64)
                 if len(g) < 8:
@@ -867,6 +949,17 @@ def pic_heif_hevc(path, H, iid):
                 tiles = H["ref"].get("dimg", {}).get(iid) or []
                 if len(tiles) != rows * cols or any(H["it"].get(t, {}).get("t") != "hvc1" for t in tiles):
                     return None
+                tw0 = th0 = 0
+                for t in tiles:
+                    tisp = pic_heif_prop(H, t, "ispe")
+                    if not tisp or len(tisp) < 12:
+                        return None
+                    tw, th = struct.unpack_from(">II", tisp, 4)
+                    if tw <= 0 or th <= 0 or (tw0 and (tw != tw0 or th != th0)):
+                        return None
+                    tw0, th0 = tw, th
+                if (cols * tw0) * (rows * th0) > max_px or ow > cols * tw0 or oh > rows * th0:
+                    return None
             else:
                 return None
             bs, tot_b = [], 0
@@ -875,7 +968,10 @@ def pic_heif_hevc(path, H, iid):
                 d = pic_heif_data(f, H, t, cap=(64 << 20) - tot_b)
                 if not ps or not d:
                     return None
-                chunk = ps + pic_annexb(d, nl)
+                ab = pic_annexb(d, nl)
+                if not ab:
+                    return None
+                chunk = ps + ab
                 tot_b += len(chunk)
                 if tot_b > (64 << 20):
                     return None
@@ -885,27 +981,35 @@ def pic_heif_hevc(path, H, iid):
     vf = []
     if it["t"] == "grid" or len(tiles) == 1:
         vf.append(f"crop={ow}:{oh}:0:0" if it["t"] == "grid" else "")
-    for t, d in it["p"]:                            # 裁切、轉向、鏡像照 HEIF 規定的順序
-        if t == "clap" and len(d) >= 32:
-            wn, wd, hn, hd, xn, xd, yn, yd = struct.unpack(">IIIIiIiI", d[:32])
-            if wd and hd and xd and yd:
-                cw, ch = wn // wd, hn // hd
-                x0 = int((ow - 1) / 2 + xn / xd - (cw - 1) / 2)
-                y0 = int((oh - 1) / 2 + yn / yd - (ch - 1) / 2)
-                if 0 < cw <= ow and 0 < ch <= oh:
-                    vf.append(f"crop={cw}:{ch}:{max(0, x0)}:{max(0, y0)}")
-        elif t == "irot" and d:
-            vf.append({1: "transpose=2", 2: "hflip,vflip", 3: "transpose=1"}.get(d[0] & 3, ""))
-        elif t == "imir" and d:
-            vf.append("vflip" if d[0] & 1 else "hflip")
+    cw0, ch0 = ow, oh
+    for cid in chain:                               # 裁切、轉向、鏡像照底層到 iden 外層順序套用
+        for t, d in H["it"].get(cid, {}).get("p", []):
+            if t == "clap" and len(d) >= 32:
+                wn, wd, hn, hd, xn, xd, yn, yd = struct.unpack(">IIIIiIiI", d[:32])
+                if wd and hd and xd and yd:
+                    cw, ch = wn // wd, hn // hd
+                    x0 = int((cw0 - 1) / 2 + xn / xd - (cw - 1) / 2)
+                    y0 = int((ch0 - 1) / 2 + yn / yd - (ch - 1) / 2)
+                    if 0 < cw <= cw0 and 0 < ch <= ch0:
+                        x0 = max(0, min(cw0 - cw, x0))
+                        y0 = max(0, min(ch0 - ch, y0))
+                        vf.append(f"crop={cw}:{ch}:{x0}:{y0}")
+                        cw0, ch0 = cw, ch
+            elif t == "irot" and d:
+                r = d[0] & 3
+                vf.append({1: "transpose=2", 2: "hflip,vflip", 3: "transpose=1"}.get(r, ""))
+                if r in (1, 3):
+                    cw0, ch0 = ch0, cw0
+            elif t == "imir" and d:                 # ISO/IEC 23008-12 §6.5.12：axis=0 上下翻轉、axis=1 左右鏡像
+                vf.append("hflip" if d[0] & 1 else "vflip")
     tile = f"tile={cols}x{rows}" if cols * rows > 1 else ""
     return {"bs": b"".join(bs), "c": cols, "r": rows, "w": ow, "h": oh, "vf": ",".join(x for x in [tile, *vf] if x)}
 
 
 def pic_heif_colr(H, iid):
     """HEIF 的色彩：(ICC 位元組, nclx (原色, 轉換曲線, 矩陣, 全範圍))"""
-    iid = pic_heif_target(H, iid)
-    cands = [iid] + ((H["ref"].get("dimg", {}).get(iid) or [])[:1])
+    tid, chain = pic_heif_chain(H, iid)
+    cands = list(reversed(chain)) + ((H["ref"].get("dimg", {}).get(tid) or [])[:1])
     icc = nclx = None
     for c in cands:
         for t, d in H["it"].get(c, {}).get("p", []):
@@ -974,19 +1078,19 @@ def pic_gm_xmp(xmp):
              "cn": one("HDRCapacityMin", 0.0), "cx": one("HDRCapacityMax", None)}
     except ValueError:
         return None
-    if g["mx"] is None or re.search(r"hdrgm:BaseRenditionIsHDR\s*=\s*\"True\"", xmp):
+    if g["mx"] is None or re.search(r"hdrgm:BaseRenditionIsHDR\s*=\s*['\"]true['\"]|<hdrgm:BaseRenditionIsHDR>\s*true\s*<", xmp, re.I):
         return None
     if g["cx"] is None:
         g["cx"] = g["mx"]
-    if not all(_pm.isfinite(v) for v in g.values()):
+    if not all(_pm.isfinite(v) and abs(v) <= 1e5 for v in g.values()):
         return None
-    return g if g["mx"] > g["mn"] and g["ga"] > 0 and g["cx"] > g["cn"] else None
+    return g if g["mx"] > g["mn"] and g["ga"] > 0 and g["cx"] > g["cn"] and g["cn"] >= 0 else None
 
 
 def pic_iso_meta(d):
     """ISO 21496-1 的二進位資料 → 增益圖參數（多聲道取平均；反方向〔底圖是 HDR〕的不處理）"""
     try:
-        if len(d) < 5:
+        if len(d) < 5 or struct.unpack_from(">H", d, 0)[0] != 0:
             return None
         fl = d[4]
         if fl & 0x04:
@@ -1014,16 +1118,18 @@ def pic_iso_meta(d):
         g = {"mn": avg[0], "mx": avg[1], "ga": avg[2], "os": avg[3], "oh": avg[4], "cn": bn / bd, "cx": an / ad}
     except (struct.error, ZeroDivisionError):
         return None
-    if not (g["mx"] > g["mn"] and g["ga"] > 0 and g["cx"] > g["cn"]):
+    if not (all(_pm.isfinite(v) and abs(v) <= 1e5 for v in g.values()) and g["mx"] > g["mn"] and g["ga"] > 0 and g["cx"] > g["cn"] and g["cn"] >= 0):
         return None
     return g
 
 
 def _frac(v, signed):
     d = 10000
-    n = int(round(v * d))
-    if not signed:
-        n = max(0, n)
+    n = int(round(max(-2e5, min(2e5, v)) * d))
+    if signed:
+        n = max(-2147483648, min(2147483647, n))
+    else:
+        n = max(0, min(4294967295, n))
     return n, d
 
 
@@ -1050,16 +1156,20 @@ def pic_uhdr(base, gm, g):
           f' hdrgm:GainMapMin="{g["mn"]:.6f}" hdrgm:GainMapMax="{g["mx"]:.6f}" hdrgm:Gamma="{g["ga"]:.6f}"'
           f' hdrgm:OffsetSDR="{g["os"]:.6f}" hdrgm:OffsetHDR="{g["oh"]:.6f}" hdrgm:HDRCapacityMin="{g["cn"]:.6f}"'
           f' hdrgm:HDRCapacityMax="{g["cx"]:.6f}" hdrgm:BaseRenditionIsHDR="False"/></rdf:RDF></x:xmpmeta>').encode()
-    sec = b"\xff\xd8" + _app(0xE1, ns + gx) + _app(0xE2, PIC_ISO + pic_iso_bytes(g))
+    sec_parts, gm_sos = [b"\xff\xd8", _app(0xE1, ns + gx), _app(0xE2, PIC_ISO + pic_iso_bytes(g))], False
     for mk, s, e in pic_jpeg_segs(gm):            # 增益圖原本的 APP 段都拿掉
         if 0xE0 <= mk <= 0xEF:
             continue
-        sec += gm[s - 4:e]
+        sec_parts.append(gm[s - 4:e])
         if mk == 0xDA:
-            sec += gm[e:]
+            sec_parts.append(gm[e:])
+            gm_sos = True
             break
+    if not gm_sos:
+        return base
+    sec = b"".join(sec_parts)
     px = ('<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 5.1.2"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
-          '<rdf:Description xmlns:Container="http://ns.google.com/photos/1.0/container/" xmlns:Item="http://ns.google.com/photos/1.0/container/item/"'
+          '<rdf:Description rdf:about="" xmlns:Container="http://ns.google.com/photos/1.0/container/" xmlns:Item="http://ns.google.com/photos/1.0/container/item/"'
           ' xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" hdrgm:Version="1.0"><Container:Directory><rdf:Seq>'
           '<rdf:li rdf:parseType="Resource"><Container:Item Item:Semantic="Primary" Item:Mime="image/jpeg"/></rdf:li>'
           f'<rdf:li rdf:parseType="Resource"><Container:Item Item:Semantic="GainMap" Item:Mime="image/jpeg" Item:Length="{len(sec)}"/></rdf:li>'
@@ -1089,45 +1199,59 @@ def pic_sdr(b):
     """Ultra HDR JPEG → 只留一般的底圖（拿掉增益圖和它的標記；安卓 Chrome 畫面上一有增益圖整頁就會重畫、閃一下）"""
     if not b or b[:2] != b"\xff\xd8":
         return b
-    out, sos = [b"\xff\xd8"], None
+    out, sos, sos_end = [b"\xff\xd8"], None, None
     for mk, s, e in pic_jpeg_segs(b):
         if mk == 0xDA:
-            sos = s - 4
+            sos, sos_end = s - 4, e
             break
         d = b[s:e]
-        if (mk == 0xE1 and b"hdrgm" in d[:4096]) or (mk == 0xE2 and (d[:4] == b"MPF\0" or d[:len(PIC_ISO)] == PIC_ISO)):
+        if (mk == 0xE1 and b"hdrgm" in d) or (mk == 0xE2 and (d[:4] == b"MPF\0" or d[:len(PIC_ISO)] == PIC_ISO)):
             continue
         out.append(b[s - 4:e])
     if sos is None:
         return b
-    end = b.find(b"\xff\xd9", sos)                 # 第一張的結尾（壓縮資料裡的 FF 一定接 00 或 RST，不會是 D9）
+    end = b.find(b"\xff\xd9", sos_end)             # 第一張的結尾（從 SOS 標頭後面開始找，壓縮資料裡不會出現 D9）
     if end < 0:
         return b
     out.append(b[sos:end + 2])
     return b"".join(out)
 
 
-def pic_mpf_imgs(b):
-    """JPEG 後面接的其他張（MPF）：[(開始, 長度)]（不含第一張）"""
+def _pic_mpf_entries(b):
+    """從 JPEG 檔頭的 APP2 MPF 讀出後續圖片清單：[(檔案偏移, 長度)]，嚴格限制在 APP2 區段內"""
     for mk, s, e in pic_jpeg_segs(b):
-        if mk == 0xE2 and b[s:s + 4] == b"MPF\0":
-            t = s + 4
+        if mk == 0xE2 and e >= s + 12 and b[s:s + 4] == b"MPF\0":
+            t, end = s + 4, min(e, len(b))
+            if b[t:t + 4] not in (b"II*\x00", b"MM\x00*"):
+                return []
+            e2 = "<" if b[t:t + 2] == b"II" else ">"
             try:
-                e2 = "<" if b[t:t + 2] == b"II" else ">"
                 off = struct.unpack_from(e2 + "I", b, t + 4)[0]
+                if t + off + 2 > end:
+                    return []
                 n = struct.unpack_from(e2 + "H", b, t + off)[0]
+                if t + off + 2 + 12 * min(n, 32) > end:
+                    return []
                 for i in range(min(n, 32)):
                     tag, typ, cnt, vo = struct.unpack_from(e2 + "HHII", b, t + off + 2 + 12 * i)
                     if tag == 0xB002:
                         out = []
                         for j in range(min(cnt // 16, 8)):
-                            at, sz, of, _, _ = struct.unpack_from(e2 + "IIIHH", b, t + vo + 16 * j)
-                            if of and t + of + sz <= len(b) and b[t + of:t + of + 2] == b"\xff\xd8":
+                            p = t + vo + 16 * j
+                            if p < t or p + 16 > end:
+                                break
+                            at, sz, of, _, _ = struct.unpack_from(e2 + "IIIHH", b, p)
+                            if of and sz > 0:
                                 out.append((t + of, sz))
                         return out
             except struct.error:
                 return []
     return []
+
+
+def pic_mpf_imgs(b):
+    """JPEG 後面接的其他張（MPF）：[(開始, 長度)]（不含第一張）"""
+    return [(o, sz) for o, sz in _pic_mpf_entries(b) if o + sz <= len(b) and b[o:o + 2] == b"\xff\xd8"]
 
 
 def pic_jpeg_xmp(b):
@@ -1145,23 +1269,29 @@ def pic_jpeg_iso(b):
 
 
 def pic_jpeg_gm(path, apple_stops=None):
-    """JPEG 照片裡的增益圖：(增益圖 JPEG, 參數, 是不是 Apple 的)；沒有回 None"""
+    """JPEG 照片裡的增益圖：(增益圖 JPEG, 參數, 是不是 Apple 的)；沒有回 None（只讀檔頭再用 seek 跳去讀增益圖，不讀整張）"""
     try:
+        size = os.path.getsize(path)
         with open(path, "rb") as f:
-            b = f.read(64 << 20)
-    except OSError:
+            head = f.read(512 << 10)
+            for s, n in _pic_mpf_entries(head):
+                if n > (16 << 20) or s + n > size:
+                    continue
+                f.seek(s)
+                gm = f.read(n)
+                if len(gm) != n or gm[:2] != b"\xff\xd8":
+                    continue
+                iso = pic_jpeg_iso(gm)
+                g = pic_iso_meta(iso) if iso and len(iso) > 8 else None
+                if not g:
+                    g = pic_gm_xmp(pic_jpeg_xmp(gm))
+                if g:
+                    return gm, g, False
+                x = pic_jpeg_xmp(gm)
+                if "HDRGainMap" in x and apple_stops:
+                    return gm, {"mn": 0.0, "mx": apple_stops, "ga": 1.0, "os": 0.0, "oh": 0.0, "cn": 0.0, "cx": apple_stops}, True
+    except (OSError, OverflowError):
         return None
-    for s, n in pic_mpf_imgs(b):
-        gm = b[s:s + n]
-        iso = pic_jpeg_iso(gm)
-        g = pic_iso_meta(iso) if iso and len(iso) > 8 else None
-        if not g:
-            g = pic_gm_xmp(pic_jpeg_xmp(gm))
-        if g:
-            return gm, g, False
-        x = pic_jpeg_xmp(gm)
-        if "HDRGainMap" in x and apple_stops:
-            return gm, {"mn": 0.0, "mx": apple_stops, "ga": 1.0, "os": 0.0, "oh": 0.0, "cn": 0.0, "cx": apple_stops}, True
     return None
 
 
@@ -1179,19 +1309,21 @@ def pic_raw_jpeg(path):
             if head[:15] == b"FUJIFILMCCD-RAW":           # Fuji RAF：檔頭第 84 個位元組寫 JPEG 在哪
                 o, n = struct.unpack_from(">II", head, 84)
                 cands.append((o, n))
-            elif head[4:8] == b"ftyp" and head[8:12] == b"crx ":   # Canon CR3：第一個軌道就是全尺寸 JPEG
+            elif head[4:8] == b"ftyp" and head[8:12] == b"crx ":   # Canon CR3：掃描軌道找出全尺寸 JPEG
                 cands += pic_cr3_jpeg(f, size)
             elif head[:2] in (b"II", b"MM"):
                 b = head if size <= len(head) else head + f.read(min(size, 4 << 20) - len(head))
                 offs, lens = {}, {}
-                for kind, tag, typ, cnt, vo, e in pic_tiff_walk(b):
-                    v = pic_tval(b, typ, cnt, vo, e)
-                    if tag == 0x2E and typ == 7 and cnt > 1024:   # Panasonic RW2：JpgFromRaw
+                for kind, tag, typ, cnt, vo, e in pic_tiff_walk(b, max_end=size):
+                    if tag == 0x2E and typ == 7 and cnt > 1024:   # Panasonic RW2：JpgFromRaw（可大於 4MB）
                         cands.append((vo, cnt))
-                    elif tag in (0x201, 0x111) and isinstance(v, int):
-                        offs[(kind, tag)] = v
-                    elif tag in (0x202, 0x117) and isinstance(v, int):
-                        lens[(kind, {0x202: 0x201, 0x117: 0x111}[tag])] = v
+                    elif tag in (0x201, 0x111, 0x202, 0x117):
+                        v = pic_tval(b, typ, cnt, vo, e)
+                        if isinstance(v, int):
+                            if tag in (0x201, 0x111):
+                                offs[(kind, tag)] = v
+                            else:
+                                lens[(kind, {0x202: 0x201, 0x117: 0x111}[tag])] = v
                 for k, o in offs.items():
                     if k in lens:
                         cands.append((o, lens[k]))
@@ -1204,7 +1336,7 @@ def pic_raw_jpeg(path):
             if good:
                 n, o = max(good)
                 return o, n
-    except (OSError, struct.error):
+    except (OSError, struct.error, OverflowError):
         pass
     return None
 
@@ -1214,68 +1346,78 @@ def pic_cr3_jpeg(f, size):
     moov = next(((s, e) for t, s, e in alb_boxes(f, 0, size) if t == "moov"), None)
     if not moov:
         return out
-    trak = next(((s, e) for t, s, e in alb_boxes(f, *moov) if t == "trak"), None)
-    if not trak:
-        return out
 
     def find(rng, path):
         for t, s, e in alb_boxes(f, *rng):
             if t == path[0]:
                 return (s, e) if len(path) == 1 else find((s, e), path[1:])
         return None
-    stbl = find(trak, ["mdia", "minf", "stbl"])
-    if not stbl:
-        return out
-    kids = {t: (s, e) for t, s, e in alb_boxes(f, *stbl)}
-    if "stsz" in kids and ("co64" in kids or "stco" in kids):
-        f.seek(kids["stsz"][0])
-        b = f.read(16)
-        n = struct.unpack(">I", b[4:8])[0] or struct.unpack(">I", b[12:16])[0]
-        if "co64" in kids:
-            f.seek(kids["co64"][0] + 8)
-            o = struct.unpack(">Q", f.read(8))[0]
-        else:
-            f.seek(kids["stco"][0] + 8)
-            o = struct.unpack(">I", f.read(4))[0]
-        out.append((o, n))
+    seen = 0
+    for t, ts, te in alb_boxes(f, *moov):
+        if t != "trak":
+            continue
+        seen += 1
+        if seen > 16:
+            break
+        stbl = find((ts, te), ["mdia", "minf", "stbl"])
+        if not stbl:
+            continue
+        kids = {kt: (ks, ke) for kt, ks, ke in alb_boxes(f, *stbl)}
+        if "stsz" in kids and ("co64" in kids or "stco" in kids):
+            s0, e0 = kids["stsz"]
+            if e0 - s0 < 12:
+                continue
+            f.seek(s0)
+            b = f.read(min(16, e0 - s0))
+            if len(b) < 12:
+                continue
+            n, cnt = struct.unpack(">II", b[4:12])
+            if not n:
+                if cnt < 1 or len(b) < 16:
+                    continue
+                n = struct.unpack(">I", b[12:16])[0]
+            if "co64" in kids:
+                cs, ce = kids["co64"]
+                if ce - cs < 16:
+                    continue
+                f.seek(cs + 8)
+                cb = f.read(8)
+                if len(cb) < 8:
+                    continue
+                o = struct.unpack(">Q", cb)[0]
+            else:
+                cs, ce = kids["stco"]
+                if ce - cs < 12:
+                    continue
+                f.seek(cs + 8)
+                cb = f.read(4)
+                if len(cb) < 4:
+                    continue
+                o = struct.unpack(">I", cb)[0]
+            out.append((o, n))
     return out
 
 
 def pic_jpeg_hdr(path, apple_stops=None):
     """建清單用（只讀檔頭）：這張 JPEG 有 HDR 增益圖嗎；有就回傳最多亮幾級"""
     try:
+        size = os.path.getsize(path)
         with open(path, "rb") as f:
             b = f.read(256 << 10)
-            mp = None
-            for mk, s, e in pic_jpeg_segs(b):
-                if mk == 0xE2 and b[s:s + 4] == b"MPF\0":
-                    mp = (s, e)
-                    break
-            if not mp:
-                return None
-            t = mp[0] + 4
-            e2 = "<" if b[t:t + 2] == b"II" else ">"
-            off = struct.unpack_from(e2 + "I", b, t + 4)[0]
-            n = struct.unpack_from(e2 + "H", b, t + off)[0]
-            for i in range(min(n, 32)):
-                tag, typ, cnt, vo = struct.unpack_from(e2 + "HHII", b, t + off + 2 + 12 * i)
-                if tag != 0xB002:
+            for o, sz in _pic_mpf_entries(b):
+                if o >= size:
                     continue
-                for j in range(min(cnt // 16, 8)):
-                    at, sz, of, _, _ = struct.unpack_from(e2 + "IIIHH", b, t + vo + 16 * j)
-                    if not of:
-                        continue
-                    f.seek(t + of)
-                    gm = f.read(min(sz, 128 << 10))
-                    if gm[:2] != b"\xff\xd8":
-                        continue
-                    iso = pic_jpeg_iso(gm)
-                    g = pic_iso_meta(iso) if iso and len(iso) > 8 else None
-                    g = g or pic_gm_xmp(pic_jpeg_xmp(gm))
-                    if g:
-                        return round(g["cx"], 2)
-                    if "HDRGainMap" in pic_jpeg_xmp(gm) and apple_stops:
-                        return round(apple_stops, 2)
-    except (OSError, struct.error):
+                f.seek(o)
+                gm = f.read(min(sz, 128 << 10))
+                if gm[:2] != b"\xff\xd8":
+                    continue
+                iso = pic_jpeg_iso(gm)
+                g = pic_iso_meta(iso) if iso and len(iso) > 8 else None
+                g = g or pic_gm_xmp(pic_jpeg_xmp(gm))
+                if g:
+                    return round(g["cx"], 2)
+                if "HDRGainMap" in pic_jpeg_xmp(gm) and apple_stops:
+                    return round(apple_stops, 2)
+    except (OSError, struct.error, OverflowError):
         pass
     return None

@@ -510,6 +510,132 @@ class PhotoUnit(unittest.TestCase):
         bad_tiff = b"II*\x00\x08\x00\x00\x00\x01\x00\x4a\x01\x01\x00\x02\x00\x00\x00\x00\x00\x00\x00"
         self.assertIsInstance(list(P["pic_tiff_walk"](bad_tiff)), list)
 
+    def test_audit_regressions(self):
+        """相簿稽核回歸測試：HEIF imir/iden/ipma/grid/hvc1/iref、TIFF 多 SubIFD/RW2、MakerNote 記憶體上限、ICC/XMP/CR3 邊界"""
+        import io as _io
+        import zlib as _zlib
+
+        # 1. HEIF imir 軸向（ISO/IEC 23008-12：axis=1 水平翻轉 hflip、axis=0 垂直翻轉 vflip）與 iden 衍生鏈、多 ipma 合併
+        icc = P["pic_icc_make"]("p3")
+        hvcc_min = bytes([1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0])
+        props = [box(b"hvcC", hvcc_min), ispe(64, 64), box(b"imir", b"\x01"), box(b"imir", b"\x00"), box(b"colr", b"prof", icc)]
+        ipco = box(b"ipco", *props)
+        # 兩個 ipma：分別把 item 1 綁到 (1,2) 與 item 2 (iden -> 1) 綁到 (3,5)
+        ipma1 = fbox(b"ipma", 0, 0, struct.pack(">I", 1) + struct.pack(">HB", 1, 2) + bytes([1, 2]))
+        ipma2 = fbox(b"ipma", 0, 0, struct.pack(">I", 1) + struct.pack(">HB", 2, 2) + bytes([3, 5]))
+        iprp = box(b"iprp", ipco, ipma1, ipma2)
+        infe1 = fbox(b"infe", 2, 0, struct.pack(">HH", 1, 0) + b"hvc1\x00")
+        infe2 = fbox(b"infe", 2, 0, struct.pack(">HH", 2, 0) + b"iden\x00")
+        iinf = fbox(b"iinf", 0, 0, struct.pack(">H", 2) + infe1 + infe2)
+        iref = fbox(b"iref", 0, 0, box(b"dimg", struct.pack(">HHH", 2, 1, 1)))
+        pitm = fbox(b"pitm", 0, 0, struct.pack(">H", 2))
+        meta_payload = b"\x00\x00\x00\x00" + pitm + iinf + iref + iprp
+        H = P["pic_heif_meta"](meta_payload)
+        self.assertEqual(H["pitm"], 2)
+        self.assertEqual([t for t, _ in H["it"][1]["p"]], ["hvcC", "ispe"])
+        self.assertEqual([t for t, _ in H["it"][2]["p"]], ["imir", "colr"])
+        # iden 衍生鏈繼承色域
+        self.assertEqual(P["pic_heif_colr"](H, 2)[0], icc)
+        # 直接驗證 pic_heif_hevc 對大尺寸 hvc1、grid 預裁切畫布 DoS 拒絕，以及 imir 軸向
+        vps_sps = bytes([1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 32, 0, 1, 0, 2, 0x40, 0x01])
+        nal = struct.pack(">I", 4) + b"\x26\x01\xaf\x00"
+        with tempfile.NamedTemporaryFile(suffix=".heic", delete=False) as tf:
+            tf.write(nal)
+            heic_tmp = tf.name
+        try:
+            H_big = {"pitm": 1, "it": {1: {"t": "hvc1", "p": [("hvcC", vps_sps), ("ispe", struct.pack(">III", 0, 20000, 20000))], "ext": [(0, len(nal))], "cm": 0}}, "ref": {}, "idat": b""}
+            self.assertIsNone(P["pic_heif_hevc"](heic_tmp, H_big, 1))
+            # grid 預裁切：2x2 的 6000x6000 瓦片（1.44 億像素 > 1 億上限）即使宣告輸出 100x100 也必須拒絕
+            grid_hdr = bytes([0, 0, 1, 1]) + struct.pack(">HH", 100, 100)
+            tile_p = [("hvcC", vps_sps), ("ispe", struct.pack(">III", 0, 6000, 6000))]
+            H_grid = {"pitm": 5, "it": {
+                1: {"t": "hvc1", "p": tile_p, "ext": [(0, len(nal))], "cm": 0},
+                2: {"t": "hvc1", "p": tile_p, "ext": [(0, len(nal))], "cm": 0},
+                3: {"t": "hvc1", "p": tile_p, "ext": [(0, len(nal))], "cm": 0},
+                4: {"t": "hvc1", "p": tile_p, "ext": [(0, len(nal))], "cm": 0},
+                5: {"t": "grid", "p": [], "ext": [(0, len(grid_hdr))], "cm": 1},
+            }, "ref": {("dimg", 5): [1, 2, 3, 4]}, "idat": grid_hdr}
+            self.assertIsNone(P["pic_heif_hevc"](heic_tmp, H_grid, 5))
+            # imir 軸向：axis=1 -> hflip，axis=0 -> vflip
+            H_m1 = {"pitm": 1, "it": {1: {"t": "hvc1", "p": [("hvcC", vps_sps), ("ispe", struct.pack(">III", 0, 64, 64)), ("imir", b"\x01")], "ext": [(0, len(nal))], "cm": 0}}, "ref": {}, "idat": b""}
+            H_m0 = {"pitm": 1, "it": {1: {"t": "hvc1", "p": [("hvcC", vps_sps), ("ispe", struct.pack(">III", 0, 64, 64)), ("imir", b"\x00")], "ext": [(0, len(nal))], "cm": 0}}, "ref": {}, "idat": b""}
+            self.assertEqual(P["pic_heif_hevc"](heic_tmp, H_m1, 1)["vf"], "hflip")
+            self.assertEqual(P["pic_heif_hevc"](heic_tmp, H_m0, 1)["vf"], "vflip")
+        finally:
+            os.unlink(heic_tmp)
+
+        # 2. 多個 SubIFD 不互蓋且支援 TIFF type 13 (IFD)
+        s0_off = 34
+        s1_off = 52
+        ifd0 = struct.pack("<H", 1) + struct.pack("<HHII", 0x014A, 13, 2, 26) + struct.pack("<I", 0)
+        sub_offs = struct.pack("<II", s0_off, s1_off)
+        sub0 = struct.pack("<H", 1) + struct.pack("<HHII", 0x0100, 4, 1, 111) + struct.pack("<I", 0)
+        sub1 = struct.pack("<H", 1) + struct.pack("<HHII", 0x0100, 4, 1, 222) + struct.pack("<I", 0)
+        t_multi = b"II*\x00" + struct.pack("<I", 8) + ifd0 + sub_offs + sub0 + sub1
+        walked = {}
+        for kind, tag, typ, cnt, vo, end in P["pic_tiff_walk"](t_multi):
+            walked.setdefault(kind, {})[tag] = struct.unpack_from(end + "I", t_multi, vo)[0] if typ == 4 else vo
+        self.assertIn("s0", walked)
+        self.assertIn("s1", walked)
+        self.assertEqual(walked["s0"][0x0100], 111)
+        self.assertEqual(walked["s1"][0x0100], 222)
+
+        # 3. Panasonic RW2 超過 4 MiB 的內嵌 JPEG（tag 0x2E）可由 pic_raw_jpeg 讀出
+        big_jpg = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00" + b"\x00" * (4 * 1024 * 1024 + 1024) + b"\xff\xd9"
+        rw2_hdr = b"IIU\x00" + struct.pack("<I", 8) + struct.pack("<H", 1) + struct.pack("<HHII", 0x002E, 7, len(big_jpg), 26) + struct.pack("<I", 0)
+        with tempfile.NamedTemporaryFile(suffix=".rw2", delete=False) as tf:
+            tf.write(rw2_hdr + big_jpg)
+            rw2_path = tf.name
+        try:
+            got = P["pic_raw_jpeg"](rw2_path)
+            self.assertEqual(got, (26, len(big_jpg)))
+        finally:
+            os.unlink(rw2_path)
+
+        # 4. MakerNote 大型未列管標籤不放大記憶體
+        huge_mn = b"Panasonic\x00\x00\x00" + struct.pack("<H", 1) + struct.pack("<HHII", 0x9999, 7, 500000, 26) + b"\x00" * 500000
+        tiff_mn = b"II*\x00\x08\x00\x00\x00" + huge_mn
+        self.assertEqual(P["pic_maker"](tiff_mn, {"make": "Panasonic", "mkn": (8, len(huge_mn))}), {})
+
+        # 5. ICC 截斷／缺片／錯誤壓縮方法防護
+        # JPEG ICC 缺片（seq=1, tot=2）
+        bad_j_icc = b"\xff\xd8\xff\xe2" + struct.pack(">H", 20) + b"ICC_PROFILE\x00\x01\x021234" + b"\xff\xd9"
+        self.assertIsNone(P["pic_jpeg_icc"](bad_j_icc))
+        # PNG iCCP 錯誤壓縮法（非 0）
+        iccp_bad = b"icc\x00\x01" + _zlib.compress(b"abcd")
+        png_bad = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", len(iccp_bad)) + b"iCCP" + iccp_bad + b"\x00\x00\x00\x00"
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
+            tf.write(png_bad)
+            png_path = tf.name
+        with tempfile.NamedTemporaryFile(suffix=".webp", delete=False) as tf:
+            tf.write(b"RIFF\x14\x00\x00\x00WEBPICCP\xff\xff\x00\x00abcd")
+            webp_path = tf.name
+        try:
+            self.assertIsNone(P["pic_png_icc"](png_path))
+            # WebP 截斷 chunk
+            self.assertIsNone(P["pic_webp_icc"](webp_path))
+        finally:
+            os.unlink(png_path)
+            os.unlink(webp_path)
+
+        # 6. pic_sdr 清除超過 4 KiB 才出現 hdrgm 的 XMP APP1
+        xmp_big = b"http://ns.adobe.com/xap/1.0/\x00" + (b" " * 5000) + b'<rdf:Description hdrgm:Version="1.0"/>'
+        j_uhdr = b"\xff\xd8\xff\xe1" + struct.pack(">H", len(xmp_big) + 2) + xmp_big + b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00\x00\xff\xd9"
+        sdr_out = P["pic_sdr"](j_uhdr)
+        self.assertNotIn(b"hdrgm", sdr_out)
+        self.assertTrue(sdr_out.startswith(b"\xff\xd8") and sdr_out.endswith(b"\xff\xd9"))
+
+        # 7. CR3 超大 64-bit box size 不得拋出 OverflowError
+        cr3_bad = b"\x00\x00\x00\x18ftypcrx \x00\x00\x00\x01crx isom\x00\x00\x00\x01moov\xff\xff\xff\xff\xff\xff\xff\xff"
+        self.assertEqual(P["pic_cr3_jpeg"](_io.BytesIO(cr3_bad), len(cr3_bad)), [])
+        with tempfile.NamedTemporaryFile(suffix=".cr3", delete=False) as tf:
+            tf.write(cr3_bad)
+            cr3_path = tf.name
+        try:
+            self.assertIsNone(P["pic_raw_jpeg"](cr3_path))
+        finally:
+            os.unlink(cr3_path)
+
 
 def shot(c, code, want, timeout=90):
     deadline, ps = time.time() + timeout, {}

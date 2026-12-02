@@ -386,6 +386,7 @@ def _sqlite_copy(src, dst):
 BK_README = """哨站的備份：{name}（{when}）
 
 內容：{items}
+（不含雲端硬碟 /srv/cloud 裡的照片與檔案；還原後要另外放回原資料夾，相簿分享連結才會顯示照片。）
 
 還原方法（會自動放回檔案、把服務重新啟動）：
   sudo python3 ~/vps-sentinel/sentinel.py --restore 備份檔.vsbk
