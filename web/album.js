@@ -408,7 +408,7 @@ function prepHint(){
     el.innerHTML = `<i aria-hidden="true"></i><span class="num"></span>`;
     document.body.appendChild(el);
   }
-  el.querySelector("span").textContent = `相片正在準備高畫質 ${pr[0]}/${pr[1]}`;
+  el.querySelector("span").textContent = `照片最佳化中 ${pr[0]}/${pr[1]}`;
   requestAnimationFrame(() => el.classList.remove("off"));
 }
 function prepSync(){
