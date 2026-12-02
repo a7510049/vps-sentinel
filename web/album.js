@@ -1693,10 +1693,19 @@ function sharp(el, h){
   if (!h || !hi || !p || p.broken || hi.dataset.sh || !hi.complete || !hi.naturalHeight) return;
   const dpr = Math.min(3, devicePixelRatio || 1); if (h * dpr < hi.naturalHeight * 1.2) return;
   hi.dataset.sh = 1; const u = sdr(p), im = new Image(); im.decoding = "async";
-  im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => { if (hi.isConnected) { hi.src = u; if (SIO) SIO.unobserve(el); } }); };
+  im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => { if (hi.isConnected && hi.dataset.sh) { hi.src = u; if (FIO) FIO.observe(el); } }); };   // 解好才換上；這段時間已經捲遠（soft）就不換
   im.onerror = () => { delete hi.dataset.sh; }; im.src = u;
 }
+/* 捲離畫面很遠（上下超過一個多螢幕）的格子換回小圖，放掉解開的大圖：以前換上就不換回來，捲越多記憶體裡的大圖越多，
+   iPhone 記憶體吃緊就重解、搬圖，開大圖跟著卡，重新整理才變順；捲回來到 40% 範圍內 sharp() 會先在背景解好大圖再換上，不閃 */
+function soft(el){
+  const hi = el.querySelector("img.hi"), p = PH[+el.dataset.i];
+  if (FIO) FIO.unobserve(el);
+  if (!hi || !p || p.broken || !hi.dataset.sh) return;
+  delete hi.dataset.sh; hi.src = src(p, "s");               // 跟格子一開始那張同一個網址，瀏覽器手上就有，不用重抓
+}
 const SIO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) sharp(e.target, e.boundingClientRect.height); }), {rootMargin:"40% 0px"}) : null;
+const FIO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) soft(e.target); }), {rootMargin:"120% 0px"}) : null;
 function tileRevive(el, p){                                  // 背景轉檔完成了：補上縮圖預覽並喚醒還在等的格子
   if (!el || !p) return;
   const hi = el.querySelector(".hi");
@@ -1718,7 +1727,7 @@ function tile(p, i){
     const wait = [1500, 3000, 5000, 8000][retried++];
     if (wait) { setTimeout(() => { if (hi.isConnected && !hi.naturalWidth) hi.src = src(p, "s") + `&r=${retried}`; }, wait); return; }
     if (D && D.prep) { el.classList.add("wt"); return; }       // 主機還在背景轉檔：保留柔光，等 refresh 喚醒，不顯示破圖
-    p.broken = 1; el.classList.remove("wt"); if (SIO) SIO.unobserve(el); hi.remove(); el.insertAdjacentHTML("beforeend", `<span class="nope">${I("off")}</span>`);
+    p.broken = 1; el.classList.remove("wt"); if (SIO) SIO.unobserve(el); if (FIO) FIO.unobserve(el); hi.remove(); el.insertAdjacentHTML("beforeend", `<span class="nope">${I("off")}</span>`);
   });
   if (IO) IO.observe(el); else el.classList.add("in");
   if (SIO) SIO.observe(el);
