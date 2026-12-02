@@ -2890,12 +2890,15 @@ function openLb(i, from){
     S.info = false; el.classList.remove("info", "cmo", "up");
     stage.style.translate = "";                                // 手機資訊往上捲時照片被推上去的那段：接在縮回去的起點，不跳
     const n0 = `translate(0px,${sty.toFixed(1)}px) ` + (now === "none" ? "translate(0px,0px) scale(1)" : now);
+    bg.querySelectorAll(".amb").forEach(x => { x.style.animationPlayState = "paused"; });
     /* HDR 照片：縮回去的同時大圖（HDR）慢慢淡掉、露出底下的一般小圖，亮度慢慢降下來，不會回到照片牆才突然變暗 */
     if (hb && sm && sm.complete && sm.naturalWidth) hb.animate([{opacity:1}, {opacity:0}], {duration:cd, easing:EASE, fill:"forwards"});
     if (a1 && WEBKIT) {
-      if (S.gone) { S.gone.classList.remove("gone"); S.gone = null; }
-      if (S.ob) S.ob.classList.remove("lbo");
-      zw.animate([{transform:n0, opacity:1}, {transform:a1.t, opacity:0}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
+      const cropped = r && (Math.abs((r.rc.width / r.rc.height) - (f.w / f.h)) > .08 || bq > 0);
+      if (cropped) {
+        setTimeout(() => { if (gone) return; if (S.gone) { S.gone.classList.remove("gone"); S.gone = null; } if (S.ob) S.ob.classList.remove("lbo"); }, Math.round(cd * .6));
+        zw.animate([{transform:n0, opacity:1, offset:0}, {opacity:1, offset:.68}, {transform:a1.t, opacity:0, offset:1}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
+      } else zw.animate([{transform:n0}, {transform:a1.t}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
     } else if (a1) zw.animate([{transform:n0, clipPath:NOCLIP}, {transform:a1.t, clipPath:a1.c}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
     else zw.animate([{opacity:1}, {opacity:0, transform:`${n0} scale(.92)`}], {duration:cd, easing:EXIT, fill:"forwards"}).onfinish = end;
     bg.animate([{opacity:bgOp}, {opacity:0}], {duration:cd, easing:EASE, fill:"forwards"});
