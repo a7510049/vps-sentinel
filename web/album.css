@@ -409,7 +409,7 @@ img,video,.ph img,.zw img,.mk img,.hero img{-webkit-touch-callout:none;-webkit-u
 .vtr b{position:absolute;inset:0;border-radius:inherit;background:#fff;transform:translateX(-100%)}
 .vt0,.vt1{font-size:var(--fs-xs);color:rgba(255,255,255,.8);min-width:32px}
 .zw video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity var(--t-mid) var(--ease);pointer-events:none}
-.zw.playing .vv,.zw.moving .lvv{opacity:1}
+.zw.von .vv,.zw.moving .lvv{opacity:1}   /* 影片：畫出第一格才淡進來（album.js 的 von） */
 .zw .awp{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity var(--t-mid) var(--ease);pointer-events:none}
 .zw .awp.ok{opacity:1}
 .vbig{position:absolute;left:50%;top:50%;width:72px;height:72px;margin:-36px 0 0 -36px;border-radius:50%;display:grid;place-items:center;background:rgba(14,16,22,.68);

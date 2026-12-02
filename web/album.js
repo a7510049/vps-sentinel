@@ -2629,7 +2629,7 @@ function openLb(i, from){
   const ZMAX = 6;
   function setZoom(s, x, y){ if (s > 1.2 && (!S.z || S.z.s <= 1.2)) xlSoon(); S.z = {s, x, y}; el.classList.toggle("zm", s > 1.02); cur().style.transform = s === 1 && !x && !y ? "" : `translate(${x}px,${y}px) scale(${s})`; }
   const vid = () => cur().querySelector("video");
-  function stopAll(){ el.querySelectorAll("video").forEach(v => { if (!v.paused) v.pause(); v.closest(".zw").classList.remove("playing", "moving"); }); }
+  function stopAll(){ el.querySelectorAll("video").forEach(v => { if (!v.paused) v.pause(); v.closest(".zw").classList.remove("playing", "moving", "von"); }); }
   function vSync(){                                          // 影片的播放鈕、進度條
     const v = vid(), p = PH[S.i];
     el.classList.toggle("isv", isVid(p));
@@ -2654,10 +2654,14 @@ function openLb(i, from){
     if (!v.src) {
       v.src = src(p, "v");
       v.addEventListener("timeupdate", vSync); v.addEventListener("pause", vSync); v.addEventListener("play", vSync);
-      v.addEventListener("ended", () => { v.closest(".zw").classList.remove("playing"); el.classList.remove("bare"); vSync(); });
+      v.addEventListener("ended", () => { v.closest(".zw").classList.remove("playing", "von"); el.classList.remove("bare"); vSync(); });
       v.addEventListener("error", () => toast("這段影片放不出來"), {once:true});
       const zw = v.closest(".zw"), buf = on => zw.classList.toggle("buf", on);   // 緩衝中：中間轉圈（等一下才出現，短暫的不閃）
       v.addEventListener("waiting", () => buf(!v.paused));
+      /* 影片真的畫出第一格才從封面淡過去（.von，album.css）：以前一按播放就開始淡，影片還在載入沒畫面，淡完才突然換上，
+         封面又是前 8 秒裡最清楚的一格、不是第一格，看起來彈一下（使用者錄影） */
+      const von = () => zw.classList.add("von");
+      v.addEventListener("playing", () => { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(von); else von(); });
       ["playing", "pause", "ended", "error", "emptied"].forEach(k => v.addEventListener(k, () => buf(false)));
     }
     clearTimeout(S.vbT);
