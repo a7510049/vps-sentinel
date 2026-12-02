@@ -3181,8 +3181,57 @@ ALB_S2T = str.maketrans(dict(zip(_ALB_S2T_PAIRS[0::2], _ALB_S2T_PAIRS[1::2])))
 ALB_HAS_ZH = re.compile(r"[\u4e00-\u9fff]")
 
 
+ALB_ZH_SAFE = ("TW", "HK", "MO")              # 這三地的地名本來就是繁體：只轉只有簡體才會用到的字（不然「台北」變「臺北」、「里長」變「裏長」）
+_ALB_S2T = None
+
+
+def alb_s2t():
+    """data/s2t.tsv（OpenCC 的簡轉繁字表，見檔頭）：(單字表, 純簡體單字表, 詞組表, 最長詞組)；讀不到就用上面手寫的小表"""
+    global _ALB_S2T
+    if _ALB_S2T is None:
+        ch, safe, ph = {}, {}, {}
+        try:
+            with open(os.path.join(HERE, "data", "s2t.tsv"), encoding="utf-8") as f:
+                for ln in f:
+                    if ln.startswith("#"):
+                        continue
+                    t = ln.rstrip("\n").split("\t")
+                    if len(t) < 2 or not t[0]:
+                        continue
+                    if len(t[0]) == 1:
+                        ch[t[0]] = t[1]
+                        if len(t) > 2 and t[2] == "s":
+                            safe[t[0]] = t[1]
+                    else:
+                        ph[t[0]] = t[1]
+        except OSError:
+            ch, safe, ph = {}, {}, {}
+        if not ch:
+            m = dict(zip(_ALB_S2T_PAIRS[0::2], _ALB_S2T_PAIRS[1::2]))
+            ch, safe = m, {k: v for k, v in m.items() if k != "台"}
+        _ALB_S2T = (str.maketrans(ch), str.maketrans(safe), ph, max(map(len, ph), default=1))
+    return _ALB_S2T
+
+
 def alb_zh(s, cc):
-    return s.translate(ALB_S2T) if s and cc != "JP" else s
+    """地名轉成繁體（台灣用字）：日本不轉；台港澳只轉純簡體字；其他照詞組（「沈阳」→「瀋陽」、「后面」→「後面」）再照單字"""
+    if not s or cc == "JP" or not ALB_HAS_ZH.search(s):
+        return s
+    ch, safe, ph, mx = alb_s2t()
+    if cc in ALB_ZH_SAFE:
+        return s.translate(safe)
+    out, i, n = [], 0, len(s)
+    while i < n:
+        for k in range(min(mx, n - i), 1, -1):
+            v = ph.get(s[i:i + k])
+            if v is not None:
+                out.append(v)
+                i += k
+                break
+        else:
+            out.append(s[i].translate(ch))
+            i += 1
+    return "".join(out)
 
 
 def alb_place_zh(res):

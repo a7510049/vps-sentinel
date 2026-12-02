@@ -274,3 +274,5 @@ systemctl reload caddy 2>/dev/null; systemctl daemon-reload
 ## 📄 授權
 
 採用 MIT 授權，可自由使用與修改。
+
+相簿地名的簡轉繁字表（`data/s2t.tsv`）取自 [OpenCC](https://github.com/BYVoid/OpenCC)，採 Apache License 2.0。

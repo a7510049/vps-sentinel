@@ -1,0 +1,59 @@
+"""相簿地名的簡轉繁（album.py 的 alb_zh，字表在 data/s2t.tsv）：簡體要轉對，台灣、香港、澳門本來的繁體不能被改壞。只用 Python 內建模組。"""
+import ast
+import os
+import re
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NAMES = {"_ALB_S2T_PAIRS", "ALB_S2T", "ALB_HAS_ZH", "ALB_ZH_SAFE", "_ALB_S2T", "alb_s2t", "alb_zh", "alb_place_zh"}
+
+
+def load():
+    with open(os.path.join(ROOT, "album.py"), encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    g = {"os": os, "re": re, "HERE": ROOT}
+    for n in tree.body:
+        names = {t.id for t in n.targets if isinstance(t, ast.Name)} if isinstance(n, ast.Assign) else {getattr(n, "name", None)}
+        if names & NAMES:
+            exec(compile(ast.Module([n], []), "album.py", "exec"), g)  # noqa: S102
+    return g
+
+
+class S2T(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.g = load()
+        cls.zh = staticmethod(cls.g["alb_zh"])
+
+    def test_simplified(self):
+        """中國的地名：完整轉成繁體（以前手寫的表只有 274 字，「筼筜」這種沒收就留著簡體）"""
+        for s, t in [("筼筜街道", "篔簹街道"), ("思明区・福建省・中国", "思明區・福建省・中國"), ("沈阳", "瀋陽"), ("后面的体育路", "後面的體育路"),
+                     ("鼓浪屿", "鼓浪嶼"), ("湖滨北路", "湖濱北路"), ("干净的面条", "乾淨的麵條"), ("湿地公园", "濕地公園"), ("钟楼", "鐘樓"), ("台湾", "台灣")]:
+            self.assertEqual(self.zh(s, "CN"), t)
+        self.assertEqual(self.zh("纽约", "US"), "紐約")                              # 其他國家的中文地名也轉
+
+    def test_traditional_kept(self):
+        """台灣、香港、澳門本來就是繁體：只轉純簡體字，「台」「里」「后」這種兩邊都用的字不動"""
+        self.assertEqual(self.zh("台北市大安區信義路里長辦公處", "TW"), "台北市大安區信義路里長辦公處")
+        self.assertEqual(self.zh("皇后大道中", "HK"), "皇后大道中")
+        self.assertEqual(self.zh("湾仔区", "HK"), "灣仔區")
+        self.assertEqual(self.zh("设计规则", "TW"), "設計規則")
+        self.assertEqual(self.zh("設計規則", "CN"), "設計規則")                        # 已經是繁體的不會被轉回簡體
+
+    def test_japan(self):
+        """日本的漢字不轉（「东京」這種日本地名的寫法照舊）"""
+        self.assertEqual(self.zh("东京", "JP"), "东京")
+
+    def test_table_file(self):
+        """字表檔讀得到、夠大（不是退回手寫的小表），也在版本指紋和安裝清單裡"""
+        ch, safe, ph, mx = self.g["alb_s2t"]()
+        self.assertGreater(len(ch), 3000)
+        self.assertGreater(len(ph), 5000)
+        with open(os.path.join(ROOT, "sentinel.py"), encoding="utf-8") as f:
+            self.assertIn('"data/s2t.tsv"', f.read())
+        with open(os.path.join(ROOT, "install.sh"), encoding="utf-8") as f:
+            self.assertIn('"$HERE/data/s2t.tsv"', f.read())
+
+
+if __name__ == "__main__":
+    unittest.main()
