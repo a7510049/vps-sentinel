@@ -1251,6 +1251,45 @@ function heroPicks(cover){
   }
   return out.concat(shuf(picks));
 }
+/* 背景光的模糊、鮮豔自己算（給不支援畫布 filter 的 Safari）：在四周多留 24 點的透明邊畫好，三次方框模糊近似高斯（跟瀏覽器一樣邊緣淡出），
+   再照 CSS 的 saturate → contrast → brightness 調色，最後切出中間 64×64；整張很小，一次幾毫秒 */
+function ambFx(draw, sd, sat, con, bri){
+  const P = 24, N = 64 + P * 2, c = document.createElement("canvas"); c.width = N; c.height = N;
+  const [g] = ctx2d(c, true); if (!g) return null;
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+  g.translate(P, P); draw(g); g.setTransform(1, 0, 0, 1, 0, 0);
+  const im = g.getImageData(0, 0, N, N), d = im.data, f = new Float32Array(N * N * 4);
+  for (let k = 0; k < d.length; k += 4) { const al = d[k + 3] / 255; f[k] = d[k] * al; f[k + 1] = d[k + 1] * al; f[k + 2] = d[k + 2] * al; f[k + 3] = d[k + 3]; }   // 先乘上透明度再模糊，邊緣才不會發黑
+  const w = Math.sqrt(12 * sd * sd / 3 + 1), lo = Math.floor(w) - (Math.floor(w) % 2 ? 0 : 1), m = Math.round((12 * sd * sd - 3 * lo * lo - 12 * lo - 9) / (-4 * lo - 4));
+  const t = new Float32Array(f.length);
+  const box = (src, dst, r, hz) => {                          // 一個方向的方框模糊（累加和，外面當透明）
+    const inv = 1 / (r * 2 + 1);
+    for (let a = 0; a < N; a++) for (let ch = 0; ch < 4; ch++) {
+      const at = i => hz ? (a * N + i) * 4 + ch : (i * N + a) * 4 + ch;
+      let acc = 0;
+      for (let i = 0; i <= r && i < N; i++) acc += src[at(i)];
+      for (let i = 0; i < N; i++) {
+        dst[at(i)] = acc * inv;
+        if (i + r + 1 < N) acc += src[at(i + r + 1)];
+        if (i - r >= 0) acc -= src[at(i - r)];
+      }
+    }
+  };
+  for (let n = 0; n < 3; n++) { const r = ((n < m ? lo : lo + 2) - 1) / 2; box(f, t, r, true); box(t, f, r, false); }
+  const S = [.213 + .787 * sat, .715 - .715 * sat, .072 - .072 * sat, .213 - .213 * sat, .715 + .285 * sat, .072 - .072 * sat, .213 - .213 * sat, .715 - .715 * sat, .072 + .928 * sat];
+  const cl = v => v < 0 ? 0 : v > 1 ? 1 : v;
+  for (let k = 0; k < f.length; k += 4) {
+    const al = f[k + 3]; if (al < .5) { d[k] = d[k + 1] = d[k + 2] = d[k + 3] = 0; continue; }
+    const u = 255 / al, R = f[k] * u, G = f[k + 1] * u, B = f[k + 2] * u;   // 透明度是 0～255，先乘上的是 0～1
+    const q = [S[0] * R + S[1] * G + S[2] * B, S[3] * R + S[4] * G + S[5] * B, S[6] * R + S[7] * G + S[8] * B].map(v => cl((cl(v / 255) - .5) * con + .5) * bri);
+    d[k] = cl(q[0]) * 255; d[k + 1] = cl(q[1]) * 255; d[k + 2] = cl(q[2]) * 255; d[k + 3] = al;
+  }
+  g.putImageData(im, 0, 0);
+  const o = document.createElement("canvas"); o.width = 64; o.height = 64;
+  const [og] = ctx2d(o, false); if (!og) return null;
+  og.drawImage(c, P, P, 64, 64, 0, 0, 64, 64);
+  return o;
+}
 function ambBake(img){                                       // 模擬電視 RGBIC 背光燈條：100% 從照片真實原色提取四邊色彩，在 64x64 小畫布烘焙柔和放射光（零即時全螢幕模糊）
   try {
     const sm = document.createElement("canvas"); sm.width = 16; sm.height = 16;
@@ -1259,19 +1298,21 @@ function ambBake(img){                                       // 模擬電視 RGB
     sc.drawImage(img, 0, 0, 16, 16);
     const cv = document.createElement("canvas"); cv.width = 64; cv.height = 64;
     const [cx] = ctx2d(cv, false); if (!cx) return "";
+    const base = g => g.drawImage(sm, -10, -10, 84, 84);
+    const edges = g => {
+      g.drawImage(sm, 0, 0, 2, 16, 0, 0, 22, 64);             // 左邊原色往左放射
+      g.drawImage(sm, 14, 0, 2, 16, 42, 0, 22, 64);           // 右邊原色往右放射
+      g.drawImage(sm, 0, 0, 16, 2, 0, 0, 64, 22);             // 上邊原色往上放射
+      g.drawImage(sm, 0, 14, 16, 2, 0, 42, 64, 22);           // 下邊原色往下放射
+    };
     if ("filter" in cx) {
-      cx.filter = "blur(8px) saturate(2.1) contrast(1.14) brightness(1.08)";
-      cx.drawImage(sm, -10, -10, 84, 84);
-      cx.filter = "blur(5px) saturate(1.9)";
-      cx.globalAlpha = .72;
-      cx.drawImage(sm, 0, 0, 2, 16, 0, 0, 22, 64);            // 左邊原色往左放射
-      cx.drawImage(sm, 14, 0, 2, 16, 42, 0, 22, 64);          // 右邊原色往右放射
-      cx.drawImage(sm, 0, 0, 16, 2, 0, 0, 64, 22);            // 上邊原色往上放射
-      cx.drawImage(sm, 0, 14, 16, 2, 0, 42, 64, 22);          // 下邊原色往下放射
+      cx.filter = "blur(8px) saturate(2.1) contrast(1.14) brightness(1.08)"; base(cx);
+      cx.filter = "blur(5px) saturate(1.9)"; cx.globalAlpha = .72; edges(cx);
       cx.globalAlpha = 1; cx.filter = "none";
-    } else {
-      cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high";
-      cx.drawImage(sm, -8, -8, 80, 80);
+    } else {                                                  // Safari 的畫布不支援 filter：自己算一樣的模糊、鮮豔（以前直接放大 16×16 小圖，iPhone 背景變成一塊塊灰白斑塊）
+      const a = ambFx(base, 8, 2.1, 1.14, 1.08), b = ambFx(edges, 5, 1.9, 1, 1);
+      if (!a || !b) return "";
+      cx.drawImage(a, 0, 0); cx.globalAlpha = .72; cx.drawImage(b, 0, 0); cx.globalAlpha = 1;
     }
     const vg = cx.createRadialGradient(32, 32, 10, 32, 32, 46);
     vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.38)");
