@@ -675,7 +675,6 @@ const ZDUR = 440;
 const zEase = t => 1 - Math.pow(1 - t, 3.2);                  // 跟手指放開一樣的減速
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const ANDR = /Android/i.test(navigator.userAgent);
-const WEBKIT = IOS || (/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|CriOS|Edg|OPR|Android/.test(navigator.userAgent));
 function zbSync(){ document.querySelectorAll("[data-zb]").forEach(b => { b.disabled = ZL + +b.dataset.zb < 0 || ZL + +b.dataset.zb > 3; }); }
 function flyTiles(vis, dur){                                  // 每張從 vis 記的位置連續長大／縮小到現在的位置，照片反著縮回來所以不壓扁（先一次量完位置再動樣式，不反覆重排）
   const H = innerHeight, N = 10, fr = Array.from({length:N + 1}, (_, k) => zEase(k / N)), todo = [];
@@ -2765,13 +2764,42 @@ function openLb(i, from){
   if (S.pre) el.style.visibility = "hidden";
   setAll();
   S.chrome = chrome; S.vToggle = vToggle;
-  function toTile(g, f){                                     // 格子的位置：照格子裡那張圖真正的大小、位置（封面那張比格子大、有視差），裁成格子的形狀和圓角（不壓扁）
-    const sr = stage.getBoundingClientRect(), ri = g.ri, rc = g.rc, k = Math.max(ri.width / f.w, ri.height / f.h);
-    const L = ri.left + ri.width / 2 - f.w * k / 2, Tp = ri.top + ri.height / 2 - f.h * k / 2;
-    const x = L - sr.left - f.l, y = Tp - sr.top - f.t, c = v => Math.max(0, v / k).toFixed(2);
-    const rd = (g.rads || [g.rad, g.rad, g.rad, g.rad]).map(v => (v / k).toFixed(2) + "px").join(" ");
-    return {t:`translate3d(${x}px,${y}px,0) scale(${k})`, c:`inset(${c(rc.top - Tp)}px ${c(L + f.w * k - rc.right)}px ${c(Tp + f.h * k - rc.bottom)}px ${c(rc.left - L)}px round ${rd})`};
+  /* 格子 ↔ 大圖：這張的 .slide 當外框裁成格子的形狀和圓角，裡面的 .zw 反著縮放所以照片不壓扁；外框、照片都只動 transform（圓角另一條），
+     Safari 也交給顯示卡跑，所有瀏覽器同一套（以前用 clip-path，WebKit 每格重畫，只好另外走一條不裁切的路，封面、精選那種裁過的格子會先露出整張再突然變形）。
+     位置都先記畫面座標，開始動的那一刻才換成相對照片框（關掉時資訊收起、上面那段推回來，照片框會移動） */
+  function tileAt(g, f){                                     // 格子：照格子裡那張圖真正的大小、位置（封面那張比格子大、有視差），裁成格子的形狀和圓角
+    const ri = g.ri, rc = g.rc, k = Math.max(ri.width / f.w, ri.height / f.h);
+    return {x:ri.left + ri.width / 2 - f.w * k / 2, y:ri.top + ri.height / 2 - f.h * k / 2, k, c:[rc.left, rc.top, rc.right, rc.bottom], rd:g.rads || [g.rad, g.rad, g.rad, g.rad]};
   }
+  function nowAt(zw, f){                                     // 這張現在在畫面上的樣子（放大、資訊往上推、還沒跑完的長大動畫都算進去）
+    const r = zw.getBoundingClientRect(), s = zw.parentNode, k = r.width / f.w || 1;
+    if (!s.classList.contains("crop")) return {x:r.left, y:r.top, k, c:[r.left, r.top, r.right, r.bottom], rd:[0, 0, 0, 0]};
+    const q = s.getBoundingClientRect(), cs = getComputedStyle(s), sx = q.width / (s.offsetWidth || 1);
+    return {x:r.left, y:r.top, k, c:[q.left, q.top, q.right, q.bottom], rd:["borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"].map(n => (parseFloat(cs[n]) || 0) * sx)};
+  }
+  const fullAt = (f, tr) => ({x:tr.left + f.l, y:tr.top + f.t, k:1, c:[tr.left + f.l, tr.top + f.t, tr.left + f.l + f.w, tr.top + f.t + f.h], rd:[0, 0, 0, 0]});
+  function cropKF(A, B, f, tr){                              // 一路上 25 格，照進度平均放（曲線交給動畫本身，兩層才會同步；格數少了照片中途會變形 2%）；tr：照片框（track）現在在畫面上的位置
+    const w = W() || 1, h = H() || 1, o = [], z = [], r = [], px = v => v.toFixed(2) + "px";
+    for (let n = 0; n <= 24; n++) {
+      const e = n / 24, L = (a, b) => a + (b - a) * e, k = L(A.k, B.k);
+      const cl = L(A.c[0], B.c[0]) - tr.left, ct = L(A.c[1], B.c[1]) - tr.top;
+      const sx = Math.max(1, L(A.c[2], B.c[2]) - tr.left - cl) / w, sy = Math.max(1, L(A.c[3], B.c[3]) - tr.top - ct) / h;
+      const rd = A.rd.map((v, j) => Math.max(0, L(v, B.rd[j])));
+      o.push({transform:`translate(${px(cl)},${px(ct)}) scale(${sx.toFixed(5)},${sy.toFixed(5)})`});
+      z.push({transform:`translate(${px((L(A.x, B.x) - tr.left - cl) / sx - f.l)},${px((L(A.y, B.y) - tr.top - ct) / sy - f.t)}) scale(${(k / sx).toFixed(5)},${(k / sy).toFixed(5)})`});
+      r.push({borderRadius:rd.map(v => px(v / sx)).join(" ") + " / " + rd.map(v => px(v / sy)).join(" ")});
+    }
+    return {o, z, r, round:A.rd.concat(B.rd).some(v => v > .5)};
+  }
+  function cropFly(zw, kf, opt){                             // 外框、照片（、圓角）一起動；動畫被取消也不影響之後的樣子（cropEnd 收尾）
+    const s = zw.parentNode;
+    [s, zw].forEach(x => x.getAnimations().forEach(a => a.cancel()));
+    s.classList.add("crop");
+    const a = s.animate(kf.o, opt); zw.animate(kf.z, opt);
+    if (kf.round) s.animate(kf.r, opt);
+    return a;
+  }
+  function cropEnd(s){ if (S.closing) return; [s, s.firstChild].forEach(x => x && x.getAnimations().forEach(a => a.cancel())); s.classList.remove("crop"); }   // 兩層同一刻換回原本的樣子（看起來一樣），不會有一格只剩一層
   function tgt(x, any){                                      // 格子（或精選卡片）在畫面上的哪裡；any：看不到也給
     if (!x || !x.isConnected) return null;
     const box = x.tagName === "IMG" ? x.closest(".ph,.hlc,.inp,.lbst,button,a") || x : x, im = x.tagName === "IMG" ? x : box.querySelector("img.hi") || box.querySelector("img") || box;
@@ -2789,7 +2817,6 @@ function openLb(i, from){
     const cl = L > r0.left + e, cr = R < r0.right - e, ct = Tq > r0.top + e, cb = B < r0.bottom - e;   // 被切掉的那一邊是直的
     return {ri:im.getBoundingClientRect(), rc:{left:L, top:Tq, right:R, bottom:B}, rad, rads:[cl || ct ? 0 : rad, cr || ct ? 0 : rad, cr || cb ? 0 : rad, cl || cb ? 0 : rad]};
   }
-  const NOCLIP = "inset(0px 0px 0px 0px round 0px)";
 
   /* 從格子裡的那張長大 */
   const t0 = S.from || tileOf(i), g0 = tgt(t0, 1), f0 = fit(PH[i]);
@@ -2798,21 +2825,21 @@ function openLb(i, from){
      現在先把照片放在格子的位置、等照片解碼好、畫面真的畫出來，下一格才開始長大；格子本身是 HDR 大圖（精選、每天封面）就直接用同一張，不再載一次 */
   const reveal = () => { if (!S.pre) return; S.pre = 0; el.style.visibility = ""; };   // 格子先留著（大圖蓋在同一個位置），開始長大時才空出來，iPhone 不會先看到一塊黑的
   if (anim() && g0) {
-    const a0 = toTile(g0, f0), z = cur(), noClip = WEBKIT;
-    z.style.transform = a0.t; if (!noClip) z.style.clipPath = a0.c; bg.style.opacity = 0;
+    const z = cur(), zs = z.parentNode, tr0 = track.getBoundingClientRect(), kf = cropKF(tileAt(g0, f0), fullAt(f0, tr0), f0, tr0), st0 = zs.style.transform;
+    zs.classList.add("crop"); zs.style.transform = kf.o[0].transform; zs.style.borderRadius = kf.r[0].borderRadius; z.style.transform = kf.z[0].transform; bg.style.opacity = 0;
     el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = 0; });
     const ti = t0 && (t0.tagName === "IMG" ? t0 : t0.querySelector("img.hi,img")), lu = new URL(src(PH[i], "l"), location.href).href;
     const big = z.querySelector("img.s2[data-src]"), sm = z.querySelectorAll("img.s1")[1], wait = [];
-    if (!noClip && big && ti && ti.currentSrc === lu) { big.src = big.dataset.src; big.removeAttribute("data-src"); big.style.transition = "none";
+    if (big && ti && ti.currentSrc === lu) { big.src = big.dataset.src; big.removeAttribute("data-src"); big.style.transition = "none";
       wait.push((big.decode ? big.decode() : Promise.reject()).then(() => { big.classList.add("ok"); }, () => {})); }
     if (sm && sm.decode) wait.push(sm.decode().catch(() => {}));
     let started = 0;
     const start = () => { if (started++ || LB !== S || S.closing) return; reveal();
       requestAnimationFrame(() => requestAnimationFrame(() => {   // 露出來那一格畫好了才開始動
         if (LB !== S || S.closing) return;
-        z.style.transform = ""; z.style.clipPath = ""; if (big) big.style.transition = ""; goneSet();
-        if (noClip) z.animate([{transform:a0.t, opacity:.85}, {transform:"translate3d(0px,0px,0) scale(1)", opacity:1}], {duration:T.mid, easing:DEC});
-        else z.animate([{transform:a0.t, clipPath:a0.c}, {transform:"translate3d(0px,0px,0) scale(1)", clipPath:NOCLIP}], {duration:T.mid, easing:DEC});
+        z.style.transform = ""; zs.style.transform = st0; zs.style.borderRadius = ""; if (big) big.style.transition = ""; goneSet();
+        const a = cropFly(z, kf, {duration:T.mid, easing:DEC, fill:"forwards"}), fin = () => cropEnd(zs);   // 停在最後一格：WebKit 有時外框先結束、照片晚一格，那一格照片會被拉長
+        a.finished.then(fin, () => {}); setTimeout(() => { if (a.playState !== "running") fin(); }, T.mid + 200);   // 動畫沒正常結束（被取消、背景暫停）也收掉外框
         bg.style.opacity = 1; bg.animate([{opacity:0}, {opacity:1}], {duration:T.mid - 40, easing:EASE});
         el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; if (!x.disabled) x.animate([{opacity:0}, {opacity:1}], {duration:T.mid - 40, delay:T.fast * .75, easing:EASE, fill:"backwards"}); });
         setTimeout(() => { if (LB !== S || S.closing) return; S.hold = 0; bigQ(); amb(PH[S.i]); }, T.mid + 40);
@@ -2868,7 +2895,7 @@ function openLb(i, from){
     const bq = bar && br ? bar.getBoundingClientRect().bottom - br.top : 0;
     const zw = cur(), f = box0(), now = getComputedStyle(zw).transform, bgOp = getComputedStyle(bg).opacity;
     const sty = parseFloat((stage.style.translate || "0 0").split(" ")[1]) || 0;
-    const a1 = r ? toTile(r, f) : null;
+    const A = nowAt(zw, f), B = r ? tileAt(r, f) : null;
     const bi = !ANDR && box && box.querySelector("img.hi,.hlc>img"), toHd = !!(bi && bi.currentSrc && bi.currentSrc === new URL(src(p, "l"), location.href).href);
     const hb = p.hdr && !toHd && zw.querySelector(".s2.ok"), sm = zw.querySelectorAll("img.s1")[1];
     /* 批次寫入 */
@@ -2888,18 +2915,12 @@ function openLb(i, from){
     el.querySelectorAll(".lbt,.lbb,.nav,.inf,.lbs").forEach(x => { x.style.opacity = 0; });
     sl.forEach(s => { if (s.firstChild !== zw) s.style.visibility = "hidden"; });   // 資訊開著時關掉：畫面變寬，旁邊那張會被排進看得到的地方，先藏起來
     S.info = false; el.classList.remove("info", "cmo", "up");
-    stage.style.translate = "";                                // 手機資訊往上捲時照片被推上去的那段：接在縮回去的起點，不跳
+    stage.style.translate = "";                                // 手機資訊往上捲時照片被推上去的那段：起點是剛剛在畫面上的位置（A），不跳
     const n0 = `translate(0px,${sty.toFixed(1)}px) ` + (now === "none" ? "translate(0px,0px) scale(1)" : now);
     bg.querySelectorAll(".amb").forEach(x => { x.style.animationPlayState = "paused"; });
     /* HDR 照片：縮回去的同時大圖（HDR）慢慢淡掉、露出底下的一般小圖，亮度慢慢降下來，不會回到照片牆才突然變暗 */
     if (hb && sm && sm.complete && sm.naturalWidth) hb.animate([{opacity:1}, {opacity:0}], {duration:cd, easing:EASE, fill:"forwards"});
-    if (a1 && WEBKIT) {
-      const cropped = r && (Math.abs((r.rc.width / r.rc.height) - (f.w / f.h)) > .08 || bq > 0);
-      if (cropped) {
-        setTimeout(() => { if (gone) return; if (S.gone) { S.gone.classList.remove("gone"); S.gone = null; } if (S.ob) S.ob.classList.remove("lbo"); }, Math.round(cd * .6));
-        zw.animate([{transform:n0, opacity:1, offset:0}, {opacity:1, offset:.68}, {transform:a1.t, opacity:0, offset:1}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
-      } else zw.animate([{transform:n0}, {transform:a1.t}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
-    } else if (a1) zw.animate([{transform:n0, clipPath:NOCLIP}, {transform:a1.t, clipPath:a1.c}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
+    if (B) cropFly(zw, cropKF(A, B, f, track.getBoundingClientRect()), {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
     else zw.animate([{opacity:1}, {opacity:0, transform:`${n0} scale(.92)`}], {duration:cd, easing:EXIT, fill:"forwards"}).onfinish = end;
     bg.animate([{opacity:bgOp}, {opacity:0}], {duration:cd, easing:EASE, fill:"forwards"});
   }

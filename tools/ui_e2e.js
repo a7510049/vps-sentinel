@@ -5,7 +5,7 @@
 
    用法：node tools/ui_e2e.js
    可選：ENGINES=chromium,webkit,firefox  PLATS=android,desktop  THEMES=light,dark  SIZES=phone,desk
-        ONLY=N01,S01（只跑這幾項）  SENTINEL_URL=已經在跑的測試哨兵（要配 SENTINEL_TOKEN；會跳過要改資料的 S01）
+        ONLY=N01,S01（只跑這幾項；L01 是相簿看大圖）  SENTINEL_URL=已經在跑的測試哨兵（要配 SENTINEL_TOKEN；會跳過要改資料的 S01）
         PLAYWRIGHT_BROWSERS_PATH：WebKit、Firefox 裝在別的地方時指過去（Chromium 用預設的）
    注意：WebKit 不等於 iPhone Safari、Chromium 手機模擬不等於安卓實機；WebKit、Firefox 的手指滑動是在網頁裡送的模擬觸控事件，報告會寫出來。 */
 const fs = require("fs"), os = require("os"), path = require("path"), net = require("net"), { spawn } = require("child_process");
@@ -24,8 +24,16 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 /* ── 測試用主機 ── */
 const TOKEN = process.env.SENTINEL_TOKEN || "e2e-token-123";
 const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
+/* 相簿用的照片：8×6 的小 JPEG（跟 tests/test_album.py 同一張），放 14 張；不用 ffmpeg、地名天氣地圖都指到連不上的地方 */
+const ALBJPG = "/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYwLjMxLjEwMgD/2wBDAAgQEBMQExYWFhYWFhoYGhsbGxoaGhobGxsdHR0iIiIdHR0bGx0dICAiIiUmJSMjIiMmJigoKDAwLi44ODpFRVP/xABMAAEBAAAAAAAAAAAAAAAAAAAABgEBAQAAAAAAAAAAAAAAAAAABQYQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAGAAgDASIAAhEAAxEA/9oADAMBAAIRAxEAPwCdAVQB/9k=";
+function albEnv(dir){
+  const root = path.join(dir, "cloud"), d = path.join(root, "相簿"); fs.mkdirSync(d, {recursive: true});
+  for (let i = 0; i < 14; i++) fs.writeFileSync(path.join(d, `IMG_${String(i).padStart(2, "0")}.jpg`), Buffer.from(ALBJPG, "base64"));
+  const no = "http://127.0.0.1:9/none";
+  return {SENTINEL_ALB_DIR: root, SENTINEL_ALB_FF: "none", SENTINEL_ALB_GEO: no, SENTINEL_ALB_WX: no, SENTINEL_ALB_WX2: no, SENTINEL_ALB_TILE: "http://127.0.0.1:9/{z}/{x}/{y}.png"};
+}
 async function fixture(){
-  if (process.env.SENTINEL_URL) return {url: process.env.SENTINEL_URL, async stop(){}, own: false};
+  if (process.env.SENTINEL_URL) return {url: process.env.SENTINEL_URL, album: null, async stop(){}, own: false};
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vs-e2e-")), pa = await freePort(), pb = await freePort(), dead = await freePort();
   const now = Math.floor(Date.now() / 1000);
   const evs = [["bad","磁碟用量超過 90%"],["ok","磁碟用量恢復正常"],["warn","有 3 個安全更新"],["info","SSH 登入：root 從 192.0.2.4"],["ok","哨兵更新到新版"],
@@ -38,7 +46,7 @@ async function fixture(){
     fs.writeFileSync(path.join(d, "data", "state.json"), JSON.stringify({v: 1, events}));
     fs.writeFileSync(path.join(d, "test.conf"), `BIND=127.0.0.1\nPORT=${port}\nTOKEN=${TOKEN}\nNAME=${name}\nDATA_DIR=${d}/data\nTLS=off\n${peers ? "PEERS=" + peers + "\n" : ""}`);
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("SENTINEL_")));
-    procs.push(spawn("python3", [path.join(ROOT, "sentinel.py")], {cwd: d, env: {...env, SENTINEL_CONF: path.join(d, "test.conf"), SENTINEL_REBOOT_CMD: "true"}, stdio: "ignore"}));
+    procs.push(spawn("python3", [path.join(ROOT, "sentinel.py")], {cwd: d, env: {...env, SENTINEL_CONF: path.join(d, "test.conf"), SENTINEL_REBOOT_CMD: "true", ...(port === pa ? albEnv(dir) : {})}, stdio: "ignore"}));
   }
   const url = `http://127.0.0.1:${pa}/`;
   for (let i = 0; i < 80; i++) {
@@ -49,7 +57,13 @@ async function fixture(){
     } catch(e) {}
     await wait(250);
   }
-  return {url, own: true, async stop(){
+  let album = null;   // 東京那台做一本相簿（L01 用）
+  try {
+    const r = await fetch(url + "api/album", {method: "POST", headers: {"X-Token": TOKEN, "Content-Type": "application/json"}, body: JSON.stringify({action: "add", dir: "相簿", name: "測試相簿"})});
+    const d = await r.json(), a = (d.list || []).find(x => x.id === d.id);
+    if (a) album = `http://127.0.0.1:${pa}/a/${a.code}`;
+  } catch(e) {}
+  return {url, album, own: true, async stop(){
     await Promise.all(procs.map(p => new Promise(r => { if (p.exitCode != null) return r(); p.once("exit", r); p.kill(); setTimeout(r, 5000); })));
     try { fs.rmSync(dir, {recursive: true, force: true, maxRetries: 3}); } catch(e) {}
   }};
@@ -581,6 +595,59 @@ async function refreshFlow(o, engine, plat, phone){
 }
 
 /* ═════════ 要小心的動作、連線出錯（只在 Chromium 跑一次，會改測試主機的資料） ═════════ */
+/* 相簿看大圖（L01）：從格子長大、縮回格子要從格子的形狀開始、回到格子的形狀，照片中途不變形，收完不殘留；
+   一般照片牆、小方格（照片被裁成方的）各跑一次，再加長大到一半就關、換到下一張再關 */
+async function albumFlow(br, engine, phone, url){
+  cur = `${engine}・相簿・${phone ? "手機 390" : "電腦 1440"}`;
+  console.log("\n" + cur);
+  const opt = {viewport: phone ? {width: 390, height: 844} : {width: 1440, height: 900}, hasTouch: phone};
+  if (phone && engine === "chromium") opt.isMobile = true;
+  const ctx = await br.newContext(opt), p = await ctx.newPage(), errs = [];
+  p.on("pageerror", e => errs.push(e.message));
+  p.on("console", m => { if (m.type() === "error") errs.push(m.text()); });
+  try {
+    await p.goto(url); await p.waitForSelector(".wall .ph", {timeout: 30000}); await p.waitForTimeout(3000);   // 開場跑完
+    const rec = () => p.evaluate(() => { window.__F = []; clearInterval(window.__R); window.__R = setInterval(() => {   // 每 8 毫秒量一次（跟 R04 一樣用計時器，不是畫面動畫）
+      const lb = document.querySelector(".lb"), s = lb && lb.querySelector(".slide.cur"), z = s && s.firstChild;
+      if (z && getComputedStyle(lb).visibility !== "hidden") { const q = s.getBoundingClientRect(), r = z.getBoundingClientRect();
+        window.__F.push({c: [q.left, q.top, q.right, q.bottom], sq: Math.abs((r.width / r.height) / (z.offsetWidth / z.offsetHeight) - 1)}); }
+      if (window.__F.length >= 300) clearInterval(window.__R); }, 8); });
+    const got = () => p.evaluate(() => { clearInterval(window.__R); return window.__F; });
+    const left = () => p.evaluate(() => ({lb: document.querySelectorAll(".lb").length, crop: document.querySelectorAll(".slide.crop").length, gone: document.querySelectorAll(".gone").length, lbo: document.querySelectorAll(".lbo").length}));
+    const clean = s => !s.lb && !s.crop && !s.gone && !s.lbo;
+    const box = async k => { const t = p.locator(".wall .ph").nth(k); await t.scrollIntoViewIfNeeded(); await p.waitForTimeout(700);
+      return {t, r: await t.evaluate(e => { const r = e.getBoundingClientRect(), im = e.querySelector("img.hi") || e.querySelector("img"); return [r.left, r.top, r.right, r.bottom, im && im.naturalWidth ? im.naturalWidth / im.naturalHeight : 0]; })}; };
+    const off = (c, r) => c ? Math.max(...c.map((v, k) => Math.abs(v - r[k]))) : 999;
+    const go = async t => { if (phone) await t.tap(); else await t.click(); };
+    for (const [m, zoom] of [["一般照片牆", 0], ["小方格（照片被裁過）", 1]]) {
+      if (zoom) { await p.keyboard.press("-"); await p.waitForTimeout(900); }
+      const {t, r} = await box(6);
+      if (zoom && !(r[4] && Math.abs((r[2] - r[0]) / (r[3] - r[1]) / r[4] - 1) > .1)) skip("L01", `${m}：格子真的有裁`, "格子跟照片比例一樣");
+      await rec(); await go(t); await p.waitForTimeout(1300);
+      let F = await got();
+      ok("L01", `${m}：長大的第一格就是格子的形狀`, F.length && off(F[0].c, r) <= 2, F.length ? off(F[0].c, r).toFixed(1) + " px" : "沒有大圖");
+      ok("L01", `${m}：長大途中照片沒有變形`, F.length && Math.max(...F.map(f => f.sq)) <= .01, F.length ? (Math.max(...F.map(f => f.sq)) * 100).toFixed(2) + "%" : "");
+      let s = await left();
+      ok("L01", `${m}：長大完外框收掉`, s.lb === 1 && !s.crop, JSON.stringify(s));
+      await rec(); await p.keyboard.press("Escape"); await p.waitForTimeout(1100);
+      F = await got(); s = await left();
+      ok("L01", `${m}：縮回去最後一格是格子的形狀`, F.length && off(F[F.length - 1].c, r) <= 2.5, F.length ? off(F[F.length - 1].c, r).toFixed(1) + " px" : "沒有畫面");
+      ok("L01", `${m}：縮回途中照片沒有變形`, F.length && Math.max(...F.map(f => f.sq)) <= .01, F.length ? (Math.max(...F.map(f => f.sq)) * 100).toFixed(2) + "%" : "");
+      ok("L01", `${m}：收完沒有殘留（大圖、外框、空著的格子）`, clean(s), JSON.stringify(s));
+    }
+    const {t} = await box(6);
+    await go(t); await p.waitForTimeout(120); await p.keyboard.press("Escape"); await p.waitForTimeout(1300);
+    ok("L01", "長大到一半就關：收乾淨", clean(await left()), JSON.stringify(await left()));
+    await go(t); await p.waitForTimeout(1300); await p.keyboard.press("ArrowRight"); await p.waitForTimeout(900);
+    const r7 = await p.locator(".wall .ph").nth(7).evaluate(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; });
+    await rec(); await p.keyboard.press("Escape"); await p.waitForTimeout(1300);
+    const F = await got(), s = await left();
+    ok("L01", "換到下一張再關：縮回下一張的格子、收乾淨", F.length && off(F[F.length - 1].c, r7) <= 2.5 && clean(s), (F.length ? off(F[F.length - 1].c, r7).toFixed(1) + " px " : "") + JSON.stringify(s));
+  } catch (e) { ok("L01", "流程跑完", false, e.message.split("\n")[0]); }
+  ok("L01", "主控台沒有錯誤", !errs.length, errs.join(" | ").slice(0, 300));
+  await ctx.close();
+}
+
 async function safetyFlow(br, url, own){
   if (want("S01")) {
     cur = "chromium・android・手機・S01";
@@ -663,6 +730,7 @@ async function safetyFlow(br, url, own){
         ok("RUN", "主控台沒有錯誤", !o.errs.length, o.errs.join(" | ").slice(0, 300));
         await o.ctx.close();
       }
+      if (want("L01")) { if (fx.album) for (const size of SIZES) await albumFlow(br, engine, size === "phone", fx.album); else { cur = engine; skip("L01", "相簿看大圖", "用的是外面的哨兵，沒有測試相簿"); } }
       await br.close();
     }
     if (want("S01") || want("F03")) {   // 會移除一台測試主機：放在所有引擎都跑完之後
