@@ -1599,7 +1599,7 @@ async function whoSet(w, keep, land){
     const nav = $(".who"), top = nav && !nav.hidden ? nav.getBoundingClientRect().top + scrollY - 70 : 0, lw = cut && $(land);
     if (lw && !lw.hidden) {
       const fix = () => { const d = lw.getBoundingClientRect().top - 70; if (Math.abs(d) > 1) scrollTo({top:Math.max(0, scrollY + d), behavior:"instant"}); };
-      fix(); requestAnimationFrame(() => requestAnimationFrame(fix));   // 上面的區塊下一格才排好高度：淡入剛開始（還看不到）再對一次
+      fix(); setTimeout(fix, 40);                              // 上面的區塊下一格才排好高度：淡入剛開始（還看不到）再對一次
     }
     else if (nav && scrollY > top) scrollTo({top, behavior:"auto"});
     parts.forEach(x => { x.getAnimations().forEach(a => a.cancel()); if (anim()) x.animate([{opacity:0, transform:"translateY(6px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}); });
