@@ -20,6 +20,24 @@ JPG = base64.b64decode("/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYwLjMxLjEwMgD/2wBD
                        "xABMAAEBAAAAAAAAAAAAAAAAAAAABgEBAQAAAAAAAAAAAAAAAAAABQYQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAGAAgDASIAAhEAAxEA/9oADAMBAAIRAxEAPwCdAVQB/9k=")
 
 
+def img_wh(b):
+    """圖片的寬高：JPEG 看 SOF0，WebP 看 VP8／VP8L／VP8X 檔頭"""
+    if b[:4] == b"RIFF" and b[8:12] == b"WEBP":
+        t = b[12:16]
+        if t == b"VP8 ":
+            w, h = struct.unpack("<HH", b[26:30])
+            return w & 0x3FFF, h & 0x3FFF
+        if t == b"VP8L":
+            v = int.from_bytes(b[21:25], "little")
+            return (v & 0x3FFF) + 1, ((v >> 14) & 0x3FFF) + 1
+        if t == b"VP8X":
+            return int.from_bytes(b[24:27], "little") + 1, int.from_bytes(b[27:30], "little") + 1
+        raise AssertionError(f"認不得的 WebP：{t!r}")
+    i = b.index(b"\xff\xc0")
+    h, w = struct.unpack(">HH", b[i + 5:i + 9])
+    return w, h
+
+
 def tiff(ifd0, exif, gps):
     """小端序 TIFF：IFD0（帶 Exif、GPS 的指標）、Exif、GPS 三組"""
     out = bytearray(b"II*\x00\x08\x00\x00\x00")
@@ -590,9 +608,7 @@ class AlbumThumbs(Server):
             r = c.getresponse()
             b = r.read()
             self.assertEqual(r.status, 200)
-            i = b.index(b"\xff\xc0")
-            h, w = struct.unpack(">HH", b[i + 5:i + 9])
-            sizes[k] = (w, h)
+            sizes[k] = img_wh(b)                                                       # 主機有 WebP 編碼器時小圖、大圖是 WebP，沒有時是 JPEG
             self.assertNotIn(b"Exif", b[:200])                                         # 小圖不帶任何 EXIF
         self.assertEqual(sizes["s"][1], 480)
         self.assertLess(sizes["s"][0], sizes["s"][1])                                  # 轉正了（直的）

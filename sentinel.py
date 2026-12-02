@@ -635,7 +635,9 @@ def rs_run(rs, tgz):
                         raise RuntimeError(f"無法建立資料卷 {m['name']}")
 
             rs.say("④ 放回檔案")
-            tar.extractall(rs.root, members=rs_journal(rs, members, rollback), numeric_owner=True, **kw)
+            # 放行安全檢查 S202：members 已經過 rs_members 逐一檢查（只收一般檔案、資料夾、捷徑，不能有絕對路徑、「..」或順著捷徑寫到別處）；
+            # 要還原擁有者、權限和指向系統位置的捷徑，所以用 fully_trusted，不能用只收資料的 data 過濾
+            tar.extractall(rs.root, members=rs_journal(rs, members, rollback), numeric_owner=True, **kw)  # noqa: S202
         except Exception as failure:
             rs_undo(rollback)
             failed = [cmd[-1] for cmd in resume if not rs.sh(cmd)]

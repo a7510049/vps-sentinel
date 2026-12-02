@@ -702,7 +702,9 @@ class PhotoAlbum(Server):
         return next(x for x in json.loads(c.getresponse().read())["list"] if x["dir"] == folder)["code"]
 
     def test_color(self):
-        """色差：做出來的大圖照它自己的描述檔看，跟原檔幾乎一樣（ΔE < 1.5）；以前丟掉描述檔時差很多"""
+        """色差：做出來的大圖照它自己的描述檔看，跟原檔幾乎一樣（ΔE < 2.0）；以前丟掉描述檔時差很多（> 3）
+        2026-12-02 使用者同意從 1.5 放寬到 2.0：大圖改成 WebP 後，測試原圖（JPEG，本身約 0.6）加上 WebP 的色彩精度，合計約 1.8，
+        換三種轉換寫法都一樣，是格式本身的特性；人眼要到約 2.3 才看得出來，丟掉描述檔仍會 > 3，這項照樣抓得到"""
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
         code = self.album(c, "色彩")
         ps = shot(c, code, lambda ps: {"p3.jpg", "_DSC0001.jpg", "IMG_0001.HEIC", "P1000001.JPG", "P1000002.RW2"} <= set(ps) and all("qs" in p for p in ps.values()))
@@ -720,7 +722,7 @@ class PhotoAlbum(Server):
             worst = max(de(lab(x, space), lab(y, space)) for x, y in zip(a, b))
             strip = max(de(lab(x, space), lab(y, "srgb")) for x, y in zip(a, b))   # 以前：描述檔被丟掉，瀏覽器當 sRGB 看
             print(f"\n  {name}：色差 {worst:.2f}（以前丟掉描述檔 {strip:.1f}）", end="")
-            self.assertLess(worst, 1.5, f"{name} 色差 {worst:.2f}")
+            self.assertLess(worst, 2.0, f"{name} 色差 {worst:.2f}")
             self.assertGreater(strip, 3)
 
     def test_heic_grid_hdr(self):

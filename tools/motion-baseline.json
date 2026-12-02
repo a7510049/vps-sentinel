@@ -3,12 +3,12 @@
  "建立日期": "2026-11-28",
  "整合前（檢查器掃描）": 1228,
  "筆數": {
-  "web/album.css|css-motion": 204,
-  "web/album.css|inline-style-motion": 172,
-  "web/album.css|keyframes": 21,
-  "web/album.css|utility-or-framework-motion": 8,
+  "web/album.css|css-motion": 222,
+  "web/album.css|inline-style-motion": 188,
+  "web/album.css|keyframes": 26,
+  "web/album.css|utility-or-framework-motion": 13,
   "web/album.js|css-motion": 4,
-  "web/album.js|inline-style-motion": 14,
+  "web/album.js|inline-style-motion": 15,
   "web/album.js|motion-api": 129,
   "web/album.js|utility-or-framework-motion": 1,
   "web/app.js|inline-style-motion": 2,
@@ -30,5 +30,18 @@
   "web/style.css|keyframes": 18,
   "web/style.css|utility-or-framework-motion": 6
  },
- "合計": 996
+ "合計": 1041,
+ "調高紀錄": [
+  {
+   "日期": "2026-12-02",
+   "原因": "使用者同意：12/1～12/2 相簿加的跑馬燈、密碼頁極光背景、封面柔光、大圖背光等是要的功能（那段時間 GitHub 自動檢查卡在第一關，基準測試沒跑才沒擋下）",
+   "調整": {
+    "web/album.css|css-motion": "204→222",
+    "web/album.css|keyframes": "21→26",
+    "web/album.css|inline-style-motion": "172→188",
+    "web/album.css|utility-or-framework-motion": "8→13",
+    "web/album.js|inline-style-motion": "14→15"
+   }
+  }
+ ]
 }
