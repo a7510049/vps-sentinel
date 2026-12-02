@@ -1575,15 +1575,19 @@ async function hueSet(on){
     }
   } finally { WHOBZ = 0; }
 }
-async function whoSet(w, keep){
+async function whoSet(w, keep, land){
   if (w === WHO && !keep) return;
   if (WHOBZ) return; WHOBZ = 1;
   let parts = [];
   try {
     if (SEL.on) popBack();
+    /* land：從別的分頁過來（旅程點城市）就一步到位：不淡出、換好直接停在 land 那裡、只淡入一次
+       （以前先切分頁、淡出、瞬間捲、淡入、再慢慢捲一次，看起來閃、跳、滑，使用者說會跳一下） */
+    const cut = !!land && TAB !== "photos";
+    if (cut) { const nav = $(".adock"); if (nav) dockSlide(nav, nav.querySelector("button.on"), nav.querySelector('[data-tab="photos"]')); }
     if (TAB !== "photos") tabSet("photos", true);
     parts = [".stats", ".hl", ".cityf", ".wall", ".gear", ".msec", ".smap", ".gbk"].map(q => $(q)).filter(Boolean);
-    if (anim()) await Promise.all(parts.map(x => x.animate([{opacity:1}, {opacity:0, transform:"translateY(6px)"}], {duration:T.fast, easing:EXIT, fill:"forwards"}).finished.catch(() => {})));
+    if (anim() && !cut) await Promise.all(parts.map(x => x.animate([{opacity:1}, {opacity:0, transform:"translateY(6px)"}], {duration:T.fast, easing:EXIT, fill:"forwards"}).finished.catch(() => {})));
     if (!keep || w !== WHO) { CITY = ""; GEAR = ""; SQ = ""; HUE = 0; KIND = ""; }
     WHO = w; PH = pickW(); citybar(); stackCalc();
     TILES.forEach(t => t.classList.remove("on"));
@@ -1592,8 +1596,9 @@ async function whoSet(w, keep){
     const ms = $(".msec"); if (ms) ms.hidden = msHide();   // 先決定要不要顯示，地圖才量得到大小（以前篩選完再回來，地圖還是篩選時那幾張）
     smapOn(); sections(); layout(true); stats(); highlights(); bigMap(); gear(); gbook(); tabSync(); smapWatch();
     document.querySelectorAll(".hcnt, .bar small").forEach(x => { x.textContent = cntTxt(); });
-    const nav = $(".who"), top = nav && !nav.hidden ? nav.getBoundingClientRect().top + scrollY - 70 : 0;
-    if (nav && scrollY > top) scrollTo({top, behavior:"auto"});
+    const nav = $(".who"), top = nav && !nav.hidden ? nav.getBoundingClientRect().top + scrollY - 70 : 0, lw = cut && $(land);
+    if (lw && !lw.hidden) scrollTo({top:Math.max(0, lw.getBoundingClientRect().top + scrollY - 70), behavior:"instant"});
+    else if (nav && scrollY > top) scrollTo({top, behavior:"auto"});
     parts.forEach(x => { x.getAnimations().forEach(a => a.cancel()); if (anim()) x.animate([{opacity:0, transform:"translateY(6px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}); });
   } catch (e) { parts.forEach(x => x.getAnimations().forEach(a => a.cancel())); throw e; }
   finally { WHOBZ = 0; }
@@ -2139,7 +2144,8 @@ function cityCards(cs){
 function citySet(k){
   if (k === CITY || WHOBZ) return;
   CITY = k;
-  whoSet(WHO, true).then(() => { const w = $(".cityf"); if (w && !w.hidden) scrollTo({top:w.getBoundingClientRect().top + scrollY - 70, behavior:anim() ? "smooth" : "auto"}); });
+  const far = TAB !== "photos";                                 // 從旅程分頁點的：whoSet 直接停在篩選列，不再慢慢捲
+  whoSet(WHO, true, far ? ".cityf" : null).then(() => { if (far) return; const w = $(".cityf"); if (w && !w.hidden) scrollTo({top:w.getBoundingClientRect().top + scrollY - 70, behavior:anim() ? "smooth" : "auto"}); });
 }
 function gearSet(k, keep){
   if (WHOBZ) return;
