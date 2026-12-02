@@ -491,6 +491,7 @@ async function refresh(){                                  // 地名、首次轉
       if (gotQ) p.q = n.q;
       if (gotQ || (wasPrep && !D.prep)) { const el = TM.get(p.i); if (el) tileRevive(el, p); }
       if (n.vr !== p.vr || n.lv !== p.lv || n.gf !== p.gf) { p.vr = n.vr; p.lv = n.lv; p.gf = n.gf; const k = PH.indexOf(p); if (k >= 0) { badge(k); if (LB && LB.i === k) LB.chrome(); } } });
+    if (wasPrep && !D.prep) finRevive();
     D.places = d.places || [];
     const ch = $(".hsub [data-pl]");
     if (ch && D.places.length) ch.lastChild.textContent = D.places.slice(0, 3).join("・");
@@ -674,6 +675,7 @@ const ZDUR = 440;
 const zEase = t => 1 - Math.pow(1 - t, 3.2);                  // 跟手指放開一樣的減速
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const ANDR = /Android/i.test(navigator.userAgent);
+const WEBKIT = IOS || (/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|CriOS|Edg|OPR|Android/.test(navigator.userAgent));
 function zbSync(){ document.querySelectorAll("[data-zb]").forEach(b => { b.disabled = ZL + +b.dataset.zb < 0 || ZL + +b.dataset.zb > 3; }); }
 function flyTiles(vis, dur){                                  // 每張從 vis 記的位置連續長大／縮小到現在的位置，照片反著縮回來所以不壓扁（先一次量完位置再動樣式，不反覆重排）
   const H = innerHeight, N = 10, fr = Array.from({length:N + 1}, (_, k) => zEase(k / N)), todo = [];
@@ -1155,15 +1157,15 @@ function shuf(a){
   for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; }
   return r;
 }
-/* 結尾：精選膠捲跑馬燈（抽樣最多 18 張無縫循環，捲進視窗才動；中間播放鍵啟動幻燈片，點單張開大圖） */
-let FINIO = null;
+/* 結尾：精選膠捲跑馬燈（抽樣最多 12 張無縫循環，捲近才載圖並等首批就緒再淡入捲動；依實際像素寬算速度） */
+let FINIO = null, FINPIO = null;
 function finCol(){
   const ok = PH.filter(p => !p.broken && !p.raw && !isVid(p) && !p.o);
   if (ok.length < 3) return "";
   const seen = new Set(), pick = [];
-  const liked = ok.filter(p => (p.lk || 0) > 0).sort((a, b) => (b.lk || 0) - (a.lk || 0)).slice(0, 6);
+  const liked = ok.filter(p => (p.lk || 0) > 0).sort((a, b) => (b.lk || 0) - (a.lk || 0)).slice(0, 4);
   liked.forEach(p => { if (!seen.has(p.i)) { seen.add(p.i); pick.push(p); } });
-  const rest = ok.filter(p => !seen.has(p.i)), target = Math.min(18, ok.length), need = target - pick.length;
+  const rest = ok.filter(p => !seen.has(p.i)), target = Math.min(12, ok.length), need = target - pick.length;
   if (need > 0 && rest.length) {
     if (rest.length <= need) rest.forEach(p => pick.push(p));
     else for (let k = 0; k < need; k++) {
@@ -1172,16 +1174,53 @@ function finCol(){
     }
   }
   const seq = pick.slice();
-  while (seq.length < 10) seq.push(...pick);                     // 張數少時重複補滿，大螢幕也能無縫循環
-  const row = (dup) => seq.map(p => `<button class="fmi" data-hl="${esc(p.i)}" style="--ar:${Math.max(.68, Math.min(1.6, p.w / p.h)).toFixed(3)}"${dup ? ` aria-hidden="true" tabindex="-1"` : ` aria-label="查看照片"`}><img alt="" loading="lazy" draggable="false" src="${src(p, "s")}"></button>`).join("");
-  const dur = Math.max(26, Math.round(seq.length * 3.4));
-  return `<div class="fmarq" style="--md:${dur}s"><div class="fmtr">${row(0)}${row(1)}</div></div>`;
+  while (seq.length < 8) seq.push(...pick);                      // 張數少時重複補滿，大螢幕也能無縫循環
+  const row = (dup) => seq.map(p => `<button class="fmi" data-hl="${esc(p.i)}" style="--ar:${Math.max(.68, Math.min(1.6, p.w / p.h)).toFixed(3)}"${dup ? ` aria-hidden="true" tabindex="-1"` : ` aria-label="查看照片"`}><img alt="" decoding="async" draggable="false" data-src="${src(p, "s")}"></button>`).join("");
+  return `<div class="fmarq"><div class="fmtr"><div class="fmg">${row(0)}</div><div class="fmg" aria-hidden="true">${row(1)}</div></div></div>`;
+}
+function finSpeed(m){
+  m = m || $(".fmarq"); if (!m) return;
+  const g = m.querySelector(".fmg"), w = g ? g.offsetWidth : 0;
+  if (!w) return;
+  const pxs = matchMedia("(max-width:699px)").matches ? 22 : 28;
+  m.style.setProperty("--md", Math.max(24, w / pxs).toFixed(2) + "s");
+}
+function finRevive(){
+  const m = $(".fmarq"); if (!m) return;
+  m.querySelectorAll("img").forEach(im => { if (!im.naturalWidth && im.dataset.u) im.src = im.dataset.u + `&rev=${Date.now() % 10000}`; });
 }
 function finMarq(){
   if (FINIO) { FINIO.disconnect(); FINIO = null; }
-  const m = $(".fmarq"); if (!m || !anim()) return;
-  if (!("IntersectionObserver" in window)) return m.classList.add("run");
-  FINIO = new IntersectionObserver(es => m.classList.toggle("run", es[0].isIntersecting), {threshold:.05});
+  if (FINPIO) { FINPIO.disconnect(); FINPIO = null; }
+  const m = $(".fmarq"); if (!m) return;
+  let inView = false, loaded = false;
+  const sync = () => m.classList.toggle("run", inView && m.classList.contains("rdy") && anim());
+  const load = () => {
+    if (loaded || !m.isConnected) return;
+    loaded = true;
+    const g0 = m.querySelector(".fmg"), first = g0 ? [...g0.querySelectorAll("img")] : [];
+    const need = Math.min(4, first.length);
+    let got = 0, shown = false;
+    const ready = () => { if (shown || !m.isConnected) return; shown = true; finSpeed(m); m.classList.add("rdy"); sync(); };
+    setTimeout(ready, 700);
+    m.querySelectorAll("img[data-src]").forEach(im => {
+      const u = im.dataset.src; im.dataset.u = u; im.removeAttribute("data-src");
+      const inFirst = first.includes(im);
+      let tries = 0;
+      const ok = () => { im.classList.add("ok"); if (inFirst && ++got >= need) ready(); };
+      im.addEventListener("load", ok, {once:true});
+      im.addEventListener("error", () => {
+        const wait = [1500, 3000, 5000][tries++];
+        if (wait) setTimeout(() => { if (im.isConnected && !im.naturalWidth) im.src = u + `&r=${tries}`; }, wait);
+      });
+      im.src = u;
+      if (im.complete && im.naturalWidth) ok();
+    });
+  };
+  if (!("IntersectionObserver" in window)) { inView = true; return load(); }
+  FINPIO = new IntersectionObserver(es => { if (es[0].isIntersecting) { FINPIO.disconnect(); FINPIO = null; load(); } }, {rootMargin:"320px 0px"});
+  FINPIO.observe(m);
+  FINIO = new IntersectionObserver(es => { inView = es[0].isIntersecting; if (inView) load(); sync(); }, {threshold:.05});
   FINIO.observe(m);
 }
 /* 首頁封面隨機挑選＋輪播：首圖與輪播 6 張皆從合格照片池分區隨機抽樣，每次進來都有新鮮感 */
@@ -1290,6 +1329,7 @@ function heroReel(cover){
     im.style.setProperty("--hx", hx + "%"); im.style.setProperty("--hy", hy + "%");
     const put = () => {
       if (dead || my !== seq || !cv.isConnected) return;
+      if (LB || SS) return arm();
       idx = next;
       dots.querySelectorAll("button").forEach((b, k) => b.classList.toggle("on", k === idx));
       const olds = [...cv.querySelectorAll(":scope > img.hi")];
@@ -1317,6 +1357,7 @@ function heroReel(cover){
 function draw(){
   if (HEROSTOP) { HEROSTOP(); HEROSTOP = null; }
   if (FINIO) { FINIO.disconnect(); FINIO = null; }
+  if (FINPIO) { FINPIO.disconnect(); FINPIO = null; }
   const om = $(".map"); if (om) { if (om._ro) { om._ro.disconnect(); om._ro = null; } if (om._rio) { om._rio.disconnect(); om._rio = null; } }
   const oms = $(".msec"); if (oms && oms._tro) { oms._tro.disconnect(); oms._tro = null; }
   TM.clear();
@@ -1340,7 +1381,6 @@ function draw(){
     ${D.talk ? `<div class="tpane" data-pane="talk" hidden><section class="gbk"></section></div>` : ""}
     <nav class="adock" data-slide aria-label="相簿分頁" hidden></nav>
     <div class="scrub" aria-hidden="true"><div class="stk2"></div><i class="sth"><span class="sbl num"><img class="sbi" alt="" hidden><b></b></span></i></div>`;
-  finMarq();
   const hi = $(".hero .hi");
   const reveal = () => splGo(() => { HEROH = 0; BARON = null; onScroll(); setTimeout(() => heroReel(cover), T.fast); });
   const hok = () => {
@@ -1376,7 +1416,7 @@ function draw(){
   sections();
   layout();
   wallWatch();
-  bigMap(); tabSync(); prepSync(); afterSpl(() => { gear(); gbook(); stFit(); tabSync(); });   // 要往下捲才看得到的，開場跑完再畫
+  bigMap(); tabSync(); prepSync(); afterSpl(() => { gear(); gbook(); stFit(); tabSync(); finMarq(); });   // 要往下捲才看得到的，開場跑完再畫
   smapWatch();
   onScroll();
   deepLink();
@@ -1728,7 +1768,7 @@ let RZW = innerWidth;
 addEventListener("resize", () => { clearTimeout(RZ); RZ = setTimeout(() => {
   if (LB) LB.fitAll();
   if (innerWidth === RZW) return;                             // 手機網址列收起、跳出來只改高度：照片牆、地圖不用重排（安卓捲動時一直觸發）
-  RZW = innerWidth; if (smapOn()) smapWatch(); layout(); bigMap(); stFit(); smapGo(SMK, true); }, 120); });
+  RZW = innerWidth; if (smapOn()) smapWatch(); layout(); bigMap(); stFit(); finSpeed(); smapGo(SMK, true); }, 120); });
 
 /* 捲過封面與標題後顯示工具列。 */
 let SCQ = 0;
@@ -2451,10 +2491,23 @@ function openLb(i, from){
       if (tk !== S.bq || S.closing || LB !== S) return;
       const zw = order.shift(); if (!zw) return;
       const m = zw.querySelector("img.s2[data-src]"); if (!m) return next();
-      m.src = m.dataset.src; m.removeAttribute("data-src");
-      let done = 0; const ok = good => { if (done++) return; if (good && m.isConnected) m.classList.add("ok"); if (tk === S.bq) S.bqT = setTimeout(next, T.fast); };
-      if (m.decode) m.decode().then(() => ok(1), () => { if (m.complete && m.naturalWidth) ok(1); else { m.addEventListener("load", () => ok(1), {once:true}); m.addEventListener("error", () => ok(0), {once:true}); } });
-      else { m.addEventListener("load", () => ok(1), {once:true}); m.addEventListener("error", () => ok(0), {once:true}); }
+      const base = m.dataset.src; m.removeAttribute("data-src");
+      let done = 0, tries = 0;
+      const ok = good => { if (done++) return; if (good && m.isConnected) m.classList.add("ok"); if (tk === S.bq) S.bqT = setTimeout(next, T.fast); };
+      const retry = () => {
+        const wait = [1500, 3000, 5000][tries++];
+        if (!wait) return ok(0);
+        ok(0);
+        setTimeout(() => {
+          if (!m.isConnected || m.classList.contains("ok") || S.closing || LB !== S) return;
+          m.addEventListener("load", () => { if (m.isConnected && m.naturalWidth) m.classList.add("ok"); }, {once:true});
+          m.addEventListener("error", retry, {once:true});
+          m.src = base + `&r=${tries}`;
+        }, wait);
+      };
+      m.src = base;
+      if (m.decode) m.decode().then(() => ok(1), () => { if (m.complete && m.naturalWidth) ok(1); else { m.addEventListener("load", () => ok(1), {once:true}); m.addEventListener("error", retry, {once:true}); } });
+      else { m.addEventListener("load", () => ok(1), {once:true}); m.addEventListener("error", retry, {once:true}); }
     };
     next();
   }
@@ -2625,7 +2678,7 @@ function openLb(i, from){
     if (S.info === "info" && (moved || !inf.firstChild)) infSet(p, moved ? dir : 0, moved ? was : null);
     if (S.info === "cm" && moved) cmSet(p, dir);                     // 同一張不重畫：安卓跳出鍵盤會改畫面大小，重畫會把正在打字的留言收掉
     goneSet();
-    if (moved) { amb(p); stripAt(); }
+    if (moved) { if (!S.hold) amb(p); stripAt(); }
   }
   function afSet(on){                                       // 對焦框：在照片上標出相機對焦的位置
     AFON = on; store.set("vsa-af", on ? "1" : ""); el.classList.toggle("afon", on);
@@ -2745,12 +2798,12 @@ function openLb(i, from){
      現在先把照片放在格子的位置、等照片解碼好、畫面真的畫出來，下一格才開始長大；格子本身是 HDR 大圖（精選、每天封面）就直接用同一張，不再載一次 */
   const reveal = () => { if (!S.pre) return; S.pre = 0; el.style.visibility = ""; };   // 格子先留著（大圖蓋在同一個位置），開始長大時才空出來，iPhone 不會先看到一塊黑的
   if (anim() && g0) {
-    const a0 = toTile(g0, f0), z = cur();
-    z.style.transform = a0.t; z.style.clipPath = a0.c; bg.style.opacity = 0;
+    const a0 = toTile(g0, f0), z = cur(), noClip = WEBKIT;
+    z.style.transform = a0.t; if (!noClip) z.style.clipPath = a0.c; bg.style.opacity = 0;
     el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = 0; });
     const ti = t0 && (t0.tagName === "IMG" ? t0 : t0.querySelector("img.hi,img")), lu = new URL(src(PH[i], "l"), location.href).href;
     const big = z.querySelector("img.s2[data-src]"), sm = z.querySelectorAll("img.s1")[1], wait = [];
-    if (big && ti && ti.currentSrc === lu) { big.src = big.dataset.src; big.removeAttribute("data-src"); big.style.transition = "none";
+    if (!noClip && big && ti && ti.currentSrc === lu) { big.src = big.dataset.src; big.removeAttribute("data-src"); big.style.transition = "none";
       wait.push((big.decode ? big.decode() : Promise.reject()).then(() => { big.classList.add("ok"); }, () => {})); }
     if (sm && sm.decode) wait.push(sm.decode().catch(() => {}));
     let started = 0;
@@ -2758,14 +2811,15 @@ function openLb(i, from){
       requestAnimationFrame(() => requestAnimationFrame(() => {   // 露出來那一格畫好了才開始動
         if (LB !== S || S.closing) return;
         z.style.transform = ""; z.style.clipPath = ""; if (big) big.style.transition = ""; goneSet();
-        z.animate([{transform:a0.t, clipPath:a0.c}, {transform:"translate3d(0px,0px,0) scale(1)", clipPath:NOCLIP}], {duration:T.mid, easing:DEC});
+        if (noClip) z.animate([{transform:a0.t, opacity:.6}, {transform:"translate3d(0px,0px,0) scale(1)", opacity:1}], {duration:T.mid, easing:DEC});
+        else z.animate([{transform:a0.t, clipPath:a0.c}, {transform:"translate3d(0px,0px,0) scale(1)", clipPath:NOCLIP}], {duration:T.mid, easing:DEC});
         bg.style.opacity = 1; bg.animate([{opacity:0}, {opacity:1}], {duration:T.mid - 40, easing:EASE});
         el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; if (!x.disabled) x.animate([{opacity:0}, {opacity:1}], {duration:T.mid - 40, delay:T.fast * .75, easing:EASE, fill:"backwards"}); });
-        setTimeout(() => { S.hold = 0; bigQ(); }, T.mid + 40);
+        setTimeout(() => { if (LB !== S || S.closing) return; S.hold = 0; bigQ(); amb(PH[S.i]); }, T.mid + 40);
       }));
     };
     Promise.all(wait).then(start); setTimeout(start, 350);      // 解碼太久也不等超過 0.35 秒
-  } else { S.hold = 0; reveal(); goneSet(); bigQ(); bg.style.opacity = 1; el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; }); }
+  } else { S.hold = 0; reveal(); goneSet(); bigQ(); amb(PH[S.i]); bg.style.opacity = 1; el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; }); }
   histPush({lb:1});   // 上一張的返回還沒處理完：等它處理完再記
 
   function go(d, vx){
@@ -2838,7 +2892,8 @@ function openLb(i, from){
     const n0 = `translate(0px,${sty.toFixed(1)}px) ` + (now === "none" ? "translate(0px,0px) scale(1)" : now);
     /* HDR 照片：縮回去的同時大圖（HDR）慢慢淡掉、露出底下的一般小圖，亮度慢慢降下來，不會回到照片牆才突然變暗 */
     if (hb && sm && sm.complete && sm.naturalWidth) hb.animate([{opacity:1}, {opacity:0}], {duration:cd, easing:EASE, fill:"forwards"});
-    if (a1) zw.animate([{transform:n0, clipPath:NOCLIP}, {transform:a1.t, clipPath:a1.c}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
+    if (a1 && WEBKIT) zw.animate([{transform:n0, opacity:1}, {transform:a1.t, opacity:.25}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
+    else if (a1) zw.animate([{transform:n0, clipPath:NOCLIP}, {transform:a1.t, clipPath:a1.c}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
     else zw.animate([{opacity:1}, {opacity:0, transform:`${n0} scale(.92)`}], {duration:cd, easing:EXIT, fill:"forwards"}).onfinish = end;
     bg.animate([{opacity:bgOp}, {opacity:0}], {duration:cd, easing:EASE, fill:"forwards"});
   }

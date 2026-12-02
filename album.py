@@ -2068,7 +2068,7 @@ def alb_ckey(a, pid, m, root=None, wm=None):
     wm = ((a.get("wm") or "") if alb_wm_bake(a) else "") if wm is None else wm
     lv = m.get("lv")
     lv_tag = f"|{lv['sz']}:{lv['mt']}" if isinstance(lv, dict) else ""
-    return hashlib.sha256(f"{root}/{a['dir']}/{m['n']}|{m['sz']}|{m['mt']}{lv_tag}|2048|{wm}{('|t' if m.get('hdr') else '') if m.get('vid') else '|c2'}".encode()).hexdigest()[:24]
+    return hashlib.sha256(f"{root}/{a['dir']}/{m['n']}|{m['sz']}|{m['mt']}{lv_tag}|2048|{wm}{('|t' if m.get('hdr') else '') if m.get('vid') else '|c3'}".encode()).hexdigest()[:24]
 
 
 def alb_cfile(ck, kind):
@@ -2308,11 +2308,12 @@ def alb_make(a, pid, m, edge=2048):
     use_webp = alb_ff_enc("libwebp")
     hdr_big = bool(m.get("hdr") and not m.get("vid"))
     big_webp = use_webp and not hdr_big
-    jout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj444p", "-q:v", "3"]
+    jout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "2"]
     jout_s = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "4"]
     jout_q = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "6"]
-    wout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", "1", "-q:v", "86"]
-    wout_s = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", "1", "-q:v", "82"]
+    wc = "2" if ALB_CPU <= 1 else "3"
+    wout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", wc, "-q:v", "88"]
+    wout_s = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", wc, "-q:v", "84"]
     wout_q = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", "1", "-q:v", "68"]
     out_b = ["-f", "webp", *wout_b] if big_webp else ["-f", "image2pipe", *jout_b]
     out_s = ["-f", "webp", *wout_s] if use_webp else ["-f", "image2pipe", *jout_s]

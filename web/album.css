@@ -644,17 +644,22 @@ html,body{touch-action:pan-x pan-y}
 .wall[data-z="2"] .ph,.wall[data-z="3"] .ph{border-radius:var(--r-xs)}
 @media (hover:hover) and (pointer:fine){.ph.in:hover{transform:translate3d(0,-2px,0)}}
 
-/* 結尾：精選膠捲跑馬燈（無縫循環，捲進視窗才動，中間播放鍵啟動幻燈片） */
-.fmarq{position:relative;width:100%;max-width:min(1180px,100%);margin:0 auto 22px;overflow:hidden;overflow:clip;padding:6px 0;
-  -webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
-.fmtr{display:flex;gap:10px;width:max-content;transform:translate3d(0,0,0);animation:fmarq var(--md,42s) linear infinite;animation-play-state:paused}
+/* 結尾：精選膠捲跑馬燈（無縫循環，捲進視窗才動；固定卡寬避免 WebKit max-content 撐爆，兩側漸層偽元素取代 mask-image 避免合成層掉圖） */
+.fmarq{--fmh:clamp(88px,12vw,136px);--fmg:10px;position:relative;width:100%;max-width:min(1180px,100%);margin:0 auto 22px;overflow:hidden;overflow:clip;padding:6px 0;opacity:0;transition:opacity var(--t-slow) var(--ease)}
+.fmarq.rdy{opacity:1}
+.fmarq::before,.fmarq::after{content:"";position:absolute;top:0;bottom:0;width:clamp(28px,8%,88px);z-index:2;pointer-events:none}
+.fmarq::before{left:0;background:linear-gradient(90deg,var(--bg),transparent)}
+.fmarq::after{right:0;background:linear-gradient(270deg,var(--bg),transparent)}
+.fmtr{display:flex;width:max-content;transform:translate3d(0,0,0);animation:fmarq var(--md,48s) linear infinite;animation-play-state:paused}
+.fmg{display:flex;flex:none;gap:var(--fmg);padding-right:var(--fmg)}
 .fmarq.run .fmtr{animation-play-state:running}
 html.dock-off .fmarq .fmtr{animation-play-state:paused}
 @media (hover:hover) and (pointer:fine){.fmarq:hover .fmtr{animation-play-state:paused}}
 @keyframes fmarq{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}
-.fmi{flex:none;height:clamp(88px,12vw,136px);aspect-ratio:var(--ar,1.25);border-radius:var(--r-md);overflow:hidden;background:var(--s2);box-shadow:0 8px 20px -12px rgba(0,0,0,.65);
+.fmi{position:relative;flex:none;width:calc(var(--fmh) * var(--ar,1.25));height:var(--fmh);border-radius:var(--r-md);overflow:hidden;overflow:clip;background:var(--s2);box-shadow:0 8px 20px -12px rgba(0,0,0,.65);
   transition:transform var(--sp-fast),opacity var(--t-fast) var(--ease)}
-.fmi img{width:100%;height:100%;object-fit:cover;display:block}
+.fmi img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity var(--t-mid) var(--ease)}
+.fmi img.ok{opacity:1}
 @media (hover:hover) and (pointer:fine){.fmi:hover{transform:translate3d(0,-3px,0) scale(1.03)}}
 .fmi:active{transform:scale(.96)}
 .fmplay{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;display:grid;place-items:center;
@@ -664,7 +669,7 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 @media (hover:hover) and (pointer:fine){.fmplay:hover{transform:scale(1.08);filter:brightness(1.08)}}
 .fmplay:active{transform:scale(.92)}
 .foot:has(.fmarq)::before{display:none}
-@media (prefers-reduced-motion:reduce){.fmtr{animation:none}}
+@media (prefers-reduced-motion:reduce){.fmarq{opacity:1}.fmtr{animation:none}}
 @media (min-width:900px){.stats{grid-template-columns:repeat(auto-fit,minmax(150px,200px))}}
 /* 去過的城市：一個城市一張卡（三張照片＋國旗、城市、日期、張數），點了只看那個城市 */
 .cities{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(200px,240px);gap:12px;overflow-x:auto;margin:0 calc(-1 * var(--pad)) 14px;padding:4px var(--pad) 10px;scroll-snap-type:x mandatory;scroll-padding:0 var(--pad)}
@@ -1668,6 +1673,7 @@ html.splx #spl .spt{animation:none;opacity:0;transition:opacity var(--t-fast) va
 .hero .cv .lq{filter:blur(24px);transform:scale(1.15)}
 .hero .cv .hi{opacity:0;transform:scale(1.08) translate3d(var(--hx,0%),var(--hy,0%),0);will-change:opacity,transform}
 html.splx .hero .cv .hi{transition:opacity 1.3s var(--ease),transform 7.8s linear}
+html.dock-off .hero .cv .hi{transition:none}
 .hero .cv .hi.ok{opacity:1;transform:scale(1.01) translate3d(0,0,0)}
 .hero .cv .hi.ok.kb{transform:scale(1.08) translate3d(var(--kx,-1.2%),var(--ky,-.5%),0)}
 .hdots{position:absolute;top:clamp(8px,1.6vw,16px);right:clamp(10px,2vw,20px);z-index:4;display:flex;align-items:center;gap:2px}
@@ -1865,6 +1871,7 @@ html.bar-on body::before{opacity:0}
 
 @media (pointer:coarse){
   .gorbs i{will-change:auto;animation:none}
+  .lb .rb{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(20,22,28,.56);border:1px solid rgba(255,255,255,.14)}
   html.shy body::after{-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);background:color-mix(in oklab,var(--bg) 82%,transparent)}
 }
 @media (prefers-reduced-transparency:reduce){
