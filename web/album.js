@@ -1912,9 +1912,9 @@ function scrubLabel(y){                                      // 那個位置的�
     if (anim()) w.animate([{transform:was}, {transform:"scale3d(1,1,1)"}], {duration:T.mid, easing:DEC});
   };
   document.addEventListener("touchend", end, {passive:true}); document.addEventListener("touchcancel", end, {passive:true});
-  /* iPhone 的 Safari 會跟著整頁放大（照片牆、看大圖都是自己縮放），只在縮放區域擋掉原生 gesture，其他文字區照樣可無障礙縮放 */
+  /* iPhone 的 Safari 會跟著整頁放大：整個相簿都擋（使用者選的；照片在看大圖時自己放大），兩指碰到哪裡都一樣，不然一碰到封面、跑馬燈、空白處就整頁放大、左右被切掉 */
   if (IOS) {
-    ["gesturestart", "gesturechange", "gestureend"].forEach(t => document.addEventListener(t, e => { if (e.target && e.target.closest && e.target.closest(".wall,.lb,.cmpv")) e.preventDefault(); }, {passive:false}));
+    ["gesturestart", "gesturechange", "gestureend"].forEach(t => document.addEventListener(t, e => e.preventDefault(), {passive:false}));
   }
   let wt = 0;
   addEventListener("wheel", e => {                           // 觸控板捏、Ctrl＋滾輪
