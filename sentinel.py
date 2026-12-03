@@ -1424,7 +1424,14 @@ def run(cmd, timeout=15):
 def cpu_times():
     parts = read("/proc/stat").split("\n", 1)[0].split()[1:9]
     v = [int(x) for x in parts] + [0] * (8 - len(parts))
-    return sum(v), v[3] + v[4]          # 總時間, 閒置(含等待磁碟)
+    return sum(v), v[3] + v[4], v[1]    # 總時間, 閒置(含等待磁碟), 最低優先順序的程式用掉的
+
+
+def cpu_alert_pct(d_total, d_idle, d_nice):
+    """判斷「處理器持續偏高」用的使用率：調低優先順序的工作（相簿轉檔、防回收）別的程式一要就讓出來，不算在忙"""
+    if d_total <= 0:
+        return 0
+    return round(max(0.0, 100 * (1 - (d_idle + d_nice) / d_total)), 1)
 
 
 def default_ifaces():
@@ -3678,6 +3685,7 @@ class Collector:
                 now_cpu, now_net, now_t, now_keep = cpu_times(), net_bytes(), time.time(), keep_ticks()
                 dt_total = now_cpu[0] - last_cpu[0]
                 dt_idle = now_cpu[1] - last_cpu[1]
+                busy = cpu_alert_pct(dt_total, dt_idle, now_cpu[2] - last_cpu[2])
                 if now_keep[0]:                   # 防回收補的部分不算進畫面上的數字（只是讓 Oracle 看到，不是真的在忙）
                     dt_idle += max(0, now_keep[1] - (last_keep[1] if last_keep[0] == now_keep[0] else 0))
                 last_keep = now_keep
@@ -3687,7 +3695,7 @@ class Collector:
                         self.cpu_pct = round(max(0.0, 100 * (1 - dt_idle / dt_total)), 1)
                     self.net = {"rx": max(0, (now_net[0] - last_net[0]) / dt),
                                 "tx": max(0, (now_net[1] - last_net[1]) / dt)}
-                    if self.cpu_pct >= ALERT_CPU:
+                    if busy >= ALERT_CPU:                # 畫面照樣是真的數字；通知不算調低優先順序的工作
                         self.cpu_high_since = self.cpu_high_since or now_t
                     else:
                         self.cpu_high_since = None

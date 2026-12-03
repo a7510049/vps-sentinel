@@ -2167,11 +2167,14 @@ def alb_ff():
     if ff:
         ALB["ff"] = ([ff], None)
     elif shutil.which("docker"):
-        try:
-            ok = subprocess.run(["docker", "exec", "vps-cloud", "ffmpeg", "-version"], capture_output=True, timeout=20).returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            ok = False
-        ALB["ff"] = (["docker", "exec", "-i", "vps-cloud", "ffmpeg"], "/folder") if ok else False
+        ALB["ff"] = False
+        for c in (["nice", "-n", "17", "ffmpeg"], ["ffmpeg"]):   # 容器裡也調低優先順序（外面的 nice 管不到容器裡的程式）；容器裡沒有 nice 就照舊
+            try:
+                if subprocess.run(["docker", "exec", "vps-cloud", *c, "-version"], capture_output=True, timeout=20).returncode == 0:
+                    ALB["ff"] = (["docker", "exec", "-i", "vps-cloud", *c], "/folder")
+                    break
+            except (OSError, subprocess.SubprocessError):
+                break
     else:
         ALB["ff"] = False
     return ALB["ff"] or None

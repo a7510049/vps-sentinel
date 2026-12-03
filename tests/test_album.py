@@ -797,6 +797,27 @@ class AlbumAddFast(Server):
         self.assertTrue(all(p.get("vd") for p in ps), ps[:2])                          # 每支都讀到長度
 
 
+class AlbumFfDocker(unittest.TestCase):
+    """主機沒有 ffmpeg、借雲端硬碟容器裡的：外面加 nice 管不到容器裡的程式，要在容器裡調低優先順序；容器裡沒有 nice 就照舊"""
+    def run_ff(self, has_nice):
+        import ast
+        import types
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "album.py"), encoding="utf-8") as f:
+            fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "alb_ff")
+        def run(cmd, **_):
+            ok = cmd[:3] == ["docker", "exec", "vps-cloud"] and cmd[-1] == "-version" and (has_nice or "nice" not in cmd)
+            return types.SimpleNamespace(returncode=0 if ok else 1)
+        g = {"ALB": {"ff": None}, "os": types.SimpleNamespace(environ={}),
+             "shutil": types.SimpleNamespace(which=lambda x: "/usr/bin/docker" if x == "docker" else None),
+             "subprocess": types.SimpleNamespace(run=run, SubprocessError=Exception)}
+        exec(compile(ast.Module([fn], []), "album.py", "exec"), g)      # noqa: S102
+        return g["alb_ff"]()
+
+    def test_nice_inside(self):
+        self.assertEqual(self.run_ff(True), (["docker", "exec", "-i", "vps-cloud", "nice", "-n", "17", "ffmpeg"], "/folder"))
+        self.assertEqual(self.run_ff(False), (["docker", "exec", "-i", "vps-cloud", "ffmpeg"], "/folder"))
+
+
 class AlbumJobs(unittest.TestCase):
     """一次做幾張照片跟著機器走：小 VPS 省著用，個人電腦火力全開（每張留 1 GB 記憶體）"""
     def test_jobs(self):
