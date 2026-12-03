@@ -394,8 +394,8 @@ function vnorm(p){
   p.vr = p._vr0; p.lv = p._lv0;
   p.vk = p.rr && RC[p.rr] && !p._nor ? "r" : "v";
   if (p.vk === "r") p.vr = 1;
-  p.lk = p.lr && RC[p.lr] && !p._nol ? "n" : "m";
-  if (p.lk === "n") p.lv = 1;
+  p.nk = p.lr && RC[p.lr] && !p._nol ? "n" : "m";            // 原況照片放哪份（p.lk 是愛心數，不能用）
+  if (p.nk === "n") p.lv = 1;
 }
 function vWant(p, k){                                       // 播不了原檔：請主機現在轉（只有這台需要時才轉），好了 refresh 會補上
   if (p["_w" + k]) return;
@@ -510,7 +510,7 @@ async function refresh(){                                  // 地名、首次轉
       const gotQ = !p.q && n.q;
       if (gotQ) p.q = n.q;
       if (gotQ || (wasPrep && !D.prep)) { const el = TM.get(p.i); if (el) tileRevive(el, p); const hh = $(".hero .hi"); if (hh && !hh.naturalWidth && hh.dataset.i === p.i) hh.src = sdr(p) + `&rev=${Date.now() % 10000}`; }   // 封面主機剛做好：重新抓（在忙時先回了「等一下」）
-      if (n.vr !== p.vr || n.lv !== p.lv || n.gf !== p.gf || n.vk !== p.vk || n.lk !== p.lk) { p.vr = n.vr; p.lv = n.lv; p.gf = n.gf; p.rr = n.rr; p.lr = n.lr; p.vk = n.vk; p.lk = n.lk; const k = PH.indexOf(p); if (k >= 0) { badge(k); if (LB && LB.i === k) LB.chrome(); } } });
+      if (n.vr !== p.vr || n.lv !== p.lv || n.gf !== p.gf || n.vk !== p.vk || n.nk !== p.nk) { p.vr = n.vr; p.lv = n.lv; p.gf = n.gf; p.rr = n.rr; p.lr = n.lr; p.vk = n.vk; p.nk = n.nk; const k = PH.indexOf(p); if (k >= 0) { badge(k); if (LB && LB.i === k) LB.chrome(); } } });
     if (wasPrep && !D.prep) finRevive();
     D.places = d.places || [];
     const ch = $(".hsub [data-pl]");
@@ -2724,9 +2724,9 @@ function openLb(i, from){
   function live(){                                           // 原況照片：動一下（按住照片、或按上面的原況鈕）
     const p = PH[S.i], v = cur().querySelector(".lvv"); if (!p.lv || !v) return;
     if (!v._on) { v._on = 1; v.addEventListener("ended", () => v.closest(".zw").classList.remove("moving"));
-      v.addEventListener("error", () => { if (!v.getAttribute("src")) return; v.closest(".zw").classList.remove("moving"); if (p.lk !== "n") return;   // 這台其實播不了原檔：改用主機轉的
+      v.addEventListener("error", () => { if (!v.getAttribute("src")) return; v.closest(".zw").classList.remove("moving"); if (p.nk !== "n") return;   // 這台其實播不了原檔：改用主機轉的
         p._nol = 1; vnorm(p); v.removeAttribute("src"); v.load(); if (p.lv) live(); else { vWant(p, "m"); LB && LB.chrome(); } }); }
-    if (!v.getAttribute("src")) v.src = src(p, p.lk);
+    if (!v.getAttribute("src")) v.src = src(p, p.nk);
     v.currentTime = 0; v.closest(".zw").classList.add("moving"); v.play().catch(() => v.closest(".zw").classList.remove("moving"));
   }
   function liveOff(){ const v = cur().querySelector(".lvv"); if (v) { v.pause(); v.closest(".zw").classList.remove("moving"); } }
@@ -2784,7 +2784,7 @@ function openLb(i, from){
     if (moved) stopAll();
     if (moved && p.gf && p.lv) setTimeout(() => { if (LB === S && S.at === S.i && !S.closing) live(); }, anim() ? T.mid : 0);   // 會動的 GIF：自己一直動
     $("[data-lv]", el).classList.toggle("show", !!p.lv && !p.gf);
-    if (isVid(p) ? p.vr === -1 && p.rr && p.vk === "v" : !p.lv && p.lr && p.lk === "m") vWant(p, isVid(p) ? "v" : "m");
+    if (isVid(p) ? p.vr === -1 && p.rr && p.vk === "v" : !p.lv && p.lr && p.nk === "m") vWant(p, isVid(p) ? "v" : "m");
     social(); vSync();
     const tb = $(".ttl b", el), ts = $(".ttl small", el), t1 = p.o ? "其他圖片" : d ? `${YR ? d.y + "年" : ""}${d.mo}月${d.d}日 星期${WD[d.wd]}` : "", t2 = p.o || !d ? "" : p.x.dtf ? "檔案時間" : ftod(p, d);   // 上面中間：日期、時間（學 iOS／Google，取代張數）
     [[tb, t1, 1], [ts, t2, 2]].forEach(([e, t, row]) => {       // 日期、時間：變了的那行舊字往滑走的方向淡出、新字從另一邊滑進來（沒變的那行不動）

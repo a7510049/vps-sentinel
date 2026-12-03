@@ -4744,6 +4744,8 @@ def alb_api(d):
         if r is None:
             return 400, {"ok": False, "message": "這台沒有雲端硬碟" if not alb_root() else "找不到這個資料夾"}
         return 200, {"ok": True, **r}
+    if act == "precheck":                    # 建立前先確認是你：確認完確認視窗馬上關，不用跟著等建立（照片多要好幾秒）
+        return 200, {"ok": True}
     if act == "add":
         ok, msg, extra = alb_add(d)
         return (200 if ok else 400), {**alb_list(), **extra, "ok": ok, "message": msg}

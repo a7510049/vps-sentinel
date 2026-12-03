@@ -2768,7 +2768,7 @@ def recheck_need(path, d):
             or (path == "/api/passkey" and act in ("begin", "delete")) or (path == "/api/telegram" and act == "save")
             or (path == "/api/backup" and act in ("key", "show_key", "tg_pw")) or (path == "/api/pair-admin" and act == "code")
             or (path == "/api/sec" and act in ("fix", "undo", "key", "gen")) or (path == "/api/notes" and act in ("on", "show", "new", "wipe"))
-            or (path == "/api/album" and act == "add"))
+            or (path == "/api/album" and act in ("add", "precheck")))
 
 
 def recheck_ok(a, host, source):

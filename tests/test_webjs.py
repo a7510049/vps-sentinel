@@ -45,6 +45,23 @@ class WebJs(unittest.TestCase):
             self.assertTrue(set(picks) <= {"7", "9"}, picks)
         self.assertEqual({c for c, _ in r["none"]}, {"1"})       # 第一張橫的（主機排第一個做的）
 
+    def test_album_vnorm_keeps_likes(self):
+        """選影片／原況照片要放哪份（vnorm）不能動到愛心數 p.lk（以前同名，照片上的愛心數變成「m0」）。"""
+        import json
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("沒有 node")
+        with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
+            src = f.read()
+        fn = re.search(r"^function vnorm\(.*?^}\n", src, re.M | re.S).group(0)
+        js = "const RC={h264:true,hevc:false,hevc10:false};" + fn + \
+             "const a={lk:3,lr:'h264',lv:0},b={lk:0,lr:'hevc',lv:0},c={lk:2,rr:'h264',vr:-1};[a,b,c].forEach(vnorm);" \
+             "console.log(JSON.stringify([a,b,c].map(p=>[p.lk,p.nk,p.lv,p.vk])));"
+        r = json.loads(subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(r, [[3, "n", 1, "v"], [0, "m", 0, "v"], [2, "m", None, "r"]])
+
     def test_ios_tap_delegation(self):
         """iPhone 點到不是按鈕的東西（標題列、IP）：document 上的 click 委派收不到，body 下每個區塊要掛一個空的點擊監聽。"""
         for name in ("app.js", "album.js"):
