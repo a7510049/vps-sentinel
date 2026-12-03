@@ -773,23 +773,30 @@ function daySum(k, list){
   if (ps.length < 3) return "";
   const SG = ["早上", "中午", "下午", "晚上"], by = [Object.create(null), Object.create(null), Object.create(null), Object.create(null)];
   const slot = p => { const d = pd(p.x.dt); if (!d) return -1; const h = d.h; return h < 5 ? 3 : h < 11 ? 0 : h < 14 ? 1 : h < 18 ? 2 : 3; };
-  ps.forEach(p => { const s = slot(p); if (s >= 0) by[s][p.p.n] = (by[s][p.p.n] || 0) + 1; });
+  const cityOf = Object.create(null);                          // 地點名稱 → 它在哪個城市（名稱就是城市本身時，同一個城市不重複寫）
+  ps.forEach(p => { const s = slot(p); if (s >= 0) { by[s][p.p.n] = (by[s][p.p.n] || 0) + 1; cityOf[p.p.n] = p.p.c || ""; } });
   const g = ps.filter(p => p.g).sort((a, b) => a.x.dt < b.x.dt ? -1 : a.x.dt > b.x.dt ? 1 : 0), fly = new Set();
-  let m = 0;
+  let m = 0, car = false;
+  const sec = p => { const d = /^(\d+):(\d+):(\d+) (\d+):(\d+)/.exec(p.x.dt || ""); return d ? Date.UTC(+d[1], d[2] - 1, +d[3], +d[4], +d[5]) / 1e3 : 0; };
   const air = (...q) => q.some(p => p && p.p && p.p.ap), isl = p => FLY_ONLY.has(p.p.cc);
   for (let i = 1; i < g.length; i++) {                         // 兩張之間超過 100 公里是搭車、搭飛機，不算進走了幾公里
     const d = gdist(g[i - 1].g, g[i].g), a = g[i - 1], b = g[i];
-    if (d < 1e5) m += d;                                       // 寫「飛到」要有證據：前後拍到機場，或從台灣這種島出國（高鐵、新幹線跑再遠也只寫「到」）
+    if (d < 1e5) { m += d; const t = sec(b) - sec(a); if (d > 1500 && t > 0 && d / t > 2) car = true; }   // 比走路快（每小時 7 公里以上）：坐車，這天寫「移動了」
+                                                               // 寫「飛到」要有證據：前後拍到機場，或從台灣這種島出國（高鐵、新幹線跑再遠也只寫「到」）
     else if (air(g[i - 2], a, b, g[i + 1]) || (a.p.cc !== b.p.cc && (isl(a) || isl(b)))) fly.add(slot(b));
   }
   const parts = [];
-  let last = "", ls = -1;
+  let last = "", lastC = "", ls = -1, spots = 0;
+  const bare = n => cityOf[n] && (n === cityOf[n] || n === cityOf[n] + "市");   // 名稱只是城市（沒認出景點）
   by.forEach((o, s) => {
-    const n = Object.keys(o).sort((a, b) => o[b] - o[a])[0]; if (!n || n === last) return;
+    const ns = Object.keys(o).sort((a, b) => o[b] - o[a]);
+    const n = ns.find(n => !bare(n)) || ns[0]; if (!n || n === last) return;
     const flew = [...fly].some(x => x > ls && x <= s);
-    parts.push(`${SG[s]}${parts.length ? (flew ? "飛到" : "到") : "在"}${n}`); last = n; ls = s;
+    if (bare(n) && cityOf[n] === lastC && !flew) return;        // 「早上在胡志明，中午到胡志明市，晚上到胡志明」：還在同一個城市就不寫
+    parts.push(`${SG[s]}${parts.length ? (flew ? "飛到" : "到") : "在"}${n}`); last = n; lastC = cityOf[n] || n; ls = s; if (!bare(n)) spots++;
   });
-  const km = m >= 1000 ? `${m < 30000 ? "走了" : "移動了"} ${m < 10000 ? (m / 1000).toFixed(1).replace(/\.0$/, "") : Math.round(m / 1000)} 公里` : "";
+  const km = m >= 1000 ? `${m < 30000 && !car ? "走了" : "移動了"} ${m < 10000 ? (m / 1000).toFixed(1).replace(/\.0$/, "") : Math.round(m / 1000)} 公里` : "";
+  if (!spots && parts.length < 2) return km;                     // 整天只認得城市（標題已經寫了）：只寫幾公里
   return parts.length > 1 || (parts.length && km) ? [...parts, km].filter(Boolean).join("，") : "";
 }
 function dayPlaces(k, list){                                 // 這天的城市＋最常拍的地方，例如「阿雷佐・聖方濟各聖殿」

@@ -37,9 +37,11 @@ class DaySum(unittest.TestCase):
             "const esc = s => s;",
         ])
 
-    def say(self, rows):
-        """rows：(時間, 地點名稱, 緯度, 經度[, 國家[, 在機場裡]])"""
-        ph = [{"x": {"dt": f"2026:04:18 {r[0]}:00"}, "p": {"n": r[1], "cc": r[4] if len(r) > 4 else "TW", **({"ap": 1} if len(r) > 5 else {})},
+    def say(self, rows, city=None):
+        """rows：(時間, 地點名稱, 緯度, 經度[, 國家[, 在機場裡]])；city：地點名稱 → 城市"""
+        city = city or {}
+        ph = [{"x": {"dt": f"2026:04:18 {r[0]}:00"}, "p": {"n": r[1], "cc": r[4] if len(r) > 4 else "TW", **({"ap": 1} if len(r) > 5 else {}),
+                                                         **({"c": city[r[1]]} if r[1] in city else {})},
                "g": [r[2], r[3]]} for r in rows]
         code = self.js + f"\nconst PH = {json.dumps(ph, ensure_ascii=False)};\nprocess.stdout.write(daySum('20260418'));"
         return subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True, timeout=30).stdout
@@ -92,6 +94,30 @@ class DaySum(unittest.TestCase):
         self.assertIn("移動了", s)
         self.assertNotIn("飛到", s)
 
+
+    def test_same_city(self):
+        """一整天都在胡志明、沒認出景點：不寫「早上在胡志明，中午到胡志明市，晚上到胡志明」，只寫幾公里（2026-12-03 使用者回報）"""
+        c = {"胡志明": "胡志明", "胡志明市": "胡志明"}
+        rows = [("08:00", "胡志明", 10.7630, 106.6911, "VN"), ("08:40", "胡志明", 10.7660, 106.6930, "VN"),
+                ("12:00", "胡志明市", 10.7700, 106.6950, "VN"), ("12:50", "胡志明市", 10.7725, 106.6980, "VN"),
+                ("19:00", "胡志明", 10.7760, 106.7010, "VN"), ("19:30", "胡志明", 10.7790, 106.7030, "VN")]
+        self.assertRegex(self.say(rows, c), r"^走了 [\d.]+ 公里$")
+        rows[2:4] = [("12:00", "戰爭遺跡博物館", 10.7795, 106.6921, "VN"), ("12:50", "戰爭遺跡博物館", 10.7796, 106.6922, "VN")]
+        s = self.say(rows, {**c, "戰爭遺跡博物館": "胡志明"})
+        self.assertTrue(s.startswith("早上在胡志明，中午到戰爭遺跡博物館，"), s)
+        self.assertNotIn("晚上到胡志明", s)
+
+    def test_flight_city(self):
+        """飛到另一個城市、只認得城市名：還是要寫「飛到胡志明」"""
+        rows = [("07:10", "台灣桃園國際機場", 25.0777, 121.2328, "TW", 1), ("07:40", "台灣桃園國際機場", 25.0760, 121.2270, "TW", 1),
+                ("12:30", "胡志明", 10.7630, 106.6911, "VN"), ("13:10", "胡志明", 10.7700, 106.6950, "VN")]
+        self.assertIn("中午飛到胡志明", self.say(rows, {"台灣桃園國際機場": "桃園", "胡志明": "胡志明"}))
+
+    def test_taxi(self):
+        """市區坐計程車：兩張之間比走路快，寫「移動了」不寫「走了」（2026-12-03 使用者說一天走 20 公里不合理）"""
+        rows = [("09:00", "濱城市場", 10.7725, 106.6980, "VN"), ("09:20", "濱城市場", 10.7727, 106.6982, "VN"),
+                ("10:00", "胡志明", 10.8500, 106.7700, "VN"), ("10:30", "胡志明", 10.8505, 106.7705, "VN")]
+        self.assertRegex(self.say(rows), r"移動了 [\d.]+ 公里$")
 
     def test_trip_header(self):
         """旅程標題「走了約幾公里」：胡志明飛曼谷那段不算（2026-12-03 使用者回報「走了約 849 公里」）"""

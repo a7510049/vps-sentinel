@@ -403,6 +403,14 @@ class Airport(unittest.TestCase):
         for la, lo in [(25.0600, 121.5640), (25.0336, 121.5648), (10.7725, 106.6980), (13.7437, 100.4888)]:
             self.assertIsNone(S.alb_airport_at(la, lo), (la, lo))
 
+class CityName(unittest.TestCase):
+    def test_same_spelling(self):
+        """標題只到城市時跟城市分組同一個寫法：「胡志明市」→「胡志明」（舊記錄讀出來也會換，2026-12-03 使用者回報兩種寫法混著出現）"""
+        self.assertEqual(S.alb_place_zh({"n": "胡志明市", "a": "越南", "c": "胡志明", "cc": "VN"})["n"], "胡志明")
+        self.assertEqual(S.alb_place_zh({"n": "濱城市場", "a": "", "c": "胡志明", "cc": "VN"})["n"], "濱城市場")
+        self.assertEqual(S.alb_place_zh({"n": "台北市", "a": "", "c": "台北", "cc": "TW"})["n"], "台北市")   # 台灣照舊
+
+
 class MapCities(unittest.TestCase):
     def test_big_first(self):
         """旅程地圖疊的中文地名：大城市先放（2026-12-03 使用者回報胡志明＋曼谷的地圖上都是湄索、坤敬、洛司馬威這種小地方）"""

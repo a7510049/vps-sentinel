@@ -3547,6 +3547,8 @@ def alb_place_zh(res):
         return res
     cc = res.get("cc", "")
     n, a, c = alb_zh(res.get("n", ""), cc), alb_zh(res.get("a", ""), cc), alb_zh(res.get("c", ""), cc)
+    if c and n == c + "市" and cc in ALB_ASIA_X:      # 標題跟城市分組同一個寫法（「胡志明市」→「胡志明」，2026-12-03 使用者回報兩種寫法混著出現）
+        n = c
     if n == res.get("n") and a == res.get("a") and c == res.get("c"):
         return res
     return {**res, "n": n, "a": a, "c": c}
@@ -3909,7 +3911,7 @@ def alb_poi_near(lat, lon, cc=""):
     try:
         req = urllib.request.Request(ALB_OVP, data=urllib.parse.urlencode({"data": alb_poi_q(lat, lon)}).encode(),
                                      headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
-        with urllib.request.urlopen(req, timeout=25) as r:  # noqa: S310
+        with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310   伺服器忙時要排隊，25 秒常等不到（戰爭遺跡博物館實測 29 秒才回）
             j = json.loads(r.read(4 << 20))
     except Exception:  # noqa: BLE001
         return None
