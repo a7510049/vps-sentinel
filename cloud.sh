@@ -17,6 +17,7 @@
 #   5. 不用另外的帳號密碼：已經登入哨兵，點「☁ 雲端」就直接進去（由哨兵替你登入）
 #   6. 空間檔整顆加密（LUKS2，AES-256-XTS）：鑰匙是 /etc/vps-cloud.key（只有 root 讀得到，跟著每日備份），
 #      空間檔被複製走只是亂碼；雲端硬碟程式看到的還是一般資料夾，更新不受影響
+#   7. 主機沒有 ffmpeg 就裝（相簿的影片要用；安裝、更新時都會檢查）
 set -euo pipefail
 
 [ "$(id -u)" = 0 ] || { echo "請用 sudo 執行：sudo bash cloud.sh 50"; exit 1; }
@@ -59,6 +60,21 @@ os.replace(tmp, p)
 PY
 }
 get_conf() { grep -E "^$1=" "$CONF" | head -1 | cut -d= -f2- || true; }
+
+# ── 相簿轉影片用的 ffmpeg ──
+# 主機沒有才裝（雲端硬碟容器裡的 ffmpeg 只有硬體轉檔，VPS 用不了，影片會轉不出來）；裝不起來不影響雲端硬碟
+FF_NEW=0
+need_ff() {
+  command -v ffmpeg >/dev/null && return 0
+  echo "▶ 安裝轉檔程式（ffmpeg，相簿的影片要用）…"
+  if { DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ffmpeg; } >/dev/null 2>&1 \
+     && command -v ffmpeg >/dev/null; then
+    FF_NEW=1
+  else
+    echo "   ⚠️ 轉檔程式（ffmpeg）沒裝成，相簿的影片會轉不出來"
+  fi
+  return 0
+}
 
 # ── 整顆加密 ──
 is_enc() { command -v cryptsetup >/dev/null && [ -f "$IMG" ] && cryptsetup isLuks "$IMG" 2>/dev/null; }
@@ -258,6 +274,8 @@ case "${1:-}" in
       exit 1
     fi
     docker image prune -f >/dev/null 2>&1 || true      # 清掉舊版的映像檔，省空間
+    need_ff
+    [ "$FF_NEW" = 1 ] && { systemctl restart vps-sentinel-lite 2>/dev/null || true; }   # 哨兵啟動時就決定用哪個 ffmpeg：重開才會改用剛裝的
     echo "✅ 雲端硬碟已更新到最新版（檔案和帳號都保留）"; exit 0 ;;
   整理|tidy)                                         # 哨兵更新時會自動跑：補足容量、修好刪不掉的檔案
     [ -f "$APP/data/config.yaml" ] || exit 0
@@ -307,6 +325,7 @@ if ! command -v docker >/dev/null; then
   fi
 fi
 command -v resize2fs >/dev/null || { apt-get update -qq && apt-get install -y -qq e2fsprogs; }
+need_ff
 need_crypt || exit 1
 if [ -f "$IMG" ] && ! is_enc; then echo "❌ 這個雲端硬碟沒有加密：先用 4.24 版的「加密」把它換成加密的"; exit 1; fi
 
