@@ -3,7 +3,7 @@
 來源是 OpenStreetMap（© OpenStreetMap 貢獻者，ODbL 授權），用 Overpass 查 aeroway=aerodrome、有 iata 代碼的機場範圍；
 沒有中文名的再問維基數據（CC0）。收哪些機場：OurAirports（公有領域）標「有定期航班」的（國內線、國際線都有，私人跑道、軍用的不收），
 加上 data/airports.tsv 裡亞洲的全部、名字有 International 的。
-每抓好一批先存在 AERO_CACHE 指的資料夾（有設才存），伺服器斷掉重跑會接著抓。
+每抓好一批先存在 AERO_CACHE 指的資料夾（有設才存），伺服器斷掉重跑會接著抓；亞洲先抓，AERO_ONLY=asia 只抓亞洲（其他用存好的）。
 每行：機場代碼、國家、中文名（查不到空著）、範圍（經度,緯度 … 一圈一段，好幾圈用 | 隔開）。範圍先簡化（60 公尺內的彎拿掉）。
 只在開發時跑（GitHub Actions 的 aerodromes，或連得到 Overpass 的電腦）；主機上查照片完全不連這些網站。只用 Python 內建模組。
 """
@@ -143,34 +143,43 @@ def wikidata(qids):
 def main():
     want = codes()
     best = {}                                     # 代碼 → (面積, 中文名, wikidata, 範圍)
-    ks = sorted(want)
     cache = os.environ.get("AERO_CACHE")
-    print(f"要收 {len(ks)} 個機場", flush=True)
+    only = os.environ.get("AERO_ONLY", "")        # 只抓某些國家（例如 asia 或 TW,JP），其他的用已經存好的
+    els_all, done = [], set()
+    for fn in sorted(os.listdir(cache)) if cache and os.path.isdir(cache) else []:
+        with open(os.path.join(cache, fn), encoding="utf-8") as f:
+            j = json.load(f)
+        if isinstance(j, dict):                   # 新格式：記著這批查了哪些代碼
+            done |= set(j["codes"])
+            els_all += j["els"]
+        else:                                     # 舊格式：檔名是照字母排的頭尾代碼
+            a, b = fn[:-5].split("-")
+            done |= {c for c in want if a <= c <= b}
+            els_all += j
+    keep = ASIA if only.lower() == "asia" else set(only.split(",")) if only else None
+    ks = sorted((c for c in want if c not in done and (keep is None or want[c] in keep)), key=lambda c: (want[c] not in ASIA, c))
+    print(f"要收 {len(want)} 個機場，存好的 {len(done)} 個，這次抓 {len(ks)} 個（亞洲先抓）", flush=True)
     for i in range(0, len(ks), 20):             # 一次 20 個：一次查太多，公開的 Overpass 會超時
         part = ks[i:i + 20]
-        fn = cache and os.path.join(cache, f"{part[0]}-{part[-1]}.json")
-        if fn and os.path.exists(fn):
-            with open(fn, encoding="utf-8") as f:
-                els = json.load(f)
-        else:
-            q = f'[out:json][timeout:180];nwr[aeroway=aerodrome][iata~"^({"|".join(part)})$"];out tags geom;'
-            els = fetch(q)
-            if fn:
-                os.makedirs(cache, exist_ok=True)
-                with open(fn, "w", encoding="utf-8") as f:
-                    json.dump(els, f)
-            time.sleep(2)
-        for el in els:
-            tg = el.get("tags") or {}
-            code = str(tg.get("iata") or "").strip().upper()
-            rs = [simplify(r, 60) for r in rings(el)] if el["type"] != "node" else []
-            rs = [r for r in rs if len(r) >= 4]
-            if code not in want or not rs:
-                continue
-            a = sum(area(r) for r in rs)
-            if code not in best or a > best[code][0]:
-                best[code] = (a, zh_name(tg), str(tg.get("wikidata") or ""), rs)
-        print(f"{i + len(part)}/{len(ks)}：有範圍的 {len(best)} 個", flush=True)
+        q = f'[out:json][timeout:180];nwr[aeroway=aerodrome][iata~"^({"|".join(part)})$"];out tags geom;'
+        els = fetch(q)
+        els_all += els
+        if cache:
+            os.makedirs(cache, exist_ok=True)
+            with open(os.path.join(cache, f"p{part[0]}-{part[-1]}.json"), "w", encoding="utf-8") as f:
+                json.dump({"codes": part, "els": els}, f)
+        time.sleep(2)
+        print(f"{i + len(part)}/{len(ks)}", flush=True)
+    for el in els_all:
+        tg = el.get("tags") or {}
+        code = str(tg.get("iata") or "").strip().upper()
+        rs = [simplify(r, 60) for r in rings(el)] if el["type"] != "node" else []
+        rs = [r for r in rs if len(r) >= 4]
+        if code not in want or not rs:
+            continue
+        a = sum(area(r) for r in rs)
+        if code not in best or a > best[code][0]:
+            best[code] = (a, zh_name(tg), str(tg.get("wikidata") or ""), rs)
     wd = wikidata(sorted({v[2] for v in best.values() if not v[1] and v[2]}))
     lines = ["# 機場\t國家\t中文名\t範圍（經度,緯度…；好幾圈用 | 隔開）（© OpenStreetMap 貢獻者，ODbL；中文名缺的用維基數據 CC0；tools/aerodromes.py 產生）"]
     for code in sorted(best):
