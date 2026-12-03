@@ -403,5 +403,20 @@ class Airport(unittest.TestCase):
         for la, lo in [(25.0600, 121.5640), (25.0336, 121.5648), (10.7725, 106.6980), (13.7437, 100.4888)]:
             self.assertIsNone(S.alb_airport_at(la, lo), (la, lo))
 
+class MapCities(unittest.TestCase):
+    def test_big_first(self):
+        """旅程地圖疊的中文地名：大城市先放（2026-12-03 使用者回報胡志明＋曼谷的地圖上都是湄索、坤敬、洛司馬威這種小地方）"""
+        S.ALB["city_rank"] = None
+        names = [x[2] for x in S.alb_map_cities([[10.7630, 106.6911], [13.7437, 100.4888]])]
+        top = names[:15]
+        self.assertIn("曼谷", top)
+        self.assertIn("胡志明", top)
+        for small in ("湄索", "坤敬", "洛司馬威"):
+            self.assertNotIn(small, top)
+        self.assertIn("普吉", names)                                                # 泰國的「府」拿掉
+        self.assertNotIn("春蓬府", names)
+        self.assertFalse([n for n in names if "基地" in n])                         # 空軍基地不是城市
+
+
 if __name__ == "__main__":
     unittest.main()

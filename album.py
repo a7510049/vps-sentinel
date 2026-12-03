@@ -3212,17 +3212,37 @@ def alb_map_cities(pts):
     la0, la1 = min(lats) - 6.0, max(lats) + 6.0
     lo0, lo1 = min(lons) - 8.0, max(lons) + 8.0
     out, seen = [], set()
-    for alat, alon, city, cc in alb_ap_rows():
-        if not (la0 <= alat <= la1 and lo0 <= alon <= lo1):
-            continue
+    rank = alb_city_rank()
+    rows = [r for r in alb_ap_rows() if la0 <= r[0] <= la1 and lo0 <= r[1] <= lo1]
+    for alat, alon, city, cc in sorted(rows, key=lambda r: -rank.get(r[2], 0)):   # 大城市先放（以前照機場代碼排，地圖上都是湄索、坤敬這種小地方）
         nm = alb_zh(city, cc)
-        if not nm or nm in seen or not ALB_HAS_ZH.search(nm):
+        if cc == "TH" and len(nm) > 2 and nm.endswith("府"):
+            nm = nm[:-1]                                              # 「普吉府」→「普吉」
+        if not nm or nm in seen or not ALB_HAS_ZH.search(nm) or "基地" in nm:   # 「北海空軍基地」不是城市
             continue
         seen.add(nm)
         out.append([round(alat, 3), round(alon, 3), nm])
         if len(out) >= 120:
             break
     return out
+
+
+def alb_city_rank():
+    """城市有多大：那個城市的機場加起來多大（內建機場範圍的面積，平方公里；沒有範圍的國際機場算 2、其他 0.3）"""
+    rank = ALB.get("city_rank")
+    if rank is None:
+        area = {r[4]: (r[2] - r[0]) * (r[3] - r[1]) * 111.2 ** 2 * math.cos(math.radians(r[0])) for r in alb_aerodromes()}
+        rank = {}
+        try:
+            with open(os.path.join(HERE, "data", "airports.tsv"), encoding="utf-8") as f:
+                for line in f:
+                    x = line.rstrip("\n").split("\t")
+                    if len(x) >= 8 and x[7]:
+                        rank[x[7]] = rank.get(x[7], 0) + area.get(x[0], 2 if "International" in x[1] else .3)
+        except OSError:
+            pass
+        ALB["city_rank"] = rank
+    return rank
 
 
 ALB_PLV = 10                                  # 地名格式版本：8 起每個點都查站在哪個景點裡、300 公尺內的景點，亞洲地址由大到小；9 機場寫整個機場、越南不用喃字的坊社、台灣不用里村當標題；10 內建機場範圍（data/aerodromes.tsv）
