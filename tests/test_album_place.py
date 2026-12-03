@@ -454,6 +454,10 @@ class CityName(unittest.TestCase):
         self.assertEqual(S.alb_place_zh({"n": "濱城市場", "a": "", "c": "胡志明", "cc": "VN"})["n"], "濱城市場")
         self.assertEqual(S.alb_place_zh({"n": "台北市", "a": "", "c": "台北", "cc": "TW"})["n"], "台北市")   # 台灣照舊
 
+    def test_alias_any_source(self):
+        """景點伺服器沒回應、名字來自地名伺服器時，也換成台灣常講的叫法（2026-12-04 稽核：大三巴寫回「聖保祿學院天主之母教堂遺址」）"""
+        self.assertEqual(S.alb_place_zh({"n": "聖保祿學院天主之母教堂遺址", "a": "澳門花王堂區", "c": "澳門", "cc": "MO"})["n"], "大三巴")
+
     def test_no_repeat(self):
         """地址最後一段就是標題時拿掉（2026-12-03 使用者回報「差甲瓦區」下面又寫「曼谷・差甲瓦區」）"""
         self.assertEqual(S.alb_place_zh({"n": "差甲瓦區", "a": "曼谷・差甲瓦區", "c": "曼谷", "cc": "TH"})["a"], "曼谷")

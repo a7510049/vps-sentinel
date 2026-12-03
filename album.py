@@ -3571,6 +3571,7 @@ def alb_place_zh(res):
         return res
     cc = res.get("cc", "")
     n, a, c = alb_zh(res.get("n", ""), cc), alb_zh(res.get("a", ""), cc), alb_zh(res.get("c", ""), cc)
+    n = ALB_POI_ALIAS.get(n, n)                     # 台灣比較知道的叫法：景點伺服器沒回應、改用地名伺服器的名字時也換（2026-12-04 稽核：大三巴又寫回正式名稱）
     if c and n == c + "市" and cc in ALB_ASIA_X:      # 標題跟城市分組同一個寫法（「胡志明市」→「胡志明」，2026-12-03 使用者回報兩種寫法混著出現）
         n = c
     if n and a != n and a.endswith(n) and a[:-len(n)].rstrip("・"):   # 地址最後一段就是標題：拿掉（「差甲瓦區」下面不再寫「曼谷・差甲瓦區」）
