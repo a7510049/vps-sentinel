@@ -378,13 +378,30 @@ async function boot(){
   splStep();
   devInfo();
   ALL = D.photos || [];
-  ALL.forEach(p => { if (!(p.w > 0 && p.h > 0)) { p.w = 4; p.h = 3; } });
+  ALL.forEach(p => { if (!(p.w > 0 && p.h > 0)) { p.w = 4; p.h = 3; } vnorm(p); });
   if (!ALL.some(p => !p.u) && ALL.length) WHO = ALL[0].u;
   PH = pickW();
   document.title = D.name;
   if (!PH.length) return gate("photo", "這本相簿還沒有照片", D.up ? `<button type="button" class="btn" data-up>放照片</button>` : "");
   draw();
-  if (D.prep || (D.loc && ALL.some(p => p.g && !p.p)) || ALL.some(p => p.vr === -1)) setTimeout(refresh, D.prep ? 4000 : 6000);
+  if (D.prep || D.vprep || (D.loc && ALL.some(p => p.g && !p.p))) REFT = setTimeout(refresh, D.prep ? 4000 : 6000);
+}
+/* 影片、原況照片：這台手機播得了原檔（H.264、HEVC）就直接播原檔，主機不用轉；播不了（或播的時候出錯 _nor／_nol）才用主機轉好的 */
+const RC = (() => { const v = document.createElement("video"), ok = c => { try { return !!v.canPlayType(`video/mp4; codecs="${c}"`); } catch (e) { return false; } };
+  return {h264:ok("avc1.640028"), hevc:ok("hvc1.1.6.L153.B0"), hevc10:ok("hvc1.2.4.L153.B0")}; })();
+function vnorm(p){
+  if (!("_vr0" in p)) { p._vr0 = p.vr; p._lv0 = p.lv; }   // 主機轉好的那份好了沒（_vr0／_lv0），播原檔出錯時退回來看
+  p.vr = p._vr0; p.lv = p._lv0;
+  p.vk = p.rr && RC[p.rr] && !p._nor ? "r" : "v";
+  if (p.vk === "r") p.vr = 1;
+  p.nk = p.lr && RC[p.lr] && !p._nol ? "n" : "m";            // 原況照片放哪份（p.lk 是愛心數，不能用）
+  if (p.nk === "n") p.lv = 1;
+}
+function vWant(p, k){                                       // 播不了原檔：請主機現在轉（只有這台需要時才轉），好了 refresh 會補上
+  if (p["_w" + k]) return;
+  p["_w" + k] = 1;
+  fetch(src(p, k), {credentials:"same-origin", headers:{Range:"bytes=0-0"}}).catch(() => {});
+  clearTimeout(REFT); REFT = setTimeout(refresh, 8000);
 }
 /* ── 首次轉檔無感進度：頂端 2px 極細光線，僅在訪客滑到尚未載好的照片格時低調輕聲提示 ── */
 let PREPT = 0;
@@ -413,7 +430,8 @@ function prepHint(){
 }
 function prepSync(){
   let el = $(".prepb");
-  const pr = D && D.prep;
+  const ph = D && D.prep, vp = D && D.vprep;                     // 照片做好了還要轉影片、原況照片會動的那段：一起算，主機還在忙就不要看起來跑完了
+  const pr = ph || vp ? [(ph ? ph[0] : 0) + (vp ? vp[0] : 0) + (ph ? 0 : ALL.length), (ph ? ph[1] : ALL.length) + (vp ? vp[1] : 0)] : null;
   if (!pr || pr[0] >= pr[1]) {
     if (el) { el.classList.add("off"); setTimeout(() => el.remove(), T.mid + 50); }
     prepHint();
@@ -475,7 +493,7 @@ async function devInfo(){
     if (r.ok) store.set("vsa-di-" + CODE, k);
   } catch (e) {}
 }
-let REF = 0;
+let REF = 0, REFT = 0;
 async function refresh(){                                  // 地名、首次轉檔進度在主機背景慢慢跑：好了即時補上去
   if (document.hidden) { document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); }, {once:true}); return; }
   try {
@@ -484,14 +502,17 @@ async function refresh(){                                  // 地名、首次轉
     const d = await r.json(), by = Object.fromEntries((d.photos || []).map(p => [p.i, p]));
     const wasPrep = !!D.prep;
     D.prep = d.prep || null;
+    D.vprep = d.vprep || null;
     prepSync();
     ALL.forEach(p => { const n = by[p.i]; if (!n) return;
+      n._nor = p._nor; n._nol = p._nol; vnorm(n); p._vr0 = n._vr0; p._lv0 = n._lv0;
       if (n.p !== p.p) { p.p = n.p; p._st = ""; }
       const gotQ = !p.q && n.q;
       if (gotQ) p.q = n.q;
-      if (gotQ || (wasPrep && !D.prep)) { const el = TM.get(p.i); if (el) tileRevive(el, p); }
-      if (n.vr !== p.vr || n.lv !== p.lv || n.gf !== p.gf) { p.vr = n.vr; p.lv = n.lv; p.gf = n.gf; const k = PH.indexOf(p); if (k >= 0) { badge(k); if (LB && LB.i === k) LB.chrome(); } } });
+      if (gotQ || (wasPrep && !D.prep)) { const el = TM.get(p.i); if (el) tileRevive(el, p); const hh = $(".hero .hi"); if (hh && !hh.naturalWidth && hh.dataset.i === p.i) hh.src = sdr(p) + `&rev=${Date.now() % 10000}`; }   // 封面主機剛做好：重新抓（在忙時先回了「等一下」）
+      if (n.vr !== p.vr || n.lv !== p.lv || n.gf !== p.gf || n.vk !== p.vk || n.nk !== p.nk) { p.vr = n.vr; p.lv = n.lv; p.gf = n.gf; p.rr = n.rr; p.lr = n.lr; p.vk = n.vk; p.nk = n.nk; const k = PH.indexOf(p); if (k >= 0) { badge(k); if (LB && LB.i === k) LB.chrome(); } } });
     if (wasPrep && !D.prep) finRevive();
+    sFill();
     D.places = d.places || [];
     const ch = $(".hsub [data-pl]");
     if (ch && D.places.length) ch.lastChild.textContent = D.places.slice(0, 3).join("・");
@@ -504,7 +525,10 @@ async function refresh(){                                  // 地名、首次轉
       const pl = h.querySelector(".dsum") ? t.split("・")[0] : t, tx = [...s.childNodes].find(n => n.nodeType === 3);   // 有一句話時只寫城市（跟第一次畫的一樣）
       if (tx) tx.textContent = pl; else s.insertAdjacentHTML("afterbegin", I("pin") + esc(pl));
     });
-    if (D.prep ? ++REF < 120 : ALL.some(p => p.vr === -1) ? ++REF < 90 : ALL.some(p => p.g && !p.p) && ++REF < 5) setTimeout(refresh, D.prep ? 4000 : 8000);
+    const want = ALL.some(p => (p._wv && p.vr === -1) || (p._wm && !p.lv));   // 這台手機請主機轉的還沒好
+    clearTimeout(REFT);
+    const work = D.prep || D.vprep || want;                 // 主機還在做：一直看到做完（以前 8 分鐘、一小時就不看了，進度條卡住，做好了也不會出現）；15 分鐘後改 30 秒看一次
+    if (work ? ++REF : ALL.some(p => p.g && !p.p) && ++REF < 5) REFT = setTimeout(refresh, !work ? 8000 : REF > 150 ? 30000 : D.prep ? 4000 : 12000);
   } catch (e) {}
 }
 function gate(ic, title, form, sub, onReady){
@@ -1240,7 +1264,9 @@ function finMarq(){
 /* 首頁封面隨機挑選＋輪播：首圖與輪播 6 張皆從合格照片池分區隨機抽樣，每次進來都有新鮮感 */
 let HEROSTOP = null;
 function heroCover(){
-  const ok = PH.filter(p => !p.broken && !p.raw && !p.o && !isVid(p));
+  const all = PH.filter(p => !p.broken && !p.raw && !p.o && !isVid(p));
+  const ok = D && D.prep ? all.filter(p => p.q) : all;          // 主機還在做小圖：只挑做好的（隨機挑到還在排隊的，封面會黑很久）
+  if (all.length && !ok.length) return all.find(p => p.w > p.h * 1.15) || all[0];   // 一張都還沒好：挑主機最先做的那張（第一張橫的）
   const wide = ok.filter(p => p.w > p.h * 1.15);
   const pool = wide.length ? wide : ok.length ? ok : PH.filter(p => !p.o);
   if (!pool.length) return PH[0];
@@ -1250,7 +1276,7 @@ function heroCover(){
 }
 function heroPicks(cover){
   const out = [cover], seen = new Set([cover.i]);
-  const pool = PH.filter(p => !p.broken && !p.raw && !p.o && !isVid(p) && !seen.has(p.i));
+  const pool = PH.filter(p => !p.broken && !p.raw && !p.o && !isVid(p) && !seen.has(p.i) && (p.q || !(D && D.prep)));   // 輪播也只放做好的
   const wide = pool.filter(p => p.w > p.h * 1.1), srcPool = wide.length >= 4 ? wide : pool;
   if (srcPool.length <= 5) return out.concat(shuf(srcPool));
   const sharp = srcPool.filter(p => (p.qs ?? 50) >= 35);
@@ -1425,7 +1451,7 @@ function draw(){
   const FIND = ALL.filter(p => !p.u).length >= 12;                // 照片夠多才放搜尋
   const pl = (D.places || []).slice(0, 3).join("・");
   $("#app").innerHTML = `
-    <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" src="${sdr(cover)}">
+    <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" data-i="${esc(cover.i)}" src="${sdr(cover)}">
       <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
         <div class="hmeta"><button class="chip go" data-ss>${I("play")}<span>播放回憶</span></button>${FIND ? `<button class="chip ic" data-find aria-label="搜尋" title="搜尋">${I("find")}<span>搜尋</span></button>` : ""}${D.dl ? `<button class="chip ic" data-sel aria-label="下載" title="下載">${I("dl")}<span>下載</span></button>` : ""}${D.up ? `<button class="chip ic" data-up aria-label="放照片" title="放照片">${I("up")}<span>放照片</span></button>` : ""}</div></div></div></header>
     <div class="bar"><div class="btl"><b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${IOS ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-kind aria-label="種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
@@ -1745,6 +1771,14 @@ function phTint(el, p){
   im.src = qurl(p.q);
 }
 const notReady = el => !!(el && el.classList.contains("wt"));   // 主機還在做這張的縮圖：不能點開，看大圖時左右滑也跳過
+/* 主機還在做這張的小圖（相簿剛建立）：小圖的位置先空著、不放網址（不然是破圖），refresh 拿到時 sFill 補上；挑照片的清單直接不列 */
+const phOk = p => !!(p && (p.q || !D.prep));
+const sAt = p => phOk(p) ? `src="${src(p, "s")}"` : `data-sw="${esc(p.i)}"`;
+function sFill(){
+  const ims = document.querySelectorAll("img[data-sw]"); if (!ims.length) return;
+  const by = new Map(ALL.map(p => [p.i, p]));
+  ims.forEach(im => { const p = by.get(im.dataset.sw); if (phOk(p)) { im.removeAttribute("data-sw"); im.src = src(p, "s"); } });
+}
 function tileRevive(el, p){                                  // 背景轉檔完成了：補上縮圖預覽並喚醒還在等的格子
   if (!el || !p) return;
   const hi = el.querySelector(".hi");
@@ -2102,6 +2136,7 @@ document.addEventListener("click", e => {
   if (e.target.closest("[data-mzx]")) { MAPF = null; return bigMap(); }
   const m = e.target.closest(".mk");
   if (m && m.dataset.cl) return placeSheet(m.dataset.cl.split(",").map(Number));   // 好幾張疊在一起：先列出那裡拍的全部
+  if (m && !phOk(PH[+m.dataset.i])) return toast("這張還在最佳化");
   if (m) return openLb(+m.dataset.i, m.querySelector("img") || m);
   const hg = e.target.closest("[data-hlgo]");
   if (hg) { const r = hg.closest(".hl").querySelector(".hlr"); return glideX(r, (r._tx != null ? r._tx : r.scrollLeft) + +hg.dataset.hlgo * r.clientWidth * .8); }
@@ -2153,8 +2188,9 @@ function cityCards(cs){
   // 這個城市在整本相簿的哪幾天（一條細線上的一段）
   const tl = c => sp > 0 && c.d0 ? `<i class="ctl" aria-hidden="true"><em style="left:${((dn(c.d0) - s0) / (sp + 1) * 100).toFixed(1)}%;width:${((dn(c.d1) - dn(c.d0) + 1) / (sp + 1) * 100).toFixed(1)}%"></em></i>` : "";
   box.innerHTML = cs.length < 2 ? "" : cs.map(c => {
-    const pick = c.ps.filter(p => !isVid(p)).slice(0, 3), ims = (pick.length ? pick : c.ps.slice(0, 1));
-    return `<button class="cty" data-city="${esc(c.k)}"><span class="ctc n${ims.length}">${ims.map(p => `<img alt="" loading="lazy" draggable="false" src="${src(p, "s")}">`).join("")}<i class="num">${I("photo")}${c.ps.length}</i></span>
+    const ok = c.ps.filter(phOk), pool = ok.length ? ok : c.ps;   // 先挑主機做好的；一張都還沒好就先空著
+    const pick = pool.filter(p => !isVid(p)).slice(0, 3), ims = (pick.length ? pick : pool.slice(0, 1));
+    return `<button class="cty" data-city="${esc(c.k)}"><span class="ctc n${ims.length}">${ims.map(p => `<img alt="" loading="lazy" draggable="false" ${sAt(p)}>`).join("")}<i class="num">${I("photo")}${c.ps.length}</i></span>
       <span class="ctt"><b>${flagImg(c.cc)}<span>${esc(c.c)}</span></b><small class="num">${esc(cityDates(c.d0, c.d1))}</small>${tl(c)}</span></button>`;
   }).join("");
   flagFix(box);
@@ -2279,7 +2315,7 @@ function bigMap(){
     }
     mapLabels(el, cx, cy, z, W, H, gs);
     el.insertAdjacentHTML("beforeend", gs.map((g, k) => { const c = g.cs[0], many = g.cs.length > 1;
-      return `<button class="mk cmk${many ? " cmg" : ""}" ${many ? `data-mzf="${esc(g.cs.map(c => c.k).join("\n"))}"` : `data-city="${esc(c.k)}"`} style="left:${g.x.toFixed(1)}px;top:${g.y.toFixed(1)}px;animation-delay:${Math.min(k * 60, 600)}ms"><img alt="" loading="lazy" src="${src(c.ps[0], "s")}"><i class="num">${g.n}</i><em>${esc(g.cs.length > 2 ? `${c.c}等 ${g.cs.length} 個城市` : g.cs.map(c => c.c).join("・"))}</em></button>`; }).join("")
+      return `<button class="mk cmk${many ? " cmg" : ""}" ${many ? `data-mzf="${esc(g.cs.map(c => c.k).join("\n"))}"` : `data-city="${esc(c.k)}"`} style="left:${g.x.toFixed(1)}px;top:${g.y.toFixed(1)}px;animation-delay:${Math.min(k * 60, 600)}ms"><img alt="" loading="lazy" ${sAt(c.ps.find(phOk) || c.ps[0])}><i class="num">${g.n}</i><em>${esc(g.cs.length > 2 ? `${c.c}等 ${g.cs.length} 個城市` : g.cs.map(c => c.c).join("・"))}</em></button>`; }).join("")
       + (MAPF ? `<button class="mback" data-mzx>${I("x")}<span>全部城市</span></button>` : ""));
     const kmEl = $("[data-km]"); if (kmEl) kmEl.textContent = `${all.length} 個城市`;
     el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove());
@@ -2291,7 +2327,7 @@ function bigMap(){
     if (c) { c.n++; c.ids.push(i); } else cl.push({x, y, i, n:1, ids:[i]});
   });
   mapLabels(el, cx, cy, z, W, H, cl);
-  el.insertAdjacentHTML("beforeend", cl.map((c, k) => `<button class="mk" data-i="${c.i}"${c.n > 1 ? ` data-cl="${c.ids.join(",")}"` : ""} style="left:${c.x.toFixed(1)}px;top:${c.y.toFixed(1)}px;animation-delay:${Math.min(k * 40, 600)}ms"><img alt="" loading="lazy" src="${src(PH[c.i], "s")}">${c.n > 1 ? `<i class="num">${c.n}</i>` : ""}</button>`).join(""));
+  el.insertAdjacentHTML("beforeend", cl.map((c, k) => `<button class="mk" data-i="${c.i}"${c.n > 1 ? ` data-cl="${c.ids.join(",")}"` : ""} style="left:${c.x.toFixed(1)}px;top:${c.y.toFixed(1)}px;animation-delay:${Math.min(k * 40, 600)}ms"><img alt="" loading="lazy" ${sAt(PH[c.ids.find(k => phOk(PH[k])) ?? c.i])}>${c.n > 1 ? `<i class="num">${c.n}</i>` : ""}</button>`).join(""));
   if (trip) route(el, pts.map(([p, i], k) => ({x:xs[k] - cx + W / 2, y:ys[k] - cy + H / 2, g:p.g, d:pd(p.x.dt), i})), W, H);
   else { el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove()); const kmEl = $("[data-km]"); if (kmEl) kmEl.textContent = `${cl.length} 個地方`; }
 }
@@ -2676,12 +2712,17 @@ function openLb(i, from){
   }
   function vToggle(){
     const v = vid(), p = PH[S.i]; if (!v || !isVid(p)) return;
-    if (p.vr !== 1) return toast(p.vr === 0 ? "這段影片放不出來" : "主機正在將影片轉檔為串流格式，完成後將自動開放播放");
-    if (!v.src) {
-      v.src = src(p, "v");
+    if (p.vr !== 1) { if (p.vr === -1 && p.rr) vWant(p, "v"); return toast(p.vr === 0 ? "這段影片放不出來" : "主機正在將影片轉檔為串流格式，完成後將自動開放播放"); }
+    if (!v._on) {
+      v._on = 1;
       v.addEventListener("timeupdate", vSync); v.addEventListener("pause", vSync); v.addEventListener("play", vSync);
       v.addEventListener("ended", () => { v.closest(".zw").classList.remove("playing", "von"); el.classList.remove("bare"); vSync(); });
-      v.addEventListener("error", () => toast("這段影片放不出來"), {once:true});
+      v.addEventListener("error", () => {
+        if (!v.getAttribute("src")) return;                   // 滑走時拿掉來源（freeVids）不算出錯
+        if (p.vk !== "r") return toast("這段影片放不出來");
+        p._nor = 1; vnorm(p); v.removeAttribute("src"); v.load(); v.closest(".zw").classList.remove("playing", "von");   // 這台其實播不了原檔：改用主機轉的
+        if (p.vr === 1) vToggle(); else { vWant(p, "v"); toast("主機正在將影片轉檔為串流格式，完成後將自動開放播放"); vSync(); }
+      });
       const zw = v.closest(".zw"), buf = on => zw.classList.toggle("buf", on);   // 緩衝中：中間轉圈（等一下才出現，短暫的不閃）
       v.addEventListener("waiting", () => buf(!v.paused));
       /* 影片真的畫出第一格才從封面淡過去（.von，album.css）：以前一按播放就開始淡，影片還在載入沒畫面，淡完才突然換上，
@@ -2690,6 +2731,7 @@ function openLb(i, from){
       v.addEventListener("playing", () => { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(von); else von(); });
       ["playing", "pause", "ended", "error", "emptied"].forEach(k => v.addEventListener(k, () => buf(false)));
     }
+    if (!v.getAttribute("src")) v.src = src(p, p.vk);
     clearTimeout(S.vbT);
     if (v.paused) { v.closest(".zw").classList.add("playing"); if (v.readyState < 3) v.closest(".zw").classList.add("buf"); v.play().catch(() => {}); S.vbT = setTimeout(() => { if (LB === S && !S.closing && !v.paused) el.classList.add("bare"); }, 1200); }
     else v.pause();
@@ -2697,7 +2739,10 @@ function openLb(i, from){
   }
   function live(){                                           // 原況照片：動一下（按住照片、或按上面的原況鈕）
     const p = PH[S.i], v = cur().querySelector(".lvv"); if (!p.lv || !v) return;
-    if (!v.src) { v.src = src(p, "m"); v.addEventListener("ended", () => v.closest(".zw").classList.remove("moving")); }
+    if (!v._on) { v._on = 1; v.addEventListener("ended", () => v.closest(".zw").classList.remove("moving"));
+      v.addEventListener("error", () => { if (!v.getAttribute("src")) return; v.closest(".zw").classList.remove("moving"); if (p.nk !== "n") return;   // 這台其實播不了原檔：改用主機轉的
+        p._nol = 1; vnorm(p); v.removeAttribute("src"); v.load(); if (p.lv) live(); else { vWant(p, "m"); LB && LB.chrome(); } }); }
+    if (!v.getAttribute("src")) v.src = src(p, p.nk);
     v.currentTime = 0; v.closest(".zw").classList.add("moving"); v.play().catch(() => v.closest(".zw").classList.remove("moving"));
   }
   function liveOff(){ const v = cur().querySelector(".lvv"); if (v) { v.pause(); v.closest(".zw").classList.remove("moving"); } }
@@ -2755,6 +2800,7 @@ function openLb(i, from){
     if (moved) stopAll();
     if (moved && p.gf && p.lv) setTimeout(() => { if (LB === S && S.at === S.i && !S.closing) live(); }, anim() ? T.mid : 0);   // 會動的 GIF：自己一直動
     $("[data-lv]", el).classList.toggle("show", !!p.lv && !p.gf);
+    if (isVid(p) ? p.vr === -1 && p.rr && p.vk === "v" : !p.lv && p.lr && p.nk === "m") vWant(p, isVid(p) ? "v" : "m");
     social(); vSync();
     const tb = $(".ttl b", el), ts = $(".ttl small", el), t1 = p.o ? "其他圖片" : d ? `${YR ? d.y + "年" : ""}${d.mo}月${d.d}日 星期${WD[d.wd]}` : "", t2 = p.o || !d ? "" : p.x.dtf ? "檔案時間" : ftod(p, d);   // 上面中間：日期、時間（學 iOS／Google，取代張數）
     [[tb, t1, 1], [ts, t2, 2]].forEach(([e, t, row]) => {       // 日期、時間：變了的那行舊字往滑走的方向淡出、新字從另一邊滑進來（沒變的那行不動）
@@ -2828,7 +2874,7 @@ function openLb(i, from){
     if (sLo >= 0 && c >= sLo + 12 && c <= sHi - 12 && !(lo === 0 && sLo > 0) && !(hi === PH.length - 1 && sHi < hi)) return;
     sLo = lo; sHi = hi;
     let h = "";
-    for (let k = lo; k <= hi; k++) h += `<button class="lbst${k === S.i ? " on" : ""}" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}"></button>`;
+    for (let k = lo; k <= hi; k++) h += `<button class="lbst${k === S.i ? " on" : ""}" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" loading="lazy" draggable="false" ${sAt(PH[k])}></button>`;
     r.style.paddingLeft = `${lo * 62}px`; r.style.paddingRight = `${(PH.length - 1 - hi) * 62}px`;
     r.innerHTML = h;
   }
@@ -3731,6 +3777,7 @@ function selBar(){
 let SH = null, UPING = 0;
 function placeSheet(ids){                                     // 地圖上一顆泡泡裡的全部照片
   if (SH) return;
+  ids = ids.filter(k => phOk(PH[k])); if (!ids.length) return toast("這張還在最佳化");   // 主機還沒做好的先不列
   const p0 = PH[ids[0]], d0 = pd(p0.x.dt), d1 = pd(PH[ids[ids.length - 1]].x.dt);
   const bg = document.createElement("div");
   bg.className = "shbg";
@@ -3770,6 +3817,7 @@ function nameSheet(then){                                    // 第一次放照�
 /* 兩張並排比較（同一疊連拍、包圍曝光）：左右（手機上下）各一張，放大、拖曳兩張一起動；下面一排換要比的那張 */
 function cmpOpen(list, a, b){
   if (SH || !list || b == null) return;
+  list = list.filter(k => k === a || k === b || phOk(PH[k]));   // 主機還沒做好的先不列
   const bg = document.createElement("div"), sel = [a, b], z = {s:1, x:0, y:0};
   let act = 1;
   const best = list.reduce((m, k) => (PH[k].qs ?? -1) > (PH[m].qs ?? -1) ? k : m, list[0]);
@@ -3991,7 +4039,7 @@ function show(start, day){
     }
     const where = p.p ? p.p.n : "", when = d ? `${d.y}年${d.mo}月${d.d}日` : "";
     const fill = Math.abs(Math.log((p.w / p.h) / (innerWidth / innerHeight))) < .22;   // 跟螢幕差不多比例就填滿
-    L.innerHTML = `<img class="sbg" alt="" src="${bg}"><div class="sfg${fill ? " cv" : ""}">${isVid(p) ? `<video muted playsinline preload="auto" src="${src(p, "v")}"></video>`
+    L.innerHTML = `<img class="sbg" alt="" src="${bg}"><div class="sfg${fill ? " cv" : ""}">${isVid(p) ? `<video muted playsinline preload="auto" src="${src(p, p.vk || "v")}"></video>`
       : `<img class="sl" alt="" src="${src(p, "s")}"><img class="hi2" alt="" src="${src(p, "l")}">`}</div>${where || when ? `<div class="scap"><b>${esc(where || when)}</b>${where && when ? `<span class="num">${esc(when)}</span>` : ""}</div>` : ""}`;
     return L;
   }
@@ -4269,7 +4317,7 @@ function smapGo(k, force){
   mapLabels(ly2, cx, cy, z, W, H, cl);
   const pts = cl.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
   ly2.insertAdjacentHTML("beforeend", (cl.length > 1 ? `<svg class="smr" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline points="${pts}"/></svg>` : "")
-    + cl.map((c, n) => `<button class="mk" data-i="${c.i}"${c.n > 1 ? ` data-cl="${c.ids.join(",")}"` : ""} style="left:${c.x.toFixed(1)}px;top:${c.y.toFixed(1)}px;animation-delay:${Math.min(n * 50, 500)}ms"><img alt="" loading="lazy" src="${src(PH[c.i], "s")}">${c.n > 1 ? `<i class="num">${c.n}</i>` : ""}</button>`).join(""));
+    + cl.map((c, n) => `<button class="mk" data-i="${c.i}"${c.n > 1 ? ` data-cl="${c.ids.join(",")}"` : ""} style="left:${c.x.toFixed(1)}px;top:${c.y.toFixed(1)}px;animation-delay:${Math.min(n * 50, 500)}ms"><img alt="" loading="lazy" ${sAt(PH[c.ids.find(k => phOk(PH[k])) ?? c.i])}>${c.n > 1 ? `<i class="num">${c.n}</i>` : ""}</button>`).join(""));
   const d = k && pd(ps[0][0].x.dt), c = $(".smap .smc");
   if (c) {
     const n = dayNum(k);
@@ -4538,10 +4586,10 @@ function palHTML(p){
   const t = pl.reduce((a, c) => a + c[1], 0);
   return `${histSvg(p)}<div class="pbar">${pl.map(([c, n]) => `<i data-f="${Math.max(.06, n / t).toFixed(3)}" style="background:${c};flex:${Math.max(.06, n / t).toFixed(3)}"></i>`).join("")}</div>${gamSvg(p) || (scrNote(p) ? `<div class="iscr">${scrNote(p)}</div>` : "")}`;
 }
-/* 在這附近拍的其他照片（300 公尺內，近的先）：點了直接換過去 */
+/* 在這附近拍的其他照片（300 公尺內，近的先）：點了直接換過去；主機還沒做好小圖的先不列（不然是破圖、點了也打不開） */
 function gdist(a, b){ const r = Math.PI / 180, h = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2; return 12742000 * Math.asin(Math.min(1, Math.sqrt(h))); }
 function nearHTML(p){
-  const ns = PH.map((q, k) => [q, k]).filter(([q]) => q !== p && q.g && !q.broken).map(([q, k]) => [k, gdist(p.g, q.g)]).filter(x => x[1] <= 300).sort((a, b) => a[1] - b[1]);
+  const ns = PH.map((q, k) => [q, k]).filter(([q]) => q !== p && q.g && !q.broken && phOk(q)).map(([q, k]) => [k, gdist(p.g, q.g)]).filter(x => x[1] <= 300).sort((a, b) => a[1] - b[1]);
   if (!ns.length) return "";
   return `<div class="inear"><div class="inh"><b>在這附近拍的</b><span class="inm"><span class="num">${ns.length} 張</span><span class="ina" hidden><button class="rb" data-ingo="-1" aria-label="往左" disabled>${I("l")}</button><button class="rb" data-ingo="1" aria-label="往右">${I("r")}</button></span></span></div><div class="inr">${ns.slice(0, 16).map(([k, m]) => `<button class="inp" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}"><small class="num">${m < 15 ? "同一處" : `${Math.round(m / 10) * 10} 公尺`}</small></button>`).join("")}</div></div>`;
 }

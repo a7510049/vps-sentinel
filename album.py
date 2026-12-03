@@ -13,7 +13,8 @@ ALB_PLACES = os.path.join(DATA_DIR, "album-places.json")          # 座標 → �
 ALB_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif", ".avif"}
 ALB_EXT2 = {".hif"} | PIC_RAW                                       # 只在雲端硬碟裡看得到的：相機的 HEIF、原始檔（朋友不能上傳）
 ALB_HEIF = {".heic", ".heif", ".hif", ".avif"}
-ALB_VV = 2                                                        # 影片轉檔的做法版本：轉不出來的影片換新做法後再試一次
+ALB_RV = 1                                                        # 原檔直接播（只拿掉定位、不重新轉）的做法版本
+ALB_VV = 3                                                        # 影片轉檔的做法版本：轉不出來的影片換新做法後再試一次（3：以前轉太久被砍掉的，改成卡住才停後重轉）
 ALB_XL = 3840                                                     # 大螢幕看大圖的清晰版：長邊幾點（有人在大螢幕打開才做）
 ALB_MV = 9                                                        # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位）
 ALB_SHOW = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}    # 做不出小圖時，瀏覽器直接看得了原圖的
@@ -55,9 +56,52 @@ ALB_SCAN_LOCKS = {}
 ALB_FAILS = {}                                                    # (相簿, 來源) → [輸錯的時間…]
 ALB_CPU = os.cpu_count() or 1
 ALB = {"d": None, "q": [], "again": set(), "ff": None, "geo_t": 0, "talk": None, "tpost": {}, "rx_t": {}, "di_t": {},
-       "upev": {}, "upfl": {}, "idx": {}, "qcache": {}, "assets": {}, "ap": None, "req": 0, "procs": set(), "gc_t": 0}
-ALB_GEN = threading.BoundedSemaphore(1 if ALB_CPU <= 2 else 2)    # 1～2 核主機一次只做一張，避免同時搶單核超載
+       "upev": {}, "upfl": {}, "idx": {}, "qcache": {}, "assets": {}, "ap": None, "req": 0, "procs": set(), "gc_t": 0, "vwant": set()}
+
+
+def alb_jobs(cpu, ram):
+    """一次做幾張照片：1～2 核的小 VPS 只做一張；核心多就火力全開，只留一核給監控和其他服務（每張留 1 GB 記憶體，最多 16 張）"""
+    if cpu <= 2:
+        return 1
+    return max(1, min(cpu - 1, ram >> 30, 16))
+
+
+def _alb_ram():
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as f:
+            return next((int(x.split()[1]) << 10 for x in f if x.startswith("MemTotal:")), 0)
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+ALB_JOBS = int(os.environ.get("SENTINEL_ALB_JOBS") or 0) or alb_jobs(ALB_CPU, _alb_ram() or 1 << 30)   # 測試可指定
+ALB_GEN = threading.BoundedSemaphore(ALB_JOBS)                    # 同時最多做幾張（背景和朋友正在看的共用）
 ALB_ZIP_GATE = threading.BoundedSemaphore(2)                      # 同時最多兩個打包下載，避免把主機頻寬和硬碟塞爆
+_w = (os.environ.get("SENTINEL_ALB_WAIT") or "").split(",")                 # 測試用：「最多幾個在等,等幾秒」
+ALB_WAIT_N = int(_w[0]) if _w[0] else ALB_JOBS * 2 + 2                           # 朋友要看還沒做好的照片：同時最多幾個在等主機做（多的先回「等一下」）
+ALB_WAIT_S = float(_w[1]) if len(_w) > 1 else 10                  # 最多等幾秒輪到；等不到也先回「等一下」，不佔著連線（以前幾百張一起排，網頁整個打不開）
+
+
+class AlbBusy(Exception):
+    """主機正在忙著做別張：先回「等一下」"""
+
+
+def alb_gen_do(fn, quick):
+    """輪到了才做；quick＝朋友在看的網頁，不能一直排隊"""
+    with ALB_LOCK:
+        if quick and ALB["req"] >= ALB_WAIT_N:
+            raise AlbBusy
+        ALB["req"] += 1
+    try:
+        if not ALB_GEN.acquire(timeout=ALB_WAIT_S if quick else None):
+            raise AlbBusy
+        try:
+            return fn()
+        finally:
+            ALB_GEN.release()
+    finally:
+        with ALB_LOCK:
+            ALB["req"] = max(0, ALB["req"] - 1)
 ALB_KEY_RE = re.compile(r"[A-Za-z0-9]{10}")
 
 
@@ -90,8 +134,11 @@ def alb_kill(aid):
             pass
 
 
-def alb_run_proc(cmd, aid=None, stdin=None, input_bytes=None, timeout=120, preexec_fn=None, popen_kw=None):
-    """執行 ffmpeg 子行程並登記到 ALB['procs']，相簿被刪時可立刻中止"""
+def alb_run_proc(cmd, aid=None, stdin=None, input_bytes=None, timeout=120, preexec_fn=None, popen_kw=None, stall=None):
+    """執行 ffmpeg 子行程並登記到 ALB['procs']，相簿被刪時可立刻中止
+    stall＝秒數：ffmpeg 要加 -progress pipe:1，這麼久都沒往前才停（慢慢轉的照樣轉完；timeout 只是最後的上限）"""
+    if stall:
+        return alb_run_watch(cmd, aid, stdin, timeout, stall, popen_kw)
     kw = dict(popen_kw or {})
     if preexec_fn is not None:
         kw["preexec_fn"] = preexec_fn
@@ -116,6 +163,57 @@ def alb_run_proc(cmd, aid=None, stdin=None, input_bytes=None, timeout=120, preex
         except (OSError, subprocess.SubprocessError):
             pass
         return -1, b"", b"timeout"
+    finally:
+        if tag:
+            with ALB_LOCK:
+                ALB["procs"].discard(tag)
+
+
+def alb_run_watch(cmd, aid, stdin, timeout, stall, popen_kw):
+    """轉影片用：看 ffmpeg 的進度（-progress 每半秒一行），卡住 stall 秒才停；以前固定只等影片長度的 6 倍，小主機轉 4K HDR 剛好超過，
+    轉到快好被砍掉、換一種再從頭轉（最多 4 次），一支影片要好幾十分鐘"""
+    pr = subprocess.Popen(cmd, stdin=stdin if stdin is not None else subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, **dict(popen_kw or {}))
+    tag = (aid, pr) if aid else None
+    if tag:
+        with ALB_LOCK:
+            ALB["procs"].add(tag)
+        if aid not in alb_all():
+            try:
+                pr.kill()
+            except OSError:
+                pass
+    last, err = [time.monotonic()], []
+
+    def rd_out():
+        prev = None
+        for ln in pr.stdout:
+            if ln.startswith((b"out_time_us=", b"frame=")) and ln != prev:   # 轉出來的時間、張數有變才算往前
+                prev, last[0] = ln, time.monotonic()
+
+    def rd_err():
+        err.append(pr.stderr.read())
+    ths = [threading.Thread(target=rd_out, daemon=True), threading.Thread(target=rd_err, daemon=True)]
+    for t in ths:
+        t.start()
+    t0, why = time.monotonic(), ""
+    try:
+        while pr.poll() is None:
+            try:
+                pr.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                pass
+            now = time.monotonic()
+            if pr.poll() is None and (now - last[0] > stall or now - t0 > timeout):
+                why = "timeout"
+                try:
+                    pr.kill()
+                except OSError:
+                    pass
+                pr.wait()
+        for t in ths:
+            t.join(timeout=5)
+        return (-1 if why else pr.returncode), b"", (why.encode() or b"".join(err))
     finally:
         if tag:
             with ALB_LOCK:
@@ -1157,13 +1255,24 @@ def alb_base():
 
 def alb_list():
     out = []
+    with ALB_LOCK:
+        work = set(ALB["q"])                           # 背景正在做（或排著要做）的相簿
     for a in sorted(alb_all().values(), key=lambda x: -x.get("t0", 0)):
         idx = alb_index(a, scan=False)
         ph = idx.get("order") or []
         hid = alb_hid(a)
-        out.append({"id": a["id"], "code": a["code"], "name": a["name"], "dir": a["dir"], "exp": a["exp"], "t0": a["t0"],
+        pd, pt = alb_ready_n(a, idx)
+        prog = {}
+        if a["id"] in work:                            # 清單上顯示做到哪（照片做完才轉影片）
+            if pd < pt:
+                prog["pp"] = [pd, pt]
+            else:
+                vd, vt = alb_vready_n(a, idx)
+                if vd < vt:
+                    prog["vp"] = [vd, vt]
+        out.append({**prog, "id": a["id"], "code": a["code"], "name": a["name"], "dir": a["dir"], "exp": a["exp"], "t0": a["t0"],
                     "pw": bool(a.get("pw")), "loc": a["loc"], "dl": alb_dl(a), "views": a.get("views", 0), "last": a.get("last", 0),
-                    "n": len([x for x in ph if x not in hid]), "all": len(ph), "cv": alb_cover(a, idx), "ready": alb_ready(a, idx),
+                    "n": len([x for x in ph if x not in hid]), "all": len(ph), "cv": alb_cover(a, idx), "ready": 1 if not pt else round(pd / pt, 2),
                     "dev": a.get("dev") or 0, "ndev": len(a.get("devs") or {}), "wm": a.get("wm") or "", "wmok": not a.get("wm") or alb_wm_bake(a),
                     "talk": a.get("talk", True), "shy": a.get("shy", True), "snap": bool(a.get("snap")), "nlock": len(a.get("lock") or {}), "mu": (idx.get("mu") or {}).get("n", ""), "up": alb_up(a), "intro": a.get("intro", ""),
                     "npend": len([x for x in a.get("pend") or [] if x in (idx.get("ph") or {})]),
@@ -1867,16 +1976,20 @@ def alb_index(a, scan=True):
         p = alb_path(a["dir"])
         files = sorted((alb_photos_in(p) + alb_up_files(p)) if p else [], key=lambda x: x[0].lower())
         old = idx.get("ph") or {}
-        ph, changed = {}, False
+        ph, changed, need = {}, False, []
         for name, size, mt in files[:ALB_MAX]:
             pid = alb_pid(name)
             o = old.get(pid)
             if o and o.get("sz") == size and o.get("mt") == mt and o.get("n") == name and o.get("mv") == ALB_MV:
                 ph[pid] = dict(o)
                 continue
-            m = alb_meta(os.path.join(p, name))
-            m.update(n=name, sz=size, mt=mt)
-            ph[pid] = m
+            need.append((pid, name, size, mt))
+            ph[pid] = None                             # 先佔位置，順序照檔名
+        if need:                                       # 幾個一起讀（影片要叫 ffmpeg，一個一個等很久；小 VPS 也開 4 個，大多在等它啟動）
+            with ThreadPoolExecutor(max_workers=min(len(need), 4 if ALB_CPU <= 2 else min(16, ALB_CPU))) as ex:
+                for (pid, name, size, mt), m in zip(need, ex.map(lambda x: alb_meta(os.path.join(p, x[1])), need)):
+                    m.update(n=name, sz=size, mt=mt)
+                    ph[pid] = m
             changed = True
         if set(old) != set(ph):
             changed = True
@@ -1937,6 +2050,8 @@ def alb_index(a, scan=True):
                             m["bad"] = cm["bad"]
                         if cm.get("vbad", 0) > m.get("vbad", 0):
                             m["vbad"] = cm["vbad"]
+                        if cm.get("rbad", 0) > m.get("rbad", 0):
+                            m["rbad"] = cm["rbad"]
                 idx = {"ph": ph, "order": sorted(show, key=key), "mu": mu}
                 os.makedirs(ALB_CACHE, mode=0o700, exist_ok=True)
                 sec_dump(fn, idx)
@@ -2103,6 +2218,27 @@ def alb_ready_n(a, idx=None):
     return done, len(order)
 
 
+def alb_vready_n(a, idx=None):
+    """影片、原況照片會動的那段：好了幾個／總共幾個（算法跟 alb_manifest 的 vprep 一樣）"""
+    idx = idx or alb_index(a, scan=False)
+    ph, hid, raw = idx.get("ph") or {}, alb_hid(a), alb_raw_ok(a)
+    root = alb_root() or ""
+    wm = (a.get("wm") or "") if alb_wm_bake(a) else ""
+    done = tot = 0
+    for pid in idx.get("order") or []:
+        m = ph.get(pid) or {}
+        if pid in hid or not (m.get("vid") or m.get("lv")):
+            continue
+        ck, bad = alb_ckey(a, pid, m, root, wm), m.get("vbad", 0) >= ALB_VV
+        if m.get("vid"):
+            tot += 1
+            done += bool(bad or (raw and alb_vinfo(ck, "r")) or alb_vinfo(ck, "v"))
+        elif (lr := raw and alb_vinfo(ck, "n")) or not bad:
+            tot += 1
+            done += bool(lr or alb_vinfo(ck, "m"))
+    return done, tot
+
+
 def alb_ready(a, idx=None):
     done, total = alb_ready_n(a, idx)
     return 1 if not total else round(done / total, 2)
@@ -2120,11 +2256,14 @@ def alb_ff():
     if ff:
         ALB["ff"] = ([ff], None)
     elif shutil.which("docker"):
-        try:
-            ok = subprocess.run(["docker", "exec", "vps-cloud", "ffmpeg", "-version"], capture_output=True, timeout=20).returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            ok = False
-        ALB["ff"] = (["docker", "exec", "-i", "vps-cloud", "ffmpeg"], "/folder") if ok else False
+        ALB["ff"] = False
+        for c in (["nice", "-n", "17", "ffmpeg"], ["ffmpeg"]):   # 容器裡也調低優先順序（外面的 nice 管不到容器裡的程式）；容器裡沒有 nice 就照舊
+            try:
+                if subprocess.run(["docker", "exec", "vps-cloud", *c, "-version"], capture_output=True, timeout=20).returncode == 0:
+                    ALB["ff"] = (["docker", "exec", "-i", "vps-cloud", *c], "/folder")
+                    break
+            except (OSError, subprocess.SubprocessError):
+                break
     else:
         ALB["ff"] = False
     return ALB["ff"] or None
@@ -2134,6 +2273,9 @@ ALB_ROT = {2: "hflip,", 3: "hflip,vflip,", 4: "vflip,", 5: "transpose=0,", 6: "t
 
 
 ALB_FF_UID = 1000                                                 # ffmpeg 用雲端硬碟那個一般帳號跑
+ALB_STALL = float(os.environ.get("SENTINEL_ALB_STALL") or 180)   # 轉影片多久沒進度就當卡住（測試可以調短）
+# 停掉容器裡還在跑、寫到這個暫存資料夾（$0）的程式：一個一個看 /proc 裡的指令（自己這個 sh 除外），不用另外裝 pkill
+ALB_STOP_SH = 'for d in /proc/[0-9]*; do p=${d#/proc/}; [ "$p" = "$$" ] && continue; tr "\\000" " " < "$d/cmdline" 2>/dev/null | grep -qF -- "$0" && kill -9 "$p"; done; true'
 ALB_FF_MEM = 3 << 30                                              # ffmpeg 最多用這麼多記憶體
 
 
@@ -2699,8 +2841,8 @@ def alb_qa_make(a, pid, m, big=None, px=None):
         ALB_QA[ck] = q
 
 
-def alb_get(a, pid, kind, meta=None):
-    """回傳 (bytes 或 None, 檔名)；照片還沒做好就現在做"""
+def alb_get(a, pid, kind, meta=None, quick=False):
+    """回傳 (bytes 或 None, 檔名)；照片還沒做好就現在做（quick：主機在忙就丟 AlbBusy，不排隊）"""
     m = meta if meta is not None else (alb_index(a, scan=False).get("ph") or {}).get(pid)
     if not m:
         return None, ""
@@ -2710,26 +2852,15 @@ def alb_get(a, pid, kind, meta=None):
     fn = alb_cfile(ck, kind)
     if kind == "x" and not os.path.exists(fn):
         if not os.path.exists(alb_cfile(ck, "s")):
-            return alb_get(a, pid, "l", meta=m)
-        with ALB_LOCK:
-            ALB["req"] += 1
+            return alb_get(a, pid, "l", meta=m, quick=quick)
         try:
-            with ALB_GEN:
-                if not os.path.exists(fn) and not alb_make(a, pid, m, ALB_XL):
-                    fn = alb_cfile(ck, "l")
-        finally:
-            with ALB_LOCK:
-                ALB["req"] = max(0, ALB["req"] - 1)
+            if not alb_gen_do(lambda: os.path.exists(fn) or alb_make(a, pid, m, ALB_XL), quick):
+                fn = alb_cfile(ck, "l")
+        except AlbBusy:                                # 在忙：先給一般的大圖
+            fn = alb_cfile(ck, "l")
     elif not os.path.exists(fn) and not m.get("bad"):
-        with ALB_LOCK:
-            ALB["req"] += 1
-        try:
-            with ALB_GEN:
-                if not os.path.exists(fn) and not alb_make(a, pid, m):
-                    alb_mark_bad(a, pid)
-        finally:
-            with ALB_LOCK:
-                ALB["req"] = max(0, ALB["req"] - 1)
+        if not alb_gen_do(lambda: os.path.exists(fn) or alb_make(a, pid, m), quick):
+            alb_mark_bad(a, pid)
     try:
         return sec_read(fn), m["n"]
     except (OSError, ValueError):
@@ -2764,8 +2895,8 @@ def alb_vread(ck, kind, start, end):
             yield b[lo:hi]
 
 
-def alb_vmake(a, pid, m, kind):
-    """kind v＝影片本身、m＝原況照片會動的那段（沒有聲音）"""
+def alb_vmake(a, pid, m, kind, solo=False):
+    """kind v＝影片本身、m＝原況照片會動的那段（沒有聲音）；solo＝好幾條一起轉，這條只用一個執行緒"""
     p = alb_path(a["dir"])
     if not p:
         return False
@@ -2784,7 +2915,7 @@ def alb_vmake(a, pid, m, kind):
     for hdr, snd, lean in tries:                       # 轉不出來時退一步再試：不壓 HDR、不要聲音、少用幾條執行緒
         if a.get("id") and a["id"] not in alb_all():
             return False
-        ok, err = alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd if kind == "v" else 0, lean or ALB_CPU <= 2, m.get("dur", 4))
+        ok, err = alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd if kind == "v" else 0, lean or solo or ALB_CPU <= 2, m.get("dur", 4))
         if ok:
             return True
     if a.get("id") and a["id"] not in alb_all():
@@ -2793,9 +2924,52 @@ def alb_vmake(a, pid, m, kind):
     return False
 
 
-def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
-    """真的叫 ffmpeg 轉一次；回 (成功, 錯誤訊息)"""
-    edge = 1280 if ALB_CPU <= 1 else 1920              # 1 核主機維持 720p＋veryfast 避免超載，多核主機升級 1080p＋fast
+def alb_rcodec(info):
+    """這支影片大部分手機能不能直接播：h264（8 位元 4:2:0）、hevc、hevc10（10 位元，HDR）；其他（ProRes、4:2:2、4:4:4…）回 None"""
+    v = re.search(r"Stream #[^\n]*Video: (h264|hevc) [^\n]*?, (yuv420p10le|yuvj420p|yuv420p)[(,\s]", info)
+    if not v:
+        return None
+    if v[1] == "h264":
+        return None if v[2] == "yuv420p10le" else "h264"
+    return "hevc10" if v[2] == "yuv420p10le" else "hevc"
+
+
+def alb_raw_ok(a):
+    """影片能不能直接給原檔：要開放下載原圖（正在播的影片懂技術的人抓得到），也沒有要印在畫面上的浮水印"""
+    return alb_dl(a) == 2 and not alb_wm_bake(a)
+
+
+def alb_rmake(a, pid, m, kind):
+    """r＝影片、n＝原況照片會動的那段：原檔直接給手機播（只拿掉定位、不重新轉，幾秒就好）
+    回 True 好了、False 做不了（編碼手機播不了、壞檔）、None 這本不適用（沒開放下載原圖、或浮水印要印在畫面上，只能重新轉）"""
+    if not alb_raw_ok(a):
+        return None
+    p = alb_path(a["dir"])
+    if not p:
+        return False
+    ck = alb_ckey(a, pid, m)
+    if alb_vinfo(ck, kind):
+        return True
+    name = m["n"] if kind == "r" else (m.get("lv") or {}).get("n")
+    if not name:
+        return False
+    cmd, src = alb_ff_src(os.path.join(p, name))
+    c = alb_rcodec(alb_ff_info(os.path.join(p, name))) if cmd else None
+    if not c:
+        return False
+    for snd in (1, 2) if kind == "r" else (0,):        # 聲音先照原樣，裝不進 MP4 再轉成 AAC（聲音轉很快）
+        if a.get("id") and a["id"] not in alb_all():
+            return False
+        ok, _ = alb_vrun(a, ck, p, name, kind, cmd, src, 0, snd, False, m.get("dur", 4), copy=c)
+        if ok:
+            return True
+    return False
+
+
+def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None):
+    """真的叫 ffmpeg 轉一次；回 (成功, 錯誤訊息)
+    copy＝編碼（h264／hevc／hevc10）：不重新轉，只拿掉定位這些資料、整理成邊下載邊播的 MP4（snd 1＝聲音照原樣、2＝聲音轉 AAC）"""
+    edge = 1280 if ALB_CPU <= 1 else 1440 if kind == "m" else 1920   # 1 核主機維持 720p 避免超載，多核主機 1080p；原況照片那段 1440（只有幾秒，看的是照片，快一半）
     vf, tf = f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2", None
     if hdr:                                            # HDR 影片：先縮小再自然滾降高光壓成 BT.709 SDR（避免泛灰與過豔）
         vf = (f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))',zscale=t=linear:npl=203,format=gbrpf32le,"
@@ -2806,7 +2980,7 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
     os.makedirs(ALB_CACHE, mode=0o700, exist_ok=True)
     ok, err = False, ""
     try:
-        if alb_wm_bake(a):
+        if alb_wm_bake(a) and not copy:
             tf = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8")  # noqa: SIM115
             tf.write(a["wm"])
             tf.close()
@@ -2823,22 +2997,25 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
             tdir = tempfile.mkdtemp(prefix="vsalb-")
             alb_ff_give(tdir)
             tmp, src = os.path.join(tdir, "o.mp4"), "fd:"
-        args = [*(["-threads", "1", "-filter_threads", "1"] if lean else []), "-i", src, "-map", "0:v:0", *(["-map", "0:a:0?"] if snd else ["-an"]),
+        args = ["-i", src, "-map", "0:v:0", *(["-map", "0:a:0?"] if snd else ["-an"]), "-c:v", "copy", *(["-tag:v", "hvc1"] if copy.startswith("hevc") else []),
+                *(["-c:a", "copy"] if snd == 1 else ["-c:a", "aac", "-b:a", "192k"] if snd == 2 else []),
+                "-map_metadata", "-1", "-map_metadata:s:v", "-1", "-map_metadata:s:a", "-1", "-map_chapters", "-1",
+                "-movflags", "+faststart", "-f", "mp4", tmp] if copy else [*(["-threads", "1", "-filter_threads", "1"] if lean else []), "-i", src, "-map", "0:v:0", *(["-map", "0:a:0?"] if snd else ["-an"]),
                 "-map_metadata", "-1", "-vf", vf,
-                "-c:v", "libx264", "-preset", "veryfast" if lean else "fast", "-crf", "24", "-pix_fmt", "yuv420p",
-                "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-threads", "1" if lean else "2",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p",   # 以前多核主機用 fast：實測慢 3 成，檔案反而大 2 成多，畫質只好一點點（SSIM 差不到 0.002）
+                "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-threads", "1" if lean else str(min(16, max(2, ALB_CPU // 2))),   # 核心多就多用幾條
                 *(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000"] if snd == 2 else []),
                 *(["-c:a", "aac", "-b:a", "128k", "-ac", "2"] if snd else []), "-movflags", "+faststart", "-f", "mp4", tmp]
         with (open(os.devnull, "rb") if mount else alb_safe_open(os.path.join(p, name))) as fin:
-            rc, _, serr = alb_run_proc(alb_ff_wrap([*cmd, "-v", "error", "-nostdin", "-y", *args], mount),
-                                       aid=a.get("id"), stdin=fin, timeout=max(300, dur * 6),
+            rc, _, serr = alb_run_proc(alb_ff_wrap([*cmd, "-v", "error", "-nostdin", "-y", "-progress", "pipe:1", "-nostats", *args], mount),
+                                       aid=a.get("id"), stdin=fin, timeout=max(3600, dur * 60), stall=ALB_STALL,   # 慢慢轉沒關係，卡住才停
                                        popen_kw=alb_ff_popen_kw(mount))
         err = serr.decode("utf-8", "replace").strip().replace("\n", " ")
         if rc == 0 and (not a.get("id") or a["id"] in alb_all()):
             if mount:                                  # 容器裡做的：倒出來再刪掉
                 pr = subprocess.Popen(["docker", "exec", "-u", "1000", "vps-cloud", "cat", tmp], stdout=subprocess.PIPE)  # noqa: S607
                 try:
-                    ok = alb_vstore(ck, kind, pr.stdout)
+                    ok = alb_vstore(ck, kind, pr.stdout, {"c": copy} if copy else None)
                     pr.wait(timeout=60)
                     ok = ok and pr.returncode == 0
                 finally:
@@ -2849,7 +3026,7 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
                         pr.wait()
             else:
                 with alb_safe_open(tmp) as f:
-                    ok = alb_vstore(ck, kind, f)
+                    ok = alb_vstore(ck, kind, f, {"c": copy} if copy else None)
     except (OSError, subprocess.SubprocessError, ValueError) as e:
         err = str(e)
     finally:
@@ -2860,6 +3037,8 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
                 pass
         try:
             if mount and cdir:
+                if not ok:                             # 外面的 docker exec 被停掉（卡住、相簿被刪）時，容器裡的 ffmpeg 不會跟著停，還在吃處理器
+                    subprocess.run(["docker", "exec", "vps-cloud", "sh", "-c", ALB_STOP_SH, cdir + "/"], capture_output=True, timeout=30)  # noqa: S607
                 subprocess.run(["docker", "exec", "-u", "1000", "vps-cloud", "rm", "-rf", cdir], capture_output=True, timeout=30)  # noqa: S607
             elif tdir:
                 shutil.rmtree(tdir, ignore_errors=True)
@@ -2868,8 +3047,8 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
     return ok, err
 
 
-def alb_vstore(ck, kind, f):
-    """一段一段加密寫進去，最後寫清單（有清單就代表整支好了）"""
+def alb_vstore(ck, kind, f, extra=None):
+    """一段一段加密寫進去，最後寫清單（有清單就代表整支好了）；extra：原檔直接播的記編碼"""
     n = sz = 0
     while True:
         b = f.read(ALB_VCH)
@@ -2885,7 +3064,7 @@ def alb_vstore(ck, kind, f):
         sz += len(b)
     if not sz:
         return False
-    sec_dump(alb_vfile(ck, kind), {"n": n, "sz": sz})
+    sec_dump(alb_vfile(ck, kind), {"n": n, "sz": sz, **(extra or {})})
     return True
 
 
@@ -2941,21 +3120,32 @@ def alb_worker():
                 if cov and cov != order[0]:
                     order.remove(cov)
                     order.insert(0, cov)
-                for pid in order:
-                    if aid not in alb_all():
-                        break
-                    m = ph[pid]
-                    if not m.get("bad") and not os.path.exists(alb_cfile(alb_ckey(a, pid, m), "s")):
-                        for _ in range(40):
+                todo = iter([pid for pid in order if not ph[pid].get("bad") and not os.path.exists(alb_cfile(alb_ckey(a, pid, ph[pid]), "s"))])
+                nxt = threading.Lock()
+
+                def one():                             # 幾條一起做（核心多的機器火力全開），照順序一張一張拿
+                    while aid in alb_all():
+                        with nxt:
+                            pid = next(todo, None)
+                        if pid is None:
+                            return
+                        m = ph[pid]
+                        for _ in range(40):            # 朋友正在等的先做
                             if not ALB["req"]:
                                 break
                             time.sleep(0.05)
                         with ALB_GEN:
-                            ok = alb_make(a, pid, m)
+                            ok = os.path.exists(alb_cfile(alb_ckey(a, pid, m), "s")) or alb_make(a, pid, m)
                         if not ok and aid in alb_all():
                             alb_mark_bad(a, pid)
                         if ALB_CPU <= 2:
                             time.sleep(0.08)
+                ths = [threading.Thread(target=one, daemon=True) for _ in range(ALB_JOBS - 1)]
+                for t in ths:
+                    t.start()
+                one()
+                for t in ths:
+                    t.join()
                 for pid in idx.get("order", []):        # 以前做好的小圖：補算分數、指紋
                     if aid not in alb_all():
                         break
@@ -2977,14 +3167,42 @@ def alb_worker():
                         if aid not in alb_all():
                             break
                         alb_wx(g[0], g[1], day, wait=True)
-                for pid in idx.get("order", []):        # 照片都好了再慢慢轉影片
-                    if aid not in alb_all():
-                        break
+                raw = alb_raw_ok(a)
+
+                def vone(pid, solo=False):             # 照片都好了再弄影片：手機能直接播的給原檔（不重新轉），播不了的才轉
                     m = idx["ph"][pid]
-                    kind = "v" if m.get("vid") else "m" if m.get("lv") else ""
-                    if kind and m.get("vbad", 0) < ALB_VV and not alb_vinfo(alb_ckey(a, pid, m), kind) and not alb_vmake(a, pid, m, kind):
+                    kind = "v" if m.get("vid") else "m"
+                    rk, ck = "r" if kind == "v" else "n", alb_ckey(a, pid, m)
+                    if m.get("rbad", 0) < ALB_RV and not alb_vinfo(ck, rk) and alb_rmake(a, pid, m, rk) is False and aid in alb_all():
+                        alb_mark_bad(a, pid, "rbad", ALB_RV)
+                    with ALB_LOCK:
+                        want = (aid, pid, kind) in ALB["vwant"]
+                    if (want or not (raw and alb_vinfo(ck, rk))) and m.get("vbad", 0) < ALB_VV and not alb_vinfo(ck, kind) and not alb_vmake(a, pid, m, kind, solo):
                         if aid in alb_all():
                             alb_mark_bad(a, pid, "vbad", ALB_VV)
+                    with ALB_LOCK:
+                        ALB["vwant"].discard((aid, pid, kind))
+                order = idx.get("order", [])
+                lives = iter([pid for pid in order if idx["ph"][pid].get("lv") and not idx["ph"][pid].get("vid")])
+
+                def lone():                            # 原況照片會動的那段只有幾秒：先做，核心多就幾條一起轉（每條一個執行緒，比一條用很多執行緒快）
+                    while aid in alb_all():
+                        with nxt:
+                            pid = next(lives, None)
+                        if pid is None:
+                            return
+                        vone(pid, ALB_JOBS > 1)
+                ths = [threading.Thread(target=lone, daemon=True) for _ in range(ALB_JOBS - 1)]
+                for t in ths:
+                    t.start()
+                lone()
+                for t in ths:
+                    t.join()
+                for pid in order:                      # 影片一支一支來（一支就會用好幾個核心）
+                    if aid not in alb_all():
+                        break
+                    if idx["ph"][pid].get("vid"):
+                        vone(pid)
         except Exception as e:  # noqa: BLE001  相簿出錯不影響監控
             log(f"相簿小圖做不出來（{str(e)[:120]}）")
         with ALB_LOCK:
@@ -3043,7 +3261,7 @@ def alb_gc():
         try:
             for fn in os.listdir(ALB_CACHE):
                 fp = os.path.join(ALB_CACHE, fn)
-                m = re.fullmatch(r"\.?([0-9a-f]{24})-(?:[slqx]\.jpg|a\.json|[vm](?:-\d+\.bin|\.json|\.mp4))", fn)
+                m = re.fullmatch(r"\.?([0-9a-f]{24})-(?:[slqx]\.jpg|a\.json|[vmrn](?:-\d+\.bin|\.json|\.mp4))", fn)
                 if m and m[1] not in keep:
                     try:
                         if now - os.stat(fp).st_mtime >= 600:   # 十分鐘內新產出的快取先不刪，避免與正在建索引的請求互搶
@@ -4029,6 +4247,8 @@ def alb_manifest(a, th=""):
     talk = alb_talk_of(a, th) if a.get("talk", True) else {}
     ph = idx.get("ph") or {}
     out, places, hid, upd = [], {}, alb_hid(a), a.get("upd") or {}
+    vdone = vtot = 0                                   # 影片、原況照片會動的那段：轉好幾個／總共幾個（照片好了還在轉，進度條要算進去）
+    raw = alb_raw_ok(a)
     old_pl = False
     root = alb_root() or ""
     wm_bake = alb_wm_bake(a)
@@ -4050,11 +4270,24 @@ def alb_manifest(a, th=""):
             it["rw"] = m.get("rwx") or os.path.splitext(m["n"])[1][1:].upper()
         if m.get("vid"):                               # 影片：長度、轉好了沒
             it["vd"] = m["dur"]
+            rr = raw and alb_vinfo(ck, "r")            # 原檔（不重新轉）好了：rr＝編碼，手機自己看能不能播；vr 是重新轉的那份
+            if rr:
+                it["rr"] = rr.get("c", "h264")
             it["vr"] = 0 if m.get("vbad", 0) >= ALB_VV else 1 if alb_vinfo(ck, "v") else -1
-        elif m.get("lv") and m.get("vbad", 0) < ALB_VV and alb_vinfo(ck, "m"):
-            it["lv"] = 1                               # 原況照片：會動的那段好了
-            if m.get("anim"):
-                it["gf"] = 1                           # 會動的 GIF、PNG：看大圖時自己一直動
+            vtot += 1
+            vdone += bool(rr) or it["vr"] != -1
+        elif m.get("lv"):
+            lr = raw and alb_vinfo(ck, "n")
+            if lr:
+                it["lr"] = lr.get("c", "h264")
+            if lr or m.get("vbad", 0) < ALB_VV:
+                vtot += 1
+                lok = m.get("vbad", 0) < ALB_VV and alb_vinfo(ck, "m")
+                vdone += bool(lr or lok)
+                if lok:
+                    it["lv"] = 1                       # 原況照片：會動的那段好了
+                if (lok or lr) and m.get("anim"):
+                    it["gf"] = 1                       # 會動的 GIF、PNG：看大圖時自己一直動
         if m.get("anim") == 2 and not m.get("bad") and not wm_bake:
             it["gf"] = 2                               # 會動的 WebP：瀏覽器自己放（/i/編號/a）
         qa = None if m.get("vid") else alb_qa_get(ck)
@@ -4107,7 +4340,7 @@ def alb_manifest(a, th=""):
     done_n, tot_n = alb_ready_n(a, idx)
     rdy = 1 if not tot_n else round(done_n / tot_n, 2)
     pl_miss = any("g" in x and "p" not in x and time.time() - ALB_WXF.get(f"p{x['g'][0]:.3f},{x['g'][1]:.3f}", 0) >= 3600 for x in out)
-    if rdy < 1 or any(x.get("vr") == -1 for x in out) or qa_miss or (a["loc"] and (old_pl or wx_miss or pl_miss)):
+    if rdy < 1 or vdone < vtot or qa_miss or (a["loc"] and (old_pl or wx_miss or pl_miss)):
         alb_kick(a["id"])
     wmo = a.get("wm") if a.get("wm") and not wm_bake else ""
     res = {"ok": True, "name": a["name"], "photos": out, "dl": alb_dl(a), "loc": a["loc"], "exp": a["exp"], "es": a.get("es") or a.get("t0", 0), "wmo": wmo, "wx": wx, "intro": a.get("intro", ""), "gb": talk.get(ALB_GB, {}).get("cm", []) if a.get("talk", True) else [],
@@ -4115,6 +4348,8 @@ def alb_manifest(a, th=""):
            "places": [k for k, _ in sorted(places.items(), key=lambda x: -x[1])][:6], "mc": alb_map_cities([x["g"] for x in out if x.get("g")]) if a["loc"] else [], "ready": rdy}
     if tot_n and done_n < tot_n:
         res["prep"] = [done_n, tot_n]
+    if vdone < vtot:
+        res["vprep"] = [vdone, vtot]
     return res
 
 
@@ -4493,7 +4728,7 @@ def alb_http(h, method):
         except (BrokenPipeError, ConnectionResetError, OSError):
             h.close_connection = True
         return True
-    m = re.fullmatch(r"/i/([0-9a-f]{12})/([slqovmaxdy])", rest)
+    m = re.fullmatch(r"/i/([0-9a-f]{12})/([slqovmaxdyrn])", rest)
     if m:
         pid, kind = m[1], m[2]
         idx = alb_index(a, scan=False)
@@ -4513,16 +4748,23 @@ def alb_http(h, method):
         dlm = alb_dl(a)
         if kind == "o" and not dlm:                    # 不給下載的相簿一律擋掉 /o（防止命中下方壓縮圖／RAW 分支）
             return h.send(403, '{"error":"不能下載"}') or True
-        vk = "v" if kind == "v" and meta.get("vid") else "m" if kind == "m" and meta.get("lv") else ""
-        if kind == "o" and meta.get("vid") and (dlm == 1 or not a["loc"] or alb_up_who(meta["n"])):   # 影片只給壓縮的（定位也一起拿掉了）
-            vk = "v"
-        if vk or kind in ("v", "m"):
+        vk = (kind if kind in ("v", "r") else "") if meta.get("vid") else (kind if kind in ("m", "n") else "") if meta.get("lv") else ""
+        if vk in ("r", "n") and not alb_raw_ok(a):     # 沒開放下載原圖：不給原檔
+            return h.send(404, '{"error":"找不到"}') or True
+        if kind == "o" and meta.get("vid") and (dlm == 1 or not a["loc"] or alb_up_who(meta["n"])):   # 影片給拿掉定位的那份：只給壓縮圖的給轉過的，可以下載原檔的給原檔
+            vk = "r" if dlm == 2 and alb_vinfo(alb_ckey(a, pid, meta), "r") else "v"
+        if vk or kind in ("v", "m", "r", "n"):
             if kind != "o" and not own and not alb_media_ok(h, a):
                 return h.send(403, '{"error":"只能在相簿頁面播放"}', cache=False) or True
             ck = alb_ckey(a, pid, meta)
             info = alb_vinfo(ck, vk) if vk else None
             if not info:
-                return h.send(202 if vk and meta.get("vbad", 0) < ALB_VV else 404, json.dumps({"ok": False, "wait": True}), cache=False) or True
+                wait = (vk in ("v", "m") and meta.get("vbad", 0) < ALB_VV) or (vk in ("r", "n") and meta.get("rbad", 0) < ALB_RV)
+                if wait and vk in ("v", "m"):             # 這台手機播不了原檔（或要下載轉過的）：現在才轉
+                    with ALB_LOCK:
+                        ALB["vwant"].add((a["id"], pid, vk))
+                    alb_kick(a["id"])
+                return h.send(202 if wait else 404, json.dumps({"ok": False, "wait": True}), cache=False) or True
             extra = [("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(os.path.splitext(os.path.basename(meta["n"]))[0] + ".mp4"))] if kind == "o" else []
             return alb_send_part(h, info["sz"], lambda s0, e0: alb_vread(ck, vk, s0, e0), "video/mp4", extra)
         strip_loc = not a["loc"] or bool(alb_up_who(meta["n"]))
@@ -4591,7 +4833,10 @@ def alb_http(h, method):
                     h.close_connection = True
             return True
         sdr = kind in ("d", "y")                       # d／y：大圖 l／清晰版 x 不帶增益圖（安卓沒開 HDR 時用）
-        b, _ = alb_get(a, pid, {"d": "l", "y": "x"}.get(kind, kind), meta=meta)
+        try:
+            b, _ = alb_get(a, pid, {"d": "l", "y": "x"}.get(kind, kind), meta=meta, quick=True)
+        except AlbBusy:                                # 主機還在做別張：叫瀏覽器等一下再來（網頁會留著柔光，做好自己補上）
+            return h.send(503, '{"error":"還在做"}', extra=[("Retry-After", "5")]) or True
         if not b:
             return h.send(404, '{"error":"找不到"}') or True
         out_b = pic_sdr(b) if sdr else b
@@ -4633,14 +4878,19 @@ def alb_http(h, method):
                             continue
                         strip_loc = not a["loc"] or bool(alb_up_who(meta["n"]))
                         dt6 = _alb_zip_dt(meta.get("mt", 0))
-                        if meta.get("vid") and (dlm == 1 or strip_loc):   # 影片：壓縮過、沒有定位的那份
+                        if meta.get("vid") and (dlm == 1 or strip_loc):   # 影片：沒有定位的那份（可以下載原檔的給原檔，只給壓縮的給轉過的）
                             ck = alb_ckey(a, pid, meta)
-                            info = alb_vinfo(ck, "v")
+                            vk = "r" if dlm == 2 and alb_vinfo(ck, "r") else "v"
+                            info = alb_vinfo(ck, vk)
+                            if not info and meta.get("vbad", 0) < ALB_VV:
+                                with ALB_LOCK:
+                                    ALB["vwant"].add((a["id"], pid, "v"))
+                                alb_kick(a["id"])
                             if info:
                                 try:
                                     zname = _alb_zip_name(used, os.path.splitext(meta["n"])[0] + ".mp4")
                                     with z.open(zipfile.ZipInfo(zname, dt6), "w", force_zip64=True) as w:
-                                        for b in alb_vread(ck, "v", 0, info["sz"] - 1):
+                                        for b in alb_vread(ck, vk, 0, info["sz"] - 1):
                                             w.write(b)
                                 except (OSError, ValueError):
                                     continue
@@ -4688,6 +4938,8 @@ def alb_api(d):
         if r is None:
             return 400, {"ok": False, "message": "這台沒有雲端硬碟" if not alb_root() else "找不到這個資料夾"}
         return 200, {"ok": True, **r}
+    if act == "precheck":                    # 建立前先確認是你：確認完確認視窗馬上關，不用跟著等建立（照片多要好幾秒）
+        return 200, {"ok": True}
     if act == "add":
         ok, msg, extra = alb_add(d)
         return (200 if ok else 400), {**alb_list(), **extra, "ok": ok, "message": msg}

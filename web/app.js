@@ -1521,7 +1521,7 @@ function albumModal(node, name){
   const srow = (ic, l, k, list, val, side = "", extra = "") => `<div class="almrw col"${extra}><div class="almrh">${I(ic)}<span>${l}</span><small class="alms" data-side="${k}">${side}</small></div>${sg(k, list, val)}</div>`;
   const cover = a => a.cv ? `<img alt="" src="${esc(a.cv)}">` : `<i class="almph">${I("album")}</i>`;
   const chipsHTML = a => `${a.pw ? `<span>${I("lock")}有密碼</span>` : ""}${a.dev ? `<span>${I("devices")}限 ${a.dev} 台</span>` : ""}${a.wm ? `<span>${I("edit")}浮水印</span>` : ""}<span>${I("dl")}${["不可下載", "壓縮圖", "原圖"][a.dl]}</span>`;
-  const meta = a => `${[a.n - (a.nv || 0) ? `${a.n - (a.nv || 0)} 張` : "", a.nv ? `${a.nv} 段影片` : ""].filter(Boolean).join("・")}${a.all > a.n ? `（共 ${a.all}）` : ""}・${almLeft(a)}`;
+  const meta = a => `${[a.n - (a.nv || 0) ? `${a.n - (a.nv || 0)} 張` : "", a.nv ? `${a.nv} 段影片` : ""].filter(Boolean).join("・")}${a.all > a.n ? `（共 ${a.all}）` : ""}・${a.pp ? `處理中 ${a.pp[0]}／${a.pp[1]}` : a.vp ? `影片處理中 ${a.vp[0]}／${a.vp[1]}` : almLeft(a)}`;   // 主機還在做：先顯示做到哪
   const dlSide = d => ["朋友只能看", "長邊 2048 的 JPEG", "跟雲端硬碟裡一樣"][d];
   const upSide = u => ["", "你確認了才出現", "朋友放了馬上出現"][u] || "";
   const curA = () => D && D.list.find(x => x.id === cur);
@@ -1619,6 +1619,20 @@ function albumModal(node, name){
   const side = (k, t) => { const s = v.querySelector(`[data-side="${k}"]`); if (s) s.textContent = t; };
   if (D && D.cloud) draw(true);
   mountLate(v);
+  const pgLoop = () => setTimeout(async () => {             // 清單上有相簿還在處理：8 秒看一次，只換那一行字（不重畫）
+    if (v._d) return;
+    if (view === "list" && !busy && D && D.list && D.list.some(a => a.pp || a.vp)) {
+      const x = await call({action:"list"}).catch(() => null);
+      if (x && x.list && !v._d && view === "list") {
+        D = x; TOOLCACHE[ck] = x;
+        const cards = [...body.querySelectorAll("[data-almid]")];
+        if (cards.length !== D.list.length || cards.some((c, k) => c.dataset.almid !== D.list[k].id)) draw();
+        else D.list.forEach((a, k) => { const sm = cards[k].querySelector(".almcap small"); if (sm && sm.textContent !== meta(a)) sm.textContent = meta(a); });
+      }
+    }
+    pgLoop();
+  }, 8000);
+  pgLoop();
   call({action:"list"}).then(x => {
     if (!x || v._d) return;
     if (x.list) { D = x; TOOLCACHE[ck] = x; }
@@ -1732,8 +1746,12 @@ function albumModal(node, name){
       if (act === "make") {
         const nm = v.querySelector('[data-almk="name"]').value.trim(), pw = v.querySelector('[data-almk="pw"]').value;
         if (pw && pw.length < 4) return sayTo(msg, "密碼要 4 個字以上");
+        if (busy) return;
+        const bt = b.innerHTML; b.disabled = true;
+        if (!await run({action:"precheck"})) { if (b.isConnected) b.disabled = false; return; }   // 先確認是你：確認視窗馬上關，不跟著等建立
+        b.innerHTML = `<span class="spin"></span>建立中…`;   // 照片多時要讀幾秒：先讓人知道按到了
         const x = await run({action:"add", dir, name:nm, pw, secs:o.secs, loc:o.loc, dl:o.dl, dev:o.dev, talk:o.talk, shy:o.shy, snap:o.snap, up:o.up, uq:o.uq});
-        if (!x) return;
+        if (!x) { if (b.isConnected) { b.disabled = false; b.innerHTML = bt; } return; }
         cur = x.id; view = "one"; tab = "basic"; draw();
         const na = curA(); if (na) share(na);
         return;

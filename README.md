@@ -192,6 +192,8 @@ cd ~/vps-sentinel && sudo bash cloud.sh 50
 
 數字代表**容量上限（GB）**。空間用滿即止，不會佔滿整台主機的磁碟。安裝後，在首頁「所有工具」點選「雲端硬碟」即可直接進入，無需另外的帳號密碼。
 
+主機若還沒有 ffmpeg，安裝和更新時會順便裝上（相簿轉影片要用，約佔 0.5 GB 硬碟）。
+
 | 操作 | 指令 |
 |---|---|
 | 調整容量 | `sudo bash cloud.sh 100` |
@@ -243,7 +245,7 @@ YouTube 會封鎖機房 IP：若主機已安裝 Cloudflare WARP（`127.0.0.1:400
 | 項目 | 說明 |
 |---|---|
 | `SERVICES` | 要監看的系統服務，例如 `nginx,ssh` |
-| `ALERT_CPU`、`ALERT_MEM`、`ALERT_DISK` | 超過多少 % 視為異常（預設 90） |
+| `ALERT_CPU`、`ALERT_MEM`、`ALERT_DISK` | 超過多少 % 視為異常（預設 90；處理器不算低優先順序的工作，例如相簿轉檔） |
 | `COUNTRY` | 國旗判斷有誤時手動指定，例如 `JP` |
 | `BACKUP`、`BACKUP_HOUR` | 每日備份開關（`on`／`off`）與備份時間（預設 4 點） |
 | `BACKUP_PATHS` | 額外要備份的資料夾或檔案，以逗號分隔 |

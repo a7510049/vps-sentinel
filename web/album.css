@@ -867,6 +867,7 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .lbsr{display:flex;gap:6px;width:max-content;margin:0 auto}
 .lbst{flex:none;width:56px;height:56px;border-radius:var(--r-xs);overflow:hidden;opacity:.42;transition:opacity var(--t-fast) var(--ease),transform var(--sp-fast),box-shadow var(--t-fast) var(--ease)}
 .lbst img{width:100%;height:100%;object-fit:cover;display:block}
+img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（album.js sAt／sFill），有些瀏覽器沒網址的圖會畫一個框 */
 .lbst:hover{opacity:.85}
 .lbst.on{opacity:1;transform:scale(1.1);box-shadow:0 0 0 2px #fff}
 .lb.bare .lbs,.lb.zm .lbs{opacity:0;transform:translate3d(0,12px,0);pointer-events:none}

@@ -18,6 +18,68 @@ class WebJs(unittest.TestCase):
         dup = [n for n, c in collections.Counter(names).items() if c > 1]
         self.assertEqual(dup, [], f"重複的名字：{dup}")
 
+    def test_album_hero_waits_for_ready(self):
+        """相簿封面：主機還在做小圖時只挑做好的（有 q）；一張都還沒好就挑主機最先做的那張，不隨機挑到還沒做的（封面會黑很久）。"""
+        import json
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("沒有 node")
+        with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
+            src = f.read()
+        fn = lambda n: re.search(r"^function " + n + r"\(.*?^}\n", src, re.M | re.S).group(0)
+        wide = lambda i, q: {"i": str(i), "w": 4, "h": 3, "q": "x" if q else ""}
+        cases = {
+            "some": ([wide(k, k in (7, 9)) for k in range(40)], [0, 0]),   # 40 張只好了 7、9：封面和輪播都只能是這兩張
+            "none": ([{"i": "0", "w": 3, "h": 4, "q": ""}] + [wide(k, False) for k in range(1, 40)], [0, 0]),
+        }
+        js = "const isVid=p=>!!p.vd;" + fn("shuf") + fn("heroCover") + fn("heroPicks") + "let PH,D;const out={};"
+        for k, (ph, pr) in cases.items():
+            js += f"PH={json.dumps(ph)};D={{prep:{json.dumps(pr)}}};out[{json.dumps(k)}]=[];" \
+                  f"for(let n=0;n<50;n++){{const c=heroCover();out[{json.dumps(k)}].push([c.i,heroPicks(c).map(p=>p.i)]);}}"
+        js += "console.log(JSON.stringify(out));"
+        r = json.loads(subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout)
+        for c, picks in r["some"]:
+            self.assertIn(c, ("7", "9"))
+            self.assertTrue(set(picks) <= {"7", "9"}, picks)
+        self.assertEqual({c for c, _ in r["none"]}, {"1"})       # 第一張橫的（主機排第一個做的）
+
+    def test_album_vnorm_keeps_likes(self):
+        """選影片／原況照片要放哪份（vnorm）不能動到愛心數 p.lk（以前同名，照片上的愛心數變成「m0」）。"""
+        import json
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("沒有 node")
+        with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
+            src = f.read()
+        fn = re.search(r"^function vnorm\(.*?^}\n", src, re.M | re.S).group(0)
+        js = "const RC={h264:true,hevc:false,hevc10:false};" + fn + \
+             "const a={lk:3,lr:'h264',lv:0},b={lk:0,lr:'hevc',lv:0},c={lk:2,rr:'h264',vr:-1};[a,b,c].forEach(vnorm);" \
+             "console.log(JSON.stringify([a,b,c].map(p=>[p.lk,p.nk,p.lv,p.vk])));"
+        r = json.loads(subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(r, [[3, "n", 1, "v"], [0, "m", 0, "v"], [2, "m", None, "r"]])
+
+    def test_album_near_skips_not_ready(self):
+        """看大圖的「在這附近拍的」：主機還在做小圖（沒有 q）的不列，不然是破圖、點了只跳「這張還在最佳化」；做完了照常列。"""
+        import json
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("沒有 node")
+        with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
+            src = f.read()
+        fn = lambda n: re.search(r"^function " + n + r"\(.*?^}\n", src, re.M | re.S).group(0)
+        js = "const I=()=>'',src=(p,k)=>'/i/'+p.i+'/'+k;" + re.search(r"^const phOk = .*$", src, re.M).group(0) + fn("gdist") + fn("nearHTML") + \
+             "const g=[25.08,121.23],PH=[{i:'a',g,q:'x'},{i:'b',g,q:'x'},{i:'c',g:[25.0801,121.23],q:''}];let D={prep:[1,3]};" \
+             "const ids=()=>[...nearHTML(PH[0]).matchAll(/\\/i\\/(\\w)\\//g)].map(m=>m[1]);const out=[ids()];D={};out.push(ids());" \
+             "console.log(JSON.stringify(out));"
+        r = json.loads(subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(r, [["b"], ["b", "c"]])
+
     def test_ios_tap_delegation(self):
         """iPhone 點到不是按鈕的東西（標題列、IP）：document 上的 click 委派收不到，body 下每個區塊要掛一個空的點擊監聽。"""
         for name in ("app.js", "album.js"):

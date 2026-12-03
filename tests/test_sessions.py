@@ -84,7 +84,7 @@ class RecheckTest(Server):
         for path, body in (("/api/pin", {"action": "off"}), ("/api/pin", {"action": "set", "pin": "5091"}), ("/api/token", {}),
                            ("/api/telegram", {"action": "save", "off": True}), ("/api/passkey", {"action": "begin"}),
                            ("/api/passkey", {"action": "delete", "id": "x"}), ("/api/pair-admin", {"action": "code", "url": "http://x/"}),
-                           ("/api/backup", {"action": "key", "key": "新的備份密碼 2026"})):
+                           ("/api/backup", {"action": "key", "key": "新的備份密碼 2026"}), ("/api/album", {"action": "precheck"})):
             code, d = self.call(path, body, a)
             self.assertEqual((code, d.get("recheck")), (403, True), path)
         self.assertTrue(self.call("/api/pin", {"action": "status"}, a)[1]["on"])            # 沒確認：PIN 碼還在

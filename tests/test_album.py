@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import struct
+import sys
 import tempfile
 import time
 import unittest
@@ -548,11 +549,18 @@ class AlbumThumbs(Server):
         d = os.path.join(ROOT_DIR + "-t", "影片")
         os.makedirs(d, exist_ok=True)
         ff = ["ffmpeg", "-v", "error", "-y"]
-        subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=25:d=4", "-f", "lavfi", "-i", "sine=d=4", "-c:v", "libx264", "-c:a", "aac", "-shortest",
+        subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=25:d=4", "-f", "lavfi", "-i", "sine=d=4", "-c:v", "libx264", "-pix_fmt", "yuv444p", "-c:a", "aac", "-shortest",   # 4:4:4：手機播不了原檔，要轉
                         "-metadata", "location=+25.0330+121.5654/", "-metadata", "creation_time=2026-11-03T06:00:00Z", os.path.join(d, "VID_1.mov")], check=True)
         subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=640x480", "-frames:v", "1", os.path.join(d, "IMG_2.jpg")], check=True)
-        subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=640x480:r=25:d=2", "-c:v", "libx264", os.path.join(d, "IMG_2.mov")], check=True)
+        subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=640x480:r=25:d=2", "-c:v", "libx264", "-pix_fmt", "yuv444p", os.path.join(d, "IMG_2.mov")], check=True)
         subprocess.run([*ff, "-f", "lavfi", "-i", "sine=d=2", os.path.join(d, "歌.mp3")], check=True)
+        d = os.path.join(ROOT_DIR + "-t", "原檔")
+        os.makedirs(d, exist_ok=True)
+        h264 = ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
+        subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=3", "-f", "lavfi", "-i", "sine=d=3", *h264, "-c:a", "aac", "-shortest",
+                        "-metadata", "location=+25.0330+121.5654/", "-metadata", "creation_time=2026-11-03T06:00:00Z", os.path.join(d, "VID_A.mov")], check=True)
+        subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=640x480", "-frames:v", "1", os.path.join(d, "IMG_3.jpg")], check=True)
+        subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=640x480:r=25:d=2", *h264, "-metadata", "location=+25.0330+121.5654/", os.path.join(d, "IMG_3.mov")], check=True)
         d = os.path.join(ROOT_DIR + "-t", "動圖")
         os.makedirs(d, exist_ok=True)
         src = ["-f", "lavfi", "-i", "testsrc2=s=160x120:r=10:d=1"]
@@ -687,15 +695,18 @@ class AlbumThumbs(Server):
         a = next(x for x in d["list"] if x["dir"] == "影片")
         self.assertEqual((a["n"], a["nv"], a["mu"]), (2, 1, "歌.mp3"))                 # 原況那段不另外列
         code = a["code"]
-        deadline, m = time.time() + 90, {}
+        deadline, m, vps = time.time() + 90, {}, []
         while time.time() < deadline:
             c.request("GET", f"/a/{code}/m")
             m = json.loads(c.getresponse().read())
+            vps.append(m.get("vprep"))
             if all(p.get("vr", 1) == 1 for p in m["photos"]) and any(p.get("lv") for p in m["photos"]):
                 break
             time.sleep(0.5)
         else:
             self.fail(f"影片沒有轉好：{m}")
+        self.assertEqual(vps[0], [0, 2])                                               # 剛建立：影片、原況那段都還沒轉（進度條要算進去）
+        self.assertNotIn("vprep", m)                                                   # 都轉好了就不再有
         v = next(p for p in m["photos"] if p.get("vd"))
         self.assertEqual((v["w"], v["h"], v["x"]["dt"], v["g"][:2]), (1920, 1080, time.strftime("%Y:%m:%d %H:%M:%S", time.localtime(1793685600)), [25.033, 121.5654]))
         self.assertAlmostEqual(v["vd"], 4, delta=0.2)
@@ -748,6 +759,359 @@ class AlbumThumbs(Server):
         r = c.getresponse()
         r.read()
         self.assertEqual(r.status, 206)
+
+    def test_video_direct(self):
+        """手機能直接播的影片（H.264、HEVC）不重新轉：只拿掉定位、整理成邊下載邊播的 MP4；播不了的手機點開時才轉"""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "原檔"}), headers={"X-Token": TOKEN})
+        code = next(x for x in json.loads(c.getresponse().read())["list"] if x["dir"] == "原檔")["code"]
+        deadline, m = time.time() + 90, {}
+        while time.time() < deadline:
+            c.request("GET", f"/a/{code}/m")
+            m = json.loads(c.getresponse().read())
+            if "prep" not in m and "vprep" not in m:
+                break
+            time.sleep(0.5)
+        else:
+            self.fail(f"沒有處理完：{m}")
+        v = next(p for p in m["photos"] if p.get("vd"))
+        lv = next(p for p in m["photos"] if not p.get("vd"))
+        self.assertEqual((v.get("rr"), v["vr"]), ("h264", -1))                       # 原檔好了、沒有另外轉
+        self.assertEqual((lv.get("lr"), lv.get("lv")), ("h264", None))
+        media = {"Sec-Fetch-Dest": "video", "Sec-Fetch-Site": "same-origin"}
+        c.request("GET", f"/a/{code}/i/{v['i']}/r", headers=media)
+        r = c.getresponse()
+        b = r.read()
+        self.assertEqual((r.status, b[4:8]), (200, b"ftyp"))
+        self.assertNotIn(b"121.5654", b)                                               # 定位拿掉了
+        self.assertLess(b.find(b"moov"), b.find(b"mdat"))                              # 邊下載邊播
+        c.request("GET", f"/a/{code}/i/{lv['i']}/n", headers=media)
+        r = c.getresponse()
+        b = r.read()
+        self.assertEqual((r.status, b[4:8]), (200, b"ftyp"))
+        self.assertNotIn(b"121.5654", b)
+        c.request("GET", f"/a/{code}/i/{v['i']}/v", headers=media)                    # 播不了原檔的手機：點開才轉
+        r = c.getresponse()
+        r.read()
+        self.assertEqual(r.status, 202)
+        deadline = time.time() + 90
+        while time.time() < deadline:
+            c.request("GET", f"/a/{code}/m")
+            v2 = next(p for p in json.loads(c.getresponse().read())["photos"] if p["i"] == v["i"])
+            if v2["vr"] == 1:
+                break
+            time.sleep(0.5)
+        else:
+            self.fail("點開後沒有轉")
+
+    def test_video_no_raw(self):
+        """不給下載原圖的相簿：影片不給原檔（懂技術的人抓得到正在播的影片），照舊主機轉成 1080p"""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "原檔", "dl": 1}), headers={"X-Token": TOKEN})
+        d = json.loads(c.getresponse().read())
+        a = next(x for x in d["list"] if x["dir"] == "原檔" and x["id"] == d["id"])
+        deadline, m = time.time() + 90, {}
+        while time.time() < deadline:
+            c.request("GET", f"/a/{a['code']}/m")
+            m = json.loads(c.getresponse().read())
+            if "prep" not in m and "vprep" not in m:
+                break
+            time.sleep(0.5)
+        else:
+            self.fail(f"沒有處理完：{m}")
+        v = next(p for p in m["photos"] if p.get("vd"))
+        lv = next(p for p in m["photos"] if not p.get("vd"))
+        self.assertEqual((v.get("rr"), v["vr"], lv.get("lr"), lv.get("lv")), (None, 1, None, 1))   # 轉好了、沒有原檔
+        c.request("GET", f"/a/{a['code']}/i/{v['i']}/r", headers={"Sec-Fetch-Dest": "video", "Sec-Fetch-Site": "same-origin"})
+        r = c.getresponse()
+        r.read()
+        self.assertEqual(r.status, 404)
+        c.request("POST", "/api/album", body=json.dumps({"action": "del", "id": a["id"]}), headers={"X-Token": TOKEN})
+        c.getresponse().read()
+
+
+class AlbumRcodec(unittest.TestCase):
+    """哪些影片手機能直接播（ffmpeg -i 印出來的那行）"""
+    def test_rcodec(self):
+        import ast
+        import re as _re
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "album.py"), encoding="utf-8") as f:
+            fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "alb_rcodec")
+        g = {"re": _re}
+        exec(compile(ast.Module([fn], []), "album.py", "exec"), g)      # noqa: S102
+        rc = g["alb_rcodec"]
+        line = "  Stream #0:0[0x1](und): Video: {}, 1920x1080, 9000 kb/s, 30 fps\n"
+        self.assertEqual(rc(line.format("hevc (Main) (hvc1 / 0x31637668), yuv420p(tv, bt709)")), "hevc")
+        self.assertEqual(rc(line.format("hevc (Main 10) (hvc1 / 0x31637668), yuv420p10le(tv, bt2020nc/bt2020/arib-std-b67)")), "hevc10")
+        self.assertEqual(rc(line.format("h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709, progressive)")), "h264")
+        self.assertEqual(rc(line.format("h264 (High) (avc1 / 0x31637661), yuvj420p(pc)")), "h264")
+        self.assertIsNone(rc(line.format("h264 (High 4:4:4 Predictive) (avc1 / 0x31637661), yuv444p(progressive)")))
+        self.assertIsNone(rc(line.format("h264 (High 10) (avc1 / 0x31637661), yuv420p10le(progressive)")))
+        self.assertIsNone(rc(line.format("prores (HQ) (apch / 0x68637061), yuv422p10le(tv, bt709)")))
+        self.assertIsNone(rc(""))
+
+
+SLOW_FF = tempfile.mkdtemp(prefix="vs-slowff-")
+os.chmod(SLOW_FF, 0o755)                                                               # 轉檔用一般帳號跑，要看得到
+with open(os.path.join(SLOW_FF, "ff"), "w", encoding="utf-8") as _f:
+    _f.write('#!/bin/sh\ncase "$*" in *" -i "*) sleep 0.5;; esac\nexec ffmpeg "$@"\n')     # 模擬小 VPS：每次叫 ffmpeg 都要等一下
+os.chmod(os.path.join(SLOW_FF, "ff"), 0o755)
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "沒有 ffmpeg")
+class AlbumAddFast(Server):
+    """建立相簿：影片的資訊幾支一起讀，不要一支一支等（小 VPS 上叫一次 ffmpeg 就要等一下，十幾支影片要等很久）"""
+    ENV = {"SENTINEL_ALB_E": "0", "SENTINEL_ALB_DIR": ROOT_DIR + "-v", "SENTINEL_ALB_FF": os.path.join(SLOW_FF, "ff"), "SENTINEL_ALB_GEO": "http://127.0.0.1:9/none",
+           "SENTINEL_ALB_WX": "http://127.0.0.1:9/none", "SENTINEL_ALB_WX2": "http://127.0.0.1:9/none"}
+
+    @classmethod
+    def setUpClass(cls):
+        import subprocess
+        d = os.path.join(ROOT_DIR + "-v", "影片多")
+        os.makedirs(d, exist_ok=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=10:d=1", "-c:v", "libx264", os.path.join(d, "VID_0.mov")], check=True)
+        for i in range(1, 12):
+            shutil.copy(os.path.join(d, "VID_0.mov"), os.path.join(d, f"VID_{i}.mov"))
+        super().setUpClass()
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(ROOT_DIR + "-v", ignore_errors=True)
+        shutil.rmtree(SLOW_FF, ignore_errors=True)
+
+    def test_add_fast(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        t = time.time()
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "影片多"}), headers={"X-Token": TOKEN})
+        d = json.loads(c.getresponse().read())
+        took = time.time() - t
+        self.assertTrue(d["ok"], d)
+        self.assertLess(took, 3, f"12 支影片一支一支讀要 6 秒以上，這次 {took:.1f} 秒")
+        code = next(x for x in d["list"] if x["dir"] == "影片多")["code"]
+        c.request("GET", f"/a/{code}/m")
+        ps = json.loads(c.getresponse().read())["photos"]
+        self.assertEqual(len(ps), 12)
+        self.assertTrue(all(p.get("vd") for p in ps), ps[:2])                          # 每支都讀到長度
+
+
+LIVE_FF = tempfile.mkdtemp(prefix="vs-liveff-")
+os.chmod(LIVE_FF, 0o777)                                                               # 轉檔用一般帳號跑：要寫得進紀錄
+with open(os.path.join(LIVE_FF, "ff"), "w", encoding="utf-8") as _f:                  # 轉檔時記下開始、結束（看有沒有幾條一起轉）和用的設定
+    _f.write('#!/bin/sh\ncase "$*" in *libx264*) echo "s $(date +%s.%N) $*" >> ' + LIVE_FF + '/log; sleep 1; ffmpeg "$@"; r=$?; echo "e $(date +%s.%N)" >> '
+             + LIVE_FF + '/log; exit $r;; esac\nexec ffmpeg "$@"\n')
+os.chmod(os.path.join(LIVE_FF, "ff"), 0o755)
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "沒有 ffmpeg")
+class AlbumLiveFast(Server):
+    """原況照片會動的那段：只有幾秒，核心多就幾條一起轉、用快的設定、最長邊 1440（以前一張一張、用慢的設定，幾百張要轉好幾個小時）"""
+    ENV = {"SENTINEL_ALB_E": "0", "SENTINEL_ALB_DIR": ROOT_DIR + "-lv", "SENTINEL_ALB_FF": os.path.join(LIVE_FF, "ff"), "SENTINEL_ALB_JOBS": "3",
+           "SENTINEL_ALB_GEO": "http://127.0.0.1:9/none", "SENTINEL_ALB_WX": "http://127.0.0.1:9/none", "SENTINEL_ALB_WX2": "http://127.0.0.1:9/none"}
+
+    @classmethod
+    def setUpClass(cls):
+        import subprocess
+        d = os.path.join(ROOT_DIR + "-lv", "原況多")
+        os.makedirs(d, exist_ok=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1440:r=10:d=1", "-c:v", "libx264", "-pix_fmt", "yuv444p",
+                        os.path.join(d, "IMG_0.mov")], check=True)            # 4:4:4 手機播不了：一定要轉
+        for i in range(6):
+            with open(os.path.join(d, f"IMG_{i}.jpg"), "wb") as f:
+                f.write(photo(dt=f"2026:11:03 1{i}:00:00"))
+            if i:
+                shutil.copy(os.path.join(d, "IMG_0.mov"), os.path.join(d, f"IMG_{i}.mov"))
+        super().setUpClass()
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(ROOT_DIR + "-lv", ignore_errors=True)
+        shutil.rmtree(LIVE_FF, ignore_errors=True)
+
+    def test_live_parallel(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "原況多", "dl": 1}), headers={"X-Token": TOKEN})
+        d = json.loads(c.getresponse().read())
+        code = next(x for x in d["list"] if x["dir"] == "原況多")["code"]
+        seen = []                                                                      # 主人的相簿清單上顯示做到哪
+        for _ in range(240):
+            c.request("GET", f"/a/{code}/m")
+            m = json.loads(c.getresponse().read())
+            c.request("POST", "/api/album", body=json.dumps({"action": "list"}), headers={"X-Token": TOKEN})
+            al = next(x for x in json.loads(c.getresponse().read())["list"] if x["code"] == code)
+            seen.append((al.get("pp"), al.get("vp"), m.get("vprep")))
+            if not m.get("prep") and not m.get("vprep"):
+                break
+            time.sleep(0.25)
+        self.assertEqual([p.get("lv") for p in m["photos"]], [1] * 6, m["photos"][:2])   # 6 張都轉好
+        vps = [vp for _, vp, _ in seen if vp]
+        self.assertTrue(vps and all(vp[1] == 6 and vp[0] < 6 for vp in vps), seen)    # 轉的時候：影片處理中 幾／6（跟朋友那頁的進度條同一個算法）
+        self.assertTrue(all(mv is None or mv[1] == 6 for _, _, mv in seen), seen)
+        c.request("POST", "/api/album", body=json.dumps({"action": "list"}), headers={"X-Token": TOKEN})
+        al = next(x for x in json.loads(c.getresponse().read())["list"] if x["code"] == code)
+        self.assertFalse(al.get("pp") or al.get("vp"), al)                             # 做完了就不顯示
+        with open(os.path.join(LIVE_FF, "log"), encoding="utf-8") as f:
+            ev = [ln.split(" ", 2) for ln in f.read().splitlines()]
+        runs = [ln[2] for ln in ev if ln[0] == "s"]
+        self.assertEqual(len(runs), 6)
+        self.assertTrue(all("veryfast" in r and "1440" in r and "-threads 1 " in r for r in runs), runs[0])
+        n = most = 0
+        for e in sorted(ev, key=lambda x: float(x[1])):
+            n += 1 if e[0] == "s" else -1
+            most = max(most, n)
+        self.assertGreaterEqual(most, 2, "原況照片還是一張一張轉")
+        self.assertLessEqual(most, 3)                                                  # 不超過一次做幾張
+
+
+class AlbumFfDocker(unittest.TestCase):
+    """主機沒有 ffmpeg、借雲端硬碟容器裡的：外面加 nice 管不到容器裡的程式，要在容器裡調低優先順序；容器裡沒有 nice 就照舊"""
+    def run_ff(self, has_nice):
+        import ast
+        import types
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "album.py"), encoding="utf-8") as f:
+            fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "alb_ff")
+        def run(cmd, **_):
+            ok = cmd[:3] == ["docker", "exec", "vps-cloud"] and cmd[-1] == "-version" and (has_nice or "nice" not in cmd)
+            return types.SimpleNamespace(returncode=0 if ok else 1)
+        g = {"ALB": {"ff": None}, "os": types.SimpleNamespace(environ={}),
+             "shutil": types.SimpleNamespace(which=lambda x: "/usr/bin/docker" if x == "docker" else None),
+             "subprocess": types.SimpleNamespace(run=run, SubprocessError=Exception)}
+        exec(compile(ast.Module([fn], []), "album.py", "exec"), g)      # noqa: S102
+        return g["alb_ff"]()
+
+    def test_nice_inside(self):
+        self.assertEqual(self.run_ff(True), (["docker", "exec", "-i", "vps-cloud", "nice", "-n", "17", "ffmpeg"], "/folder"))
+        self.assertEqual(self.run_ff(False), (["docker", "exec", "-i", "vps-cloud", "ffmpeg"], "/folder"))
+
+
+class AlbumWatch(unittest.TestCase):
+    """轉影片：慢慢轉、一直有進度的不能砍（以前固定等影片長度 6 倍，小主機轉 4K HDR 轉到快好被砍掉重來）；卡住不動的才停"""
+    def setUp(self):
+        import ast
+        import subprocess
+        import threading
+        import time as _t
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "album.py"), encoding="utf-8") as f:
+            fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "alb_run_watch")
+        g = {"subprocess": subprocess, "threading": threading, "time": _t, "ALB_LOCK": threading.Lock(), "ALB": {"procs": set()}, "alb_all": lambda: {"a1": {}}}
+        exec(compile(ast.Module([fn], []), "album.py", "exec"), g)     # noqa: S102
+        self.run_ = lambda code, **kw: g["alb_run_watch"]([sys.executable, "-c", code], "a1", None, kw.get("timeout", 60), kw.get("stall", 1.5), None)
+        self.g = g
+
+    def test_slow_but_moving(self):
+        t0 = time.monotonic()
+        rc, _, err = self.run_("import time,sys\nfor k in range(12):\n print(f'frame={k}',flush=True); time.sleep(.35)\nsys.stderr.write('x')")
+        self.assertEqual((rc, err), (0, b"x"))
+        self.assertGreater(time.monotonic() - t0, 3.5)            # 比 stall 久很多，一直有進度就照樣轉完
+        self.assertEqual(self.g["ALB"]["procs"], set())
+
+    def test_stuck(self):
+        t0 = time.monotonic()
+        rc, _, err = self.run_("import time\nwhile 1:\n print('frame=1',flush=True); time.sleep(.2)")   # 一直印同一個進度＝卡住
+        self.assertEqual((rc, err), (-1, b"timeout"))
+        self.assertLess(time.monotonic() - t0, 8)
+
+    def test_fail_keeps_message(self):
+        rc, _, err = self.run_("import sys\nsys.stderr.write('壞掉了'); sys.exit(1)")
+        self.assertEqual((rc, err.decode()), (1, "壞掉了"))
+
+
+class AlbumStopIn(unittest.TestCase):
+    """借雲端硬碟容器的 ffmpeg：外面的 docker exec 停掉，容器裡的 ffmpeg 還在跑（實測過）；用暫存資料夾的名字找出來停掉，別的不能動"""
+    def test_stop(self):
+        import re as _re
+        import subprocess
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "album.py"), encoding="utf-8") as f:
+            sh = eval(_re.search(r"^ALB_STOP_SH = (.*)$", f.read(), _re.M).group(1))      # noqa: S307  只是讀字串
+        tag = "vsalb-t" + str(os.getpid())                                             # 這個測試的指令裡不能出現完整路徑（不然連自己都停掉）
+        go = lambda x: subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", f"/tmp/{tag}{x}/o.mp4"])
+        a, b = go("A"), go("B")
+        try:
+            time.sleep(0.3)
+            r = subprocess.run(["sh", "-c", sh, f"/tmp/{tag}A/"], capture_output=True, timeout=30)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            a.wait(timeout=5)
+            self.assertIsNone(b.poll(), "不相干的被停掉了")
+        finally:
+            a.kill()
+            b.kill()
+
+
+class AlbumJobs(unittest.TestCase):
+    """一次做幾張照片跟著機器走：小 VPS 省著用，個人電腦火力全開（每張留 1 GB 記憶體）"""
+    def test_jobs(self):
+        import ast
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "album.py"), encoding="utf-8") as f:
+            fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "alb_jobs")
+        g = {}
+        exec(compile(ast.Module([fn], []), "album.py", "exec"), g)     # noqa: S102
+        gb = 1 << 30
+        for cpu, ram, want in [(1, 1 * gb, 1), (2, 8 * gb, 1), (4, 1 * gb, 1), (4, 2 * gb, 2), (4, 24 * gb, 3), (8, 3 * gb, 3), (16, 32 * gb, 15), (64, 256 * gb, 16)]:
+            self.assertEqual(g["alb_jobs"](cpu, ram), want, (cpu, ram // gb))
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "沒有 ffmpeg")
+class AlbumBusy(Server):
+    """一次放幾百張、朋友馬上打開：還沒做好的小圖不能每張都佔著連線排隊（以前排到超過連線上限，整個網頁打不開）"""
+    ENV = {"SENTINEL_ALB_E": "0", "SENTINEL_ALB_DIR": ROOT_DIR + "-b", "SENTINEL_ALB_WAIT": "1,0.3", "SENTINEL_ALB_JOBS": "3", "SENTINEL_ALB_GEO": "http://127.0.0.1:9/none",
+           "SENTINEL_ALB_WX": "http://127.0.0.1:9/none", "SENTINEL_ALB_WX2": "http://127.0.0.1:9/none"}
+
+    @classmethod
+    def setUpClass(cls):
+        import subprocess
+        d = os.path.join(ROOT_DIR + "-b", "多")
+        os.makedirs(d, exist_ok=True)
+        for i in range(16):
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=s=4000x3000:r=1:d=1,hue=h={i * 20}", "-frames:v", "1", "-y",
+                            os.path.join(d, f"IMG_{i}.jpg")], check=True)
+        super().setUpClass()
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(ROOT_DIR + "-b", ignore_errors=True)
+
+    def test_busy_no_pileup(self):
+        import threading
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "多"}), headers={"X-Token": TOKEN})
+        code = next(x for x in json.loads(c.getresponse().read())["list"] if x["dir"] == "多")["code"]
+        c.request("GET", f"/a/{code}/m")
+        ids = [p["i"] for p in json.loads(c.getresponse().read())["photos"]]
+        out = []
+
+        def get(pid):
+            t = time.time()
+            k = http.client.HTTPConnection("127.0.0.1", self.port, timeout=120)
+            k.request("GET", f"/a/{code}/i/{pid}/s")
+            r = k.getresponse()
+            r.read()
+            out.append((r.status, time.time() - t, r.getheader("Retry-After")))
+            k.close()
+        ths = [threading.Thread(target=get, args=(p,)) for p in ids]
+        for t in ths:
+            t.start()
+        for t in ths:
+            t.join()
+        busy = [x for x in out if x[0] == 503]
+        self.assertTrue(busy, f"主機在忙也沒有先回「等一下」：{out}")
+        self.assertTrue(all(x[2] for x in busy))                                       # 告訴瀏覽器幾秒後再試
+        self.assertLess(max(x[1] for x in busy), 3)                                    # 不佔著連線排隊
+        self.assertEqual({x[0] for x in out} - {200, 503}, set())
+        deadline = time.time() + 90                                                    # 背景照樣一張一張做完
+        while time.time() < deadline:
+            c.request("GET", f"/a/{code}/m")
+            if "prep" not in json.loads(c.getresponse().read()):
+                break
+            time.sleep(1)
+        else:
+            self.fail("背景沒有做完")
+        for pid in ids:
+            c.request("GET", f"/a/{code}/i/{pid}/s")
+            r = c.getresponse()
+            r.read()
+            self.assertEqual(r.status, 200)
 
 
 if __name__ == "__main__":

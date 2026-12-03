@@ -282,3 +282,18 @@ class FlagTest(Server):
         os.remove(os.path.join(self.src.name, "jp.png"))     # 來源不見了：照樣給存著的那份
         self.assertEqual(self.request("/flag/jp.png")[0], 200)
         self.assertEqual(self.request("/flag/xx.png")[0], 404)
+
+
+class CpuAlertTest(unittest.TestCase):
+    """處理器偏高的通知不算最低優先順序的工作（相簿轉檔、防回收都用 nice）：畫面照樣顯示真的數字，真的被吃滿才通知"""
+    def test_alert_pct(self):
+        import ast
+        with open(os.path.join(ROOT, "sentinel.py"), encoding="utf-8") as f:
+            fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "cpu_alert_pct")
+        g = {}
+        exec(compile(ast.Module([fn], []), "sentinel.py", "exec"), g)  # noqa: S102
+        pct = g["cpu_alert_pct"]
+        self.assertEqual(pct(100, 0, 95), 5)       # 相簿在轉影片：畫面 100%，通知只看 5%
+        self.assertEqual(pct(100, 0, 0), 100)      # 一般程式吃滿：照樣通知
+        self.assertEqual(pct(100, 40, 10), 50)
+        self.assertEqual(pct(0, 0, 0), 0)          # 兩次之間沒有時間差：不要除以零
