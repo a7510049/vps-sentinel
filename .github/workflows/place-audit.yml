@@ -1,0 +1,15 @@
+# 相簿地名：用真實的地名伺服器把常去的景點跑一遍，列出抓錯的（每週一自動跑，也可以手動執行）
+name: place-audit
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 19 * * 0"   # 台灣時間每週一凌晨 3:23
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/place_audit.py
