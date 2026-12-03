@@ -77,20 +77,39 @@ def check(p, want, addr, city):
     return out
 
 
-def probe(S):
-    """先各問一次地名伺服器、景點伺服器，印出連不連得到、花多久（GitHub 上跑不出結果時看這裡）"""
+# 公開的景點伺服器（Overpass）：只拿來看 GitHub 連得到哪幾台，稽核本身只問程式設定的那台（album.py 的 ALB_OVP）
+OVP_OTHERS = ("https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+              "https://maps.mail.ru/osm/tools/overpass/api/interpreter")
+
+
+def ask(S, url, data=None):
+    """問一次：回傳（連得到嗎, 說明）"""
     import json
     import urllib.request
     ua = {"User-Agent": f"vps-sentinel/{S.VERSION} (+https://github.com/a7510049/vps-sentinel)"}
-    for name, url, data in (("地名伺服器", "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=25.0336&lon=121.5648&zoom=18", None),
-                            ("景點伺服器", S.ALB_OVP, b"data=%5Bout%3Ajson%5D%3Bnode%281%29%3Bout%3B")):
-        t = time.time()
-        try:
-            with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=ua), timeout=30) as r:
-                json.loads(r.read(1 << 20))
-                print(f"{name}：連得到（{time.time() - t:.1f} 秒）")
-        except Exception as e:  # noqa: BLE001
-            print(f"{name}：連不到（{time.time() - t:.1f} 秒，{str(e)[:120]}）")
+    t = time.time()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=ua), timeout=30) as r:
+            json.loads(r.read(1 << 20))
+        return True, f"連得到（{time.time() - t:.1f} 秒）"
+    except Exception as e:  # noqa: BLE001
+        return False, f"連不到（{time.time() - t:.1f} 秒，{str(e)[:120]}）"
+
+
+def probe(S):
+    """先問地名伺服器、景點伺服器連不連得到（GitHub 上跑不出結果時看這裡）；程式用的景點伺服器試三次都不行就回傳 False"""
+    q = b"data=%5Bout%3Ajson%5D%3Bnode%281%29%3Bout%3B"
+    print("地名伺服器：" + ask(S, "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=25.0336&lon=121.5648&zoom=18")[1])
+    for u in OVP_OTHERS:
+        print(f"備用景點伺服器 {u.split('/')[2]}：" + ask(S, u, q)[1])
+    for n in range(3):
+        ok, msg = ask(S, S.ALB_OVP, q)
+        print(f"景點伺服器 {S.ALB_OVP.split('/')[2]}（程式用的）：{msg}")
+        if ok:
+            return True
+        if n < 2:
+            time.sleep(30)
+    return False
 
 
 def main():
@@ -102,7 +121,9 @@ def main():
         os.environ.pop(k, None)
     S.sec_dump = lambda *a, **k: None                       # 不寫檔
     safe = S.alb_s2t()[1]
-    probe(S)
+    if not probe(S):
+        print("\n程式用的景點伺服器連不到，這次沒辦法稽核")
+        sys.exit(1)
     bad, quiet, t0 = 0, 0, time.time()
     for i, (name, lat, lon, cc, want, addr, city) in enumerate(PLACES):
         if time.time() - t0 > BUDGET:                       # 時間快到了：剩下的不跑，算沒回應
