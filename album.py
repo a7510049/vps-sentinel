@@ -3140,6 +3140,59 @@ def alb_ap_rows():
     return rows
 
 
+def alb_aerodromes():
+    """內建的機場範圍（data/aerodromes.tsv，tools/aerodromes.py 產生）：[(最小緯度, 最小經度, 最大緯度, 最大經度, 代碼, 國家, 中文名, 範圍), …]"""
+    rows = ALB.get("aero")
+    if rows is None:
+        rows = []
+        try:
+            with open(os.path.join(HERE, "data", "aerodromes.tsv"), encoding="utf-8") as f:
+                for line in f:
+                    x = line.rstrip("\n").split("\t")
+                    if line.startswith("#") or len(x) < 4:
+                        continue
+                    try:
+                        rs = [[tuple(map(float, p.split(","))) for p in r.split()] for r in x[3].split("|")]
+                    except ValueError:
+                        continue
+                    pts = [p for r in rs for p in r]
+                    if pts:
+                        rows.append((min(p[1] for p in pts), min(p[0] for p in pts), max(p[1] for p in pts), max(p[0] for p in pts), x[0], x[1], x[2], rs))
+        except OSError:
+            pass
+        ALB["aero"] = rows
+    return rows
+
+
+def alb_airport_at(lat, lon):
+    """照片在哪個機場範圍裡：回傳（機場中文名, 國家），不在機場裡回 None；只查內建資料，完全不連網（使用者要求座標不送到別的網站）"""
+    for la0, lo0, la1, lo1, code, cc, nm, rs in alb_aerodromes():
+        if not (la0 <= lat <= la1 and lo0 <= lon <= lo1):
+            continue
+        inside = False
+        for r in rs:                                # 射線法：往右數穿過幾條邊，奇數就在裡面
+            for (x1, y1), (x2, y2) in zip(r, r[1:]):
+                if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
+                    inside = not inside
+        if not inside:
+            continue
+        if nm:
+            return alb_zh(nm, cc).replace("空港", "機場")[:40], cc     # 日文名「成田国際空港」→「成田國際機場」
+        city = ALB.setdefault("ap_city", {})
+        if not city:
+            try:
+                with open(os.path.join(HERE, "data", "airports.tsv"), encoding="utf-8") as f:
+                    for line in f:
+                        x = line.rstrip("\n").split("\t")
+                        if len(x) >= 8 and x[7]:
+                            city[x[0]] = x[7]
+            except OSError:
+                pass
+        c = alb_zh(city.get(code, ""), cc)
+        return (c + "機場", cc) if c else None
+    return None
+
+
 def alb_near_city(lat, lon, km=111):
     """最近的機場城市（km 公里內）"""
     rows = alb_ap_rows()
@@ -3172,7 +3225,7 @@ def alb_map_cities(pts):
     return out
 
 
-ALB_PLV = 9                                   # 地名格式版本：8 起每個點都查站在哪個景點裡、300 公尺內的景點，亞洲地址由大到小；9 機場寫整個機場、越南不用喃字的坊社、台灣不用里村當標題
+ALB_PLV = 10                                  # 地名格式版本：8 起每個點都查站在哪個景點裡、300 公尺內的景點，亞洲地址由大到小；9 機場寫整個機場、越南不用喃字的坊社、台灣不用里村當標題；10 內建機場範圍（data/aerodromes.tsv）
 _ALB_S2T_PAIRS = (
     '区區县縣广廣东東门門龙龍汉漢湾灣庆慶阳陽宁寧苏蘇无無锡錫连連乌烏鲁魯齐齊尔爾滨濱长長兰蘭银銀贵貴厦廈闽閩头頭余餘鸡雞济濟郑鄭开開岛島烟煙潍濰临臨扬揚镇鎮绍紹兴興温溫华華义義丽麗黄黃冈岡荆荊张張凤鳳贺賀钦欽琼瓊亚亞萨薩内內辽遼绥綏郸鄲庄莊沧滄云雲丰豐历歷乡鄉号號园園场場馆館楼樓桥橋庙廟宫宮观觀车車机機厅廳厂廠铺鋪业業体體学學医醫处處关關际際国國环環贸貿万萬达達荟薈汇匯滩灘闸閘宝寶静靜闵閔杨楊贤賢浔潯吴吳盘盤栖棲邺鄴罗羅岗崗盐鹽坝壩从從萝蘿顺順禅禪鹤鶴庐廬岭嶺坛壇纪紀层層阁閣湿濕风風点點级級线線铁鐵轨軌运運动動栋棟单單邮郵电電视視农農渔漁码碼仓倉储儲疗療养養卫衛艺藝术術剧劇戏戲书書图圖档檔饭飯宾賓证證险險网網络絡讯訊软軟产產经經试試验驗们們个個这這进進过過还還时時间間乐樂浑渾邓鄧谭譚陆陸陈陳刘劉孙孫赵趙许許韩韓冯馮郓鄆枣棗滦灤岚嵐兖兗泸瀘绵綿凉涼毕畢铜銅钟鐘随隨荡蕩娄婁怀懷浏瀏帅帥钢鋼铝鋁'
     '旧舊圣聖奥奧莱萊麦麥卢盧库庫顿頓爱愛飞飛马馬维維诺諾伦倫矶磯约約峡峽泽澤纽紐'
@@ -3385,6 +3438,8 @@ def alb_place_fmt(j, poi="", cn=""):
         nm, road = alb_adv(j.get("name"), cc), alb_adv(ad.get("road"), cc)
         spot = nm if cat == "highway" and typ in ALB_TRAIL_HW and ALB_TRAIL.search(nm) else road if ALB_TRAIL.search(road) else ""
     top = spot or area or city or state or country
+    if cn and top == city and cc in ALB_ASIA_X:      # 東南亞標題只到城市時：跟城市分組同一個寫法（「胡志明市」→「胡志明」）
+        top = cn
     if cc != cc0:                                   # 香港、澳門不寫國家那一層
         top = top if top != country else (state or top)
     if cc in ALB_ZH_ONLY:
@@ -3632,6 +3687,7 @@ def alb_place(lat, lon, wait=False):
         if ent is not None and ((ent.get("v", 0) >= ALB_PLV and not ent.get("tmp")) or (ent.get("tmp") and time.time() - ent.get("tmp_t", 0) < 3600)):
             return alb_place_zh(ent)
         res, poi_fail = None, False
+        ap = alb_airport_at(lat, lon)                   # 在機場裡：內建的機場範圍就知道，不用問景點伺服器
         j = alb_geo_ask(lat, lon, 18)
         if j:
             res = alb_place_fmt(j)
@@ -3659,7 +3715,7 @@ def alb_place(lat, lon, wait=False):
                     d[ck] = cn
             if cn:
                 res["c"] = cn
-            pn = alb_poi_near(lat, lon, res["cc"])        # 每個點都問：站在哪個景點裡面、300 公尺內有什麼景點（Nominatim 只給最近的一個小東西）
+            pn = ap[0] if ap else alb_poi_near(lat, lon, res["cc"])        # 每個點都問：站在哪個景點裡面、300 公尺內有什麼景點（Nominatim 只給最近的一個小東西）
             poi_fail = pn is None
             res = {**alb_place_fmt(j, pn or "", cn or ""), "c": res["c"]}   # 地址補上查到的城市
             if not pn and res["n"] and not ALB_HAS_ZH.search(res["n"]):   # 地點名稱本身沒中文：補查 Wikidata 景點／城鎮繁中名
@@ -3670,6 +3726,8 @@ def alb_place(lat, lon, wait=False):
                     res["n"] = wn
         if not res:
             res = alb_near_city(lat, lon, 30)          # 地名伺服器沒回應：30 公里內的機場城市才用，太遠不亂寫
+            if ap:                                      # 在機場裡：標題寫機場（地址等下次再問）
+                res = {**(res or {"c": ap[0]}), "n": ap[0], "a": "", "cc": ap[1]}
             if not res:
                 with ALB_CACHE_LOCK:
                     _alb_cap_dict(ALB_WXF, 5000, 1000)
