@@ -3140,14 +3140,15 @@ def alb_ap_rows():
     return rows
 
 
-def alb_near_city(lat, lon):
+def alb_near_city(lat, lon, km=111):
+    """最近的機場城市（km 公里內）"""
     rows = alb_ap_rows()
     best, c = None, math.cos(math.radians(lat))
     for alat, alon, city, cc in rows:
         d = (alat - lat) ** 2 + ((alon - lon) * c) ** 2
         if best is None or d < best[0]:
             best = (d, city, cc)
-    return {"n": best[1], "a": "", "c": best[1], "cc": best[2]} if best and best[0] < 1 else None
+    return {"n": best[1], "a": "", "c": best[1], "cc": best[2]} if best and best[0] < (km / 111.195) ** 2 else None
 
 
 def alb_map_cities(pts):
@@ -3515,7 +3516,7 @@ def alb_poi_pick(els, lat, lon, cc=""):
     站在地標裡面最優先（同時在「清水寺」和寺裡的「本堂」裡面時挑大的）；再來是附近的景點（車站、公園要更近才贏過景點）；最後才是國家公園這種大範圍"""
     c = math.cos(math.radians(lat))
     cut = next((i for i, el in enumerate(els or ()) if el.get("type") == "sep"), -1)
-    inside, near = [], []
+    inside, near, dense = [], [], 0
     for i, el in enumerate(els or ()):
         tg = el.get("tags") or {}
         kd = alb_poi_kind(tg)
@@ -3534,29 +3535,34 @@ def alb_poi_pick(els, lat, lon, cc=""):
             continue
         if not w:
             continue
-        if el.get("geometry"):                      # 步道是一條線：量到線上最近的點
+        if el.get("geometry"):                      # 步道、沒站在裡面的景點範圍：量到線（範圍的邊）上最近的點
             d = alb_line_dist(el["geometry"], lat, lon)
-            if d is not None and d * w <= 300:
-                near.append((d * w, nm, tg.get("wikidata")))
-            continue
-        try:
-            pla, plo = (float(el["lat"]), float(el["lon"])) if "lat" in el else ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
-        except (KeyError, TypeError, ValueError):
-            continue
-        d = math.hypot(pla - lat, (plo - lon) * c) * 111195
-        if el.get("type") != "node":
-            d = min(d, 280)                         # 大的範圍（湖、車站、公園）中心可能很遠，但邊緣就在附近
-        elif tg.get("historic") and not tg.get("tourism"):
-            w *= 3                                  # 只是一個點的古蹟多半是石碑、「原址」牌子：要很近才算（明洞的「이재명의사의거터」）
-        if not tg.get("wikidata"):
+            if d is None:
+                continue
+        else:
+            try:
+                pla, plo = (float(el["lat"]), float(el["lon"])) if "lat" in el else ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+            except (KeyError, TypeError, ValueError):
+                continue
+            d = math.hypot(pla - lat, (plo - lon) * c) * 111195
+            if el.get("type") != "node":            # 沒有線的範圍（關係）：小的量到外框；大的照中心算，寧可不算也不要算錯
+                if box and math.hypot(box[2] - box[0], (box[3] - box[1]) * c) * 111195 <= 1000:
+                    d = math.hypot(max(box[0] - lat, 0, lat - box[2]), max(box[1] - lon, 0, lon - box[3]) * c) * 111195
+            elif tg.get("historic") and not tg.get("tourism"):
+                w *= 3                              # 只是一個點的古蹟多半是石碑、「原址」牌子：要很近才算（明洞的「이재명의사의거터」）
+        if not tg.get("wikidata") and tg.get("highway") not in ALB_TRAIL_HW:
             w *= 1.5                                # 沒有維基數據的多半是小地方（巷子裡的小教會、小廟）：要近一點才算
+        if d <= 300:
+            dense += 1
         if d * w <= 300:
-            near.append((d * w, nm, tg.get("wikidata")))
-    near.sort(key=lambda x: x[0])
+            near.append((d * w, nm, tg.get("wikidata"), d))
+    lim = 150 if dense >= 8 else 300                # 大城市（300 公尺內景點很多）只看 150 公尺內；鄉下、觀光區看到 300 公尺
+    near = sorted((x for x in near if x[0] <= lim), key=lambda x: x[0])
 
     def rk(rank, big):
         return [x[2:] for x in sorted((x for x in inside if x[0] == rank), key=lambda x: -x[1] if big else x[1])]
-    seq = rk(1, True) + [x[1:] for x in near if x[0] < 100] + rk(2, False) + [x[1:] for x in near if x[0] >= 100] + rk(3, False)
+    close = [x for x in near if x[3] < 50 and x[0] < 100]   # 站在商圈、公園裡面：旁邊的景點要 50 公尺內才蓋過它（西門町裡 61 公尺外的天后宮不算）
+    seq = rk(1, True) + [x[1:3] for x in close] + rk(2, False) + [x[1:3] for x in near if x not in close] + rk(3, False)
     asked = 0
     for nm, qid in seq:                             # 照順序挑第一個有中文名的；沒中文的問維基數據（最多三次），亞洲問不到就換下一個
         if ALB_CJK.search(nm):
@@ -3585,7 +3591,7 @@ def alb_poi_q(lat, lon):
     kinds += ('place~"^(quarter|neighbourhood)$"][wikidata',)
     return (f"[out:json][timeout:15];is_in({p})->.a;(way(pivot.a);rel(pivot.a);)->.i;"
             f"({''.join(f'nwr.i[{f}][name];' for f in ins)});out tags bb 40;make sep;out;"
-            f"nwr(around:300,{p})[name]->.n;({''.join(f'nwr.n[{f}];' for f in kinds)})->.r;node.r;out 200;(way.r;rel.r;);out tags bb 200;"
+            f"nwr(around:300,{p})[name]->.n;({''.join(f'nwr.n[{f}];' for f in kinds)})->.r;node.r;out 200;way.r;out tags geom 200;rel.r;out tags bb 100;"
             f'way.n[highway~"^({"|".join(ALB_TRAIL_HW)})$"][name~"{ALB_TRAIL.pattern}"];out tags geom 20;')
 
 
@@ -3656,7 +3662,7 @@ def alb_place(lat, lon, wait=False):
                 if wn:
                     res["n"] = wn
         if not res:
-            res = alb_near_city(lat, lon)
+            res = alb_near_city(lat, lon, 30)          # 地名伺服器沒回應：30 公里內的機場城市才用，太遠不亂寫
             if not res:
                 with ALB_CACHE_LOCK:
                     _alb_cap_dict(ALB_WXF, 5000, 1000)

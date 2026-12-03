@@ -183,6 +183,9 @@ class Pick(unittest.TestCase):
         self.assertEqual(self.pick([way({"landuse": "retail", "name": "士林夜市", "wikidata": "Q697118"}, self.LA, self.LO, 0.002), SEP], "TW"), "士林夜市")
         self.assertEqual(self.pick([ximen, SEP, way({"historic": "building", "name": "西門紅樓", "wikidata": "Q7304386"}, self.LA + 0.0004, self.LO)], "TW"), "西門紅樓")
         self.assertEqual(self.pick([way({"landuse": "commercial", "name": "某商業區"}, self.LA, self.LO, 0.003), SEP], "TW"), "")   # 沒維基數據的一般商業區不算
+        temple = {"type": "way", "tags": {"amenity": "place_of_worship", "name": "台北天后宮", "wikidata": "Q2313150"},
+                  "geometry": [{"lat": self.LA - 0.00055, "lon": self.LO - 0.0002}, {"lat": self.LA - 0.00055, "lon": self.LO + 0.0002}]}   # 61 公尺（2026-12-03 西門町徒步區實測抓成它）
+        self.assertEqual(self.pick([ximen, SEP, temple], "TW"), "西門町")    # 站在商圈裡：旁邊的廟要 50 公尺內才算
         self.assertEqual(self.pick([SEP, node({"place": "quarter", "name": "旺角", "wikidata": "Q1207691"}, self.LA + 0.001, self.LO)], "HK"), "旺角")
 
     def test_plaque(self):
@@ -223,6 +226,27 @@ class Pick(unittest.TestCase):
         far = {**trail, "geometry": [{"lat": self.LA + 0.0025, "lon": self.LO}, {"lat": self.LA + 0.004, "lon": self.LO}]}
         self.assertEqual(self.pick([SEP, far], "TW"), "")                    # 離步道 280 公尺：不算
         self.assertEqual(self.pick([SEP, {**trail, "tags": {"highway": "footway", "name": "信義路人行道"}}], "TW"), "")   # 名字不是步道的不算
+
+    def test_far_area(self):
+        """沒站在裡面的大範圍：量到真正的邊（geometry）。以前一律當 280 公尺，大景點就在旁邊也輸給 60 公尺外的小景點"""
+        ring = [{"lat": self.LA + 0.0002, "lon": self.LO - 0.005}, {"lat": self.LA + 0.0002, "lon": self.LO + 0.005},
+                {"lat": self.LA + 0.009, "lon": self.LO + 0.005}, {"lat": self.LA + 0.009, "lon": self.LO - 0.005}, {"lat": self.LA + 0.0002, "lon": self.LO - 0.005}]
+        zoo = {"type": "way", "tags": {"tourism": "zoo", "name": "某動物園", "wikidata": "Q9"}, "geometry": ring}   # 邊在 22 公尺外
+        small = node({"tourism": "attraction", "name": "某小景點", "wikidata": "Q5"}, self.LA - 0.00055, self.LO)    # 61 公尺
+        self.assertEqual(self.pick([SEP, small, zoo], "TW"), "某動物園")
+        far = {**zoo, "geometry": [{**g, "lat": g["lat"] + 0.0024} for g in ring]}                                 # 邊在 289 公尺外
+        self.assertEqual(self.pick([SEP, small, far], "TW"), "某小景點")
+        big = way({"tourism": "attraction", "name": "某大景點", "wikidata": "Q8"}, self.LA + 0.006, self.LO, 0.0035, "relation")   # 關係沒有線、範圍大：照中心 670 公尺，不算
+        self.assertEqual(self.pick([SEP, big], "TW"), "")
+
+    def test_dense_city(self):
+        """大城市（300 公尺內景點很多）只看 150 公尺內；鄉下、觀光區照樣看到 300 公尺"""
+        spot = node({"tourism": "attraction", "name": "某景點", "wikidata": "Q7"}, self.LA + 0.0018, self.LO)   # 200 公尺
+        self.assertEqual(self.pick([SEP, spot], "TW"), "某景點")
+        crowd = [node({"amenity": "place_of_worship", "name": f"小廟{i}"}, self.LA - 0.0024, self.LO + i * 0.0001) for i in range(9)]
+        self.assertEqual(self.pick([SEP, spot] + crowd, "TW"), "")
+        close = node({"tourism": "attraction", "name": "近的景點", "wikidata": "Q6"}, self.LA + 0.0009, self.LO)   # 100 公尺
+        self.assertEqual(self.pick([SEP, spot, close] + crowd, "TW"), "近的景點")
 
     def test_zh_name(self):
         els = [way({"historic": "castle", "name": "경복궁", "name:zh": "景福宫", "name:zh-Hant": "景福宮"}, 37.5796, 126.977, 0.003), SEP]
@@ -273,6 +297,19 @@ class Place(unittest.TestCase):
         S.alb_poi_near = lambda la, lo, cc="": "王城"
         p = S.alb_place(14.5896, 120.9747, wait=True)
         self.assertEqual((p["n"], p["a"], p["c"]), ("王城", "馬尼拉大都會・王城", "馬尼拉"))
+
+    def test_far_airport(self):
+        """地名伺服器沒回應時：最近的機場城市要在 30 公里內才用，太遠不亂寫"""
+        S.alb_geo_ask = lambda la, lo, z: None
+        keep = S.alb_ap_rows
+        try:
+            S.alb_ap_rows = lambda: [(25.0, 121.5, "某城", "TW")]
+            self.assertIsNotNone(S.alb_place(25.1, 121.5, wait=True))          # 11 公里
+            S.ALB_PL["d"], S.ALB_WXF = {}, {}
+            self.assertIsNone(S.alb_place(25.6, 121.5, wait=True))             # 67 公里
+            self.assertEqual(S.alb_near_city(25.6, 121.5)["c"], "某城")        # 城市分組那邊照舊（同一國、只有區的時候）
+        finally:
+            S.alb_ap_rows = keep
 
     def test_fail_retry(self):
         S.alb_poi_near = lambda la, lo, cc="": None
