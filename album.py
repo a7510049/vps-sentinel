@@ -3494,7 +3494,7 @@ def alb_city_rank():
     return rank
 
 
-ALB_PLV = 10                                  # 地名格式版本：8 起每個點都查站在哪個景點裡、300 公尺內的景點，亞洲地址由大到小；9 機場寫整個機場、越南不用喃字的坊社、台灣不用里村當標題；10 內建機場範圍（data/aerodromes.tsv）
+ALB_PLV = 11                                  # 地名格式版本：8 起每個點都查站在哪個景點裡、300 公尺內的景點，亞洲地址由大到小；9 機場寫整個機場、越南不用喃字的坊社、台灣不用里村當標題；10 內建機場範圍（data/aerodromes.tsv）；11 維基數據沒回應時一小時後再問（舊的被擋過的景點重查）
 _ALB_S2T_PAIRS = (
     '区區县縣广廣东東门門龙龍汉漢湾灣庆慶阳陽宁寧苏蘇无無锡錫连連乌烏鲁魯齐齊尔爾滨濱长長兰蘭银銀贵貴厦廈闽閩头頭余餘鸡雞济濟郑鄭开開岛島烟煙潍濰临臨扬揚镇鎮绍紹兴興温溫华華义義丽麗黄黃冈岡荆荊张張凤鳳贺賀钦欽琼瓊亚亞萨薩内內辽遼绥綏郸鄲庄莊沧滄云雲丰豐历歷乡鄉号號园園场場馆館楼樓桥橋庙廟宫宮观觀车車机機厅廳厂廠铺鋪业業体體学學医醫处處关關际際国國环環贸貿万萬达達荟薈汇匯滩灘闸閘宝寶静靜闵閔杨楊贤賢浔潯吴吳盘盤栖棲邺鄴罗羅岗崗盐鹽坝壩从從萝蘿顺順禅禪鹤鶴庐廬岭嶺坛壇纪紀层層阁閣湿濕风風点點级級线線铁鐵轨軌运運动動栋棟单單邮郵电電视視农農渔漁码碼仓倉储儲疗療养養卫衛艺藝术術剧劇戏戲书書图圖档檔饭飯宾賓证證险險网網络絡讯訊软軟产產经經试試验驗们們个個这這进進过過还還时時间間乐樂浑渾邓鄧谭譚陆陸陈陳刘劉孙孫赵趙许許韩韓冯馮郓鄆枣棗滦灤岚嵐兖兗泸瀘绵綿凉涼毕畢铜銅钟鐘随隨荡蕩娄婁怀懷浏瀏帅帥钢鋼铝鋁'
     '旧舊圣聖奥奧莱萊麦麥卢盧库庫顿頓爱愛飞飛马馬维維诺諾伦倫矶磯约約峡峽泽澤纽紐'
@@ -3748,24 +3748,31 @@ def alb_geo_ask(lat, lon, zoom):
 
 
 def alb_wikidata_zh(qid, cc=""):
-    """透過免費 Wikidata API 依 zh-tw → zh-hant → zh-hk → zh 優先順序取繁體中文地名"""
+    """透過免費 Wikidata API 依 zh-tw → zh-hant → zh-hk → zh 優先順序取繁體中文地名。
+    沒有中文名回 ""；維基數據沒回應（太多人問會回「太頻繁」）回 None，讓地名一小時後再問，不要把「沒中文名」記成答案
+    （胡志明的戰爭遺跡博物館：一次放很多照片時被擋，整天只剩「胡志明」）。問到的記在地名檔，同一個景點不重問"""
     if not qid or not re.fullmatch(r"Q\d{1,12}", str(qid)):
         return ""
     if os.environ.get("SENTINEL_ALB_GEO"):          # 測試環境有自訂 geo 時不連外網
         return ""
+    d = alb_places()
+    if isinstance(d.get("q" + qid), str):            # 記的是原文，每個地區照自己的寫法轉
+        return alb_zh(d["q" + qid], cc)[:40]
+    if time.time() - ALB_WXF.get("wd", 0) < 60:     # 剛被擋過：一分鐘內不再問
+        return None
     q = urllib.parse.urlencode({"action": "wbgetentities", "ids": qid, "props": "labels", "languages": "zh-tw|zh-hant|zh-hk|zh|zh-cn", "format": "json"})
     try:
         req = urllib.request.Request("https://www.wikidata.org/w/api.php?" + q, headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
         with urllib.request.urlopen(req, timeout=6) as r:  # noqa: S310
             j = json.loads(r.read(256 << 10))
-        lbs = ((j.get("entities") or {}).get(qid) or {}).get("labels") or {}
-        for lang in ("zh-tw", "zh-hant", "zh-hk", "zh", "zh-cn"):
-            v = str((lbs.get(lang) or {}).get("value") or "").strip()
-            if v and ALB_HAS_ZH.search(v):
-                return alb_zh(v, cc)[:40]
     except Exception:  # noqa: BLE001
-        pass
-    return ""
+        ALB_WXF["wd"] = time.time()
+        return None
+    lbs = ((j.get("entities") or {}).get(qid) or {}).get("labels") or {} if isinstance(j, dict) else {}
+    v = next((str((lbs.get(lang) or {}).get("value") or "").strip() for lang in ("zh-tw", "zh-hant", "zh-hk", "zh", "zh-cn")
+              if ALB_HAS_ZH.search(str((lbs.get(lang) or {}).get("value") or ""))), "")
+    d["q" + qid] = v[:60]
+    return alb_zh(v, cc)[:40]
 
 
 def alb_bdc_zh(lat, lon, cc=""):
@@ -3924,6 +3931,8 @@ def alb_poi_pick(els, lat, lon, cc=""):
         if qid and asked < 3:
             asked += 1
             z = alb_wikidata_zh(qid, cc)
+            if z is None:                           # 維基數據沒回應：這個景點可能就是答案，先別挑後面的（一小時後再問）
+                return None
             if z and not ALB_KANA.search(z):
                 return ALB_POI_ALIAS.get(z, z)
         if ALB_KANA.search(nm):                     # 日文假名（「東京タワー」）：中文名問不到才用，先看下一個
