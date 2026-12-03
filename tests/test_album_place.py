@@ -30,7 +30,7 @@ PARIS = {"category": "highway", "type": "elevator", "name": "", "address": {"roa
 
 class Address(unittest.TestCase):
     def test_asia_big_to_small(self):
-        self.assertEqual(S.alb_place_fmt(TPE101, "台北101")["a"], "臺北市信義區信義路五段")
+        self.assertEqual(S.alb_place_fmt(TPE101, "台北101")["a"], "台北市信義區信義路五段")
         self.assertEqual(S.alb_place_fmt(SUNMOON, "向山遊客中心")["a"], "南投縣魚池鄉水社村中山路")
         self.assertEqual(S.alb_place_fmt(KIYOMIZU, "清水寺")["a"], "京都府京都市東山區清水一丁目")      # 日本不寫路名
         self.assertEqual(S.alb_place_fmt(BUND, "外灘")["a"], "上海市浦東新區陸家嘴街道東岸綠道")      # 「陸家嘴」已經在「陸家嘴街道」裡
@@ -62,7 +62,7 @@ class Address(unittest.TestCase):
 
     def test_japan(self):
         """日本：簡體、日本新字體都換成台灣用字；東京 23 區的地址資料沒有「東京都」，照都道府縣代碼補上（2026-12-03 實際抓的資料）"""
-        self.assertEqual(S.alb_place_fmt(ASAKUSA, "淺草寺")["a"], "東京都臺東區淺草")
+        self.assertEqual(S.alb_place_fmt(ASAKUSA, "淺草寺")["a"], "東京都台東區淺草")
         self.assertEqual(S.alb_place_fmt(KOBE)["a"], "兵庫縣神戶市中央區")
         yoko = {"quarter": "港町", "neighbourhood": "港町一丁目", "suburb": "中区", "city": "横滨市", "province": "神奈川縣", "region": "北海道地方", "country_code": "jp"}
         self.assertEqual(S.alb_place_fmt({"address": yoko})["a"], "神奈川縣橫濱市中區港町一丁目")   # 不寫「港町港町一丁目」、不寫「…地方」
@@ -77,9 +77,25 @@ class Address(unittest.TestCase):
         self.assertEqual(S.alb_city_name({"address": {"city": "世宗特別自治市"}}), "世宗")
         self.assertEqual(S.alb_city_name(KIYOMIZU), "京都")
 
+    def test_tai(self):
+        """「臺」一律寫「台」（台灣習慣；2026-12-03 使用者要求）：台北、台東區、海雲台"""
+        self.assertEqual(S.alb_place_fmt(BUSAN)["a"], "釜山廣域市海雲台區佑1洞")
+        p = S.alb_place_fmt(TPE101)
+        self.assertNotIn("臺", p["n"] + p["a"] + p["c"])
+
+    def test_trail(self):
+        """登山步道：地圖資料把它當成一條路（「象山永春崗步道」），以前只寫「信義區」"""
+        xs = {"category": "tourism", "type": "viewpoint", "name": "", "address": {"road": "象山永春崗步道", "suburb": "信義區", "city": "臺北市", "country": "臺灣", "country_code": "tw"}}
+        p = S.alb_place_fmt(xs)
+        self.assertEqual((p["n"], p["a"]), ("象山永春崗步道", "台北市信義區象山永春崗步道"))
+        fw = {"category": "highway", "type": "footway", "name": "象山親山步道", "address": {"road": "象山親山步道", "suburb": "信義區", "city": "臺北市", "country_code": "tw"}}
+        self.assertEqual(S.alb_place_fmt(fw)["n"], "象山親山步道")
+        road = {"category": "highway", "type": "primary", "name": "信義路五段", "address": {"road": "信義路五段", "suburb": "信義區", "city": "臺北市", "country_code": "tw"}}
+        self.assertEqual(S.alb_place_fmt(road)["n"], "信義區")              # 一般的路不算
+
     def test_no_spot(self):
         p = S.alb_place_fmt(TPE101)                   # 沒有景點：標題是區，地址還是完整的
-        self.assertEqual((p["n"], p["a"], p["c"]), ("信義區", "臺北市信義區信義路五段", "臺北市"))
+        self.assertEqual((p["n"], p["a"], p["c"]), ("信義區", "台北市信義區信義路五段", "台北市"))
 
     def test_hotel_not_spot(self):
         self.assertEqual(S.alb_place_fmt(MYEONG)["n"], "明洞")        # 飯店、小店不當地點名稱
@@ -196,6 +212,18 @@ class Pick(unittest.TestCase):
         finally:
             S.alb_wikidata_zh = keep
 
+    def test_trail_pick(self):
+        """走在步道上寫步道；站在山頂寫山（步道是一條線：量到線上最近的點）"""
+        trail = {"type": "way", "tags": {"highway": "path", "name": "某某古道"},
+                 "geometry": [{"lat": self.LA - 0.003, "lon": self.LO + 0.0002}, {"lat": self.LA, "lon": self.LO + 0.0002}, {"lat": self.LA + 0.003, "lon": self.LO + 0.0002}]}
+        peak = node({"natural": "peak", "name": "某某山"}, self.LA + 0.0014, self.LO)
+        self.assertEqual(self.pick([SEP, peak, trail], "TW"), "某某古道")
+        peak["lat"] = self.LA + 0.00005
+        self.assertEqual(self.pick([SEP, peak, trail], "TW"), "某某山")
+        far = {**trail, "geometry": [{"lat": self.LA + 0.0025, "lon": self.LO}, {"lat": self.LA + 0.004, "lon": self.LO}]}
+        self.assertEqual(self.pick([SEP, far], "TW"), "")                    # 離步道 280 公尺：不算
+        self.assertEqual(self.pick([SEP, {**trail, "tags": {"highway": "footway", "name": "信義路人行道"}}], "TW"), "")   # 名字不是步道的不算
+
     def test_zh_name(self):
         els = [way({"historic": "castle", "name": "경복궁", "name:zh": "景福宫", "name:zh-Hant": "景福宮"}, 37.5796, 126.977, 0.003), SEP]
         self.assertEqual(S.alb_poi_pick(els, 37.5796, 126.977, "KR"), "景福宮")
@@ -223,7 +251,7 @@ class Place(unittest.TestCase):
     def test_spot(self):
         S.alb_poi_near = lambda la, lo, cc="": "台北101"
         p = S.alb_place(25.0336, 121.5648, wait=True)
-        self.assertEqual((p["n"], p["a"]), ("台北101", "臺北市信義區信義路五段"))
+        self.assertEqual((p["n"], p["a"]), ("台北101", "台北市信義區信義路五段"))
         self.assertNotIn("tmp", p)
 
     def test_city_in_address(self):

@@ -3226,9 +3226,9 @@ def alb_zh(s, cc):
         return s
     ch, safe, ph, mx = alb_s2t()
     if cc == "JP":
-        return s.translate(_ALB_JP2T)
+        return s.translate(_ALB_JP2T).replace("臺", "台")
     if cc in ALB_ZH_SAFE:
-        return s.translate(safe)
+        return s.translate(safe).replace("臺", "台")
     out, i, n = [], 0, len(s)
     while i < n:
         for k in range(min(mx, n - i), 1, -1):
@@ -3240,7 +3240,7 @@ def alb_zh(s, cc):
         else:
             out.append(s[i].translate(ch))
             i += 1
-    return "".join(out)
+    return "".join(out).replace("臺", "台")          # 台灣習慣寫「台」（台北、台東區、海雲台；2026-12-03 使用者要求）
 
 
 def alb_place_zh(res):
@@ -3318,6 +3318,8 @@ ALB_POI_TYPES = {                             # Nominatim 回來的最近那一�
     "man_made": {"lighthouse", "pier", "tower", "bridge", "observatory"},
     "place": {"square", "island", "islet"},
 }
+ALB_TRAIL = re.compile(r"步道|歩道|古道|登山道|郊遊徑|家樂徑|教育徑|遠足徑|麥理浩徑|衞奕信徑|衛奕信徑|港島徑|鳳凰徑|[Tt]rail")   # 登山步道（地圖資料裡是一條路）
+ALB_TRAIL_HW = ("path", "footway", "track", "steps", "bridleway")
 ALB_ASIA = ("TW", "HK", "MO", "CN", "JP", "KR")  # 地址由大到小、不加分隔（「京都府京都市東山区清水一丁目」）
 ALB_ASIA_X = ("TH", "VN", "SG", "MY", "ID", "PH", "KH", "LA", "MM", "BN", "TL", "IN", "NP", "LK", "MV", "BD", "BT", "MN")   # 亞洲其他地方：也由大到小，但用「・」隔開（音譯的地名連在一起不好讀）
 ALB_ZH_ONLY = ALB_ASIA + ALB_ASIA_X           # 這些地方每一層只用有中文的（泰文、越南文、高棉文、英文不混進來）
@@ -3373,6 +3375,9 @@ def alb_place_fmt(j, poi="", cn=""):
     spot = poi or (alb_adv(j.get("name"), cc) if ok_spot else "")
     if spot and not poi and cc in ALB_ZH_ONLY and not ALB_CJK.search(spot):   # 吳哥窟裡高棉文的「សាលនៃអេកូ」不當標題
         spot = ""
+    if not spot:                                    # 走在登山步道上：步道的名字（地圖資料把步道當成路）
+        nm, road = alb_adv(j.get("name"), cc), alb_adv(ad.get("road"), cc)
+        spot = nm if cat == "highway" and typ in ALB_TRAIL_HW and ALB_TRAIL.search(nm) else road if ALB_TRAIL.search(road) else ""
     top = spot or area or city or state or country
     if cc != cc0:                                   # 香港、澳門不寫國家那一層
         top = top if top != country else (state or top)
@@ -3473,6 +3478,8 @@ _ALB_LM = (                                   # 景點種類 → (站在裡面�
 
 
 def alb_poi_kind(tg):
+    if tg.get("highway") in ALB_TRAIL_HW:
+        return (2, 1.5) if ALB_TRAIL.search(str(tg.get("name") or "")) else None
     bad = str(tg.get("tourism") or "") in ("hotel", "hostel", "guest_house", "motel", "apartment", "information", "artwork")
     for k, rx, rank, w, wd in _ALB_LM:
         v = str(tg.get(k) or "")
@@ -3485,6 +3492,22 @@ def alb_poi_name(tg, cc):
     ks = ("name:zh-TW", "name:zh-Hant", "name:zh-HK", "name") if cc == "JP" else ("name:zh-TW", "name:zh-Hant", "name:zh-HK", "name:zh", "name:zh-Hans", "name")
     nm = next((str(tg[k]).strip() for k in ks if str(tg.get(k) or "").strip()), "")
     return alb_adv(nm, cc)[:40]
+
+
+def alb_line_dist(geom, lat, lon):
+    """點到一條線（[{lat, lon}, …]）最近的距離（公尺）"""
+    c = math.cos(math.radians(lat))
+    try:
+        ps = [((float(g["lon"]) - lon) * c * 111195, (float(g["lat"]) - lat) * 111195) for g in geom]
+    except (KeyError, TypeError, ValueError):
+        return None
+    best = None
+    for (x1, y1), (x2, y2) in zip(ps, ps[1:] or ps):
+        dx, dy = x2 - x1, y2 - y1
+        k = max(0.0, min(1.0, -(x1 * dx + y1 * dy) / (dx * dx + dy * dy))) if dx or dy else 0.0
+        d = math.hypot(x1 + k * dx, y1 + k * dy)
+        best = d if best is None or d < best else best
+    return best
 
 
 def alb_poi_pick(els, lat, lon, cc=""):
@@ -3510,6 +3533,11 @@ def alb_poi_pick(els, lat, lon, cc=""):
             inside.append((rank if size <= 3000 else 3, size, nm, tg.get("wikidata")))
             continue
         if not w:
+            continue
+        if el.get("geometry"):                      # 步道是一條線：量到線上最近的點
+            d = alb_line_dist(el["geometry"], lat, lon)
+            if d is not None and d * w <= 300:
+                near.append((d * w, nm, tg.get("wikidata")))
             continue
         try:
             pla, plo = (float(el["lat"]), float(el["lon"])) if "lat" in el else ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
@@ -3557,7 +3585,8 @@ def alb_poi_q(lat, lon):
     kinds += ('place~"^(quarter|neighbourhood)$"][wikidata',)
     return (f"[out:json][timeout:15];is_in({p})->.a;(way(pivot.a);rel(pivot.a);)->.i;"
             f"({''.join(f'nwr.i[{f}][name];' for f in ins)});out tags bb 40;make sep;out;"
-            f"nwr(around:300,{p})[name]->.n;({''.join(f'nwr.n[{f}];' for f in kinds)})->.r;node.r;out 200;(way.r;rel.r;);out tags bb 200;")
+            f"nwr(around:300,{p})[name]->.n;({''.join(f'nwr.n[{f}];' for f in kinds)})->.r;node.r;out 200;(way.r;rel.r;);out tags bb 200;"
+            f'way.n[highway~"^({"|".join(ALB_TRAIL_HW)})$"][name~"{ALB_TRAIL.pattern}"];out tags geom 20;')
 
 
 def alb_poi_near(lat, lon, cc=""):
