@@ -372,6 +372,19 @@ class Airport(unittest.TestCase):
         n = S.alb_airport_at(25.07, 121.55)
         self.assertTrue(n is None or n[0].endswith("機場"))
 
+    def test_city(self):
+        """在機場裡的照片，城市卡片寫機場服務的城市（2026-12-04 使用者回報素萬那普的照片變成「邦普里縣」一張卡片）"""
+        self.assertEqual(S.alb_airport_city(25.0777, 121.2328), "桃園")                  # 機場表寫「台灣桃園」
+        self.assertEqual(S.alb_airport_city(35.77, 140.38), "東京")                       # 成田
+        self.assertEqual(S.alb_airport_city(25.0336, 121.5648), "")
+        keep = (S.ALB_PL["d"], S.alb_geo_ask, S.sec_dump)
+        try:
+            S.ALB_PL["d"], S.ALB_WXF = {"35.770,140.380": {"n": "成田國際機場", "a": "千葉縣成田市", "c": "成田", "cc": "JP", "ap": 1, "v": S.ALB_PLV}}, {}
+            S.sec_dump = lambda *a, **k: None
+            self.assertEqual(S.alb_place(35.77, 140.38)["c"], "東京")                     # 舊記錄讀出來就換，不用重查
+        finally:
+            S.ALB_PL["d"], S.alb_geo_ask, S.sec_dump = keep
+
     def test_place(self):
         """查地名時：在機場範圍裡就不問景點伺服器（伺服器沒回應也一樣寫得出機場）"""
         keep = (S.ALB_PL["d"], S.alb_geo_ask, S.alb_poi_near, S.sec_dump)
@@ -402,6 +415,8 @@ class Airport(unittest.TestCase):
             self.assertTrue(n and want in n[0], (la, lo, n))
         for la, lo in [(25.0600, 121.5640), (25.0336, 121.5648), (10.7725, 106.6980), (13.7437, 100.4888)]:
             self.assertIsNone(S.alb_airport_at(la, lo), (la, lo))
+        self.assertEqual(S.alb_airport_city(13.6900, 100.7501), "曼谷")                  # 素萬那普在邦普里縣
+        self.assertEqual(S.alb_airport_city(10.8130, 106.6630), "胡志明")
 
 class CityName(unittest.TestCase):
     def test_same_spelling(self):
