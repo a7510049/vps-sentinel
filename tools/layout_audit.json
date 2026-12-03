@@ -14,18 +14,18 @@
     {"name": "android-1180", "engine": "chromium", "width": 1180, "height": 820, "touch": true, "mode": "android", "prefs": {}}
   ],
   "routes": [
-    {"name": "home", "steps": [], "ready": ".hhd",
+    {"name": "home", "steps": ["[data-tab='tools']"], "ready": ".pinbody",
       "groups": [
       {"name": "工具列", "rows": ".slist .crow.svr", "columns": {"圖示": ":scope>.svi", "名字": ".ct1>b", "說明": ".ct2", "箭頭": ":scope>:is(.chev,.ext)"},
         "align_edges": {"箭頭": "right"}, "equal_size": ["圖示", "箭頭"]},
       {"name": "常用工具", "rows": ".qgrid .qk", "columns": {"圖示": ".svi", "名字": ".qkn"}, "equal_size": ["圖示"]},
       {"name": "分頁列", "rows": ".tabbar .tbi, .sbar .sbl .sbi", "columns": {"圖示": "svg"}, "equal_size": ["圖示"], "min_target": {"role": "圖示", "px": 20}}
     ]},
-    {"name": "list", "steps": ["[data-tab='list']"], "steps_wide": [], "ready": ".clist", "ready_wide": ".desk-hosts .hrw", "groups": [
-      {"name": "主機列", "rows": ".lscroll>.clist .crow.hrw, .desk-hosts .crow.hrw", "columns": {"頭像": ":scope>.cav", "名字": ".ct1>b", "網速": ".ct1>.cmt", "三條": ".mbs", "數字小圓": ".ct2>.cbg"},
+    {"name": "list", "steps": [], "ready": ".hcl .hrw", "groups": [
+      {"name": "主機列", "rows": ".scr:not(.gone) .hcl>.hbx>.crow.hrw", "columns": {"頭像": ":scope>.cav", "名字": ".ct1>b", "網速": ".ct1>.cmt", "三條": ".mbs", "數字小圓": ".ct2>.cbg"},
         "align_edges": {"網速": "right", "數字小圓": "right"}, "equal_size": ["頭像", "三條"], "optional": ["數字小圓"]}
     ]},
-    {"name": "log", "steps": ["[data-tab='all']"], "steps_wide": [".desk-overview [data-logall='']"], "ready": ".tl", "groups": []},
+    {"name": "log", "steps": ["[data-tab='all']"], "ready": ".tl", "groups": []},
     {"name": "set", "steps": ["[data-tab='set']"], "ready": "[data-go='set:look']", "groups": [
       {"name": "設定分類", "rows": "[data-key='g-cat']>.li", "columns": {"圖示": ":scope>.ico", "名字": ".lab"}, "equal_size": ["圖示"]}
     ]},
@@ -33,14 +33,14 @@
       {"name": "帳號與安全", "rows": "[data-key='g-sec']>.li", "columns": {"圖示": ":scope>.ico", "名字": ".lab", "右邊": ":scope>.stb"}, "align_edges": {"右邊": "right"}, "equal_size": ["圖示"], "optional": ["右邊"]}
     ]},
     {"name": "set-look", "steps": ["[data-tab='set']", "[data-go='set:look']"], "ready": "[data-pref='theme']", "groups": []},
-    {"name": "host", "steps": ["[data-tab='list']", ".hrw"], "steps_wide": [".desk-hosts [data-go='h:@self']"], "ready": ".tiles", "groups": [
-      {"name": "四格數字", "rows": ".scr:not(.gone) .tiles>.tile", "columns": {"標題": ".th", "數字": ".tv", "小字": ".ts"}, "align_edges": {"小字": "bottom"}},
-      {"name": "四格數字的條", "rows": ".scr:not(.gone) .tiles>.tile:not([data-key='t:load'])", "columns": {"條": ".wv"}, "equal_size": ["條"]}
+    {"name": "host", "steps": ["?.hcl>.hbx:first-child:not(.open) .hrw"], "ready": ".hcl>.hbx:first-child .tiles", "groups": [
+      {"name": "四格數字", "rows": ".scr:not(.gone) .hcl>.hbx:first-child .tiles>.tile", "columns": {"標題": ".th", "數字": ".tv", "小字": ".ts"}, "align_edges": {"小字": "bottom"}},
+      {"name": "四格數字的條", "rows": ".scr:not(.gone) .hcl>.hbx:first-child .tiles>.tile:not([data-key='t:load'])", "columns": {"條": ".wv"}, "equal_size": ["條"]}
     ]},
-    {"name": "info", "steps": ["[data-tab='list']", ".hrw", {"phone": ".scr:not(.gone) .tbar .tav", "desk": ".dcol .tbar [data-go^='i:']"}], "steps_wide": [".desk-hosts [data-go='h:@self']", ".dcol .tbar [data-go^='i:']"], "ready": ".prof", "groups": [
+    {"name": "info", "steps": ["?.hcl>.hbx:first-child:not(.open) .hrw", ".hcl>.hbx:first-child [data-go^='i:']"], "ready": ".prof", "groups": [
       {"name": "快捷鍵", "rows": ".scr:not(.gone) .qas>.qa", "columns": {"圖示": "svg", "字": "span"}, "align_edges": {"圖示": "center", "字": "center"}, "equal_size": ["圖示"], "min_target": {"role": "圖示", "px": 20}}
     ]},
-    {"name": "pins-edit", "steps": ["[data-pinedit]"], "ready": ".pinl", "groups": [
+    {"name": "pins-edit", "steps": ["[data-tab='tools']", "[data-pinedit]"], "ready": ".pinl", "groups": [
       {"name": "編輯常用工具", "rows": ".pinl>.pinr", "columns": {"圖示": ":scope>.svi", "名字": ".lab", "開關": ":scope>.tog"}, "align_edges": {"開關": "right"}, "equal_size": ["圖示", "開關"]}
     ]}
   ]

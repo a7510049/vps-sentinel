@@ -1,21 +1,3 @@
 /* ═════════ 哨站動態（motion.css）═════════
-   數值照 IBM Carbon 的級距與曲線（motion.js 開頭有出處）。只動 transform、透明度、筆畫長度；
-   使用量條和儀表每 5 秒更新時滑到新長度（顯示卡跑，不重排版）；新出現的元素不會重播（沒有 @starting-style，搬位置也不會重來）。
-   動畫開關關掉、系統設減少動態時，style.css 裡的全域規則會一起關掉這裡的過場。 */
-:root{
-  --gm-fast:110ms; --gm-base:150ms; --gm-mid:240ms; --gm-slow:400ms;
-  --gm-std:cubic-bezier(.2,0,.38,.9); --gm-enter:cubic-bezier(0,0,.38,.9); --gm-exit:cubic-bezier(.2,0,1,.9); --gm-xenter:cubic-bezier(0,0,.3,1);
-}
-/* 每 5 秒更新：條、儀表滑到新的長度和角度 */
-.wv>i,.mbt>i,.lgn{transition:transform var(--gm-slow) var(--gm-std)}
-.lgv{transition:stroke-dasharray var(--gm-slow) var(--gm-std)}
-/* 狀態等級換顏色（正常→注意→異常）：條的顏色慢慢換，不是一格跳過去 */
-.wv{transition:color var(--gm-mid) var(--gm-std)}
-.mbt>i{transition:transform var(--gm-slow) var(--gm-std),background-color var(--gm-mid) var(--gm-std)}
-/* 確認視窗：標題、說明、按鈕一個接一個浮上來（每個晚 30 毫秒，只動前四個） */
-.veil:not(.closing) .dialog.dlga>*{animation:gm-up var(--gm-mid) var(--gm-xenter) backwards}
-.veil:not(.closing) .dialog.dlga>:nth-child(1){animation-delay:40ms}
-.veil:not(.closing) .dialog.dlga>:nth-child(2){animation-delay:70ms}
-.veil:not(.closing) .dialog.dlga>:nth-child(3){animation-delay:100ms}
-.veil:not(.closing) .dialog.dlga>:nth-child(n+4){animation-delay:130ms}
-@keyframes gm-up{from{opacity:0;transform:translate3d(0,8px,0)}}
+   2026-12-03 使用者同意先拿掉主畫面的裝飾動畫（條和儀表滑過去、狀態換顏色、確認視窗的字依序浮上來），等新版面定案再設計。
+   新增的主畫面動態只放這個檔案和 motion.js；動畫開關關掉、系統設減少動態時，style.css 裡的全域規則會一起關掉。 */

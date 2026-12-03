@@ -9,7 +9,7 @@
         沒給網址（SENTINEL_URL）時自己在暫存資料夾開三台測試主機（跟 ui_e2e.js 同一套），量完關掉
    可選：ONLY=home,list（只量這幾頁）  PROFILES=android-360,desktop-1440  PLAYWRIGHT_BROWSERS_PATH */
 const fs = require("fs"), os = require("os"), path = require("path"), net = require("net"), {spawn} = require("child_process");
-const pw = require("playwright");
+const pw = require("playwright"), { launch } = require("./pw_launch");
 const ROOT = path.dirname(__dirname);
 const cfgPath = process.argv[2] || path.join(__dirname, "layout_audit.json");
 const out = process.argv[3] || fs.mkdtempSync(path.join(os.tmpdir(), "vs-layout-"));
@@ -81,7 +81,7 @@ function measure({groups, rails, tol}){
   try {
     for (const prof of cfg.profiles) {
       if (onlyP && !onlyP.includes(prof.name)) continue;
-      let br; try { br = await pw[prof.engine].launch(); } catch(e) { res.push({profile: prof.name, status: "blocked", issues: ["瀏覽器打不開：" + e.message.split("\n")[0]]}); continue; }
+      let br; try { br = await launch(prof.engine); } catch(e) { res.push({profile: prof.name, status: "blocked", issues: ["瀏覽器打不開：" + e.message.split("\n")[0]]}); continue; }
       for (const route of cfg.routes) {
         if (onlyR && !onlyR.includes(route.name)) continue;
         if (route.only && !route.only.some(x => prof.name.startsWith(x))) continue;
@@ -97,7 +97,11 @@ function measure({groups, rails, tol}){
           await p.goto(fx.url); await p.waitForSelector(".crow", {timeout: 20000}); await p.waitForTimeout(1200);
           if (prof.mode && !(await p.evaluate(m => document.documentElement.dataset.plat === m, prof.mode))) throw new Error(`介面沒有換成 ${prof.mode}`);
           const steps = (wide ? route.steps_wide : null) || route.steps || [];
-          for (const s of steps) { await p.locator(typeof s === "string" ? s : (mob ? s.phone : s.desk)).first().click({timeout: 6000}); await p.waitForTimeout(700); }
+          for (const s0 of steps) {   // 「?」開頭的步驟：有那個東西才點（例如主機卡已經展開就不用再點）
+            const s = typeof s0 === "string" ? s0 : (mob ? s0.phone : s0.desk), opt = s.startsWith("?"), loc = p.locator(opt ? s.slice(1) : s).first();
+            if (opt && !(await loc.count())) continue;
+            await loc.click({timeout: 6000}); await p.waitForTimeout(700);
+          }
           const ready = (wide ? route.ready_wide : null) || route.ready;
           if (ready) await p.locator(ready).first().waitFor({state: "visible", timeout: 8000});
           await p.waitForTimeout(400);

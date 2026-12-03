@@ -62,8 +62,8 @@ web/app.js         所有畫面邏輯與動畫；機場起降的 web/fly.js 用�
 web/icons.js       共用圖示系統（`ICONS`、`icon()`），首頁、相簿都用它；規則在 DESIGN.md 第 8 節
 web/pin.js         PIN 碼數字鍵盤（每次打亂）和 PIN 碼答案的算法（`pinPad`／`pinProof`／`pinMake`）；首頁塞在 app.js 前面，被監看那頁用 /pin.js
 web/nav.js         導覽（`STK` 現在在哪一頁、瀏覽紀錄、浮層）；換頁、返回一律走這裡
-web/motion.js      哨站動態（`GM`），樣式在 web/motion.css；新增的動態只放這兩個檔案
-web/motion.css     哨站動態的樣式：條、儀表每 5 秒更新時滑到新長度（transform）、確認視窗的字依序浮上來（`gm-up`）；接在 style.css 後面；沒有 `@starting-style`（搬位置會重播）
+web/motion.js      哨站動態（2026-12-03 主畫面的裝飾動畫先拿掉，現在是空的）；之後新增的主畫面動態只放這個檔案和 web/motion.css
+web/motion.css     哨站動態的樣式（現在是空的）；接在 style.css 後面；不要用 `@starting-style`（搬位置會重播）
 web/font.woff2     英數字型（Plus Jakarta Sans 拉丁字母那份，SIL OFL；主機給 /font.woff2，不用等 Google）
 web/seed-rg.woff2、seed-bd.woff2  相簿用的中文字型（LINE Seed TW，SIL OFL；主機給 /a/seed-rg.woff2）
 web/fly.css        機場起降的樣式（從 style.css 搬出來，style.css 裡的 /*@fly.css*/ 在啟動時換成這個檔案；style_check 會放回原位置一起檢查；SRC_FILES、install.sh 都有）
@@ -80,7 +80,7 @@ data/aerodromes.tsv 相簿用的機場範圍和中文名（目前只有亞洲有
 data/s2t.tsv       相簿地名的簡轉繁字表（OpenCC，Apache 2.0；album.py 的 alb_zh 讀；同上要在 SRC_FILES、install.sh）
 data/terrain.bin   台灣附近的地形高度（Mapzen Terrain Tiles，雷達畫山；同上，由 tools/terrain.py 產生）
 tools/style_check.py  檢查樣式有沒有照共用規則
-tools/run_tests.py    平行跑全部單元測試（約 45 秒；以前一個一個跑要 230 秒）：最後一行一樣寫「Ran N tests … OK」，有失敗的檔案會印出完整輸出；自動檢查也用它
+tools/run_tests.py    平行跑全部單元測試（約 45 秒；以前一個一個跑要 230 秒）：最後一行一樣寫「Ran N tests … OK」，有失敗的檔案會印出完整輸出；量速度的測試（`SOLO`）等其他跑完再單獨跑，不被旁邊的測試搶處理器；自動檢查也用它
 tools/check_motion.py 動態效果檢查（Motion Guard v2；掃描全部 css／js／html／svg，鎖定檔雜湊對不上也算失敗；用法見「動態效果規範」）
 MOTION_SPEC.md、SKILL_ROUTING.md  動態效果規範、外部動畫技能調用規則（鎖定，不能改）
 design-system/     動態效果的數值（Carbon）、核准類別、鎖定檔（不能改）
@@ -94,6 +94,7 @@ tools/place_audit.py  相簿地名稽核：用真實地名伺服器把常去的�
 tools/layout_audit.js 版面量測（開發用，要 Node＋Playwright；設定在 tools/layout_audit.json）
 tools/layout-baseline.json 版面正式基準（2026-11-28 鎖定）：各平台 `--lead`／`--svi`／`--qki`、主機資訊和主機頁最寬、layout_audit 的容差、平台、群組；tests/test_layout_baseline.py 比對，改要使用者同意
 tools/icon_guard.py   圖示快照（tools/icon-baseline.json，每個圖示一個 SHA-256）：`verify` 比對，test_webjs 也會跑；圖示改、刪、加都要使用者同意才重建
+tools/pw_launch.js    開測試用的瀏覽器（ui_e2e、layout_audit 共用）：WebKit、Firefox 沒裝或缺系統套件就用同一版 Playwright 自己裝好再開
 tools/ui_e2e.js       跨平台操作測試（開發用，要 Node＋Playwright）：Android／電腦兩種介面 × Chromium、WebKit，真的點、滑、返回、等自動更新（用法寫在檔案開頭；只連測試用的哨兵）
 tests/             基本功能測試（含 test_motion_guard、test_motion_upstream、test_motion_baseline；只用 Python 內建模組；test_project_rules 查只用內建模組、網頁呼叫的 API 後端都有）
 ```
@@ -122,7 +123,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
   - `docs/功能/主機管理.md`：主機配對、被監看、重新開機、Oracle 防回收（pair.py、sentinel.py 的 keep_／reboot_）
   - `docs/功能/下載.md`：遠端下載與影片網站下載（download.py）
   - `docs/功能/網頁畫面.md`：網頁畫面細節（圖形化、對話框、總覽、各分頁版面）（web/app.js、web/style.css）
-- 還沒設定 Telegram（`tg_off`，被監看的主機不算）：首頁主機下面（電腦在右邊欄）一行「Telegram 通知 還沒設定」（`tgHint`），點了直接設定
+- 還沒設定 Telegram（`tg_off`，被監看的主機不算）：主機分頁總覽卡下面一條「Telegram 通知還沒設定」（`tgBan`），點了直接設定
 - 城市名一律中文（`city_zh`：ipinfo 給的英文城市用 data/airports.tsv 第 8 欄換，查不到就不寫；這台在 `check_geo`、其他台在 `geo_keep`／`peer_get` 換，舊版主機也是中文）
 - 波浪條捲出畫面就停（`waveIO`＋MutationObserver，`.wv.zz`）
 - 網頁 `/` 帶 ETag（`page_tag`），沒改就回 304，瀏覽器用存的那份；Caddy 壓縮時加的 `-gzip` 會先拿掉再比
@@ -144,7 +145,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 ## 網頁的設計規則（不能破壞）
 
 - **兩種平台介面**（2026-11-29 使用者要求拿掉 iOS 介面和設定裡的切換選項）：`<html data-plat="android|desktop">`，手機和平板（iPhone、iPad、安卓）用 Android 的樣子（Telegram for Android），其他用電腦的樣子（Telegram Desktop）（`platOf`、`PLAT`；`index.html` 開頭同一套判斷，畫面出來前就套好；測試用 `sessionStorage` 的 `vs-plat` 強制指定）。平台管長相和操作，螢幕寬度（`DESK`）管幾欄，兩個分開。
-  - 四個分頁、各平台標題列、電腦版面、手機一層一層的導覽細節：`docs/功能/網頁畫面.md`「導覽與平台介面」
+  - 四個分頁（主機・工具・紀錄・設定；2026-12-03 方案一：主機在主機分頁原地展開，沒有單獨的主機頁）、各平台標題列、電腦版面、手機一層一層的導覽細節：`docs/功能/網頁畫面.md`「導覽與平台介面」
   - Telegram 的原始碼都是 GPL：只讀數值和流程自己寫，不能複製程式或圖示。
 - **完整的美術設計規範在 `DESIGN.md`**（顏色、文字、圓角、間距、陰影、圖示、控制項、動畫、深淺模式），改網頁前先看。
 - **共用設計規則**都在 `web/style.css` 開頭的 `:root`：
@@ -165,7 +166,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
   - 進度條（波浪條）平常用主題色，75% 變橘、90% 變紅；不用資料色（磁碟橘、負載綠會跟狀態色搞混）。
 - **iPhone 點擊**：點擊在 document 上委派，iPhone 點到不是按鈕的東西時收不到，所以 body 下每個區塊掛一個空的點擊監聽（app.js、album.js 最上面的 `_tapOk`），不能拿掉；往右滑退回要確定往右才畫上一層（`.scr.under`），手指按下時不能先建（`tests/test_webjs.py` 會查）。
 - JS 動畫時間用 `T.fast/T.mid/T.slow`，曲線用 `EASE/EXIT`；彈簧用 `T.spf`＋`SPRING_F`、`T.sp`＋`SPRING`。
-- **按鈕動畫**（使用者要求，規則在 `DESIGN.md` 第 9 節「按鈕動畫」；2026-11-28 使用者同意按壓縮放、彈簧拿掉，按鈕、開關、列只改顏色：`sm-feedback`，`fbMark`／`FBSEL` 統一加，不要自己寫 transition）：選到的底色是按鈕裡的 `::before` 原地淡入撐開（`style.css`「選到的底色」那一組，字色用 `--tsel` 在一半時換），不准用 JS 疊一塊再拿掉（連按「左右左右」時底色會整塊消失）；漸層不能直接切換；`slideSel` 只給 `.pane`、`.dock`。
+- **主畫面動畫先拿掉**（2026-12-03 使用者同意，等新版面定案再設計，規則在 `DESIGN.md` 第 9 節）：只留①往右滑返回跟著手指、放開後滑完 ②按下的顏色（`sm-feedback`，`fbMark`／`FBSEL` 統一加；手指按下 `.prs`，水波紋拿掉了）③選單、對話框、通知的出現和關掉；轉圈、下載來回條、更新進度視窗是進度，照舊。其他（換頁、選到的底色、展開收起、換內容、深淺模式、每 5 秒的數字和條）一律直接換。共用的小動畫（`swapHTML`、`reveal`、`txt`、`slideSel`、`enterBlock`／`leaveBlock`）只在機場起降裡還會動（`FLYA`）。要加回任何一個先問使用者。選到的底色仍是按鈕裡的 `::before`，不准用 JS 疊一塊再拿掉；漸層不能直接切換。
 - 首頁小標題 `.lbl` 旁的文字按鈕樣式只給視窗外面（`.lbl:not(.form .lbl) button`）；視窗裡 `.form .lbl` 包的按鈕不能吃到它（以前讓 Telegram 視窗的「自動尋找」、保留時間那排疊在一起）
 - **對齊**：清單、看板同一種資料每一列都要在同一條線上（規則在 `DESIGN.md` 第 5 節「對齊」，使用者要求必須遵守）。
 - **版面規範**（Sentinel Layout Review v1.0，2026-11-28 合進來；佈局契約和候選基準在 `DESIGN.md` 第 16 節）：
@@ -174,20 +175,20 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
   - 圖示系統已驗收：只能用 `web/icons.js`，顯示大小由容器（`--svi`、`--qki`…）決定，不能改線條、拉伸變形（`tools/icon_guard.py` 會查）。
   - **版面基準已鎖定**（2026-11-28 使用者驗收，值在 `tools/layout-baseline.json`，`tests/test_layout_baseline.py` 會比對）：要改得先問、改基準檔、在 DESIGN.md 第 16 節「基準變更紀錄」寫舊值、新值、原因，再跑回歸。不能自己重建快照、改基準檔、刪測試、放寬容差或刪掉 layout_audit.json 的群組來讓檢查通過，也不能把沒量到的頁面寫成通過。
 - **畫面更新**是比對差異（`data-key`／`data-keyed`／`data-x`／`data-keep`），不是整塊重畫。新增區塊要給 key，不然自動更新時會閃。判斷「有沒有變」不要拿 `innerHTML` 跟 `I()` 圖示字串比（瀏覽器存的寫法不一樣，永遠不同，會一直重播進場動畫；`stSet` 改記 `data-v`）。切換（換分頁、換主機、換時段）的動畫還在跑時，自動更新要先等（主畫面 `settle()`／`uiBusy()`，機場看板 `FLYBZ`／`flyLater`），不然舊的還在收、新的長出來會疊在一起。
-- **自動更新的動畫要省力**（每 5 秒一次，主機多時最吃電）：每 5 秒更新的數字、曲線、使用量條、儀表**直接換成新值、不播動畫**（2026-11-28 Motion Guard：以前的 `tween()`、`morphPath()`、`slidePath()`、`data-tf` 都拿掉了，不要加回來；`patch()` 對 `data-v` 直接寫字）；波浪條 `.wv` 的長短用位移（`.wf` 往左、`.wq` 往右移回來，`.wr` 同理）不用 width／clip-path；30 分鐘圖表照時間放點（每條固定 2N 個點，前 N 個是滑出左邊的舊資料）；選取底色用 WAAPI 位移／縮放，交給顯示卡跑（手機上方分頁底線滑過去；電腦左邊分頁、手機浮在下面的膠囊分頁（2026-11-29 使用者要求同樣的單選都用滑的）也一樣滑過去；其他有底色的按鈕在 `slideSel` 裡原地撐開 `.grow`，不從別的按鈕上滑過去）；網頁在背景時 `tick()` 不抓不畫。
+- **自動更新的動畫要省力**（每 5 秒一次，主機多時最吃電）：每 5 秒更新的數字、曲線、使用量條、儀表**直接換成新值、不播動畫**（2026-11-28 Motion Guard：以前的 `tween()`、`morphPath()`、`slidePath()`、`data-tf` 都拿掉了，不要加回來；`patch()` 對 `data-v` 直接寫字）；波浪條 `.wv` 的長短用位移（`.wf` 往左、`.wq` 往右移回來，`.wr` 同理）不用 width／clip-path；30 分鐘圖表照時間放點（每條固定 2N 個點，前 N 個是滑出左邊的舊資料）；選到的底色直接換（2026-12-03 拿掉滑動）；網頁在背景時 `tick()` 不抓不畫。
 
 ## 動態效果規範（Motion Guard v2，2026-11-28 使用者同意放寬）
 
 做法：**既有動畫可以修、可以刪；新功能的動畫可以自己選合適的，但總筆數不能比基準多。** 規範原文在 `MOTION_SPEC.md`、`SKILL_ROUTING.md`、`design-system/motion.policy.json`，改動畫、轉場、閃爍、掉幀、手勢前先看 `.claude/skills/sentinel-motion/SKILL.md`。
 
-- **一定要守的三條**：①每 5 秒更新的即時資料（數字、曲線、條、儀表）直接換、不播動畫（只准條、儀表的位移／筆畫／顏色過場，哨站動態那三件輕的事除外；`tools/ui_e2e.js` R04）；②不能靠動畫結束才顯示、解鎖或關閉，被取消也要繼續（R05）；③不加動畫套件（GSAP、Motion 等）。
+- **一定要守的三條**：①每 5 秒更新的即時資料（數字、曲線、條、儀表）直接換、不播動畫（`tools/ui_e2e.js` R04）；②不能靠動畫結束才顯示、解鎖或關閉，被取消也要繼續（R05）；③不加動畫套件（GSAP、Motion 等）。
 - **筆數基準**：`tests/test_motion_baseline.py` 比對 `tools/motion-baseline.json`（不算例外）：筆數比基準多就失敗；變少了用 `--lower` 調低；基準只准往下調，往上要使用者同意。檢查器掃不到 `.py`，這個測試補掃後端字串裡的 css 動畫。
 - **例外**（`motion.policy.json`，每條要寫明檔案、規則、原因、核准者）：E1 機場起降、E2 相簿、E3 哨站動態（`web/motion.js`、`web/motion.css`）、E4 `style.css`、E5 `app.js`、E6 `nav.js`。新增例外要使用者同意。CI 的 `check_motion.py` 因此通過，真正擋新增的是筆數基準。
 - **技能**：外部只裝兩個，`review-animations`（日常改畫面後審查這次動到的）、`animation-performance`（卡頓、掉幀要用 DevTools 錄效能）；手勢、捲動問題用 `cross-platform-debug`；全站盤點直接讀 `docs/動態效果遷移清單.md`。沒裝的不能說已裝；技能只給判斷方法，數值只看 `design-system/motion.tokens.css`，跟本檔寫明的使用者決定衝突時以本檔為準並告訴使用者。
 - **保護檔案**（要改先問使用者）：`MOTION_SPEC.md`、`SKILL_ROUTING.md`、`design-system/`、`tools/check_motion.py`、`tests/test_motion_guard.py`、`sentinel-motion` 技能、`.claude/skills/UPSTREAM*`、`.github/CODEOWNERS`；`.github/CODEOWNERS` 要在 GitHub 的分支規則打開「需要擁有者審查」才真的擋得住（要擁有者自己設）。
 - 本檔「使用者明確要求過的事」和各段寫著「使用者要求」的動畫是擁有者核准的既有功能：不自己刪、不擴充，要動先問。
 - 動畫範圍是畫面上的 UI 動畫；數字更新、輪詢、業務計時器不是動畫。
-- **哨站動態**（使用者要求，`web/motion.js`、`web/motion.css`）：一塊一塊依序浮上來、數字滾到新值、條和儀表滑過去、狀態變化那一列亮一下、圖示線條畫出來；新增的動態一律放這兩個檔案，不放進 `style.css`／`app.js`（`app.js` 只多呼叫 `GM.…`）；每 5 秒的自動更新只多三件輕的事（數字 0.4 秒滾動、條儀表 0.4 秒滑動、變化那一列亮 0.7 秒），不准加淡入淡出（安卓上會閃）；這兩個檔案的筆數不能變多。
+- **哨站動態**（`web/motion.js`、`web/motion.css`）：2026-12-03 使用者同意先全部拿掉（以前的依序浮上來、數字滾動、條和儀表滑過去、狀態那一列亮一下、圖示畫線），等新版面定案再設計；之後新增的主畫面動態一律放這兩個檔案，不放進 `style.css`／`app.js`，每 5 秒的自動更新不准加淡入淡出（安卓上會閃）。
 - 首頁大標題「哨站」跟著捲動縮進標題列沒做：要靠改高度，會碰版面基準。
 
 ## 使用者明確要求過的事（不要改回去）
@@ -225,7 +226,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 - 在本機跑起來看畫面：`SENTINEL_CONF=/某處/test.conf python3 sentinel.py`（設定檔至少要有 `PORT=`、`TOKEN=`、`NAME=`、`DATA_DIR=`，指到測試用資料夾；可用 `SENTINEL_TG_API` 假的 Telegram 伺服器、`SENTINEL_IF_INET6` 假的 IPv6 資料）。
 - 電腦（1440 寬）和手機（375 寬）各截圖看一次，主控台沒有錯誤；改到版面、導覽、對話框時兩個平台（Android、電腦）都要看。
 - 動到版面、間距、清單列：`node tools/layout_audit.js`（全部要「對齊」，報告和截圖要自己看過）、`python3 tools/icon_guard.py verify`（要「沒有變動」）。
-- 動到導覽、返回、對話框、選單：`node tools/ui_e2e.js`（自己開測試主機；Chromium＋WebKit，Firefox 用 `ENGINES=firefox`；WebKit、Firefox 另外裝時設 `PLAYWRIGHT_BROWSERS_PATH`；WebKit 不等於 iPhone Safari、Chromium 手機模擬不等於安卓實機）。
+- 動到導覽、返回、對話框、選單：`node tools/ui_e2e.js`（自己開測試主機；Chromium＋WebKit，Firefox 用 `ENGINES=firefox`；沒裝的瀏覽器會自己裝好（`tools/pw_launch.js`，不要就設 `PW_AUTO_INSTALL=0`）；WebKit 不等於 iPhone Safari、Chromium 手機模擬不等於安卓實機）。
 - 碰到網頁更新邏輯：確認自動更新兩次後畫面沒有東西跳動或閃爍。
 
 **第 3 級：收工、提交前**（改動大、跨多處、或使用者要求全面測試）

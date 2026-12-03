@@ -77,7 +77,7 @@ const UAS = navigator.userAgent, MOBDEV = /iPhone|iPad|iPod|Android/.test(UAS) |
 const platOf = () => { let f = ""; try { f = sessionStorage.getItem("vs-plat") || ""; } catch(e) {} return f === "android" || f === "desktop" ? f : MOBDEV ? "android" : "desktop"; };
 let PLAT = platOf();
 const SIDE = () => PLAT === "desktop" && DESK.matches;   // 電腦介面、夠寬：左邊是側欄（其他時候下面是分頁列）            // iOS、Android：下面有分頁列（主機、紀錄、設定）；電腦：左上選單
-const ROOTS = ["home", "list", "all", "set"];     // 四個分頁：首頁、主機、紀錄、設定
+const ROOTS = ["home", "tools", "all", "set"];    // 四個分頁：主機、工具、紀錄、設定（2026-12-03 方案一：首頁和主機合成一個分頁）
 function applyPrefs(){
   const h = document.documentElement, dark = PREF.theme === "dark" || (PREF.theme === "auto" && DARKQ.matches);
   PLAT = platOf(); h.dataset.plat = PLAT;
@@ -183,7 +183,6 @@ const linkSt = x => x.up === false ? x.err || "連不上" : x.up ? `${x.ms} 毫�
 const linkSig = x => { const n = x.up === false ? 1 : x.up ? (x.ms < 200 ? 3 : x.ms < 600 ? 2 : 1) : 0, c = x.up === false ? "bad" : x.up ? "ok" : "";
   return `<span class="sig ${c}" title="${x.up === false ? "打不開" : x.up ? "正常" : ""}">${[0, 1, 2].map(i => `<i${i < n ? ' class="on"' : ""}></i>`).join("")}</span>`; };
 /* 主機名稱旁的「⋯」：編輯、重新開機、移除（雲端硬碟、下載、連結都在「工具」） */
-const moreBtn = s => (s.online || s.node) ? `<button class="iconbtn" title="更多" data-more="${esc(keyOf(s))}">${I("more")}</button>` : "";
 /* 處理器、記憶體、主要磁碟的百分比下面的大數字已經有了，提示只寫發生什麼事 */
 function noDup(s, p){
   const d0 = disk0(s);
@@ -423,12 +422,6 @@ function chart(id, series, o={}){
 }
 let RANGE = ["30m","24h","7d"].includes(store("vps-range")) ? store("vps-range") : "30m";
 const HCACHE = {}, SHOWN = {};
-let RGDRAW = 0;                                   // 剛切換時間範圍：新的圖都到了就從左邊畫一次（還在讀取時不畫舊的；超過 8 秒放棄）
-function rgDraw(){
-  if (Date.now() - RGDRAW > 8000) { RGDRAW = 0; return; }
-  if (RANGE !== "30m" && Object.values(HCACHE).some(c => c.loading)) return;
-  RGDRAW = 0; GM.draw($("#app"));
-}
 function rangeSeg(){
   return `<span class="rng" data-slide style="--k:${["30m","24h","7d"].indexOf(RANGE)}">${[["30m","30分"],["24h","24時"],["7d","7天"]].map(([v,l])=>`<button class="${RANGE===v?"on":""}" data-range="${v}">${l}</button>`).join("")}</span>`;
 }
@@ -703,7 +696,6 @@ let NAVSWT = 0;
 navBoot();
 /* 推進一層時底下那層往左退多少、多暗（iOS NavigationTransitionCoordinator 退 30%、不變暗；telegram-tt 退 20%、.9；Android 往右滑返回時底下不動） */
 const UNDX = () => PLAT === "android" ? 0 : 20, UNDO = () => PLAT === "desktop" ? .9 : 1;
-/* 換畫面：Telegram 的疊層（推進：新的從右邊整頁滑進來、舊的往左退 20% 並暗一點；退回反過來；原地換：淡入） */
 /* 每一層捲到哪：退回來、換回這個分頁、電腦換回這台時照原本的位置（推進新的一層從最上面開始） */
 const SCRY = new Map();
 const scrBox = sc => sc && sc.querySelector(":scope>:is(.lscroll,.mscroll,.rscroll)");
@@ -715,77 +707,61 @@ function scrSwap(a, b){
   if (dir !== 1) requestAnimationFrame(() => { if (b.isConnected) scrBack(b); });
   const st = a.parentNode, u0 = st && st.querySelector(":scope>.scr.under"), uf = u0 && {transform:u0.style.transform, opacity:u0.style.opacity};   // 手指拖到哪：真的上一層從那裡接著滑，不跳回去
   if (st) st.querySelectorAll(":scope>.scr.under,:scope>.scr.returning").forEach(u => u.remove());   // 移除手勢預覽和還沒退完的舊畫面
-  if (!canAnim() || !a.isConnected) return a.replaceWith(b);
+  /* 換頁、換分頁、推進一層都直接換（2026-12-03 使用者同意拿掉換頁動畫）；只有手指往右滑回去的，從手指放開的位置把剩下的距離滑完 */
+  if (!canAnim() || !a.isConnected || !(dir < 0 && sx > 0)) return a.replaceWith(b);
   a.replaceWith(b);
-  if (dir === 2) { if (GM.enter(b)) return; const c = b.querySelector(":scope>:is(.lscroll,.mscroll,.rscroll)"); if (c) c.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:STD, id:"ui"}); return; }   // 換分頁：分頁列不動，內容一個接一個浮上來（標題先、圖表最後）；沒有可動的才整塊淡入
-  if (!dir) { if (GM.enter(b)) return; b.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:STD, id:"ui"}); return; }
-  if (dir > 0) GM.fill(b, T.fast, T.mid);                 // 推進一層：整層滑進來的同時，數字滾、條長出來、圖表畫出來
-  if (dir < 0 && st.classList.contains("stage")) a.classList.add("returning");   // 手機返回：滑出的畫面留在上一頁上方
-  if (PLAT === "android" && !sx) {               // Telegram Android ActionBarLayout：新的一層從右邊 48dp 淡入（150ms），退回時往右 48dp 淡出；底下那層不動
-    const top = dir > 0 ? b : a, o = {duration:T.fast, easing:dir > 0 ? DEC : EXIT, id:"ui"};
-    if (dir < 0) { a._leaving = 1; a.style.pointerEvents = "none"; a.classList.add("gone"); b.parentNode.insertBefore(a, b.nextSibling); skipIntro(b, true); }
-    const k = [{transform:"translateX(48px)", opacity:0}, {transform:"none", opacity:1}], an = top.animate(dir > 0 ? k : [...k].reverse(), {...o, fill:dir > 0 ? "none" : "forwards"});
-    if (dir < 0) { const bye = () => { if (a.isConnected) a.remove(); }; an.onfinish = bye; an.oncancel = bye; setTimeout(bye, T.fast + 400); }
-    return;
-  }
+  if (st.classList.contains("stage")) a.classList.add("returning");   // 手機返回：滑出的畫面留在上一頁上方
   a._leaving = 1; a.style.pointerEvents = "none"; a.classList.add("gone");
-  b.parentNode.insertBefore(a, dir > 0 ? b : b.nextSibling);
-  skipIntro(a, true); if (dir < 0) skipIntro(b, true);   // 搬動、退回來的那層：數字卡的進場動畫不要再播一次（會整排閃一下）
-  const o = {duration:T.mid, easing:DEC, id:"ui"}, top = dir > 0 ? b : a, under = dir > 0 ? a : b;
-  if (dir < 0 && sx > 0 && NAVVEL > 0) o.duration = Math.round(Math.max(T.fast, Math.min(o.duration, (top.offsetWidth - sx) / NAVVEL)));   // 手指甩得越快，剩下的距離滑得越快（順著手放開的速度接下去）
-  const tOut = [{transform:`translateX(${sx}px)`}, {transform:"translateX(100%)"}], uOut = [{transform:"none", opacity:1}, {transform:`translateX(-${UNDX()}%)`, opacity:UNDO()}];   // 用手指滑回去的：從手指放開的位置接著滑
-  /* 只有要拿掉的那一層停在最後的樣子；留下來的那一層不能 fill（會一直蓋過手指拖曳時寫的 transform，往右滑就滑不動） */
-  top.animate(dir > 0 ? [...tOut].reverse() : tOut, {...o, fill:dir > 0 ? "none" : "forwards"});
-  const ua = under.animate(dir > 0 ? uOut : [uf || uOut[1], uOut[0]], {...o, fill:dir > 0 ? "forwards" : "none"});
+  b.parentNode.insertBefore(a, b.nextSibling);
+  const o = {duration:T.mid, easing:DEC, id:"ui"};
+  if (NAVVEL > 0) o.duration = Math.round(Math.max(T.fast, Math.min(o.duration, (a.offsetWidth - sx) / NAVVEL)));   // 手指甩得越快，剩下的距離滑得越快
+  a.animate([{transform:`translateX(${sx}px)`}, {transform:"translateX(100%)"}], {...o, fill:"forwards"});
+  /* 留下來的那一層不能 fill（會一直蓋過手指拖曳時寫的 transform，往右滑就滑不動） */
+  const ua = b.animate([uf || {transform:`translateX(-${UNDX()}%)`, opacity:UNDO()}, {transform:"none", opacity:1}], o);
   const bye = () => { if (a.isConnected) a.remove(); };
   ua.onfinish = bye; ua.oncancel = bye;
   setTimeout(bye, T.mid + 400);   // 背景分頁動畫不跑：時間到一定拿掉，不留一層看不見的畫面
 }
 /* ── 整體 ──
-   手機寬度：一層一層疊（stage），最底層下面是分頁列（首頁・主機・紀錄・設定）
+   手機寬度：一層一層疊（stage），最底層下面是分頁列（主機・工具・紀錄・設定）
    夠寬（1024 以上）：中間一欄是現在的分頁（或設定裡的一頁）、右邊一欄是選到的那台主機；
    電腦介面左邊多一條側欄代替分頁列（只顯示圖示），iOS、Android 的分頁列放在中間那欄下面 */
 function shell(list, time){ return DESK.matches ? deskShell(list, time) : phoneShell(list, time); }
 function deskShell(list, time){
-  const desktop = SIDE(), s = list.find(x => keyOf(x) === MAIN), hk = [...STK].reverse().find(isHostId);
-  const did = s ? (hk && hk.slice(2) === MAIN ? hk : "h:" + MAIN) : "";
-  const side = desktop ? sideBar(list, isSetId(LEFT) ? "set" : "home") : "", tb = desktop ? "" : tabBar(list, STK[0]);
-  const left = desktop && !isSetId(LEFT) ? "home" : LEFT;
-  const page = scrHtml(left, pageBody(left, list, time));
-  let det;
-  if (desktop && !hk && !isSetId(LEFT)) {
-    det = LEFT === "all" ? scrHtml("all", allScreen(list, time, true)) : scrHtml("overview", desktopOverview(list));
-  } else {
-    det = s ? scrHtml(did, did[0] === "i" ? infoScreen(s) : hostScreen(s, desktop)) : `<div class="dnone" data-key="dnone">${I("srv")}<span>還沒有主機</span></div>`;
-  }
+  const desktop = SIDE(), s = MAIN ? list.find(x => keyOf(x) === MAIN) : null;
+  const side = desktop ? sideBar(list, STK[0]) : "", tb = desktop ? "" : tabBar(list, STK[0]);
+  const page = scrHtml(LEFT, pageBody(LEFT, list, time));
+  const det = s ? scrHtml("i:" + MAIN, infoScreen(s)) : scrHtml("hosts", hostsPane(list));   // 右邊一直是主機卡；打開主機資訊時換成那台的資訊
   return `<div class="dash d app2${side ? " side" : ""}" data-key="d">${side}<aside class="pcol${tb ? " tabs" : ""}" data-key="pcol">${page}${tb}</aside><main class="dcol" data-key="dcol">${det}</main></div>`;
 }
 function phoneShell(list, time){
   const id = STK[STK.length - 1], root = STK.length === 1;
   return `<div class="dash m app2" data-key="m"><div class="stage" data-key="stage">${scrHtml(id, phoneBody(id, list, time) + (root ? tabBar(list, id) : ""), root ? "root" : "")}</div></div>`;
 }
-function pageBody(id, list, time){ return id === "home" ? homeScreen(list) : id === "all" ? allScreen(list, time) : isSetId(id) ? setScreen(list, id) : listScreen(list, DESK.matches ? MAIN : ""); }
+function pageBody(id, list, time){ return id === "tools" ? toolsScreen(list) : id === "all" ? allScreen(list, time) : isSetId(id) ? setScreen(list, id) : homeScreen(list, DESK.matches); }
 function phoneBody(id, list, time){
   const s = isHostId(id) && list.find(x => keyOf(x) === id.slice(2));
-  return !isHostId(id) ? pageBody(id, list, time) : s && id[0] === "h" ? hostScreen(s) : s ? infoScreen(s) : homeScreen(list);
+  return !isHostId(id) ? pageBody(id, list, time) : s ? infoScreen(s) : homeScreen(list);
 }
-/* 四個分頁：首頁、主機（有狀況的台數）、紀錄、設定 */
-const NAVS = [["home", "home", "首頁"], ["list", "srv", "主機"], ["all", "log", "紀錄"], ["set", "gear", "設定"]];
+/* 四個分頁：主機（有狀況的台數）、工具、紀錄、設定 */
+const NAVS = [["home", "srv", "主機"], ["tools", "tools", "工具"], ["all", "log", "紀錄"], ["set", "gear", "設定"]];
 function navBadge(list){ const n = list.filter(isBad).length; return n ? [n, LOST || list.some(s => !s.online || lvOf(s) === "bad") ? "bad" : "warn"] : [0, ""]; }
 /* iOS、Android 下面的分頁列
    iOS：TabBarNode（49 高、毛玻璃、圖示上字在下 10 號字）；Android：Material 導覽列（選到的圖示後面一塊膠囊底） */
 function tabBar(list, cur){
   const [n, lv] = navBadge(list);
-  const it = ([id, ic, l]) => { const b = id === "list" && n ? `<b class="cbg ${lv}" data-x>${n}</b>` : "";
+  const it = ([id, ic, l]) => { const b = id === "home" && n ? `<b class="cbg ${lv}" data-x>${n}</b>` : "";
     return `<button class="tbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="t:${id}" aria-label="${l}${b ? `，${n} 台主機有狀況` : ""}"${cur === id ? ' aria-current="page"' : ""}><span class="tbg">${I(ic)}${b}</span><span class="tbn">${l}</span></button>`; };
   return `<nav class="tabbar"${PLAT === "android" ? " data-slide" : ""} data-key="tabbar" aria-label="分頁">${NAVS.map(it).join("")}</nav>`;   // 手機：選到的那塊底左右滑過去，跟其他單選一樣
 }
-/* 三欄電腦版：主機與紀錄都從首頁右欄進入 */
+/* 三欄電腦版：側欄跟手機的分頁列一樣四個 */
 function sideBar(list, cur){
   const me = list.find(x => !x.node), dark = document.documentElement.dataset.mode === "dark";
-  const it = ([id, ic, l]) => `<button class="sbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="sb:${id}" title="${l}" aria-label="${l}"${cur === id ? ' aria-current="page"' : ""}>${I(ic)}<span>${l}</span></button>`;
+  const [n, lv] = navBadge(list);
+  const it = ([id, ic, l]) => { const b = id === "home" && n ? `<b class="cbg ${lv}" data-x>${n}</b>` : "";
+    return `<button class="sbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="sb:${id}" title="${l}" aria-label="${l}${b ? `，${n} 台主機有狀況` : ""}"${cur === id ? ' aria-current="page"' : ""}>${I(ic)}<span>${l}</span>${b}</button>`; };
   return `<nav class="sbar" data-key="sbar" aria-label="分頁"><div class="sbh"><span class="cav brand">${BRAND}</span><span class="sbt"><small>SENTINEL</small><b>哨站</b></span></div>`
-    + `<div class="sbl" data-slide data-key="sbl">${NAVS.filter(([id]) => id === "home" || id === "set").map(it).join("")}</div>`
+    + `<div class="sbl" data-slide data-key="sbl">${NAVS.map(it).join("")}</div>`
     + `<div class="sbf" data-key="sbf"><button class="sbi" data-qtheme data-key="sb:th" title="${dark ? "淺色模式" : "夜間模式"}">${I(dark ? "sun" : "moon")}<span>${dark ? "淺色模式" : "夜間模式"}</span></button>`
     + `<button class="sbi" data-refresh data-key="sb:rf" title="重新整理">${I("upd")}<span>重新整理</span></button>${me && me.version ? `<small class="sbv">版本 ${esc(me.version)}</small>` : ""}</div></nav>`;
 }
@@ -807,21 +783,56 @@ function cav(s, big, nofl){
   const h = [...String(s.name || "?")].reduce((a, c) => a + c.codePointAt(0), 0) % 7;
   return `<span class="cav${big ? " big" : ""}${f ? " fl" : ` pk${h}`}">${f || `<i>${esc([...(s.name || "?")][0])}</i>`}<u class="cdot ${lv}"></u></span>`;
 }
-/* ── 主機列（首頁、主機分頁共用）：頭像、名字、下載速度、處理器／記憶體／磁碟三條；連不上的數字一律「—」 ── */
+/* ── 主機列（主機卡最上面那一列，點了原地展開）：頭像、名字、下載速度、處理器／記憶體／磁碟三條；連不上的數字一律「—」 ── */
 const byOrder = list => { const at = s => { const i = ORDER.indexOf(keyOf(s)); return i < 0 ? 1e9 : i; }; return [...list].sort((a, b) => at(a) - at(b)); };   // 照設定的順序，不跟著告警跳動（免得點到別台）
 const mbar = (k, l, v) => {
   const ok = v != null && isFinite(+v), p = ok ? Math.max(0, Math.min(100, +v)) : 0, t = ok ? tier(p) : "na";
   return `<span class="mb${t ? " " + t : ""}" data-key="m:${k}"><span class="mbl"><span>${l}</span><span class="num" data-x>${ok ? Math.round(p) + "%" : "—"}</span></span><span class="mbt" role="progressbar" aria-label="${l}" aria-valuemin="0" aria-valuemax="100"${ok ? ` aria-valuenow="${Math.round(p)}"` : ""}><i style="transform:scaleX(${(p / 100).toFixed(3)})"></i></span></span>`;
 };
 const mbars = s => `<span class="mbs" data-key="mbs">${mbar("c", "處理器", s.online ? s.cpu : null)}${mbar("m", "記憶體", s.online && s.mem ? s.mem.pct : null)}${mbar("d", "磁碟", s.online ? disk0(s).pct : null)}</span>`;
-function hostRow(s, on){
+function hostRow(s, open){
   const k = keyOf(s), lv = s.online ? lvOf(s) : "bad", iss = s.online ? [...(s.problems || []), ...(s.notices || [])] : [];
   const line = !s.online ? `<span class="cst bad" data-x>連不上${s.last_seen ? `・${esc(ago(s.last_seen))}` : ""}</span>`
     : iss.length ? `<span class="cst ${lv}" data-x>${esc(noDup(s, String(iss[0])))}</span>` : "";
   const meta = `<span class="cmt num" title="下載" data-x>${s.online && s.net ? `${I("down")}${rate(s.net.rx)}` : "—"}</span>`;
   const bg = iss.length ? `<b class="cbg ${lv}">${iss.length}</b>` : !s.online ? `<b class="cbg bad">${I("off")}</b>` : "";
-  return `<button class="crow hrw${on ? " on" : ""}" data-go="h:${esc(k)}" data-key="r:${esc(k)}"${on ? ' aria-current="true"' : ""}>${cav(s)}<span class="cbd"><span class="ct1"><b>${esc(s.name)}</b>${meta}</span>`
-    + `${line || bg ? `<span class="ct2">${line}${bg}</span>` : ""}${mbars(s)}</span></button>`;
+  return `<button class="crow hrw" data-exp="${esc(k)}" data-key="r:${esc(k)}" aria-expanded="${open}">${cav(s)}<span class="cbd"><span class="ct1"><b>${esc(s.name)}</b>${meta}</span>`
+    + `${line || bg ? `<span class="ct2">${line}${bg}</span>` : ""}${mbars(s)}</span><span class="hxc">${I("chev")}</span></button>`;
+}
+/* 主機卡展開哪幾台：沒動過照預設（電腦寬度三台以內全部展開；手機只有一台、或連不上的展開），動過就記在這個分頁（vs-exp） */
+let EXP = (() => { try { const v = JSON.parse(sstore("vs-exp") || "null"); return Array.isArray(v) ? new Set(v.map(String)) : null; } catch(e) { return null; } })();
+let HOSTGO = "";                                     // 剛從別處點了某一台（hostGo）：畫好後捲到那台
+const expDef = (s, list) => DESK.matches ? list.length <= 3 : list.length === 1 || !s.online;
+const expOn = (s, list) => EXP ? EXP.has(keyOf(s)) : expDef(s, list);
+function expSet(k, on){
+  if (!EXP) EXP = new Set(LIST.filter(s => expDef(s, LIST)).map(keyOf));
+  if (k === "*") EXP = new Set(on ? LIST.map(keyOf) : []); else if (on) EXP.add(k); else EXP.delete(k);
+  sstore("vs-exp", JSON.stringify([...EXP]));
+}
+/* 展開的內容：快捷鍵（主機資訊、紀錄、編輯、重開機）、要留意的事、四格數字、圖表、流量；連不上的是多久前＋時間條 */
+function hostPanel(s){
+  const k = esc(keyOf(s)), node = esc(s.node || ""), name = esc(s.name);
+  const b = (attr, ic, l, cls = "") => `<button class="hxb${cls}" ${attr}>${I(ic)}<span>${l}</span></button>`;
+  const acts = b(`data-go="i:${k}"`, "info", "主機資訊") + b(`data-logall="${k}"`, "log", "紀錄")
+    + (s.online ? b(`data-rename="${node}" data-name="${name}"`, "edit", "編輯") + b(`data-reboot="${node}" data-name="${name}"`, "power", "重開機", " warn") : "");
+  return `<div class="hxa" data-key="hxa">${acts}</div>` + (s.online ? alerts(s, 1) + tiles(s) + hostMain(s) : offBox(s));
+}
+function hostCard(s, list){
+  const k = esc(keyOf(s)), open = expOn(s, list);
+  return `<div class="hbx${open ? " open" : ""}" data-key="hb:${k}">${hostRow(s, open)}${open ? `<div class="hxp" data-key="hxp">${hostPanel(s)}</div>` : ""}</div>`;
+}
+/* 全部主機：標題（全部展開／收起、新增）、有狀況的篩選（5 台以上）、一台一張卡 */
+function hostCards(list){
+  const sev = s => !s.online || lvOf(s) === "bad" ? "bad" : isBad(s) ? "warn" : "";   // 紅：連不上或異常；橘：要注意
+  const many = list.length > 5, nb = list.filter(s => sev(s) === "bad").length, nw = list.filter(s => sev(s) === "warn").length;
+  if (QF && (!many || !list.some(s => sev(s) === QF))) QF = "";   // 主機變少、那一種都好了：篩選自己拿掉
+  const rows = byOrder(list).filter(s => !QF || sev(s) === QF), all = list.every(s => expOn(s, list));
+  /* 有狀況的主機：5 台以下不放（每台旁邊的數字就夠了）；多的時候一排小膠囊「🔴 1 異常」「🟠 2 要注意」，點了只看那幾台、再點一次回到全部 */
+  const chip = (k, emo, n, l) => n ? `<button class="lfc ${k}${QF === k ? " on" : ""}" data-qf="${QF === k ? "" : k}" data-key="qf:${k}" aria-pressed="${QF === k}">${emo}<b class="num">${n}</b><span>${l}</span></button>` : "";
+  const tabs = many && (nb || nw) ? `<div class="lfcs" data-key="lfcs">${chip("bad", "🔴", nb, "異常")}${chip("warn", "🟠", nw, "要注意")}</div>` : "";
+  const add = DESK.matches || PLAT !== "android" ? `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "";   // 手機 Android 是右下的圓鈕
+  const head = `<div class="hsec" data-key="hs:all"><h2>全部主機・${list.length}</h2><span class="hsx">${list.length > 1 ? `<button class="hsb" data-expall data-key="xa">${all ? "全部收起" : "全部展開"}</button>` : ""}${add}</span></div>`;
+  return head + tabs + `<div class="clist hcl" data-key="cl" data-keyed>${rows.map(s => hostCard(s, list)).join("") || `<p class="hnote" data-key="none">還沒有主機</p>`}</div>`;
 }
 /* 狀況摘要：先講最嚴重的（連不上＞異常＞要注意＞全部在線），其他的寫在下面一行；這個網頁連不上主機時寫資料停在幾點 */
 function healthInfo(list){
@@ -835,12 +846,7 @@ function healthInfo(list){
   const go = first ? ` data-go="h:${esc(keyOf(first))}" role="button" tabindex="0"` : "";
   return {n, on, lv, t, sub, go, first};
 }
-function healthCard(list){
-  const {n, on, lv, t, sub, go, first} = healthInfo(list);
-  return `<div class="hlth ${lv}" data-key="hlth"${go}><i class="hld"></i><span class="hlt"><b data-x>${t}</b>${sub ? `<small data-x>${esc(sub)}</small>` : ""}</span>`
-    + `<span class="hlr"><b class="num" data-x>${LOST ? "—" : on}<em>／${n}</em></b><small>台在線</small></span>${first ? CHEV : ""}</div>`;
-}
-/* 首頁總覽卡：問候和天氣、連線狀態（有事點了到那台）、三個重點數字（數字最大、下面一行對照）、心情小語；顏色只拿來表示狀態 */
+/* 總覽卡（主機分頁最上面）：問候和天氣、連線狀態（有事點了到那台）、三個重點數字（數字最大、下面一行對照）、心情小語；顏色只拿來表示狀態 */
 function homeCard(list){
   const {n, on, lv, t, sub, go, first} = healthInfo(list), up = list.filter(s => s.online);
   const rx = up.reduce((a, s) => a + (s.net.rx || 0), 0), tx = up.reduce((a, s) => a + (s.net.tx || 0), 0);
@@ -859,7 +865,7 @@ function homeCard(list){
 }
 const tgBan = list => list.some(x => !x.node && x.tg_off) ? `<button class="lban" data-tg data-key="ban:tg">${I("bell")}<span><b>Telegram 通知還沒設定</b><small>出事不會通知你</small></span>${CHEV}</button>` : "";
 /* ── 工具（服務）：這台主機的雲端硬碟、遠端下載、每日備份、加密筆記、AdGuard、相簿分享，再加上機場起降
-   每一項的按鈕跟以前一樣（data-dl、data-bk…），首頁「常用工具」和「所有工具」都用這一份 ── */
+   每一項的按鈕跟以前一樣（data-dl、data-bk…），工具分頁的「常用工具」和「所有工具」都用這一份 ── */
 function svcs(me){
   const out = [], it = (id, ic, cls, t, attrs, sub, end = "", tag = "button") => out.push({id, ic, cls, t, attrs, sub, end, tag});
   if (me && me.online) {
@@ -897,7 +903,7 @@ function pinUp(id){
 }
 function pinSec(sv){
   const head = `<div class="hsec" data-key="hs:pin"><h2>常用工具</h2><button class="hsb" data-pinedit aria-pressed="${PINED}">${PINED ? "完成" : "編輯"}</button></div>`;
-  return head + `<div class="pinbody" data-key="pinbody" data-keyed>${pinBody(sv)}</div>`;   // 圖示格子和編輯清單包在同一塊：按「編輯」「完成」時整塊換內容（高度平滑變化、新的淡入）
+  return head + `<div class="pinbody" data-key="pinbody" data-keyed>${pinBody(sv)}</div>`;   // 圖示格子和編輯清單包在同一塊：按「編輯」「完成」時整塊換內容
 }
 function pinBody(sv){
   const pins = pinsOf(sv), get = id => sv.find(x => x.id === id);
@@ -913,25 +919,43 @@ function pinBody(sv){
   const q = x => `<${x.tag} class="qk" ${x.attrs} data-key="q:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="qkn">${x.t}</span></${x.tag}>`;
   return (pins.length ? `<div class="qgrid" data-key="qg" data-keyed>${pins.map(get).map(q).join("")}</div>` : `<p class="hnote" data-key="pinn">按「編輯」把常用的工具放這裡</p>`);
 }
-/* ── 首頁（總覽）：總覽卡（問候、天氣、連線、重點數字、心情小語）、常用工具、所有工具；右上新增主機（主機列表在「主機」分頁） ── */
-function homeScreen(list){
+/* ── 主機分頁（2026-12-03 方案一：首頁和主機合成一個分頁）：總覽卡（問候、天氣、連線、重點數字、心情小語）、Telegram 橫幅，
+   手機下面接全部主機（點了原地展開）；電腦寬度主機卡在右邊那欄，這裡改放近期紀錄、近 30 天上線 ── */
+function homeScreen(list, desk = false){
+  const head = `<header class="tbar hhd" data-key="tbar"><div class="hbr"><small>SENTINEL</small><b>哨站</b></div></header>`;
+  const body = homeCard(list) + tgBan(list) + (desk ? deskRecent(list) + deskUptime(list) : hostCards(list));
+  return head + `<div class="lscroll hscr" data-key="hs">${body}</div>`
+    + (!desk && PLAT === "android" ? `<button class="fab" data-addhost data-key="fab" title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "");
+}
+/* 電腦寬度右邊那欄：全部主機的卡（標題寫幾台在線） */
+function hostsPane(list){
+  const {on, n} = healthInfo(list);
+  return topbar({lead:"", title:"主機", sub:LOST ? "資料未更新" : `${on}／${n} 台在線`, cls:"pagebar"})
+    + `<div class="mscroll host-monitor hosts-pane" data-key="ms"><div class="mwrap" data-key="mw">${hostCards(list)}</div></div>`;
+}
+/* ── 工具分頁：常用工具（最多 4 個）、其他工具 ── */
+function toolsScreen(list){
   const me = list.find(x => !x.node), sv = svcs(me);
-  const head = `<header class="tbar hhd" data-key="tbar"><div class="hbr"><small>SENTINEL</small><b>哨站</b></div></header>`;   // 新增主機在「主機」分頁（2026-11-29 使用者要求首頁不放）
+  const head = topbar({lead:"", title:"工具", cls:"lhd pagebar"});
   const sec = (k, t, btn = "") => `<div class="hsec" data-key="hs:${k}"><h2>${t}</h2>${btn}</div>`;
   const pins = pinsOf(sv);                          // 已經在常用工具的不再列一次
   const sf = sv.filter(x => !pins.includes(x.id));
   const ssec = sf.length ? sec("s", pins.length ? "其他工具" : "所有工具", `<span class="hsn num">${sf.length} 項</span>`) + `<div class="clist slist" data-key="sl" data-keyed>${sf.map(svcRow).join("")}</div>` : "";
-  const body = homeCard(list) + tgBan(list) + pinSec(sv) + `<div class="othw" data-key="othw"${PINED ? " hidden" : ""}>${ssec}</div>`;   // 編輯常用工具時，上面已經列出全部工具：下面的「其他工具」收起來（同一個工具不要兩個入口）
-  return head + `<div class="lscroll hscr" data-key="hs">${body}</div>`;
+  return head + `<div class="lscroll" data-key="ls">${pinSec(sv)}<div class="othw" data-key="othw"${PINED ? " hidden" : ""}>${ssec}</div></div>`;   // 編輯常用工具時，上面已經列出全部工具：下面的「其他工具」收起來（同一個工具不要兩個入口）
 }
-function desktopHostRow(s){
-  const lv = LOST || !s.online || lvOf(s) === "bad" ? "bad" : isBad(s) ? "warn" : "ok";
-  const state = LOST ? "資料未更新" : !s.online ? "連不上" : lv === "bad" ? "異常" : lv === "warn" ? "要注意" : "在線";
-  const detail = s.online ? (s.problems || [])[0] || (s.notices || [])[0] || place(s) : s.last_seen ? `最後在線 ${ago(s.last_seen)}` : place(s);
-  const rx = s.online && s.net ? rate(s.net.rx) : "—";
-  return `<button class="crow hrw" data-go="h:${esc(keyOf(s))}" data-key="r:${esc(keyOf(s))}">${cav(s, false, true)}<span class="cbd">
-    <span class="desk-host-name"><span class="ct1"><b>${esc(s.name)}</b><span class="cmt num" title="下載" data-x>${rx}</span></span><span class="cst" data-x>${esc(detail || "")}</span></span>
-    <span class="tbadge ${lv}" data-x>${state}</span>${mbars(s)}${desktopUptime(s)}</span>${CHEV}</button>`;
+/* 電腦寬度的主機分頁：最近 5 則紀錄、每台近 30 天上線 */
+function deskRecent(list){
+  const recent = dropStart(allEvents(list)).slice(0, 5).map(e => {
+    const date = new Date(e.t * 1000), stamp = Number.isFinite(date.getTime()) ? date.toISOString() : "";
+    return `<li class="desk-event" data-key="ev:${esc(e.k)}:${e.kind}:${esc(e.text)}"><span aria-hidden="true">${evEmo(e)}</span>
+      <span><b>${esc(e.h)}</b><span>${evTx(e)}</span></span><time class="num" datetime="${stamp}" data-x>${when(e.t)}</time></li>`;
+  }).join("");
+  return `<div class="hsec" data-key="hs:rec"><h2>近期紀錄</h2><button class="hsb" data-logall="" data-key="all">查看全部</button></div>`
+    + `<ul class="desk-recent" data-key="events" data-keyed>${recent || '<li class="desk-empty" data-key="empty">目前沒有紀錄</li>'}</ul>`;
+}
+function deskUptime(list){
+  const rows = byOrder(list).map(s => `<div class="desk-up" data-key="up:${esc(keyOf(s))}"><b>${esc(s.name)}</b>${desktopUptime(s)}</div>`).join("");
+  return `<div class="hsec" data-key="hs:up"><h2>近 30 天上線</h2></div><div class="desk-ups" data-key="ups" data-keyed>${rows}</div>`;
 }
 function desktopUptime(s){
   const days = s.up30 || [];
@@ -942,41 +966,6 @@ function desktopUptime(s){
     return `<i class="${lv}" title="${day}・${value}"></i>`;
   }).join("");
   return `<span class="desk-up-row" data-key="uptime"><small>近 30 天上線率</small><span class="desk-up-days" aria-hidden="true">${bars}</span><span class="num" data-x>${upPct(upAvg(days))}</span></span>`;
-}
-function desktopOverview(list){
-  const {on, n} = healthInfo(list);
-  const rank = s => !s.online ? 0 : lvOf(s) === "bad" ? 1 : isBad(s) ? 2 : 3;
-  const hosts = byOrder(list).sort((a, b) => rank(a) - rank(b));
-  const recent = dropStart(allEvents(list)).slice(0, 5).map(e => {
-    const date = new Date(e.t * 1000), stamp = Number.isFinite(date.getTime()) ? date.toISOString() : "";
-    return `<li class="desk-event" data-key="ev:${esc(e.k)}:${e.kind}:${esc(e.text)}"><span aria-hidden="true">${evEmo(e)}</span>
-      <span><b>${esc(e.h)}</b><span>${evTx(e)}</span></span><time class="num" datetime="${stamp}" data-x>${when(e.t)}</time></li>`;
-  }).join("");
-  const add = `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`;
-  return topbar({lead:"", title:"主機總覽", sub:LOST ? "資料未更新" : `${on}／${n} 台在線`})
-    + `<div class="mscroll desk-overview" data-key="overview"><div class="mwrap" data-key="mw">
-      <div class="cc desk-overview-panel" data-key="summary">
-        <section class="desk-hosts" data-key="hosts"><div class="desk-card-head"><h2>主機狀態</h2>${add}</div>
-          <div class="desk-host-rows" data-key="rows" data-keyed>${hosts.map(desktopHostRow).join("") || '<p class="desk-empty" data-key="empty">還沒有主機</p>'}</div></section>
-        <section class="desk-recent-section" data-key="recent"><div class="desk-card-head"><h2>近期紀錄</h2><button class="hsb" data-logall="" data-key="all">查看全部</button></div>
-          <ul class="desk-recent" data-key="events" data-keyed>${recent || '<li class="desk-empty" data-key="empty">目前沒有紀錄</li>'}</ul></section>
-      </div>
-    </div></div>`;
-}
-/* ── 主機分頁：連線摘要＋全部主機（有狀況的篩選、新增） ── */
-function listScreen(list, sel){
-  const sev = s => !s.online || lvOf(s) === "bad" ? "bad" : isBad(s) ? "warn" : "";   // 紅：連不上或異常；橘：要注意
-  const many = list.length > 5, nb = list.filter(s => sev(s) === "bad").length, nw = list.filter(s => sev(s) === "warn").length;
-  if (QF && (!many || !list.some(s => sev(s) === QF))) QF = "";   // 主機變少、那一種都好了：篩選自己拿掉
-  const rows = byOrder(list).filter(s => !QF || sev(s) === QF);
-  const add = `<button class="iconbtn nbt" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`;
-  const head = topbar({lead:"", title:"主機", acts:PLAT === "android" ? "" : add, cls:"lhd pagebar"});
-  /* 有狀況的主機：5 台以下不放（每台旁邊的數字就夠了）；多的時候一排小膠囊「🔴 1 異常」「🟠 2 要注意」，點了只看那幾台、再點一次回到全部；都正常不放 */
-  const chip = (k, emo, n, l) => n ? `<button class="lfc ${k}${QF === k ? " on" : ""}" data-qf="${QF === k ? "" : k}" data-key="qf:${k}" aria-pressed="${QF === k}">${emo}<b class="num">${n}</b><span>${l}</span></button>` : "";
-  const tabs = many && (nb || nw) ? `<div class="lfcs" data-key="lfcs">${chip("bad", "🔴", nb, "異常")}${chip("warn", "🟠", nw, "要注意")}</div>` : "";
-  const plain = !QF;
-  return head + `<div class="lscroll" data-key="ls">${plain ? healthCard(list) : ""}${tabs}${plain && list.length > 1 ? `<div class="hsec" data-key="hs:all"><h2>全部主機・${list.length}</h2></div>` : ""}<div class="clist" data-key="cl" data-keyed>${rows.map(s => hostRow(s, sel === keyOf(s))).join("")}</div></div>`
-    + (PLAT === "android" ? `<button class="fab" data-addhost data-key="fab" title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "");   // 新增的圓鈕只有 Android 有（iOS、電腦在右上角）
 }
 const tsShort = t => { const d = new Date(t * 1000), n = new Date(); return d.toDateString() === n.toDateString() ? hm(t) : `${d.getMonth() + 1}/${d.getDate()}`; };
 /* ── 中間：全部主機（重點數字＋所有主機的紀錄，像一個群組的訊息） ── */
@@ -1066,17 +1055,6 @@ function logMenu(btn){
   setTimeout(() => m.addEventListener("click", () => closeMenu()), 0);
 }
 /* ── 中間：一台主機：名字、狀態、要留意的事、四格即時數字、圖表、流量（這台的紀錄在「紀錄」那頁用 ⋯ 選單篩出來，不在這裡重複） ── */
-function hostScreen(s, desktop = false){
-  const k = esc(keyOf(s)), D = DESK.matches;
-  const fl = PREF.show.flag && s.geo && place(s) ? flag(s.geo.cc) : "";   // 國旗縮小放在地點前面；頭像用名字第一個字（國旗塞進圓圈很突兀，日本只剩一個白圓）
-  const sub = s.online ? `${fl}${esc(place(s) || osShort(s.os))}・開機 ${up(s.uptime)}` : `連不上${s.last_seen ? `・${esc(ago(s.last_seen))}` : ""}`;
-  const picker = desktop && LIST.length > 1 ? `<button class="iconbtn" data-host-menu title="切換主機" aria-label="切換主機">${I("srv")}</button>` : "";
-  const acts = picker + (D ? `<button class="iconbtn" data-go="i:${k}" title="主機資訊" aria-label="主機資訊">${I("info")}</button>` : "") + moreBtn(s);
-  const lead = desktop && STK.some(isHostId) ? backBtn("d") : undefined;
-  const head = topbar({lead, av:`<button class="tav" data-go="i:${k}" title="主機資訊">${cav(s, false, true)}</button>`, title:esc(s.name), sub, acts, attr:` data-go="i:${k}" role="button" tabindex="0" aria-label="${esc(s.name)} 主機資訊"`});
-  const body = s.online ? alerts(s, 1) + tiles(s) + hostMain(s) : offBox(s);
-  return head + `<div class="mscroll host-monitor" data-key="ms"><div class="mwrap" data-key="mw">${body}</div></div>`;
-}
 function hostMain(s){
   const ph = !DESK.matches, hs = PREF.show.chart ? histFor(s) : null;
   const cpCard = PREF.show.chart ? `<div class="cc" data-key="cp"><div class="cch"><span class="lg"><i style="background:${COL.cpu}"></i>處理器</span><span class="lg"><i style="background:${COL.mem}"></i>記憶體</span>${rangeSeg()}</div>
@@ -1115,7 +1093,7 @@ const rmRow = s => `<button class="li danger" data-rmhost="${esc(s.node)}" data-
 const peerRow = s => `<button class="li" data-peeredit="${esc(s.node)}">${IC("link", "")}<span class="lab">更改連線網址<small>${esc(s.error && s.error !== "連不上" ? s.error : "對方的網址或連接埠換了")}</small></span>${CHEV}</button>`;
 /* 工具：一列一個（雲端硬碟、下載在上面的快捷鍵） */
 function toolRows(s, node, name){
-  const home = !s.node;   // 主要主機的工具已經在首頁「所有工具」裡（svcs），這裡只留首頁沒有的（每月流量）
+  const home = !s.node;   // 主要主機的工具已經在工具分頁（svcs），這裡只留那邊沒有的（每月流量）
   const row = (a, ic, t, sub, r = "") => `<button class="li" ${a}>${IC(ic, "")}<span class="lab">${t}<small data-x>${sub}</small></span>${r}${CHEV}</button>`;
   const c = s.cloud && safeUrl(cloudHref(s.cloud)) ? s.cloud : null, out = [];
   if (home) return s.traffic ? row(`data-key="tf" data-traffic="${node}" data-label="${name}"`, "month", "每月流量", s.traffic.limit ? `上限 ${size(s.traffic.limit)}・每月 ${s.traffic.reset_day} 號重置` : "設定上限與重置日") : "";
@@ -1197,7 +1175,7 @@ let NAVVEL = 0;                                     // 往右滑放開時手指�
       lock = 1;
       const st = top.parentNode;
       under = document.createElement("section"); const ur = STK.length === 2; under.className = "scr under" + (ur ? " root" : ""); under._leaving = 1;   // 底下那一層（真的上一層），跟著手指出來；是分頁那層時連分頁列一起畫
-      under.innerHTML = phoneBody(STK[STK.length - 2], LIST, "") + (ur ? tabBar(LIST, STK[0]) : ""); under.style.transform = `translateX(-${UNDX()}%)`; under.style.opacity = UNDO(); st.insertBefore(under, top); skipIntro(under, true);
+      under.innerHTML = phoneBody(STK[STK.length - 2], LIST, "") + (ur ? tabBar(LIST, STK[0]) : ""); under.style.transform = `translateX(-${UNDX()}%)`; under.style.opacity = UNDO(); st.insertBefore(under, top);
       top.getAnimations().forEach(a => a.cancel());   // 剛推進來的動畫還在：讓手指接手
     }
     if (e.cancelable) e.preventDefault();
@@ -1251,11 +1229,10 @@ function dlTileState(s){
   return {b: tBadge("待命"), sub: "檔案直連・影音網站", foot: "存到雲端硬碟「下載」"};
 }
 
-/* 單選的指示器滑過去（data-slide）：
-   導覽列（.dock 底線、.rnav）、設定分類（.pane）、手機主機三分頁（.dseg 底線）、紀錄篩選（.fchips 底線）、選主機（.hpick）
+/* 單選的指示器滑過去（data-slide）：只剩機場起降裡的分頁、時段、遠近（主畫面 2026-12-03 改成直接換）
    照 Telegram 分頁底線：.3s、slide 曲線；圖示與文字不動，途中再按別顆從當下位置轉向 */
 function slideSel(change){
-  const z = ZM(), was = canAnim() ? [...document.querySelectorAll("[data-slide]")].map(b => {
+  const z = ZM(), was = canAnim() ? [...document.querySelectorAll("[data-slide]")].filter(FLYA).map(b => {
     if (!b.offsetWidth || !b.offsetHeight) return null;
     const g = b.querySelector(":scope>.slide"), on = selOf(b);
     return [b, b.dataset.key, g ? g._now : on && boxIn(b, on, z)];
@@ -2085,15 +2062,10 @@ const EASE = "cubic-bezier(.25,1,.5,1)", DEC = "cubic-bezier(.33,1,.68,1)", STD 
 const SPRING_F = LIN ? "linear(0,.015 2.4%,.0848 6%,.2136 10.4%,.3818 15.4%,.5611 20.8%,.7257 26.6%,.8582 32.8%,.9514 39.2%,1.0072 46%,1.0329 53%,1.0383 60.3%,1.0325 67.8%,1.0226 75.6%,1.013 83.5%,1.0057 91.7%,1)" : "cubic-bezier(.34,1.25,.64,1)",
       SPRING = LIN ? "linear(0,.0169 2.4%,.0936 6%,.2299 10.4%,.4006 15.4%,.5751 20.8%,.729 26.6%,.8486 32.8%,.931 39.2%,.9806 46%,1.0055 53%,1.0144 60.3%,1.0145 67.8%,1.0111 75.6%,1.007 83.5%,1.0037 91.7%,1)" : "cubic-bezier(.25,1.08,.55,1)";
 const RMQ = matchMedia("(prefers-reduced-motion: reduce)"), canAnim = () => PREF.motion && !RMQ.matches;   // 同一個查詢留著用（每次新建很慢，動畫前都會問）
+/* 主畫面的裝飾動畫 2026-12-03 拿掉了（使用者同意，等新版面再設計）；下面這些共用的小動畫只有機場起降（整頁、雷達、選機場視窗）還在用 */
+const FLYA = el => !!(el && el.closest && el.closest(".flyv,.frad,.fpick"));
 /* 讓元素平順地離開：先淡出、收起高度，再移除 */
 const BLOCK = ".alert,.alerts,.ev,.day,.calm,.empty,.foot,.offline,.fcs,.cc,.grp,.lbl,.group,.tiles,.mrows,.cfoot";
-const TILE = ".hcard,.hp,.tile,.chip,.fc,.li,.addhost";
-function flipSiblings(parent, change){
-  const z = ZM(), kids = [...parent.children].filter(c => !c._leaving), r0 = kids.map(c => c.getBoundingClientRect());
-  change();
-  kids.forEach((c, i) => { if (!c.isConnected) return; const r = c.getBoundingClientRect(), dx = (r0[i].left - r.left) / z, dy = (r0[i].top - r.top) / z;
-    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) c.animate([{transform:`translate(${dx}px,${dy}px)`}, {transform:"none"}], {duration:T.sp, easing:SPRING, id:"ui"}); });
-}
 const gapOf = el => parseFloat(getComputedStyle(el).rowGap) || 0;
 /* 前後有沒有「真正留著」的鄰居，決定要收哪一邊的間距 */
 function gapSide(n){
@@ -2130,116 +2102,23 @@ function enterBlock(el, delay){
     {duration:dur, delay, easing:"linear", fill:"backwards", id:"ui"}).onfinish = () => { el.style.overflow = ""; };
 }
 function leave(n){
-  if (n.nodeType !== 1 || !canAnim() || !n.isConnected) return n.remove();
+  if (n.nodeType !== 1 || !canAnim() || !n.isConnected || !FLYA(n) || !n.matches(BLOCK)) return n.remove();
   if (n._leaving) return;
-  if (n.matches(TILE)) {
-    n._leaving = 1; n.style.pointerEvents = "none";
-    n.animate([{opacity:1, transform:"none"}, {opacity:0, transform:"scale(.94)"}], {duration:T.fast, easing:EXIT, id:"ui"})
-      .onfinish = () => { const par = n.parentElement; par ? flipSiblings(par, () => n.remove()) : n.remove(); };
-    return;
-  }
-  if (!n.matches(BLOCK)) return n.remove();
   n._leaving = 1;
   leaveBlock(n);
-}
-/* 按鈕內容換掉時，寬度平滑變化 */
-function flipWidth(el, change){
-  const w0 = el.offsetWidth; change(); const w1 = el.offsetWidth;
-  if (canAnim() && Math.abs(w1 - w0) > 1) el.animate([{width:w0+"px"}, {width:w1+"px"}], {duration:T.spf, easing:SPRING_F});
-}
-/* 拿出來又放回去的元素：瀏覽器會把裡面的進場動畫從頭重播（卡片會突然不見），全部停在結尾 */
-const still = (el, keep) => el.getAnimations({subtree:true}).forEach(n => { if (n === keep) return; if (!n.animationName) n.cancel(); else if (isFinite(n.effect.getComputedTiming().endTime)) n.finish(); });
-/* 尋找不包住其他毛玻璃的「最底層動畫目標」：
-   W3C 規範裡，父層只要 opacity < 1 或 clip-path 就會建立新的 Backdrop Root，導致裡面的毛玻璃卡片在動畫期間先變不透明、動畫結束才突然變透明；
-   直接對毛玻璃卡片本身與一般文字區塊做淡入淡出，就能讓毛玻璃全程維持真實透光不閃爍 */
-const GLASS_SEL = ".hcard,.hbanner,.sumc,.htab,.ltab,.cc,.tile,.tbx,.dhome>.evs,.dhome>.tgh,.dash.d .sbody .group,.dash.d .v-tools .group>.li,.dash.m .evs>.ev,.dash.m .group>.li,.dash.m .selfrow,.dash.m .selfsum,.dash.m .selfwait,.calm,.foot,.dseg,.fchips,.hpick,.icbtn,.fc";
-function animTargets(root){
-  const out = [];
-  const walk = el => {
-    if (!el || el.nodeType !== 1) return;
-    if (el.matches(GLASS_SEL) || !el.querySelector(GLASS_SEL)) out.push(el);
-    else for (const c of el.children) walk(c);
-  };
-  walk(root);
-  return out;
-}
-/* 切換內容區塊（data-sw：總覽 ↔ 單台主機、換主機、換設定分類）：先淡出移除舊內容再淡入新毛玻璃卡片，零重疊不閃邊框 */
-function swapIn(a, b){
-  if (!canAnim() || !a.isConnected) return a.replaceWith(b);
-  const h0 = a.offsetHeight, par = a.offsetParent, x = a.offsetLeft, y = a.offsetTop, w = a.offsetWidth;
-  const k0 = a.dataset.key || "", k1 = b.dataset.key || "";
-  const into = k0 === "dh:all" && k1.startsWith("dh:h:"), back = k0.startsWith("dh:h:") && k1 === "dh:all", sb = k1.startsWith("sb:"), gh = k1.startsWith("g-h:");
-  b.classList.add("no-intro");
-  a.replaceWith(b);
-  const hEnd = sb ? h0 : b.offsetHeight;
-  const enter = () => {
-    a.remove();
-    if (!b.isConnected) return;
-    b.style.visibility = "";
-    const inTf = into ? "translateY(10px)" : back ? "translateY(-6px)" : gh ? "none" : sb ? "translateY(4px)" : "translateY(6px)";
-    const inOpt = {duration:(sb || gh) ? T.fast : Math.round(T.mid * .8), easing:DEC, id:"ui", fill:"backwards"};
-    const els = animTargets(b), gap = Math.min(28, 320 / Math.max(1, els.length));       // 一塊接一塊浮上來（照從上到下），不是整頁同時出現
-    els.forEach((el, i) => el.animate([{opacity:0, transform:inTf}, {opacity:1, transform:"none"}], {...inOpt, delay:(sb || gh) ? 0 : Math.min(i * gap, 320)}));
-    if (!sb && !gh) GM.fill(b, 80, Math.min(els.length * gap, 320) + 40);              // 數字滾、條長出來、圖表最後畫出來
-  };
-  if (!sb && !into && !back && Math.abs(hEnd - h0) >= 2) b.animate([{height:h0 + "px", overflow:"hidden"}, {height:hEnd + "px", overflow:"hidden"}], {duration:T.mid, easing:EASE, id:"ui"});
-  if (!par || a.style.visibility === "hidden") return enter();
-  b.style.visibility = "hidden";
-  a._leaving = 1;
-  Object.assign(a.style, {position:"absolute", left:x + "px", top:y + "px", width:w + "px", height:h0 + "px", margin:"0", pointerEvents:"none", overflow:"hidden", zIndex:1});
-  b.after(a); still(a);
-  const outTf = into ? "translateY(-5px)" : back ? "translateY(5px)" : (sb || gh) ? "none" : "translateY(-4px)";
-  const outEls = animTargets(a), outOpt = {duration:Math.round(T.fast * .55), easing:EXIT, fill:"forwards", id:"ui"};
-  let went = 0;
-  const go = () => { if (went) return; went = 1; enter(); };   // 新內容不能靠「退場動畫結束」才出現：完成、被取消、超過時間，哪個先到都繼續
-  if (outEls.length) { const an = outEls.map(el => el.animate([{opacity:1, transform:"none"}, {opacity:0, transform:outTf}], outOpt))[0]; an.onfinish = an.oncancel = go; setTimeout(go, outOpt.duration + 150); }
-  else go();
 }
 function morph(a, b){
   if (a.nodeType === 1 && b.nodeType === 1 && a.hasAttribute("data-scr") && b.hasAttribute("data-scr") && a.getAttribute("data-key") !== b.getAttribute("data-key")) return scrSwap(a, b);
   if (a.nodeType===1 && b.nodeType===1 && (a.hasAttribute("data-sw") && b.hasAttribute("data-sw") && a.getAttribute("data-key") !== b.getAttribute("data-key")
-      || a.nodeName !== b.nodeName && (a.classList.contains("wait") || b.classList.contains("wait")))) return swapIn(a, b);   // 曲線圖「讀取中」↔ 圖
+      || a.nodeName !== b.nodeName && (a.classList.contains("wait") || b.classList.contains("wait")))) return a.replaceWith(b);   // 換內容區塊（總覽 ↔ 單台、換設定分類）、曲線圖「讀取中」↔ 圖：直接換
   if (a.nodeType!==b.nodeType || a.nodeName!==b.nodeName ||
       (a.nodeType===1 && (a.getAttribute("data-key")||"")!==(b.getAttribute("data-key")||""))) { a.replaceWith(b); return; }
   if (a.nodeType===3 || a.nodeType===8){ if (a.nodeValue!==b.nodeValue) a.nodeValue=b.nodeValue; return; }
   if (a.nodeType!==1) return;
   if (!a._xing && a.isEqualNode(b)) return;                  // 整塊都沒變（圖示、標題…）：直接跳過，不用一個一個比
-  if (a.classList.contains("ubtn") && a.innerHTML !== b.innerHTML) {
-    return flipWidth(a, () => { patch(a, b); a.animate([{opacity:.35}, {opacity:1}], {duration:T.mid, easing:EASE}); });
-  }
-  if (a.hasAttribute("data-xw") && a.innerHTML !== b.innerHTML) {     // 小膠囊換內容（IPv6 狀態 ↔ 位址）：寬度平滑伸縮，新字淡入
-    if (!canAnim() || !a.isConnected) return patch(a, b);
-    // 位置一次排好（可能換到下一行），膠囊和旁邊的都從原位平滑移過去，整排高度也跟著變
-    const par = a.parentElement, h0 = par.offsetHeight, w0 = a.offsetWidth, o = {duration:T.mid, easing:EASE, id:"ui"};
-    a.getAnimations().forEach(x => x.cancel());
-    flipSiblings(par, () => patch(a, b));
-    const w1 = a.offsetWidth, h1 = par.offsetHeight, r = getComputedStyle(a).borderRadius;
-    if (Math.abs(h1 - h0) > 1) par.animate([{height:h0 + "px"}, {height:h1 + "px"}], o);
-    if (w1 > w0 + 1) a.animate([{clipPath:`inset(0 ${w1 - w0}px 0 0 round ${r})`}, {clipPath:`inset(0 0 0 0 round ${r})`}], o);   // 變長：從原本的寬度展開
-    else if (w1 < w0 - 1) a.animate([{opacity:.4, scale:".94"}, {opacity:1, scale:"1"}], o);
-    [...a.children].forEach(c => c.animate([{opacity:0, filter:"blur(4px)"}, {opacity:1, filter:"none"}], o));
-    return;
-  }
-  if (a.hasAttribute("data-x") && a.innerHTML !== b.innerHTML) {
-    const bone = x => x.textContent.replace(/[\d.,:%\s]/g, "");   // 只有數字變（網速、開機幾分鐘、讀寫量）：直接換字，不要每 5 秒整塊淡出再淡入（安卓上看起來一直在閃）
-    if (a._xing) { a._xb = b; return; }                  // 正在淡出：換成最新的那份，淡完一起換（不然會換回舊的）
-    if (a.classList.contains("num") && !a.children.length && !b.children.length && GM.text(a, b.textContent)) return;   // 「7%」→「9%」：數字滾過去
-    if (!canAnim() || !a.isConnected || a.classList.contains("num") || (bone(a) === bone(b) && a.children.length === b.children.length)) return patch(a, b);   // .num＝每 5 秒更新的數字：單位變了（KB/s→MB/s）也直接換
-    a._xb = b;                                    // 先淡出舊字、再換上新字淡入；高度跟著平順變化
-    if (a._xing) return;
-    a._xing = true;
-    a.animate([{opacity:1}, {opacity:0}], {duration:T.fast, easing:EXIT, fill:"forwards", id:"ui"}).finished.catch(()=>{}).then(() => {
-      const h0 = a.offsetHeight; patch(a, a._xb); const h1 = a.offsetHeight; a._xing = false;
-      a.getAnimations().forEach(x => x.cancel());
-      a.animate([{opacity:0, transform:"translateY(3px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:EASE, id:"ui"});
-      if (Math.abs(h1 - h0) > 1) a.animate([{height:h0+"px", overflow:"hidden"}, {height:h1+"px", overflow:"hidden"}], {duration:T.mid, easing:EASE, id:"ui"});
-    });
-    return;
-  }
+  /* 按鈕字、小膠囊、會變的字（網速、開機幾分鐘、IPv6 狀態）：直接換（以前會淡出淡入、伸縮寬度，安卓上看起來一直在閃） */
   patch(a, b);
 }
-/* 搬動位置的元素：瀏覽器會把它（和裡面）的 CSS 進場動畫從頭重播，看起來像整塊閃一下，直接跳到結尾 */
-const skipIntro = (el, deep) => el.getAnimations({subtree:deep}).forEach(x => { if (x.animationName && isFinite(x.effect.getComputedTiming().endTime)) x.finish(); });
 /* 同一層有重複的代號（例如兩個連結同名）：後面的加上 #2、#3，不然每次更新都會多出一列 */
 function dedupKeys(p){
   const seen = new Map();
@@ -2251,72 +2130,21 @@ function keyedPatch(a, b, attrs){
   dedupKeys(a); dedupKeys(b);
   const old = new Map();
   [...a.children].forEach(c => { if (!c._leaving) old.set(c.getAttribute("data-key") || "", c); });
-  // 項目的順序、數量都沒變時，不會有東西移位，就不用量位置（量位置會逼瀏覽器整頁重新排版）
-  const moved = [...old.keys()].join("\n") !== [...b.children].map(c => c.getAttribute("data-key") || "").join("\n");
-  const anim = canAnim(), first = new Map(), z = anim && moved ? ZM() : 1, grid = a.hasAttribute("data-grid");
-  if (anim && moved) old.forEach((c, k) => first.set(k, c.getBoundingClientRect()));   // 要在換欄數（屬性）之前量，才是原本的位置
-  const order = [...old.keys()], sx = a.scrollLeft, port = grid && anim && moved ? a.getBoundingClientRect() : null;
   if (attrs) attrs();
-  const keep = [], fresh = []; let prev = null;
   const want = new Set([...b.children].map(c => c.getAttribute("data-key") || ""));
+  let prev = null;
   // 找下一個「真正要留下的」元素：跳過空白、正在離開的、等一下要移除的
   const nextReal = n => { while (n && (n.nodeType !== 1 || n._leaving || !want.has(n.getAttribute("data-key") || ""))) n = n.nextSibling; return n; };
-  [...b.children].forEach((nb, i) => {
+  [...b.children].forEach(nb => {   // 新增、拿掉、換順序都直接到位（2026-12-03 拿掉進出場和移位動畫）
     const k = nb.getAttribute("data-key") || "";
     let el = old.get(k);
-    if (el) { old.delete(k); morph(el, nb); el = el.isConnected ? el : nb; if (el !== nb) keep.push([k, el]); }
-    else { el = nb; el.style.setProperty("--i", i); fresh.push(el); }
+    if (el) { old.delete(k); morph(el, nb); el = el.isConnected ? el : nb; }
+    else el = nb;
     const ref = nextReal(prev ? prev.nextSibling : a.firstChild);
-    if (el !== ref) { const back = el.isConnected; a.insertBefore(el, ref || null); if (back) skipIntro(el, true); }
+    if (el !== ref) a.insertBefore(el, ref || null);
     prev = el;
   });
-  const leaving = [...old.values()];
-  if (port) return gridFlip(a, {sx, z, port, first, order}, keep, fresh, leaving);
-  // 會撐開／收起空間的進出場，留下的項目會跟著空間自然移動，不另外移位
-  const flowing = anim && [...leaving, ...fresh].some(x => x.nodeType === 1 && !x.matches(TILE));
-  leaving.forEach(c => leave(c));
-  if (anim) fresh.forEach((el, j) => {
-    if (el.nodeType !== 1) return;
-    if (el.matches(TILE)) { skipIntro(el); el.animate([{opacity:0, transform:"scale(.95)"}, {opacity:1, transform:"none"}], {duration:T.mid, delay:j*50, easing:EASE, fill:"backwards", id:"ui"}); }
-    else enterBlock(el, (leaving.length ? 200 : 0) + j*90);   // 有東西要離開時，等它先淡出再進來
-  });
-  if (anim && moved && !flowing) keep.forEach(([k, el]) => {   // 只有單純換位置時才平滑移位
-    const f = first.get(k), l = el.getBoundingClientRect(), dx = (f.left - l.left) / z, dy = (f.top - l.top) / z;
-    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) el.animate([{transform:`translate(${dx}px,${dy}px)`}, {transform:"none"}], {duration:T.spf, easing:SPRING_F, id:"ui"});
-  });
-}
-/* 電腦版主機欄（篩選、換順序）：離開的留在原地淡出，不佔位置；留下的從原本的位置和寬度平滑移到新的；新的在自己的位置浮現 */
-function gridFlip(a, {sx, z, port, first, order}, keep, fresh, leaving){
-  a.scrollLeft = sx;                              // 換順序時瀏覽器會跟著原本對齊的那一欄捲走，捲回原處
-  const box = a.getBoundingClientRect();
-  leaving.forEach(c => {
-    const f = c.nodeType === 1 && first.get(c.getAttribute("data-key") || "");
-    const cl = f ? Math.max(0, port.left - f.left) / z : 0, cr = f ? Math.max(0, f.right - port.right) / z : 0;
-    if (!f || cl + cr > f.width / z / 2) return c.remove();      // 原本就在畫面外（要往旁邊捲才看得到）：直接拿掉
-    c._leaving = 1;
-    // 拿出排版、留在原地，旁邊的欄馬上可以開始移動；超出原本可見範圍的部分切掉，不會露到右邊的事件紀錄上
-    Object.assign(c.style, {position:"absolute", margin:"0", pointerEvents:"none", left:(f.left - box.left) / z + a.scrollLeft + "px", top:(f.top - box.top) / z + a.scrollTop + "px",
-      width:f.width / z + "px", height:f.height / z + "px", clipPath:cl || cr ? `inset(-40px ${cr}px -40px ${cl}px)` : ""});
-    c.animate([{opacity:1, transform:"none"}, {opacity:0, transform:"scale(.94)"}], {duration:T.mid, easing:EXIT, fill:"forwards", id:"ui"}).onfinish = () => c.remove();
-  });
-  const o = {duration:T.slow, easing:EASE, id:"ui"}, now = keep.map(x => x[0]), was = order.filter(k => now.includes(k));
-  keep.forEach(([k, el]) => {
-    const f = first.get(k), l = el.getBoundingClientRect(), dx = (f.left - l.left) / z, dy = (f.top - l.top) / z, w0 = f.width / z, w1 = l.width / z;
-    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(w1 - w0) < 1) return;
-    const from = {transform:`translate(${dx}px,${dy}px)`, width:w0 + "px"}, to = {transform:"none", width:w1 + "px"};
-    const fwd = now.indexOf(k) < was.indexOf(k), back = now.indexOf(k) > was.indexOf(k);
-    // 換順序時：往前排的（剛出狀況的）浮在上面，往後退的稍微縮小變淡從底下穿過，兩欄的字不會疊在一起
-    const midf = fwd ? {transform:`translate(${dx / 2}px,${dy / 2}px) scale(1.02)`, width:(w0 + w1) / 2 + "px", offset:.5}
-               : back ? {transform:`translate(${dx / 2}px,${dy / 2}px) scale(.95)`, width:(w0 + w1) / 2 + "px", opacity:.25, offset:.5} : null;
-    el.style.zIndex = fwd ? 2 : 1;               // 離開的欄壓在底下，被玻璃霧化
-    el.animate(midf ? [from, midf, to] : [from, to], o).finished.catch(() => {}).then(() => { el.style.zIndex = ""; });
-  });
-  fresh.forEach((el, j) => {
-    if (el.nodeType !== 1) return;
-    skipIntro(el); el.style.zIndex = 1;
-    el.animate([{opacity:0, transform:"translateY(14px) scale(.97)"}, {opacity:1, transform:"none"}], {...o, delay:(leaving.length ? 120 : 0) + j*70, fill:"backwards"})
-      .finished.catch(() => {}).then(() => { el.style.zIndex = ""; });
-  });
+  old.forEach(c => leave(c));
 }
 /* 按鈕、開關、列按下去只改顏色：套用核准類別 sm-feedback（Motion Guard：70 毫秒、只動顏色與邊框，design-system/motion.presets.css）。
    統一在這裡加（畫面上新出現的元素），各個畫面的樣板不用各寫一份；新的按鈕種類加進 FBSEL，不要再寫自己的 transition */
@@ -2334,7 +2162,7 @@ function patch(a, b){
     const keep = LIVECLS.filter(c => a.classList.contains(c));
     for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
     for (const at of [...b.attributes]) if (a.getAttribute(at.name)!==at.value){
-      if (at.name==="data-v") GM.set(a, parseFloat(at.value) || 0, +b.getAttribute("data-d") || 0);   // 每 5 秒的數字：從現在顯示的值滾到新值（沒開動畫就直接換）
+      if (at.name==="data-v") a.textContent = (parseFloat(at.value) || 0).toFixed(+b.getAttribute("data-d") || 0);   // 每 5 秒的數字：直接換成新值
       if (at.name==="class" && keep.length) {
         const val = keep.reduce((s, c) => s.split(/\s+/).includes(c) ? s : s + " " + c, at.value);
         if (a.getAttribute("class") !== val) a.setAttribute("class", val);
@@ -2355,7 +2183,7 @@ function paint(html){
   const tpl = document.createElement("template"); tpl.innerHTML = html.trim();
   fbMark(tpl.content);                         // 新的那份也先標好，跟畫面上的一樣，沒變的元素才會被整塊跳過
   const cur = $("#app .dash");
-  if (cur) morph(cur, tpl.content.firstElementChild); else { $("#app").innerHTML = ""; $("#app").appendChild(tpl.content.firstElementChild); GM.enter($("#app .dash")); }   // 第一次畫出來：一塊一塊依序浮上來
+  if (cur) morph(cur, tpl.content.firstElementChild); else { $("#app").innerHTML = ""; $("#app").appendChild(tpl.content.firstElementChild); }
 }
 /* 毛玻璃標題列：內容的起點要留出標題列的高度（量標題列、放在那一層的 --tbh；標題列變高變矮時跟著改） */
 const TBO = typeof ResizeObserver === "function" ? new ResizeObserver(es => es.forEach(e => tbhSet(e.target))) : null;
@@ -2397,12 +2225,18 @@ function render(list){
   const tl0 = [...document.querySelectorAll("#app .mscroll.tlb")].map(sc => [sc, sc.scrollHeight - sc.scrollTop - sc.clientHeight < 48]);   // 紀錄停在最新的：新的來了照樣停在最下面
   paint(shell(list, time));
   tbhSync();
-  list.forEach(s => { const old = previous.get(keyOf(s)), now = s.online ? lvOf(s) : "bad";
-    if (old && (old.online ? lvOf(old) : "bad") !== now) document.querySelectorAll(`[data-key="r:${CSS.escape(keyOf(s))}"]`).forEach(el => GM.ping(el, now)); });   // 變差亮橘紅、恢復亮綠
   tlStick(tl0); logSelSync();
-  if (RGDRAW) rgDraw();
   if (TIPX) drawTip(...TIPX);
   loadStatus();
+  if (HOSTGO) hostScroll();
+}
+/* 捲到剛點的那台（主機卡最上面對齊標題列下緣） */
+function hostScroll(){
+  const k = HOSTGO; HOSTGO = "";
+  const el = [...document.querySelectorAll("#app .hbx")].find(x => x.dataset.key === "hb:" + k && !x.closest(".gone,.under"));
+  const sc = el && el.closest(".lscroll,.mscroll"); if (!sc) return;
+  const pad = parseFloat(getComputedStyle(sc).paddingTop) || 0;   // 標題列蓋在捲動區上面時，捲動區上面留的空就是標題列的高
+  sc.scrollTop += (el.getBoundingClientRect().top - sc.getBoundingClientRect().top) / ZM() - pad - 8;
 }
 DESK.addEventListener("change", () => { applyPrefs(); closeMenu(); navFix(); if (LIST.length) render(LIST); });   // 寬窄互換：同一份位置換一種排法
 /* 電腦版一次並排幾台：螢幕夠寬才放三台 */
@@ -2419,7 +2253,6 @@ function modal({icon, cls="box", title, text, input, ok="確定", cancel}){
       ${input!==undefined?`<input class="field" maxlength="40" value="${esc(input)}">`:""}
       <div class="btns">${cancel ? `<button type="button" class="ubtn ghost" data-r="0">${esc(cancel)}</button>` : ""}<button type="button" class="ubtn ${cls === "bad" || cls === "warn" ? cls : ""}" data-r="1">${ok}</button></div></div>`;
     $("#layer").appendChild(v);
-    GM.stroke(v.querySelector(".ico.big svg"), 100);                 // 視窗上方的圖示線條畫出來
     const inp = v.querySelector("input");
     const done = r => { if (v._d) return; v._d = 1; v.classList.add("closing"); const val = r ? (inp ? inp.value : true) : null;
       setTimeout(()=>{ v.remove(); res(val); }, 360); };
@@ -2460,28 +2293,10 @@ document.addEventListener("pointermove", e => {
 }, {passive:true});
 addEventListener("scroll", () => { if (TIPX) hideTip(); }, {passive:true});
 document.addEventListener("pointerleave", hideTip);
-/* 整頁平順切換（深淺模式、配色風格）：截圖瞬間先凍住元件過渡，避免新畫面拍到半透明／舊顏色而閃一下 */
-function smooth(fn){
-  if (!canAnim() || !document.startViewTransition) return fn();
-  const h = document.documentElement, id = h._vtm = (h._vtm || 0) + 1;
-  h.classList.add("vtswap");
-  document.startViewTransition(fn).finished.catch(() => {}).finally(() => { if (h._vtm === id) h.classList.remove("vtswap"); });
-}
-/* 切換文字大小：整頁重新排版只做一次（排版期間畫面先停在舊的樣子），
-   然後舊畫面一邊放大（或縮小）一邊淡出、新畫面從另一個大小接過來淡入，看起來像整頁平順地縮放 */
-function sizeShift(fn){
-  const h = document.documentElement, z0 = parseFloat(h.style.getPropertyValue("--zoom")) || 1;
-  if (!canAnim() || !document.startViewTransition) return fn();
-  const z1 = {s:.92, m:1, l:1.1}[PREF.size] || 1;
-  h.style.setProperty("--zr", (z1 / z0).toFixed(4)); h.classList.add("vtsize");
-  const id = h._vts = (h._vts || 0) + 1;           // 連點兩下：前一次被中斷時，不能把這一次要用的縮放設定拿掉，不然設定面板會閃
-  document.startViewTransition(fn).finished.catch(() => {}).finally(() => { if (h._vts === id) h.classList.remove("vtsize"); });
-}
 function toast(msg, type="ok"){
   const t = document.createElement("div"); t.className = `toast ${type}`;
   t.innerHTML = `${I(type==="ok"?"ok":"warn")}<span>${esc(msg)}</span>`;
   $("#toasts").appendChild(t);
-  GM.stroke(t.querySelector("svg"), T.fast);        // 打勾、驚嘆號的線一筆一筆畫出來
   setTimeout(()=>{ t.classList.add("out"); setTimeout(()=>t.remove(), 400); }, 2600);
 }
 
@@ -2489,7 +2304,7 @@ function toast(msg, type="ok"){
 /* 舊的分頁代號（別的地方還會用到）：紀錄＝全部主機、設定＝設定層、工具＝這台的主機資訊 */
 function setTab(k){
   const me = LIST.find(x => !x.node) || LIST[0];
-  navGo(k === "log" ? "all" : k === "set" ? "set" : k === "tools" && me ? "i:" + keyOf(me) : DESK.matches ? "all" : "list");
+  navGo(k === "log" ? "all" : k === "set" ? "set" : k === "tools" ? "tools" : "home");
 }
 let TABID = 0;
 /* 工具、設定頁上「讀取中…」的狀態：換到那一頁時讀一次（之後自動更新不會蓋掉） */
@@ -2507,19 +2322,19 @@ document.addEventListener("keydown", e => {
 /* 改了設定：馬上套用 */
 function changed(k){
   const run = () => { applyPrefs(); if (LIST.length) render(LIST); };
-  if (k === "size") sizeShift(run);              // 文字大小：整頁平順地放大／縮小過去
+  if (k === "size") run();
   else if (k === "theme") {                      // 深淺模式：只有真的換了深淺才整頁淡入淡出（避免同色切「自動」也閃一下）
     const next = (PREF.theme === "dark" || (PREF.theme === "auto" && DARKQ.matches)) ? "dark" : "light";
-    if (document.documentElement.dataset.mode !== next) smooth(run); else run();
+    if (document.documentElement.dataset.mode !== next) run();
   }
-  else if (k === "accent" || k === "tone") smooth(() => {   // 主題色／配色風格：只改屬性與選取態，免整頁 diff 與重查狀態，交給 GPU 一次截圖順滑淡換
+  else if (k === "accent" || k === "tone") {   // 主題色／配色風格：只改屬性與選取態，免整頁 diff 與重查狀態
     applyPrefs();
     document.querySelectorAll(`#app [data-pref="${k}"]`).forEach(b => b.classList.toggle("on", b.dataset.val === String(PREF[k])));
     if (k === "accent") {
       const sv = document.querySelector("#app .sw-val"), lb = ACCENTS.find(x => x[0] === PREF.accent)?.[1] || (PREF.accent === "rainbow" ? "彩色" : "藍");
       if (sv) sv.innerHTML = `<i></i>${esc(lb)}`;
     }
-  });
+  }
   else run();
   if (k === "refresh") restart();
   if (k === "show.weather") { if (PREF.show.weather) store(WXK, JSON.stringify({...wxMem(), deny: 0})); wxRun(); }
@@ -2595,12 +2410,11 @@ function hostModal(name, links){
       if (e.target === v) return done(0);
       const b = e.target.closest("[data-r]"); if (b) return done(+b.dataset.r);
       if (e.target.closest("[data-add]")) { box.insertAdjacentHTML("beforeend", row()); const r = box.lastElementChild;
-        if (canAnim()) enterBlock(r, 0);
         r.querySelector(".ln").focus({preventScroll:true}); return sync(); }
       const d = e.target.closest("[data-del]");
       if (d) { const r = d.closest(".lrow");
         if (rows().length === 1) { r.querySelectorAll("input").forEach(i => i.value = ""); return; }
-        r._leaving = 1; if (canAnim()) leaveBlock(r); else r.remove(); sync(); }
+        r.remove(); sync(); }
     });
     sync();
   });
@@ -2615,20 +2429,6 @@ function placeMenu(m, btn, x){
   m.style.top = (above ? r.top - 8 - h : r.bottom + 8) + "px";
   m.style.transformOrigin = (above ? "bottom " : "top ") + (r.left + r.width / 2 - parseFloat(m.style.left)) + "px";
 }
-function moreMenu(btn, s){
-  closeMenu();
-  const node = esc(s.node || ""), name = esc(s.name);
-  const it = (attr, icon, label, cls="") => `<button class="${cls}" ${attr}="${node}" data-name="${name}">${I(icon)}<span>${label}</span></button>`;
-  const m = document.createElement("div"); m.className = "lmenu hmenu";
-  m.innerHTML = `<button data-logall="${esc(keyOf(s))}">${I("log")}<span>這台的紀錄</span></button>` + (s.online ? it("data-rename", "edit", "編輯名稱與連結")
-    + it("data-reboot", "power", "重新開機", "warn") : "")
-    + (s.node ? it("data-rmhost", "trash", "移除主機", "bad") : "");
-  document.body.appendChild(m);
-  placeMenu(m, btn, r => r.left - 6);           // 從 ⋯ 往右下展開，不會蓋住主機名稱
-  menuIn(m);
-  window._menu = m; histMark(m);
-  setTimeout(() => m.addEventListener("click", () => closeMenu()), 0);
-}
 /* 紀錄（手機）：選只看哪一台主機 */
 function logHostMenu(btn){
   closeMenu();
@@ -2640,17 +2440,6 @@ function logHostMenu(btn){
   menuIn(m);
   window._menu = m; histMark(m);
   setTimeout(() => m.addEventListener("click", () => closeMenu()), 0);
-}
-function hostMenu(btn){
-  closeMenu();
-  const m = document.createElement("div"); m.className = "lmenu hmenu hlist";
-  m.innerHTML = byOrder(LIST).map(s => {
-    const k = keyOf(s), on = k === MAIN;
-    return `<button data-go="h:${esc(k)}"${on ? ' class="on" aria-current="true"' : ""}>${on ? I("check") : '<span class="ckh"></span>'}<span>${esc(s.name)}</span></button>`;
-  }).join("");
-  document.body.appendChild(m);
-  placeMenu(m, btn, r => r.right - m.offsetWidth);
-  menuIn(m); window._menu = m; window._menu._by = btn; histMark(m);
 }
 function closeMenu(){
   const m = window._menu; if (!m) return; window._menu = null;
@@ -2685,16 +2474,16 @@ async function selfStatus(root, mode){
   }
   selfPaint(root);
 }
-/* 讀到的狀態換上去：新字淡入（字一樣就不動） */
+/* 讀到的狀態換上去（字一樣就不動）：主畫面直接換，機場起降新字淡入 */
 function txt(el, t){
   if (el.textContent === t) return;
   el.textContent = t;
-  if (canAnim() && el.isConnected) el.animate([{opacity:0}, {opacity:1}], {duration:T.mid, easing:EASE, id:"ui"});
+  if (canAnim() && el.isConnected && FLYA(el)) el.animate([{opacity:0}, {opacity:1}], {duration:T.mid, easing:EASE, id:"ui"});
 }
-/* 整塊內容換掉：新出現的淡入（沒變的不動）、高度平滑變化；本來是空的就從 0 撐開 */
+/* 整塊內容換掉：主畫面直接換；機場起降新出現的淡入（沒變的不動）、高度平滑變化，本來是空的就從 0 撐開 */
 function swapHTML(el, html){
   if (el.innerHTML === html) return;
-  if (!canAnim() || !el.isConnected) { el.innerHTML = html; return; }
+  if (!canAnim() || !el.isConnected || !FLYA(el)) { el.innerHTML = html; return; }
   const h0 = el.offsetHeight, olds = [...el.children]; el.innerHTML = html;
   if (!html.trim()) return;
   if (!h0) return enterBlock(el, 0);
@@ -2715,43 +2504,20 @@ function mountLate(v, ms = 250){
   mo.observe(v, {childList:true, subtree:true});
   const t = setTimeout(() => { mo.disconnect(); put(); }, ms);
 }
-/* 彈窗分頁切換（每日備份、擋廣告、相簿詳細設定）：同格 1×1 Grid 疊放所有分頁（.dialog 高度永不變動，徹底杜絕 iOS 毛玻璃重繪閃爍），純 GPU 水平滑換，零複製、零重疊、零空白 */
-function slidePane(wrap, nextKey, dir = 1){
+/* 彈窗分頁切換（每日備份、擋廣告、相簿詳細設定）：同格 1×1 Grid 疊放所有分頁（.dialog 高度不變），直接換到那一頁 */
+function slidePane(wrap, nextKey){
   if (!wrap) return;
-  const panes = [...wrap.children].filter(c => c.dataset.sw !== undefined);
-  const next = panes.find(c => c.dataset.sw === nextKey);
+  const panes = [...wrap.children].filter(c => c.dataset.sw !== undefined), next = panes.find(c => c.dataset.sw === nextKey);
   if (!next) return;
-  const prev = panes.find(c => c.dataset.sw === wrap._cur && c !== next) || panes.find(c => c !== next && !c.classList.contains("off")) || null;
   wrap._cur = nextKey;
-  if (!canAnim() || !wrap.isConnected || !prev) {
-    panes.forEach(p => { const off = p !== next; p.classList.toggle("off", off); p.setAttribute("aria-hidden", off ? "true" : "false"); });
-    return;
-  }
-  const id = wrap._sw = (wrap._sw || 0) + 1;
-  const xOf = el => { const t = getComputedStyle(el).transform; return t && t !== "none" ? new DOMMatrix(t).m41 : 0; };
-  const fromPrev = xOf(prev), fromNext = next.classList.contains("off") ? null : xOf(next);
-  panes.forEach(p => {
-    p.getAnimations().forEach(a => a.cancel());
-    if (p !== prev && p !== next) { p.classList.add("off"); p.setAttribute("aria-hidden", "true"); }
-  });
-  const w = (wrap.offsetWidth || 320) + 16, d = dir < 0 ? -1 : 1;
-  const o = {duration:Math.round(T.mid * .82), easing:DEC, id:"ui"};
-  prev.classList.remove("off"); prev.setAttribute("aria-hidden", "true");
-  next.classList.remove("off"); next.setAttribute("aria-hidden", "false");
-  const aPrev = prev.animate([{transform:`translate3d(${fromPrev}px,0,0)`}, {transform:`translate3d(${-d * w}px,0,0)`}], {...o, fill:"forwards"});
-  const aNext = next.animate([{transform:`translate3d(${fromNext !== null ? fromNext : d * w}px,0,0)`}, {transform:"translate3d(0,0,0)"}], o);
-  Promise.all([aPrev.finished, aNext.finished]).catch(() => {}).then(() => {
-    if (wrap._sw !== id || !wrap.isConnected) return;
-    panes.forEach(p => { if (p !== next) { p.classList.add("off"); p.setAttribute("aria-hidden", "true"); } });
-    aPrev.cancel();
-  });
+  panes.forEach(p => { const off = p !== next; p.classList.toggle("off", off); p.setAttribute("aria-hidden", off ? "true" : "false"); });
 }
-/* 顯示／收起一塊（取代直接改 hidden）：撐開後淡入；淡出後收起 */
+/* 顯示／收起一塊（取代直接改 hidden）：主畫面直接出現、消失；機場起降撐開後淡入、淡出後收起 */
 function reveal(el, on){
   if (!el) return;
   if (on === (!el.hidden && !el._hiding)) return;
   el.getAnimations().forEach(a => a.cancel()); el._hiding = false; el.style.overflow = "";
-  if (!canAnim() || !el.isConnected) { el.hidden = !on; return; }
+  if (!canAnim() || !el.isConnected || !FLYA(el)) { el.hidden = !on; return; }
   if (on) { el.hidden = false; return enterBlock(el, 0); }
   el._hiding = true; el.style.overflow = "hidden";
   el.animate([{height:el.offsetHeight + "px", opacity:1, easing:EXIT}, {height:el.offsetHeight + "px", opacity:0, offset:.35, easing:EASE},
@@ -2778,7 +2544,7 @@ function selfRowHtml(h){
 }
 function selfPaint(root){
   const box = root.querySelector(".selfbox"), sum = root.querySelector(".selfsum"); if (!box) return;
-  if (sum) swapHTML(sum, selfSumHtml());   // 「2 項有新版」是背景讀完才冒出來的：swapHTML 會從 0 撐開再淡入（不能再疊一個 GM.lift：兩個動畫搶透明度，會先亮後暗）
+  if (sum) swapHTML(sum, selfSumHtml());   // 「2 項有新版」是背景讀完才冒出來的
   const h = LIST.find(x => (x.node || "") === box.dataset.n);
   if (!h || !SELFST[keyOf(h)]) return;
   swapHTML(box, selfRowHtml(h));
@@ -2861,8 +2627,7 @@ function upwReload(msg){
   if (UPV) { UPW.rows.filter(r => r.k.startsWith("|") && r.kind === "self").forEach(r => upvSet(r, "done"));   // 視窗開著：先畫「好了」，整頁淡出再重新載入
     if (!UPW.jobs.length && !UPW.wait.length) UPW.show = false;
     upwSave(); if (msg) sstore("vs-upmsg", msg);
-    setTimeout(() => { if (canAnim()) document.body.animate([{opacity:1}, {opacity:0}], {duration:T.slow, easing:EXIT, fill:"forwards"}); }, T.long);
-    return setTimeout(() => location.reload(), T.long + (canAnim() ? T.slow : 0));
+    return setTimeout(() => location.reload(), T.long);
   }
   upwSave();
   if (msg) sstore("vs-upmsg", msg);
@@ -3405,7 +3170,7 @@ function stSet(el, t, b){
   if (!g) return;
   // 記住上次放的是什麼（瀏覽器存的勾勾圖形寫法跟 I("check") 不一樣，比 innerHTML 永遠不同，切換主機時勾勾會重播一次）
   const v = !b ? "" : b === true ? "✓" : String(b), h = b === true ? I("check") : v;
-  if (g.dataset.v !== v) { g.dataset.v = v; g.innerHTML = h; g.className = "stb" + (typeof b === "number" ? " n" : ""); if (canAnim() && h) g.animate([{opacity:0, transform:"scale(.6)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:SPRING}); }
+  if (g.dataset.v !== v) { g.dataset.v = v; g.innerHTML = h; g.className = "stb" + (typeof b === "number" ? " n" : ""); }
   g.hidden = !b;
 }
 /* ═════════ 登入的裝置：每台裝置登入後拿到自己的鑰匙，可以單獨登出一台 ═════════ */
@@ -3749,7 +3514,7 @@ function dlModal(node, name){
       }
       const now = [...list.children].filter(x => !x._leaving);
       if (now[i] !== r) list.insertBefore(r, now[i] || null);
-      if (r._new) { r._new = 0; if (canAnim() && v.isConnected) enterBlock(r, 0); }
+      r._new = 0;
       const set = (el, t) => { if (el.textContent !== t) el.textContent = t; };
       set(r.querySelector("b"), j.name || j.label || "檔案");
       const fk = dlKind(j.name || j.url || ""), ki = r.querySelector(".dlk");
@@ -3762,10 +3527,10 @@ function dlModal(node, name){
       reveal(tr, run);
       if (run) r.querySelector(".fill").style.width = indet ? "35%" : Math.max(2, j.done / j.total * 100) + "%";
       const rb = r.querySelector("[data-retry]");
-      if (rb.hidden !== (j.st !== "bad")) { rb.hidden = j.st !== "bad"; if (!rb.hidden && canAnim()) rb.animate([{opacity:0, transform:"scale(.6)"}, {opacity:1, transform:"none"}], {duration:T.spf, easing:SPRING_F}); }
+      rb.hidden = j.st !== "bad";
       r.querySelector("[data-del]").title = run ? "取消下載" : "從清單拿掉（檔案不會刪）";
     });
-    [...list.children].forEach(r => { if (!seen.has(r.dataset.id) && !r._leaving) { r._leaving = 1; canAnim() ? leaveBlock(r) : r.remove(); } });
+    [...list.children].forEach(r => { if (!seen.has(r.dataset.id)) r.remove(); });
     clearTimeout(timer);
     if (!v._d) timer = setTimeout(load, d.list.some(j => j.st === "run" || j.st === "wait") ? 1000 : 5000);
     mount();
@@ -4236,8 +4001,7 @@ function login(msg){
     const box = $("#app .login");
     if (!box) return;
     PIN_ON = !!d.pin;
-    const add = h => { box.insertAdjacentHTML("beforeend", h); const b = box.lastElementChild;
-      if (canAnim()) b.animate([{opacity:0, transform:"translateY(-4px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:EASE}); };
+    const add = h => box.insertAdjacentHTML("beforeend", h);
     if (PIN_ON && !box.querySelector("[data-pinlogin]")) add(pinBtn);
     if (PK_OK && d.has && !box.querySelector("[data-pklogin]")) add(pkBtn);
     if (d.temp && !window._tmpAsk) { window._tmpAsk = 1; pinLoginClick(); }   // 剛裝好：直接打開 PIN 碼鍵盤
@@ -4428,7 +4192,7 @@ async function pageClick(e){
     PINED = !PINED;
     const w = $('#app [data-key="pinbody"]'), me = LIST.find(x => !x.node);
     if (!w || !me || !canAnim()) return render(LIST);
-    pinEd.setAttribute("aria-pressed", PINED); txt(pinEd, PINED ? "完成" : "編輯");   // 不整頁重畫：只換這一塊（swapHTML 會讓高度平滑變化、新的淡入）
+    pinEd.setAttribute("aria-pressed", PINED); txt(pinEd, PINED ? "完成" : "編輯");   // 不整頁重畫：只換這一塊
     swapHTML(w, pinBody(svcs(me))); fbMark(w);
     reveal($('#app [data-key="othw"]'), !PINED);   // 「其他工具」跟著收起來、展開
     return;
@@ -4436,7 +4200,6 @@ async function pageClick(e){
   const pu = t.closest("[data-pinup]");
   if (pu) return pinUp(pu.dataset.pinup);
   if (t.closest("[data-logmenu]")) { const b = t.closest("[data-logmenu]"); if (window._menu && window._menu._by === b) return closeMenu(); return logMenu(b); }
-  if (t.closest("[data-host-menu]")) { const b = t.closest("[data-host-menu]"); if (window._menu && window._menu._by === b) return closeMenu(); return hostMenu(b); }
   if (t.closest("[data-logclear]")) { LOGH = ""; return render(LIST); }   // 主機的小標籤：只拿掉「哪一台」，種類留著（種類用上面那排切換）
   const la = t.closest("[data-logall]");
   if (la) {
@@ -4446,14 +4209,17 @@ async function pageClick(e){
   }
   const qf = t.closest("[data-qf]");
   if (qf) { if (QF !== qf.dataset.qf) { QF = qf.dataset.qf; slideSel(() => render(LIST)); } return; }
-  if (t.closest("[data-tlend]")) { const sc = $("#app .scr:not(.gone) .mscroll.tlb"); if (sc) sc.scrollTo({top:sc.scrollHeight, behavior:canAnim() ? "smooth" : "auto"}); return; }
+  if (t.closest("[data-tlend]")) { const sc = $("#app .scr:not(.gone) .mscroll.tlb"); if (sc) sc.scrollTop = sc.scrollHeight; return; }
+  const hx = t.closest("[data-exp]");
+  if (hx) { const k = hx.dataset.exp, x = LIST.find(s => keyOf(s) === k); if (x) { expSet(k, !expOn(x, LIST)); render(LIST); } return; }   // 主機卡：原地展開、收起
+  if (t.closest("[data-expall]")) { expSet("*", !LIST.every(s => expOn(s, LIST))); return render(LIST); }
   const gt = t.closest("[data-go]");
-  if (gt && !t.closest("[data-more]")) {
+  if (gt) {
     return navGo(gt.dataset.go);
   }
   if (t.closest("[data-addhost]")) return addHostModal();
   const rg = t.closest("[data-range]");
-  if (rg) { if (RANGE !== rg.dataset.range) { RANGE = rg.dataset.range; store("vps-range", RANGE); RGDRAW = Date.now(); slideSel(() => render(LIST)); } return; }
+  if (rg) { if (RANGE !== rg.dataset.range) { RANGE = rg.dataset.range; store("vps-range", RANGE); slideSel(() => render(LIST)); } return; }
   const tf = t.closest("[data-traffic]");
   if (tf) return trafficModal(tf.dataset.traffic, tf.dataset.label);
   if (t.closest("[data-refresh]")) return refreshNow(t.closest("[data-refresh]"));
@@ -4482,10 +4248,6 @@ async function pageClick(e){
 
   const pe = t.closest("[data-peeredit]");
   if (pe) { const s = LIST.find(x => (x.node || "") === pe.dataset.peeredit); return s && peerModal(s); }
-  const mo = t.closest("[data-more]");
-  if (mo) { const s = LIST.find(x => keyOf(x) === mo.dataset.more), same = window._menu && window._menu._by === mo;
-    if (window._menu) closeMenu(); if (same || !s) return;            // 按同一個「⋯」是關掉；按別台的直接換過去
-    moreMenu(mo, s); if (window._menu) window._menu._by = mo; return; }
   if (window._menu && !t.closest(".lmenu")) closeMenu();
   const dl = t.closest("[data-dl]");
   if (dl) return dlModal(dl.dataset.dl, dl.dataset.name).then(() => tick());
@@ -4575,10 +4337,10 @@ async function pageClick(e){
   if (t.closest("[data-reset]")) {
     if (!await modal({icon:"reset", cls:"warn", title:"恢復預設值？", text:"外觀和顯示的內容換回原本的樣子，登入和通知不動。", ok:"恢復"})) return;
     PREF = JSON.parse(JSON.stringify(DEF)); store("vps-prefs", JSON.stringify(PREF));
-    smooth(() => { applyPrefs(); if (LIST.length) render(LIST); });
+    applyPrefs(); if (LIST.length) render(LIST);
     restart(); return toast("已恢復預設值");
   }
-  if (t.closest("[data-dhome]")) return navGo(DESK.matches ? "all" : "list");
+  if (t.closest("[data-dhome]")) return navGo("home");
 }
 
 /* ═════════ 機場起降：畫面程式在 web/fly.js，用到才下載（首頁打開比較快） ═════════ */
@@ -4609,8 +4371,7 @@ function endSplash(){
   setTimeout(() => flyLib().catch(() => {}), 1200);   // 進站穩定後先在背景預載機場起降程式，點下去零等待秒開
   const sp = $("#splash"); document.documentElement.classList.remove("booting");
   if (!sp) return;
-  if (!canAnim()) return sp.remove();
-  sp.classList.add("out"); setTimeout(() => sp.remove(), 650);
+  sp.remove();
 }
 /* 預先載入國旗圖片，避免畫面出來後才一個個冒出來 */
 function preloadFlags(list){
@@ -4786,24 +4547,13 @@ function loader(el, a0 = 0){
       {duration: T.sp, easing: SPRING}).finished.catch(() => {});
   };
 }
-/* 圖示一筆一筆畫出來（線條要先用 drawable() 加上 pathLength） */
-function drawIn(svg, delay = 0){
-  if (!canAnim() || !svg) return;
-  svg.querySelectorAll("path,circle").forEach((x, i) => x.animate([{strokeDasharray: "1 1", strokeDashoffset: 1}, {strokeDasharray: "1 1", strokeDashoffset: 0}],
-    {duration: T.slow, delay: delay + i * T.fast * .6, easing: EASE, fill: "backwards"}));
-}
 /* 按鈕在載入中的樣子；回傳「停下來」 */
 function busy(btn){
   if (!canAnim()) return () => {};
   if (btn.classList.contains("blob")) {
     const bf = btn.querySelector(".bf"), g0 = btn.querySelector(".bg"), stop = loader(bf);
     const hide = g0.animate([{opacity: 1, transform: "none"}, {opacity: 0, transform: "scale(.4)"}], {duration: T.fast, easing: EASE, fill: "forwards"});
-    return () => {
-      stop(); hide.cancel();
-      const g = btn.querySelector(".bg");
-      g.animate([{opacity: 0, transform: "scale(.4)"}, {opacity: 1, transform: "none"}], {duration: T.sp, easing: SPRING, fill: "backwards", delay: T.fast * .5});
-      drawIn(g.querySelector("svg"), T.fast * .5);
-    };
+    return () => { stop(); hide.cancel(); };
   }
   const svg = btn.querySelector("svg");
   if (!svg) return () => {};
@@ -4818,45 +4568,24 @@ async function refreshNow(btn){
   finally { REFRESHING = false; stop(); }   // 出錯也一定要停下來，不然之後都不能再重新整理
 }
 /* 搜尋主機：打字就篩選左邊的清單 */
-/* 按下去的水波紋（照 tweb components/ripple.ts 的做法）：從按下的點長出來，按住不放就停在那裡；
-   放開後至少讓它長到一半才淡掉，快點一下也看得到。電腦約 .7 秒、手機約 .4 秒且從 .27 倍開始（用最接近的 T.long／T.slow） */
+/* 手指按下去：按到的那一顆換成按下的顏色（.prs），放開或開始捲動就換回來（2026-12-03 拿掉擴散的水波紋，只留顏色）。
+   等 60 毫秒確定不是要捲動才換；滑鼠用樣式表的 :hover、:active */
 (function(){
   const SEL = ".crow,.tbi,.hcard,.li:not(div),.fapc,.ubtn,.iconbtn,.icbtn,.hmenu button,.addhost,.trf,.chats button,.sw button,.rh,.rb,.backbtn,.tbx,.side-icbtn,.tb,.dsb,.lft .fchip,.lbl button";
   addEventListener("pointerdown", e => {
-    if (e.button || !canAnim()) return;
+    if (e.button || e.pointerType === "mouse") return;
     const el = e.target.closest(SEL);
     if (!el || el.disabled || el.closest(".pane")) return;
-    const touch = e.pointerType !== "mouse", pid = e.pointerId, x0 = e.clientX, y0 = e.clientY;
-    const dur = touch ? T.slow : T.long, s0 = touch ? .27 : 0;
-    let box = null, dot = null, t0 = 0, done = false;
-    const start = () => {
-      if (box) return;
-      if (touch) el.classList.add("prs");
-      if (el.closest(".sw")) return;              // 主題色球本身會縮一下
-      const r = el.getBoundingClientRect(), z = ZM(), w = el.offsetWidth, h = el.offsetHeight;
-      const x = (x0 - r.left) / z, y = (y0 - r.top) / z, R = Math.hypot(Math.max(x, w - x), Math.max(y, h - y));
-      box = document.createElement("span"); box.className = "rip"; box._leaving = 1;
-      dot = document.createElement("i"); dot.style.cssText = `left:${x - R}px;top:${y - R}px;width:${2 * R}px;height:${2 * R}px`;
-      box.appendChild(dot); el.appendChild(box); t0 = performance.now();
-      dot.animate([{transform:`scale(${s0})`}, {transform:"scale(1)"}], {duration:dur, easing:STD, fill:"forwards"});
-    };
-    const fade = () => {
-      if (touch) el.classList.remove("prs");
-      if (!box) return;
-      const b = box, wait = Math.max(0, dur / 2 - (performance.now() - t0));
-      b.animate([{opacity:1}, {opacity:0}], {duration:dur / 2, delay:wait, easing:STD, fill:"forwards"}).finished.then(() => b.remove(), () => b.remove());
-    };
-    const tStart = touch ? setTimeout(() => { if (!done) start(); }, 60) : (start(), 0);   // 手指：等 60 毫秒確定不是要捲動
-    const cleanup = () => { clearTimeout(tStart); removeEventListener("pointerup", end); removeEventListener("pointercancel", end); removeEventListener("pointermove", move); };
+    const pid = e.pointerId, x0 = e.clientX, y0 = e.clientY;
+    let done = false;
+    const t = setTimeout(() => { if (!done) el.classList.add("prs"); }, 60);
     const end = ev => {
       if (ev.pointerId !== pid || done) return;
-      done = true; cleanup();
-      if (ev.type === "pointerup" && touch && !box) start();        // 快速點一下：還沒開始就放開，照樣給一個
-      fade();
+      if (ev.type === "pointermove" && Math.hypot(ev.clientX - x0, ev.clientY - y0) <= 8) return;
+      done = true; clearTimeout(t); el.classList.remove("prs");
+      removeEventListener("pointerup", end); removeEventListener("pointercancel", end); removeEventListener("pointermove", end);
     };
-    const move = ev => { if (ev.pointerId === pid && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) { done = true; cleanup(); fade(); } };
-    addEventListener("pointerup", end); addEventListener("pointercancel", end);
-    if (touch) addEventListener("pointermove", move, {passive:true});
+    addEventListener("pointerup", end); addEventListener("pointercancel", end); addEventListener("pointermove", end, {passive:true});
   }, {passive:true});
 })();
 document.addEventListener("visibilitychange", () => {
