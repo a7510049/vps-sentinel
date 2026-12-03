@@ -123,7 +123,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
   - `docs/功能/主機管理.md`：主機配對、被監看、重新開機、Oracle 防回收（pair.py、sentinel.py 的 keep_／reboot_）
   - `docs/功能/下載.md`：遠端下載與影片網站下載（download.py）
   - `docs/功能/網頁畫面.md`：網頁畫面細節（圖形化、對話框、總覽、各分頁版面）（web/app.js、web/style.css）
-- 還沒設定 Telegram（`tg_off`，被監看的主機不算）：首頁主機下面（電腦在右邊欄）一行「Telegram 通知 還沒設定」（`tgHint`），點了直接設定
+- 還沒設定 Telegram（`tg_off`，被監看的主機不算）：主機分頁總覽卡下面一條「Telegram 通知還沒設定」（`tgBan`），點了直接設定
 - 城市名一律中文（`city_zh`：ipinfo 給的英文城市用 data/airports.tsv 第 8 欄換，查不到就不寫；這台在 `check_geo`、其他台在 `geo_keep`／`peer_get` 換，舊版主機也是中文）
 - 波浪條捲出畫面就停（`waveIO`＋MutationObserver，`.wv.zz`）
 - 網頁 `/` 帶 ETag（`page_tag`），沒改就回 304，瀏覽器用存的那份；Caddy 壓縮時加的 `-gzip` 會先拿掉再比
@@ -145,7 +145,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 ## 網頁的設計規則（不能破壞）
 
 - **兩種平台介面**（2026-11-29 使用者要求拿掉 iOS 介面和設定裡的切換選項）：`<html data-plat="android|desktop">`，手機和平板（iPhone、iPad、安卓）用 Android 的樣子（Telegram for Android），其他用電腦的樣子（Telegram Desktop）（`platOf`、`PLAT`；`index.html` 開頭同一套判斷，畫面出來前就套好；測試用 `sessionStorage` 的 `vs-plat` 強制指定）。平台管長相和操作，螢幕寬度（`DESK`）管幾欄，兩個分開。
-  - 四個分頁、各平台標題列、電腦版面、手機一層一層的導覽細節：`docs/功能/網頁畫面.md`「導覽與平台介面」
+  - 四個分頁（主機・工具・紀錄・設定；2026-12-03 方案一：主機在主機分頁原地展開，沒有單獨的主機頁）、各平台標題列、電腦版面、手機一層一層的導覽細節：`docs/功能/網頁畫面.md`「導覽與平台介面」
   - Telegram 的原始碼都是 GPL：只讀數值和流程自己寫，不能複製程式或圖示。
 - **完整的美術設計規範在 `DESIGN.md`**（顏色、文字、圓角、間距、陰影、圖示、控制項、動畫、深淺模式），改網頁前先看。
 - **共用設計規則**都在 `web/style.css` 開頭的 `:root`：

@@ -710,6 +710,7 @@ body:has(.dash.d) .fwrap{max-width:var(--pw)}
 .sbi.on{color:var(--on-pc)}
 .sbi.on::before{opacity:1}
 .sbi svg{flex:none;width:22px;height:22px}
+.sbi>.cbg{position:absolute;top:4px;left:calc(50% + 4px);min-width:18px;height:18px;padding:0 5px;font-size:var(--fs-s);box-shadow:0 0 0 2px var(--bg)}   /* 主機有狀況的台數：疊在圖示右上，不推開圖示 */
 .sbi>span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (hover:hover){.sbi:not(.on):hover{background:var(--hov);color:var(--tx)}}
 .sbi:focus-visible{outline:2px solid var(--p);outline-offset:-2px}
@@ -1819,6 +1820,25 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 /* 主機列：名字、下載速度，下面處理器／記憶體／磁碟三條（不知道的寫「—」，條是空的） */
 .crow.hrw{align-items:flex-start;padding-top:10px;padding-bottom:10px}
 .hrw .cbd{gap:3px}
+/* 主機卡（2026-12-03 方案一）：點那一列原地展開，下面接快捷鍵、要留意的事、四格數字、圖表、流量；箭頭朝下、展開了朝上（直接換，不轉） */
+.hbx{display:flex;flex-direction:column}
+.hrw>.hxc{flex:none;align-self:center;display:grid;place-items:center;width:24px;height:24px;color:var(--tx3)}
+.hrw>.hxc svg{width:20px;height:20px}
+.hbx.open>.hrw>.hxc svg{transform:rotate(180deg)}
+.hxp{display:flex;flex-direction:column;gap:12px;padding:4px 0 24px}
+.hxa{display:flex;flex-wrap:wrap;gap:8px}
+.hxb{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px 0 10px;border-radius:var(--r-pill);background:var(--hov);color:var(--p);font-size:var(--fs-s);font-weight:500}
+.hxb svg{width:18px;height:18px}
+.hxb span{color:var(--tx)}
+.hxb.warn{color:var(--warn)}
+@media (hover:hover){.hxb:hover{background:var(--act)}}
+.hsx{display:inline-flex;align-items:center;gap:4px}
+/* 電腦寬度的主機分頁（中間那欄）：近期紀錄、每台近 30 天上線 */
+.hscr>.desk-recent,.hscr>.desk-ups{margin:0;padding:0 16px}
+.desk-up{display:grid;grid-template-columns:minmax(0,72px) minmax(0,1fr);align-items:center;gap:8px;padding:6px 0;font-size:var(--fs-m)}
+.desk-up>b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.desk-up .desk-up-row{grid-column:auto}
+.desk-up .desk-up-row>small{display:none}
 .mbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:5px}
 .mb{display:flex;flex-direction:column;gap:4px;min-width:0}
 .mbl{display:flex;justify-content:space-between;gap:4px;font-size:var(--fs-2xs);line-height:1.2;color:var(--tx3);white-space:nowrap}

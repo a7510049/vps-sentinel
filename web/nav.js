@@ -1,40 +1,39 @@
 /* ═════════ 導覽：現在在哪一頁、瀏覽紀錄、浮在上面的選單和對話框 ═════════
    這個檔案只管「在哪裡」，畫面怎麼畫在 app.js。三種介面、手機和電腦寬度共用同一份位置：
 
-   STK：一層一層，第一個是最底層（四個分頁：home 首頁、list 主機、all 紀錄、set 設定），後面是推進來的
-        h:主機、i:主機資訊、set:分類（設定裡的一頁）。電腦寬度的欄也是從 STK 算出來（navDerive）：
-        中間是最上面那個不是主機的（分頁或設定裡的一頁），右邊是最上面那台主機（沒有就是上次選的），
-        所以寬窄互換、換介面時，選到的主機和打開的頁面都留著。
+   STK：一層一層，第一個是最底層（四個分頁：home 主機、tools 工具、all 紀錄、set 設定），後面是推進來的
+        i:主機資訊、set:分類（設定裡的一頁）。主機不再是一頁：在主機分頁原地展開（app.js 的 EXP），
+        要去某一台（h:主機）＝回到主機分頁、展開那台、捲過去（hostGo）。電腦寬度的欄也是從 STK 算出來（navDerive）：
+        中間是最上面那個不是主機資訊的（分頁或設定裡的一頁），右邊是主機卡，打開主機資訊時換成那台的資訊。
    瀏覽紀錄：每一筆都存一整份位置（vs:1、nv:{s:STK, m:SEL}），上一頁、下一頁、重新整理都照那一筆還原，
         不再靠「第幾層」去猜。u＝這一筆底下連著幾筆是它的上一層（app 裡的返回鈕能不能直接交給瀏覽器退）。
    浮層（選單、對話框、Android 搜尋列）：打開時記一筆 ov:代號，上一頁先關最上面的；自己關掉時把那筆退掉。
         關掉的同一刻又打開別的（選單點了開對話框、跳到別頁），直接沿用那一筆，不會多一格也不會被退回去。
    瀏覽器的上一頁是非同步的：自己退的那一下還沒回來之前，後面要改紀錄的動作先排隊（hNow），不會互相踩到。 */
 let STK = ["home"];                 // 現在的位置（見上面）
-let SEL = "";                       // 電腦寬度右邊最後選的主機（換分頁時右邊照樣是它）
-let MAIN = "", LEFT = "home";       // 電腦寬度：右邊那台主機的代號、中間那一頁；由 STK 算出來
+let SEL = "";                       // 舊版留下的（瀏覽紀錄裡的 m），現在只記最後打開資訊的那台
+let MAIN = "", LEFT = "home";       // 電腦寬度：右邊打開資訊的那台主機（沒有就是空的，右邊是主機卡）、中間那一頁；由 STK 算出來
 let NAVDIR = 0, NAVK = 0;           // 換畫面的方向（1 推進、-1 退回、0 原地換、2 換分頁）；現在這筆紀錄的編號
 const isSetId = x => x === "set" || /^set:/.test(x);
-const isHostId = x => /^[hi]:./.test(x);
+const isHostId = x => /^i:./.test(x);   // 推進來的主機資訊（主機本身不再推進一層）
 const navSnap = () => ({s: STK.slice(), m: SEL});
 const stkSave = () => { sstore("vs-stk", JSON.stringify(STK)); sstore("vs-main", SEL); };
 
-/* 整理成合理的樣子：不存在的主機拿掉、最底層是最後一個分頁、主機資訊前面一定是那台主機 */
+/* 整理成合理的樣子：不存在的主機拿掉、最底層是最後一個分頁、主機資訊只留最後一個；舊版的「主機」分頁（list）就是現在的主機分頁 */
 function navNorm(a){
-  a = (Array.isArray(a) ? a : []).map(String).filter(x => ROOTS.includes(x) || isHostId(x) || /^set:\w+$/.test(x));
+  a = (Array.isArray(a) ? a : []).map(x => String(x) === "list" ? "home" : String(x)).filter(x => ROOTS.includes(x) || isHostId(x) || /^set:\w+$/.test(x));
   if (LIST.length) a = a.filter(x => !isHostId(x) || LIST.some(s => keyOf(s) === x.slice(2)));
   a = a.filter((x, i) => !/^set:/.test(x) || (i > 0 && isSetId(a[i - 1])));
   let r = -1; a.forEach((x, i) => { if (ROOTS.includes(x)) r = i; });
   a = r < 0 ? ["home", ...a] : a.slice(r);
-  a = a.filter((x, i) => x[0] !== "i" || a[i - 1] === "h:" + x.slice(2));
+  a = a.filter((x, i) => !isHostId(x) || !a.slice(i + 1).some(isHostId));
   return a.filter((x, i) => x !== a[i - 1]);
 }
-/* 電腦寬度：中間、右邊照 STK 算；右邊一定有一台（上次選的，沒有就是這台主機），自動更新時不會跳到別台 */
+/* 電腦寬度：中間、右邊照 STK 算；右邊是主機卡，打開主機資訊時是那台的資訊 */
 function navDerive(){
   const hk = [...STK].reverse().find(isHostId);
   if (hk) SEL = hk.slice(2);
-  if (LIST.length && !LIST.some(s => keyOf(s) === SEL)) SEL = keyOf(LIST.find(s => !s.node) || LIST[0]);
-  MAIN = SEL;
+  MAIN = hk ? hk.slice(2) : "";
   LEFT = [...STK].reverse().find(x => !isHostId(x)) || "home";
 }
 /* 兩份位置一不一樣 */
@@ -103,28 +102,39 @@ function navUp(n, target){
     navTo(target, "replace", -1);
   });
 }
-/* 往哪裡去：home、list、all、set、set:分類、h:主機、i:主機 */
+/* 往哪裡去：home、tools、all、set、set:分類、h:主機（展開那台）、i:主機資訊 */
 function navGo(id){
   closeMenu(); hideTip();
   if ($("#fly")) flyClose();
+  if (id === "list") id = "home";
+  if (id.startsWith("h:")) return hostGo(id.slice(2));
   if (ROOTS.includes(id)) return tabGo(id);
   if (DESK.matches) return deskGo(id);
   if (STK[STK.length - 1] === id) return;
   navTo([...STK, id], "push", 1);
 }
-/* 電腦寬度：點主機是換右邊那台（原地換，不記紀錄）；設定裡的分類推進中間一層；主機資訊推進右邊一層（再點一次收回） */
+/* 電腦寬度：設定裡的分類推進中間一層；主機資訊推進右邊一層（再點一次收回，換別台是原地換） */
 function deskGo(id){
   navDerive();
   const top = STK[STK.length - 1], page = STK.filter(x => !isHostId(x));
   if (isSetId(id)) return top !== id && navTo([...page, id], "push", 1);
-  if (id.startsWith("i:")) {
-    if (top === id) return navBack();
-    const push = SIDE() || top === "h:" + id.slice(2);
-    return navTo([...page, "h:" + id.slice(2), id], push ? "push" : "replace", push ? 1 : 0);
-  }
-  if (top === id) return;
-  const push = SIDE() && isHostId(id) && !isHostId(top);
+  if (top === id) return isHostId(id) ? navBack() : undefined;
+  const push = !isHostId(top);
   navTo([...page, id], push ? "push" : "replace", push ? 1 : 0);
+}
+/* 去某一台（紀錄點一則、狀況那一行、主機資訊的返回）：回到主機卡那一欄、展開那台、捲過去
+   手機：不在主機分頁就換過去；電腦寬度：右邊開著主機資訊就先收回 */
+function hostGo(k){
+  expSet(k, true);
+  HOSTGO = k;
+  if (DESK.matches) {
+    navDerive();
+    if (MAIN) return navBack("d");   // 右邊一直是主機卡（中間那欄不用換）
+    return render(LIST);
+  }
+  if (STK.length === 1 && STK[0] === "home") return render(LIST);
+  if (STK[0] === "home") return navUp(STK.length - 1, ["home"]);
+  tabGo("home");
 }
 /* 返回鈕、Esc、往右滑：退一層
    夠寬時只退看得到「返回」的那一欄（col p：中間的設定頁；col d：右邊的主機資訊；沒給就是最上面那個）：
@@ -133,18 +143,18 @@ function navBack(col){
   closeMenu(); hideTip();
   if (DESK.matches) {
     navDerive();
-    const right = x => x[0] === "i" || (SIDE() && isHostId(x));
+    const right = isHostId;
     const want = x => col === "d" ? right(x) : col === "p" ? /^set:/.test(x) : /^set:/.test(x) || right(x);
     let i = -1; STK.forEach((x, j) => { if (j && want(x)) i = j; });
     if (i < 1) return;
     if (i === STK.length - 1) return navUp(1, STK.slice(0, -1));
-    // 三欄版關掉另一欄的上一層後，瀏覽器底下的紀錄仍有那一層。
-    return navTo(STK.filter((x, j) => j !== i), "replace", -1, SIDE() ? {u:0} : undefined);
+    // 兩欄都有返回時，關掉不在最上面的那一層後，瀏覽器底下的紀錄仍有那一層：之後的返回不能再交給瀏覽器退（平板寬度也一樣）
+    return navTo(STK.filter((x, j) => j !== i), "replace", -1, {u:0});
   }
   if (STK.length > 1) navUp(1, STK.slice(0, -1));
 }
-/* 換分頁（手機下面的分頁列、電腦左邊的側欄）。離開「首頁」記一筆（返回先回首頁，不會一下就離開網站），
-   分頁之間互換只改那一筆；回到「首頁」＝退掉那一筆 */
+/* 換分頁（手機下面的分頁列、電腦左邊的側欄）。離開「主機」分頁（home）記一筆（返回先回主機分頁，不會一下就離開網站），
+   分頁之間互換只改那一筆；回到主機分頁＝退掉那一筆 */
 function tabGo(id){
   closeMenu(); hideTip();
   if (STK.length === 1 && STK[0] === id) {   // 再點一次同一個分頁：捲回最上面（紀錄是最新的在最下面：捲到最下面）
@@ -156,7 +166,7 @@ function tabGo(id){
     const st = hCur();
     if (deadEntry(st)) { hBack(); return hNow(go); }
     PINED = false;
-    if (id === "home" && st.tb) return hGo(-Math.max(1, st.k | 0));   // 一次退回第一層（首頁）；只退一層的話，主機分頁選了主機、開了資訊再切走時會停在主機分頁
+    if (id === "home" && st.tb) return hGo(-Math.max(1, st.k | 0));   // 一次退回第一層（主機分頁）；只退一層的話，主機分頁選了主機、開了資訊再切走時會停在主機分頁
     if (SIDE() && id === "home" && STK[0] === "home" && STK.length > 1) return navUp(STK.length - 1, ["home"]);
     const was = STK;
     STK = navNorm([id]); navDerive(); stkSave();

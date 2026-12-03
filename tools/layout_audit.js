@@ -97,7 +97,11 @@ function measure({groups, rails, tol}){
           await p.goto(fx.url); await p.waitForSelector(".crow", {timeout: 20000}); await p.waitForTimeout(1200);
           if (prof.mode && !(await p.evaluate(m => document.documentElement.dataset.plat === m, prof.mode))) throw new Error(`介面沒有換成 ${prof.mode}`);
           const steps = (wide ? route.steps_wide : null) || route.steps || [];
-          for (const s of steps) { await p.locator(typeof s === "string" ? s : (mob ? s.phone : s.desk)).first().click({timeout: 6000}); await p.waitForTimeout(700); }
+          for (const s0 of steps) {   // 「?」開頭的步驟：有那個東西才點（例如主機卡已經展開就不用再點）
+            const s = typeof s0 === "string" ? s0 : (mob ? s0.phone : s0.desk), opt = s.startsWith("?"), loc = p.locator(opt ? s.slice(1) : s).first();
+            if (opt && !(await loc.count())) continue;
+            await loc.click({timeout: 6000}); await p.waitForTimeout(700);
+          }
           const ready = (wide ? route.ready_wide : null) || route.ready;
           if (ready) await p.locator(ready).first().waitFor({state: "visible", timeout: 8000});
           await p.waitForTimeout(400);

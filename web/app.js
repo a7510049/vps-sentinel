@@ -77,7 +77,7 @@ const UAS = navigator.userAgent, MOBDEV = /iPhone|iPad|iPod|Android/.test(UAS) |
 const platOf = () => { let f = ""; try { f = sessionStorage.getItem("vs-plat") || ""; } catch(e) {} return f === "android" || f === "desktop" ? f : MOBDEV ? "android" : "desktop"; };
 let PLAT = platOf();
 const SIDE = () => PLAT === "desktop" && DESK.matches;   // 電腦介面、夠寬：左邊是側欄（其他時候下面是分頁列）            // iOS、Android：下面有分頁列（主機、紀錄、設定）；電腦：左上選單
-const ROOTS = ["home", "list", "all", "set"];     // 四個分頁：首頁、主機、紀錄、設定
+const ROOTS = ["home", "tools", "all", "set"];    // 四個分頁：主機、工具、紀錄、設定（2026-12-03 方案一：首頁和主機合成一個分頁）
 function applyPrefs(){
   const h = document.documentElement, dark = PREF.theme === "dark" || (PREF.theme === "auto" && DARKQ.matches);
   PLAT = platOf(); h.dataset.plat = PLAT;
@@ -183,7 +183,6 @@ const linkSt = x => x.up === false ? x.err || "連不上" : x.up ? `${x.ms} 毫�
 const linkSig = x => { const n = x.up === false ? 1 : x.up ? (x.ms < 200 ? 3 : x.ms < 600 ? 2 : 1) : 0, c = x.up === false ? "bad" : x.up ? "ok" : "";
   return `<span class="sig ${c}" title="${x.up === false ? "打不開" : x.up ? "正常" : ""}">${[0, 1, 2].map(i => `<i${i < n ? ' class="on"' : ""}></i>`).join("")}</span>`; };
 /* 主機名稱旁的「⋯」：編輯、重新開機、移除（雲端硬碟、下載、連結都在「工具」） */
-const moreBtn = s => (s.online || s.node) ? `<button class="iconbtn" title="更多" data-more="${esc(keyOf(s))}">${I("more")}</button>` : "";
 /* 處理器、記憶體、主要磁碟的百分比下面的大數字已經有了，提示只寫發生什麼事 */
 function noDup(s, p){
   const d0 = disk0(s);
@@ -724,50 +723,45 @@ function scrSwap(a, b){
   setTimeout(bye, T.mid + 400);   // 背景分頁動畫不跑：時間到一定拿掉，不留一層看不見的畫面
 }
 /* ── 整體 ──
-   手機寬度：一層一層疊（stage），最底層下面是分頁列（首頁・主機・紀錄・設定）
+   手機寬度：一層一層疊（stage），最底層下面是分頁列（主機・工具・紀錄・設定）
    夠寬（1024 以上）：中間一欄是現在的分頁（或設定裡的一頁）、右邊一欄是選到的那台主機；
    電腦介面左邊多一條側欄代替分頁列（只顯示圖示），iOS、Android 的分頁列放在中間那欄下面 */
 function shell(list, time){ return DESK.matches ? deskShell(list, time) : phoneShell(list, time); }
 function deskShell(list, time){
-  const desktop = SIDE(), s = list.find(x => keyOf(x) === MAIN), hk = [...STK].reverse().find(isHostId);
-  const did = s ? (hk && hk.slice(2) === MAIN ? hk : "h:" + MAIN) : "";
-  const side = desktop ? sideBar(list, isSetId(LEFT) ? "set" : "home") : "", tb = desktop ? "" : tabBar(list, STK[0]);
-  const left = desktop && !isSetId(LEFT) ? "home" : LEFT;
-  const page = scrHtml(left, pageBody(left, list, time));
-  let det;
-  if (desktop && !hk && !isSetId(LEFT)) {
-    det = LEFT === "all" ? scrHtml("all", allScreen(list, time, true)) : scrHtml("overview", desktopOverview(list));
-  } else {
-    det = s ? scrHtml(did, did[0] === "i" ? infoScreen(s) : hostScreen(s, desktop)) : `<div class="dnone" data-key="dnone">${I("srv")}<span>還沒有主機</span></div>`;
-  }
+  const desktop = SIDE(), s = MAIN ? list.find(x => keyOf(x) === MAIN) : null;
+  const side = desktop ? sideBar(list, STK[0]) : "", tb = desktop ? "" : tabBar(list, STK[0]);
+  const page = scrHtml(LEFT, pageBody(LEFT, list, time));
+  const det = s ? scrHtml("i:" + MAIN, infoScreen(s)) : scrHtml("hosts", hostsPane(list));   // 右邊一直是主機卡；打開主機資訊時換成那台的資訊
   return `<div class="dash d app2${side ? " side" : ""}" data-key="d">${side}<aside class="pcol${tb ? " tabs" : ""}" data-key="pcol">${page}${tb}</aside><main class="dcol" data-key="dcol">${det}</main></div>`;
 }
 function phoneShell(list, time){
   const id = STK[STK.length - 1], root = STK.length === 1;
   return `<div class="dash m app2" data-key="m"><div class="stage" data-key="stage">${scrHtml(id, phoneBody(id, list, time) + (root ? tabBar(list, id) : ""), root ? "root" : "")}</div></div>`;
 }
-function pageBody(id, list, time){ return id === "home" ? homeScreen(list) : id === "all" ? allScreen(list, time) : isSetId(id) ? setScreen(list, id) : listScreen(list, DESK.matches ? MAIN : ""); }
+function pageBody(id, list, time){ return id === "tools" ? toolsScreen(list) : id === "all" ? allScreen(list, time) : isSetId(id) ? setScreen(list, id) : homeScreen(list, DESK.matches); }
 function phoneBody(id, list, time){
   const s = isHostId(id) && list.find(x => keyOf(x) === id.slice(2));
-  return !isHostId(id) ? pageBody(id, list, time) : s && id[0] === "h" ? hostScreen(s) : s ? infoScreen(s) : homeScreen(list);
+  return !isHostId(id) ? pageBody(id, list, time) : s ? infoScreen(s) : homeScreen(list);
 }
-/* 四個分頁：首頁、主機（有狀況的台數）、紀錄、設定 */
-const NAVS = [["home", "home", "首頁"], ["list", "srv", "主機"], ["all", "log", "紀錄"], ["set", "gear", "設定"]];
+/* 四個分頁：主機（有狀況的台數）、工具、紀錄、設定 */
+const NAVS = [["home", "srv", "主機"], ["tools", "tools", "工具"], ["all", "log", "紀錄"], ["set", "gear", "設定"]];
 function navBadge(list){ const n = list.filter(isBad).length; return n ? [n, LOST || list.some(s => !s.online || lvOf(s) === "bad") ? "bad" : "warn"] : [0, ""]; }
 /* iOS、Android 下面的分頁列
    iOS：TabBarNode（49 高、毛玻璃、圖示上字在下 10 號字）；Android：Material 導覽列（選到的圖示後面一塊膠囊底） */
 function tabBar(list, cur){
   const [n, lv] = navBadge(list);
-  const it = ([id, ic, l]) => { const b = id === "list" && n ? `<b class="cbg ${lv}" data-x>${n}</b>` : "";
+  const it = ([id, ic, l]) => { const b = id === "home" && n ? `<b class="cbg ${lv}" data-x>${n}</b>` : "";
     return `<button class="tbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="t:${id}" aria-label="${l}${b ? `，${n} 台主機有狀況` : ""}"${cur === id ? ' aria-current="page"' : ""}><span class="tbg">${I(ic)}${b}</span><span class="tbn">${l}</span></button>`; };
   return `<nav class="tabbar"${PLAT === "android" ? " data-slide" : ""} data-key="tabbar" aria-label="分頁">${NAVS.map(it).join("")}</nav>`;   // 手機：選到的那塊底左右滑過去，跟其他單選一樣
 }
-/* 三欄電腦版：主機與紀錄都從首頁右欄進入 */
+/* 三欄電腦版：側欄跟手機的分頁列一樣四個 */
 function sideBar(list, cur){
   const me = list.find(x => !x.node), dark = document.documentElement.dataset.mode === "dark";
-  const it = ([id, ic, l]) => `<button class="sbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="sb:${id}" title="${l}" aria-label="${l}"${cur === id ? ' aria-current="page"' : ""}>${I(ic)}<span>${l}</span></button>`;
+  const [n, lv] = navBadge(list);
+  const it = ([id, ic, l]) => { const b = id === "home" && n ? `<b class="cbg ${lv}" data-x>${n}</b>` : "";
+    return `<button class="sbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="sb:${id}" title="${l}" aria-label="${l}${b ? `，${n} 台主機有狀況` : ""}"${cur === id ? ' aria-current="page"' : ""}>${I(ic)}<span>${l}</span>${b}</button>`; };
   return `<nav class="sbar" data-key="sbar" aria-label="分頁"><div class="sbh"><span class="cav brand">${BRAND}</span><span class="sbt"><small>SENTINEL</small><b>哨站</b></span></div>`
-    + `<div class="sbl" data-slide data-key="sbl">${NAVS.filter(([id]) => id === "home" || id === "set").map(it).join("")}</div>`
+    + `<div class="sbl" data-slide data-key="sbl">${NAVS.map(it).join("")}</div>`
     + `<div class="sbf" data-key="sbf"><button class="sbi" data-qtheme data-key="sb:th" title="${dark ? "淺色模式" : "夜間模式"}">${I(dark ? "sun" : "moon")}<span>${dark ? "淺色模式" : "夜間模式"}</span></button>`
     + `<button class="sbi" data-refresh data-key="sb:rf" title="重新整理">${I("upd")}<span>重新整理</span></button>${me && me.version ? `<small class="sbv">版本 ${esc(me.version)}</small>` : ""}</div></nav>`;
 }
@@ -789,21 +783,56 @@ function cav(s, big, nofl){
   const h = [...String(s.name || "?")].reduce((a, c) => a + c.codePointAt(0), 0) % 7;
   return `<span class="cav${big ? " big" : ""}${f ? " fl" : ` pk${h}`}">${f || `<i>${esc([...(s.name || "?")][0])}</i>`}<u class="cdot ${lv}"></u></span>`;
 }
-/* ── 主機列（首頁、主機分頁共用）：頭像、名字、下載速度、處理器／記憶體／磁碟三條；連不上的數字一律「—」 ── */
+/* ── 主機列（主機卡最上面那一列，點了原地展開）：頭像、名字、下載速度、處理器／記憶體／磁碟三條；連不上的數字一律「—」 ── */
 const byOrder = list => { const at = s => { const i = ORDER.indexOf(keyOf(s)); return i < 0 ? 1e9 : i; }; return [...list].sort((a, b) => at(a) - at(b)); };   // 照設定的順序，不跟著告警跳動（免得點到別台）
 const mbar = (k, l, v) => {
   const ok = v != null && isFinite(+v), p = ok ? Math.max(0, Math.min(100, +v)) : 0, t = ok ? tier(p) : "na";
   return `<span class="mb${t ? " " + t : ""}" data-key="m:${k}"><span class="mbl"><span>${l}</span><span class="num" data-x>${ok ? Math.round(p) + "%" : "—"}</span></span><span class="mbt" role="progressbar" aria-label="${l}" aria-valuemin="0" aria-valuemax="100"${ok ? ` aria-valuenow="${Math.round(p)}"` : ""}><i style="transform:scaleX(${(p / 100).toFixed(3)})"></i></span></span>`;
 };
 const mbars = s => `<span class="mbs" data-key="mbs">${mbar("c", "處理器", s.online ? s.cpu : null)}${mbar("m", "記憶體", s.online && s.mem ? s.mem.pct : null)}${mbar("d", "磁碟", s.online ? disk0(s).pct : null)}</span>`;
-function hostRow(s, on){
+function hostRow(s, open){
   const k = keyOf(s), lv = s.online ? lvOf(s) : "bad", iss = s.online ? [...(s.problems || []), ...(s.notices || [])] : [];
   const line = !s.online ? `<span class="cst bad" data-x>連不上${s.last_seen ? `・${esc(ago(s.last_seen))}` : ""}</span>`
     : iss.length ? `<span class="cst ${lv}" data-x>${esc(noDup(s, String(iss[0])))}</span>` : "";
   const meta = `<span class="cmt num" title="下載" data-x>${s.online && s.net ? `${I("down")}${rate(s.net.rx)}` : "—"}</span>`;
   const bg = iss.length ? `<b class="cbg ${lv}">${iss.length}</b>` : !s.online ? `<b class="cbg bad">${I("off")}</b>` : "";
-  return `<button class="crow hrw${on ? " on" : ""}" data-go="h:${esc(k)}" data-key="r:${esc(k)}"${on ? ' aria-current="true"' : ""}>${cav(s)}<span class="cbd"><span class="ct1"><b>${esc(s.name)}</b>${meta}</span>`
-    + `${line || bg ? `<span class="ct2">${line}${bg}</span>` : ""}${mbars(s)}</span></button>`;
+  return `<button class="crow hrw" data-exp="${esc(k)}" data-key="r:${esc(k)}" aria-expanded="${open}">${cav(s)}<span class="cbd"><span class="ct1"><b>${esc(s.name)}</b>${meta}</span>`
+    + `${line || bg ? `<span class="ct2">${line}${bg}</span>` : ""}${mbars(s)}</span><span class="hxc">${I("chev")}</span></button>`;
+}
+/* 主機卡展開哪幾台：沒動過照預設（電腦寬度三台以內全部展開；手機只有一台、或連不上的展開），動過就記在這個分頁（vs-exp） */
+let EXP = (() => { try { const v = JSON.parse(sstore("vs-exp") || "null"); return Array.isArray(v) ? new Set(v.map(String)) : null; } catch(e) { return null; } })();
+let HOSTGO = "";                                     // 剛從別處點了某一台（hostGo）：畫好後捲到那台
+const expDef = (s, list) => DESK.matches ? list.length <= 3 : list.length === 1 || !s.online;
+const expOn = (s, list) => EXP ? EXP.has(keyOf(s)) : expDef(s, list);
+function expSet(k, on){
+  if (!EXP) EXP = new Set(LIST.filter(s => expDef(s, LIST)).map(keyOf));
+  if (k === "*") EXP = new Set(on ? LIST.map(keyOf) : []); else if (on) EXP.add(k); else EXP.delete(k);
+  sstore("vs-exp", JSON.stringify([...EXP]));
+}
+/* 展開的內容：快捷鍵（主機資訊、紀錄、編輯、重開機）、要留意的事、四格數字、圖表、流量；連不上的是多久前＋時間條 */
+function hostPanel(s){
+  const k = esc(keyOf(s)), node = esc(s.node || ""), name = esc(s.name);
+  const b = (attr, ic, l, cls = "") => `<button class="hxb${cls}" ${attr}>${I(ic)}<span>${l}</span></button>`;
+  const acts = b(`data-go="i:${k}"`, "info", "主機資訊") + b(`data-logall="${k}"`, "log", "紀錄")
+    + (s.online ? b(`data-rename="${node}" data-name="${name}"`, "edit", "編輯") + b(`data-reboot="${node}" data-name="${name}"`, "power", "重開機", " warn") : "");
+  return `<div class="hxa" data-key="hxa">${acts}</div>` + (s.online ? alerts(s, 1) + tiles(s) + hostMain(s) : offBox(s));
+}
+function hostCard(s, list){
+  const k = esc(keyOf(s)), open = expOn(s, list);
+  return `<div class="hbx${open ? " open" : ""}" data-key="hb:${k}">${hostRow(s, open)}${open ? `<div class="hxp" data-key="hxp">${hostPanel(s)}</div>` : ""}</div>`;
+}
+/* 全部主機：標題（全部展開／收起、新增）、有狀況的篩選（5 台以上）、一台一張卡 */
+function hostCards(list){
+  const sev = s => !s.online || lvOf(s) === "bad" ? "bad" : isBad(s) ? "warn" : "";   // 紅：連不上或異常；橘：要注意
+  const many = list.length > 5, nb = list.filter(s => sev(s) === "bad").length, nw = list.filter(s => sev(s) === "warn").length;
+  if (QF && (!many || !list.some(s => sev(s) === QF))) QF = "";   // 主機變少、那一種都好了：篩選自己拿掉
+  const rows = byOrder(list).filter(s => !QF || sev(s) === QF), all = list.every(s => expOn(s, list));
+  /* 有狀況的主機：5 台以下不放（每台旁邊的數字就夠了）；多的時候一排小膠囊「🔴 1 異常」「🟠 2 要注意」，點了只看那幾台、再點一次回到全部 */
+  const chip = (k, emo, n, l) => n ? `<button class="lfc ${k}${QF === k ? " on" : ""}" data-qf="${QF === k ? "" : k}" data-key="qf:${k}" aria-pressed="${QF === k}">${emo}<b class="num">${n}</b><span>${l}</span></button>` : "";
+  const tabs = many && (nb || nw) ? `<div class="lfcs" data-key="lfcs">${chip("bad", "🔴", nb, "異常")}${chip("warn", "🟠", nw, "要注意")}</div>` : "";
+  const add = DESK.matches || PLAT !== "android" ? `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "";   // 手機 Android 是右下的圓鈕
+  const head = `<div class="hsec" data-key="hs:all"><h2>全部主機・${list.length}</h2><span class="hsx">${list.length > 1 ? `<button class="hsb" data-expall data-key="xa">${all ? "全部收起" : "全部展開"}</button>` : ""}${add}</span></div>`;
+  return head + tabs + `<div class="clist hcl" data-key="cl" data-keyed>${rows.map(s => hostCard(s, list)).join("") || `<p class="hnote" data-key="none">還沒有主機</p>`}</div>`;
 }
 /* 狀況摘要：先講最嚴重的（連不上＞異常＞要注意＞全部在線），其他的寫在下面一行；這個網頁連不上主機時寫資料停在幾點 */
 function healthInfo(list){
@@ -817,12 +846,7 @@ function healthInfo(list){
   const go = first ? ` data-go="h:${esc(keyOf(first))}" role="button" tabindex="0"` : "";
   return {n, on, lv, t, sub, go, first};
 }
-function healthCard(list){
-  const {n, on, lv, t, sub, go, first} = healthInfo(list);
-  return `<div class="hlth ${lv}" data-key="hlth"${go}><i class="hld"></i><span class="hlt"><b data-x>${t}</b>${sub ? `<small data-x>${esc(sub)}</small>` : ""}</span>`
-    + `<span class="hlr"><b class="num" data-x>${LOST ? "—" : on}<em>／${n}</em></b><small>台在線</small></span>${first ? CHEV : ""}</div>`;
-}
-/* 首頁總覽卡：問候和天氣、連線狀態（有事點了到那台）、三個重點數字（數字最大、下面一行對照）、心情小語；顏色只拿來表示狀態 */
+/* 總覽卡（主機分頁最上面）：問候和天氣、連線狀態（有事點了到那台）、三個重點數字（數字最大、下面一行對照）、心情小語；顏色只拿來表示狀態 */
 function homeCard(list){
   const {n, on, lv, t, sub, go, first} = healthInfo(list), up = list.filter(s => s.online);
   const rx = up.reduce((a, s) => a + (s.net.rx || 0), 0), tx = up.reduce((a, s) => a + (s.net.tx || 0), 0);
@@ -841,7 +865,7 @@ function homeCard(list){
 }
 const tgBan = list => list.some(x => !x.node && x.tg_off) ? `<button class="lban" data-tg data-key="ban:tg">${I("bell")}<span><b>Telegram 通知還沒設定</b><small>出事不會通知你</small></span>${CHEV}</button>` : "";
 /* ── 工具（服務）：這台主機的雲端硬碟、遠端下載、每日備份、加密筆記、AdGuard、相簿分享，再加上機場起降
-   每一項的按鈕跟以前一樣（data-dl、data-bk…），首頁「常用工具」和「所有工具」都用這一份 ── */
+   每一項的按鈕跟以前一樣（data-dl、data-bk…），工具分頁的「常用工具」和「所有工具」都用這一份 ── */
 function svcs(me){
   const out = [], it = (id, ic, cls, t, attrs, sub, end = "", tag = "button") => out.push({id, ic, cls, t, attrs, sub, end, tag});
   if (me && me.online) {
@@ -895,25 +919,43 @@ function pinBody(sv){
   const q = x => `<${x.tag} class="qk" ${x.attrs} data-key="q:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="qkn">${x.t}</span></${x.tag}>`;
   return (pins.length ? `<div class="qgrid" data-key="qg" data-keyed>${pins.map(get).map(q).join("")}</div>` : `<p class="hnote" data-key="pinn">按「編輯」把常用的工具放這裡</p>`);
 }
-/* ── 首頁（總覽）：總覽卡（問候、天氣、連線、重點數字、心情小語）、常用工具、所有工具；右上新增主機（主機列表在「主機」分頁） ── */
-function homeScreen(list){
+/* ── 主機分頁（2026-12-03 方案一：首頁和主機合成一個分頁）：總覽卡（問候、天氣、連線、重點數字、心情小語）、Telegram 橫幅，
+   手機下面接全部主機（點了原地展開）；電腦寬度主機卡在右邊那欄，這裡改放近期紀錄、近 30 天上線 ── */
+function homeScreen(list, desk = false){
+  const head = `<header class="tbar hhd" data-key="tbar"><div class="hbr"><small>SENTINEL</small><b>哨站</b></div></header>`;
+  const body = homeCard(list) + tgBan(list) + (desk ? deskRecent(list) + deskUptime(list) : hostCards(list));
+  return head + `<div class="lscroll hscr" data-key="hs">${body}</div>`
+    + (!desk && PLAT === "android" ? `<button class="fab" data-addhost data-key="fab" title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "");
+}
+/* 電腦寬度右邊那欄：全部主機的卡（標題寫幾台在線） */
+function hostsPane(list){
+  const {on, n} = healthInfo(list);
+  return topbar({lead:"", title:"主機", sub:LOST ? "資料未更新" : `${on}／${n} 台在線`, cls:"pagebar"})
+    + `<div class="mscroll host-monitor hosts-pane" data-key="ms"><div class="mwrap" data-key="mw">${hostCards(list)}</div></div>`;
+}
+/* ── 工具分頁：常用工具（最多 4 個）、其他工具 ── */
+function toolsScreen(list){
   const me = list.find(x => !x.node), sv = svcs(me);
-  const head = `<header class="tbar hhd" data-key="tbar"><div class="hbr"><small>SENTINEL</small><b>哨站</b></div></header>`;   // 新增主機在「主機」分頁（2026-11-29 使用者要求首頁不放）
+  const head = topbar({lead:"", title:"工具", cls:"lhd pagebar"});
   const sec = (k, t, btn = "") => `<div class="hsec" data-key="hs:${k}"><h2>${t}</h2>${btn}</div>`;
   const pins = pinsOf(sv);                          // 已經在常用工具的不再列一次
   const sf = sv.filter(x => !pins.includes(x.id));
   const ssec = sf.length ? sec("s", pins.length ? "其他工具" : "所有工具", `<span class="hsn num">${sf.length} 項</span>`) + `<div class="clist slist" data-key="sl" data-keyed>${sf.map(svcRow).join("")}</div>` : "";
-  const body = homeCard(list) + tgBan(list) + pinSec(sv) + `<div class="othw" data-key="othw"${PINED ? " hidden" : ""}>${ssec}</div>`;   // 編輯常用工具時，上面已經列出全部工具：下面的「其他工具」收起來（同一個工具不要兩個入口）
-  return head + `<div class="lscroll hscr" data-key="hs">${body}</div>`;
+  return head + `<div class="lscroll" data-key="ls">${pinSec(sv)}<div class="othw" data-key="othw"${PINED ? " hidden" : ""}>${ssec}</div></div>`;   // 編輯常用工具時，上面已經列出全部工具：下面的「其他工具」收起來（同一個工具不要兩個入口）
 }
-function desktopHostRow(s){
-  const lv = LOST || !s.online || lvOf(s) === "bad" ? "bad" : isBad(s) ? "warn" : "ok";
-  const state = LOST ? "資料未更新" : !s.online ? "連不上" : lv === "bad" ? "異常" : lv === "warn" ? "要注意" : "在線";
-  const detail = s.online ? (s.problems || [])[0] || (s.notices || [])[0] || place(s) : s.last_seen ? `最後在線 ${ago(s.last_seen)}` : place(s);
-  const rx = s.online && s.net ? rate(s.net.rx) : "—";
-  return `<button class="crow hrw" data-go="h:${esc(keyOf(s))}" data-key="r:${esc(keyOf(s))}">${cav(s, false, true)}<span class="cbd">
-    <span class="desk-host-name"><span class="ct1"><b>${esc(s.name)}</b><span class="cmt num" title="下載" data-x>${rx}</span></span><span class="cst" data-x>${esc(detail || "")}</span></span>
-    <span class="tbadge ${lv}" data-x>${state}</span>${mbars(s)}${desktopUptime(s)}</span>${CHEV}</button>`;
+/* 電腦寬度的主機分頁：最近 5 則紀錄、每台近 30 天上線 */
+function deskRecent(list){
+  const recent = dropStart(allEvents(list)).slice(0, 5).map(e => {
+    const date = new Date(e.t * 1000), stamp = Number.isFinite(date.getTime()) ? date.toISOString() : "";
+    return `<li class="desk-event" data-key="ev:${esc(e.k)}:${e.kind}:${esc(e.text)}"><span aria-hidden="true">${evEmo(e)}</span>
+      <span><b>${esc(e.h)}</b><span>${evTx(e)}</span></span><time class="num" datetime="${stamp}" data-x>${when(e.t)}</time></li>`;
+  }).join("");
+  return `<div class="hsec" data-key="hs:rec"><h2>近期紀錄</h2><button class="hsb" data-logall="" data-key="all">查看全部</button></div>`
+    + `<ul class="desk-recent" data-key="events" data-keyed>${recent || '<li class="desk-empty" data-key="empty">目前沒有紀錄</li>'}</ul>`;
+}
+function deskUptime(list){
+  const rows = byOrder(list).map(s => `<div class="desk-up" data-key="up:${esc(keyOf(s))}"><b>${esc(s.name)}</b>${desktopUptime(s)}</div>`).join("");
+  return `<div class="hsec" data-key="hs:up"><h2>近 30 天上線</h2></div><div class="desk-ups" data-key="ups" data-keyed>${rows}</div>`;
 }
 function desktopUptime(s){
   const days = s.up30 || [];
@@ -924,41 +966,6 @@ function desktopUptime(s){
     return `<i class="${lv}" title="${day}・${value}"></i>`;
   }).join("");
   return `<span class="desk-up-row" data-key="uptime"><small>近 30 天上線率</small><span class="desk-up-days" aria-hidden="true">${bars}</span><span class="num" data-x>${upPct(upAvg(days))}</span></span>`;
-}
-function desktopOverview(list){
-  const {on, n} = healthInfo(list);
-  const rank = s => !s.online ? 0 : lvOf(s) === "bad" ? 1 : isBad(s) ? 2 : 3;
-  const hosts = byOrder(list).sort((a, b) => rank(a) - rank(b));
-  const recent = dropStart(allEvents(list)).slice(0, 5).map(e => {
-    const date = new Date(e.t * 1000), stamp = Number.isFinite(date.getTime()) ? date.toISOString() : "";
-    return `<li class="desk-event" data-key="ev:${esc(e.k)}:${e.kind}:${esc(e.text)}"><span aria-hidden="true">${evEmo(e)}</span>
-      <span><b>${esc(e.h)}</b><span>${evTx(e)}</span></span><time class="num" datetime="${stamp}" data-x>${when(e.t)}</time></li>`;
-  }).join("");
-  const add = `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`;
-  return topbar({lead:"", title:"主機總覽", sub:LOST ? "資料未更新" : `${on}／${n} 台在線`})
-    + `<div class="mscroll desk-overview" data-key="overview"><div class="mwrap" data-key="mw">
-      <div class="cc desk-overview-panel" data-key="summary">
-        <section class="desk-hosts" data-key="hosts"><div class="desk-card-head"><h2>主機狀態</h2>${add}</div>
-          <div class="desk-host-rows" data-key="rows" data-keyed>${hosts.map(desktopHostRow).join("") || '<p class="desk-empty" data-key="empty">還沒有主機</p>'}</div></section>
-        <section class="desk-recent-section" data-key="recent"><div class="desk-card-head"><h2>近期紀錄</h2><button class="hsb" data-logall="" data-key="all">查看全部</button></div>
-          <ul class="desk-recent" data-key="events" data-keyed>${recent || '<li class="desk-empty" data-key="empty">目前沒有紀錄</li>'}</ul></section>
-      </div>
-    </div></div>`;
-}
-/* ── 主機分頁：連線摘要＋全部主機（有狀況的篩選、新增） ── */
-function listScreen(list, sel){
-  const sev = s => !s.online || lvOf(s) === "bad" ? "bad" : isBad(s) ? "warn" : "";   // 紅：連不上或異常；橘：要注意
-  const many = list.length > 5, nb = list.filter(s => sev(s) === "bad").length, nw = list.filter(s => sev(s) === "warn").length;
-  if (QF && (!many || !list.some(s => sev(s) === QF))) QF = "";   // 主機變少、那一種都好了：篩選自己拿掉
-  const rows = byOrder(list).filter(s => !QF || sev(s) === QF);
-  const add = `<button class="iconbtn nbt" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`;
-  const head = topbar({lead:"", title:"主機", acts:PLAT === "android" ? "" : add, cls:"lhd pagebar"});
-  /* 有狀況的主機：5 台以下不放（每台旁邊的數字就夠了）；多的時候一排小膠囊「🔴 1 異常」「🟠 2 要注意」，點了只看那幾台、再點一次回到全部；都正常不放 */
-  const chip = (k, emo, n, l) => n ? `<button class="lfc ${k}${QF === k ? " on" : ""}" data-qf="${QF === k ? "" : k}" data-key="qf:${k}" aria-pressed="${QF === k}">${emo}<b class="num">${n}</b><span>${l}</span></button>` : "";
-  const tabs = many && (nb || nw) ? `<div class="lfcs" data-key="lfcs">${chip("bad", "🔴", nb, "異常")}${chip("warn", "🟠", nw, "要注意")}</div>` : "";
-  const plain = !QF;
-  return head + `<div class="lscroll" data-key="ls">${plain ? healthCard(list) : ""}${tabs}${plain && list.length > 1 ? `<div class="hsec" data-key="hs:all"><h2>全部主機・${list.length}</h2></div>` : ""}<div class="clist" data-key="cl" data-keyed>${rows.map(s => hostRow(s, sel === keyOf(s))).join("")}</div></div>`
-    + (PLAT === "android" ? `<button class="fab" data-addhost data-key="fab" title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "");   // 新增的圓鈕只有 Android 有（iOS、電腦在右上角）
 }
 const tsShort = t => { const d = new Date(t * 1000), n = new Date(); return d.toDateString() === n.toDateString() ? hm(t) : `${d.getMonth() + 1}/${d.getDate()}`; };
 /* ── 中間：全部主機（重點數字＋所有主機的紀錄，像一個群組的訊息） ── */
@@ -1048,17 +1055,6 @@ function logMenu(btn){
   setTimeout(() => m.addEventListener("click", () => closeMenu()), 0);
 }
 /* ── 中間：一台主機：名字、狀態、要留意的事、四格即時數字、圖表、流量（這台的紀錄在「紀錄」那頁用 ⋯ 選單篩出來，不在這裡重複） ── */
-function hostScreen(s, desktop = false){
-  const k = esc(keyOf(s)), D = DESK.matches;
-  const fl = PREF.show.flag && s.geo && place(s) ? flag(s.geo.cc) : "";   // 國旗縮小放在地點前面；頭像用名字第一個字（國旗塞進圓圈很突兀，日本只剩一個白圓）
-  const sub = s.online ? `${fl}${esc(place(s) || osShort(s.os))}・開機 ${up(s.uptime)}` : `連不上${s.last_seen ? `・${esc(ago(s.last_seen))}` : ""}`;
-  const picker = desktop && LIST.length > 1 ? `<button class="iconbtn" data-host-menu title="切換主機" aria-label="切換主機">${I("srv")}</button>` : "";
-  const acts = picker + (D ? `<button class="iconbtn" data-go="i:${k}" title="主機資訊" aria-label="主機資訊">${I("info")}</button>` : "") + moreBtn(s);
-  const lead = desktop && STK.some(isHostId) ? backBtn("d") : undefined;
-  const head = topbar({lead, av:`<button class="tav" data-go="i:${k}" title="主機資訊">${cav(s, false, true)}</button>`, title:esc(s.name), sub, acts, attr:` data-go="i:${k}" role="button" tabindex="0" aria-label="${esc(s.name)} 主機資訊"`});
-  const body = s.online ? alerts(s, 1) + tiles(s) + hostMain(s) : offBox(s);
-  return head + `<div class="mscroll host-monitor" data-key="ms"><div class="mwrap" data-key="mw">${body}</div></div>`;
-}
 function hostMain(s){
   const ph = !DESK.matches, hs = PREF.show.chart ? histFor(s) : null;
   const cpCard = PREF.show.chart ? `<div class="cc" data-key="cp"><div class="cch"><span class="lg"><i style="background:${COL.cpu}"></i>處理器</span><span class="lg"><i style="background:${COL.mem}"></i>記憶體</span>${rangeSeg()}</div>
@@ -1097,7 +1093,7 @@ const rmRow = s => `<button class="li danger" data-rmhost="${esc(s.node)}" data-
 const peerRow = s => `<button class="li" data-peeredit="${esc(s.node)}">${IC("link", "")}<span class="lab">更改連線網址<small>${esc(s.error && s.error !== "連不上" ? s.error : "對方的網址或連接埠換了")}</small></span>${CHEV}</button>`;
 /* 工具：一列一個（雲端硬碟、下載在上面的快捷鍵） */
 function toolRows(s, node, name){
-  const home = !s.node;   // 主要主機的工具已經在首頁「所有工具」裡（svcs），這裡只留首頁沒有的（每月流量）
+  const home = !s.node;   // 主要主機的工具已經在工具分頁（svcs），這裡只留那邊沒有的（每月流量）
   const row = (a, ic, t, sub, r = "") => `<button class="li" ${a}>${IC(ic, "")}<span class="lab">${t}<small data-x>${sub}</small></span>${r}${CHEV}</button>`;
   const c = s.cloud && safeUrl(cloudHref(s.cloud)) ? s.cloud : null, out = [];
   if (home) return s.traffic ? row(`data-key="tf" data-traffic="${node}" data-label="${name}"`, "month", "每月流量", s.traffic.limit ? `上限 ${size(s.traffic.limit)}・每月 ${s.traffic.reset_day} 號重置` : "設定上限與重置日") : "";
@@ -2232,6 +2228,15 @@ function render(list){
   tlStick(tl0); logSelSync();
   if (TIPX) drawTip(...TIPX);
   loadStatus();
+  if (HOSTGO) hostScroll();
+}
+/* 捲到剛點的那台（主機卡最上面對齊標題列下緣） */
+function hostScroll(){
+  const k = HOSTGO; HOSTGO = "";
+  const el = [...document.querySelectorAll("#app .hbx")].find(x => x.dataset.key === "hb:" + k && !x.closest(".gone,.under"));
+  const sc = el && el.closest(".lscroll,.mscroll"); if (!sc) return;
+  const pad = parseFloat(getComputedStyle(sc).paddingTop) || 0;   // 標題列蓋在捲動區上面時，捲動區上面留的空就是標題列的高
+  sc.scrollTop += (el.getBoundingClientRect().top - sc.getBoundingClientRect().top) / ZM() - pad - 8;
 }
 DESK.addEventListener("change", () => { applyPrefs(); closeMenu(); navFix(); if (LIST.length) render(LIST); });   // 寬窄互換：同一份位置換一種排法
 /* 電腦版一次並排幾台：螢幕夠寬才放三台 */
@@ -2299,7 +2304,7 @@ function toast(msg, type="ok"){
 /* 舊的分頁代號（別的地方還會用到）：紀錄＝全部主機、設定＝設定層、工具＝這台的主機資訊 */
 function setTab(k){
   const me = LIST.find(x => !x.node) || LIST[0];
-  navGo(k === "log" ? "all" : k === "set" ? "set" : k === "tools" && me ? "i:" + keyOf(me) : DESK.matches ? "all" : "list");
+  navGo(k === "log" ? "all" : k === "set" ? "set" : k === "tools" ? "tools" : "home");
 }
 let TABID = 0;
 /* 工具、設定頁上「讀取中…」的狀態：換到那一頁時讀一次（之後自動更新不會蓋掉） */
@@ -2424,20 +2429,6 @@ function placeMenu(m, btn, x){
   m.style.top = (above ? r.top - 8 - h : r.bottom + 8) + "px";
   m.style.transformOrigin = (above ? "bottom " : "top ") + (r.left + r.width / 2 - parseFloat(m.style.left)) + "px";
 }
-function moreMenu(btn, s){
-  closeMenu();
-  const node = esc(s.node || ""), name = esc(s.name);
-  const it = (attr, icon, label, cls="") => `<button class="${cls}" ${attr}="${node}" data-name="${name}">${I(icon)}<span>${label}</span></button>`;
-  const m = document.createElement("div"); m.className = "lmenu hmenu";
-  m.innerHTML = `<button data-logall="${esc(keyOf(s))}">${I("log")}<span>這台的紀錄</span></button>` + (s.online ? it("data-rename", "edit", "編輯名稱與連結")
-    + it("data-reboot", "power", "重新開機", "warn") : "")
-    + (s.node ? it("data-rmhost", "trash", "移除主機", "bad") : "");
-  document.body.appendChild(m);
-  placeMenu(m, btn, r => r.left - 6);           // 從 ⋯ 往右下展開，不會蓋住主機名稱
-  menuIn(m);
-  window._menu = m; histMark(m);
-  setTimeout(() => m.addEventListener("click", () => closeMenu()), 0);
-}
 /* 紀錄（手機）：選只看哪一台主機 */
 function logHostMenu(btn){
   closeMenu();
@@ -2449,17 +2440,6 @@ function logHostMenu(btn){
   menuIn(m);
   window._menu = m; histMark(m);
   setTimeout(() => m.addEventListener("click", () => closeMenu()), 0);
-}
-function hostMenu(btn){
-  closeMenu();
-  const m = document.createElement("div"); m.className = "lmenu hmenu hlist";
-  m.innerHTML = byOrder(LIST).map(s => {
-    const k = keyOf(s), on = k === MAIN;
-    return `<button data-go="h:${esc(k)}"${on ? ' class="on" aria-current="true"' : ""}>${on ? I("check") : '<span class="ckh"></span>'}<span>${esc(s.name)}</span></button>`;
-  }).join("");
-  document.body.appendChild(m);
-  placeMenu(m, btn, r => r.right - m.offsetWidth);
-  menuIn(m); window._menu = m; window._menu._by = btn; histMark(m);
 }
 function closeMenu(){
   const m = window._menu; if (!m) return; window._menu = null;
@@ -4220,7 +4200,6 @@ async function pageClick(e){
   const pu = t.closest("[data-pinup]");
   if (pu) return pinUp(pu.dataset.pinup);
   if (t.closest("[data-logmenu]")) { const b = t.closest("[data-logmenu]"); if (window._menu && window._menu._by === b) return closeMenu(); return logMenu(b); }
-  if (t.closest("[data-host-menu]")) { const b = t.closest("[data-host-menu]"); if (window._menu && window._menu._by === b) return closeMenu(); return hostMenu(b); }
   if (t.closest("[data-logclear]")) { LOGH = ""; return render(LIST); }   // 主機的小標籤：只拿掉「哪一台」，種類留著（種類用上面那排切換）
   const la = t.closest("[data-logall]");
   if (la) {
@@ -4231,8 +4210,11 @@ async function pageClick(e){
   const qf = t.closest("[data-qf]");
   if (qf) { if (QF !== qf.dataset.qf) { QF = qf.dataset.qf; slideSel(() => render(LIST)); } return; }
   if (t.closest("[data-tlend]")) { const sc = $("#app .scr:not(.gone) .mscroll.tlb"); if (sc) sc.scrollTop = sc.scrollHeight; return; }
+  const hx = t.closest("[data-exp]");
+  if (hx) { const k = hx.dataset.exp, x = LIST.find(s => keyOf(s) === k); if (x) { expSet(k, !expOn(x, LIST)); render(LIST); } return; }   // 主機卡：原地展開、收起
+  if (t.closest("[data-expall]")) { expSet("*", !LIST.every(s => expOn(s, LIST))); return render(LIST); }
   const gt = t.closest("[data-go]");
-  if (gt && !t.closest("[data-more]")) {
+  if (gt) {
     return navGo(gt.dataset.go);
   }
   if (t.closest("[data-addhost]")) return addHostModal();
@@ -4266,10 +4248,6 @@ async function pageClick(e){
 
   const pe = t.closest("[data-peeredit]");
   if (pe) { const s = LIST.find(x => (x.node || "") === pe.dataset.peeredit); return s && peerModal(s); }
-  const mo = t.closest("[data-more]");
-  if (mo) { const s = LIST.find(x => keyOf(x) === mo.dataset.more), same = window._menu && window._menu._by === mo;
-    if (window._menu) closeMenu(); if (same || !s) return;            // 按同一個「⋯」是關掉；按別台的直接換過去
-    moreMenu(mo, s); if (window._menu) window._menu._by = mo; return; }
   if (window._menu && !t.closest(".lmenu")) closeMenu();
   const dl = t.closest("[data-dl]");
   if (dl) return dlModal(dl.dataset.dl, dl.dataset.name).then(() => tick());
@@ -4362,7 +4340,7 @@ async function pageClick(e){
     applyPrefs(); if (LIST.length) render(LIST);
     restart(); return toast("已恢復預設值");
   }
-  if (t.closest("[data-dhome]")) return navGo(DESK.matches ? "all" : "list");
+  if (t.closest("[data-dhome]")) return navGo("home");
 }
 
 /* ═════════ 機場起降：畫面程式在 web/fly.js，用到才下載（首頁打開比較快） ═════════ */

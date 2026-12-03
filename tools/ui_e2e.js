@@ -70,11 +70,9 @@ async function fixture(){
 }
 
 /* ── 打開一頁 ── */
-const desktopSidebar = p => p.locator(".sbar").isVisible();
-const toList = async p => {
-  const wide = await desktopSidebar(p);
-  await p.locator(wide ? '.sbar [data-tab="home"]' : '[data-tab="list"]').first().click();
-  await p.waitForSelector(wide ? ".desk-hosts .hrw" : ".hrw", {timeout: 30000});
+const toList = async p => {   // 主機分頁（手機是主機卡；電腦右邊那欄一直是主機卡）
+  await p.locator('[data-tab="home"]').first().click();
+  await p.waitForSelector(".hcl .hrw", {timeout: 30000});
   await p.waitForTimeout(500);
 };
 async function open(br, engine, plat, phone, theme, url, extra0 = {}){
@@ -94,7 +92,7 @@ async function open(br, engine, plat, phone, theme, url, extra0 = {}){
   p.on("request", r => { if (r.method() === "POST") reqs.push({url: r.url(), body: r.postData() || ""}); });
   await p.goto("about:blank"); await p.goto(url);
   await p.waitForSelector(".ovc", {timeout: 30000}); await p.waitForTimeout(900);   // 首頁現在是總覽卡（沒有主機列）
-  if (list) await toList(p);   // 主機列在「主機」分頁，不在首頁：要點主機的流程傳 {list:true}
+  if (list) await toList(p);   // 要點主機卡的流程傳 {list:true}
   return {ctx, p, errs, reqs};
 }
 /* 畫面上看得到的：最上面那一層的標題（首頁是大字「哨站」）、有幾層、開著的選單和視窗；夠寬時 title 是右邊主機那欄、left 是中間那欄 */
@@ -154,32 +152,25 @@ async function touch(p, engine, pts, hold = 0){
   return "模擬觸控事件";
 }
 const swipe = (p, engine, dx) => touch(p, engine, [[60, 420], ...Array.from({length: 8}, (_, i) => [60 + dx * (i + 1) / 8, 420])]);
-const hostSel = name => `.crow[data-go^="h:"]:has-text("${name}")`;
-async function pickDeskHost(p, name){
-  const picker = p.locator(".dcol .scr:not(.gone) [data-host-menu]");
-  if (await picker.isVisible()) {
-    await picker.click();
-    return p.locator('.lmenu button[data-go^="h:"]').filter({hasText:name}).first().click();
-  }
-  if (await desktopSidebar(p)) await toList(p);
-  return p.locator(hostSel(name)).first().click();
-}
+/* 主機卡（2026-12-03 方案一）：點那一列原地展開，主機不再推進一頁；主機資訊是卡裡的「主機資訊」鈕推進一層 */
+const rowSel = name => `.scr:not(.gone,.under) .hbx>.hrw:has-text("${name}")`;
+const cardSel = name => `.scr:not(.gone,.under) .hbx:has(>.hrw:has-text("${name}"))`;
+const isOpen = (p, name) => p.locator(cardSel(name)).first().evaluate(e => e.classList.contains("open"));
+async function expand(p, name, phone, on = true){ if ((await isOpen(p, name)) !== on) { await tap(p, rowSel(name), phone); await settle(p); } }
+async function openInfo(p, name, phone){ await expand(p, name, phone); await tap(p, `${cardSel(name)} [data-go^="i:"]`, phone); await settle(p); }
 
 /* ═════════ 手機寬度 ═════════ */
 async function phoneFlow(o, engine, plat, url){
   const {p} = o;
+  const HOME = "哨站";
   let s = await look(p);
-  ok("N04", "畫面是這個平台、一開始在首頁", s.plat === plat && s.layers === 1 && s.title === "哨站" && s.tabs, JSON.stringify(s));
-  await toList(p); s = await look(p);
-  ok("N04", "主機分頁：標題是「主機」、有主機列", s.title === "主機" && s.layers === 1, JSON.stringify(s));
-  const listTitle = s.title;
+  ok("N04", "畫面是這個平台、一開始在主機分頁、有三張主機卡", s.plat === plat && s.layers === 1 && s.title === HOME && s.tabs && await p.locator(".scr:not(.gone) .hcl>.hbx").count() === 3, JSON.stringify(s));
   if (want("N01")) {
-    await tap(p, hostSel("東京"), true); await settle(p); s = await look(p);
-    ok("N01", "點主機推進一層、標題是那台", s.title === "東京測試主機" && s.layers === 1, JSON.stringify(s));
-    await tap(p, ".scr:not(.gone) .tbar .tav", true); await settle(p); s = await look(p);
-    ok("N01", "點頭像到主機資訊", s.title === "主機資訊", s.title);
-    await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p); s = await look(p);
-    ok("N01", "返回鈕退一層到那台主機", s.title === "東京測試主機", s.title);
+    const h0 = await p.evaluate(() => history.length);
+    await expand(p, "東京", true); s = await look(p);
+    ok("N01", "點主機：原地展開、不推進一層、不多一筆紀錄", s.title === HOME && s.layers === 1 && await isOpen(p, "東京") && await p.locator(`${cardSel("東京")} .tiles`).count() === 1 && await p.evaluate(() => history.length) === h0, JSON.stringify(s));
+    await openInfo(p, "東京", true); s = await look(p);
+    ok("N01", "卡裡的「主機資訊」：推進一層", s.title === "主機資訊" && s.layers === 1, s.title);
     const frameHandle = await p.evaluateHandle(() => {
       const stage = document.querySelector(".stage");
       const before = stage.querySelector(":scope>.scr:not(.gone,.under)");
@@ -189,7 +180,6 @@ async function phoneFlow(o, engine, plat, url){
         if (!after || before === after) return;
         observer.disconnect();
         frame.retained = before.isConnected;
-        frame.inFront = frame.retained && +getComputedStyle(before).zIndex > +getComputedStyle(after).zIndex;
         frame.playing = before.getAnimations().some(a => a.id === "ui" && a.playState === "running");
       });
       observer.observe(stage, {childList:true});
@@ -198,81 +188,73 @@ async function phoneFlow(o, engine, plat, url){
     await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p); s = await look(p);
     const frame = await frameHandle.jsonValue(); await frameHandle.dispose();
     /* 2026-12-03 使用者同意拿掉換頁動畫：按返回鍵直接換，上一頁不能留著播動畫（只有手指往右滑回去才滑完） */
-    ok("N01", "按返回鍵直接換回上一頁，不留著播動畫",
-      frame.retained === false && !frame.playing, JSON.stringify(frame));
-    ok("N01", "再返回回到清單", s.title === listTitle && s.layers === 1, s.title);
+    ok("N01", "按返回鍵直接換回上一頁，不留著播動畫", frame.retained === false && !frame.playing, JSON.stringify(frame));
+    ok("N01", "返回回到主機分頁、那台還展開著", s.title === HOME && s.layers === 1 && await isOpen(p, "東京"), JSON.stringify(s));
+    await expand(p, "東京", true, false);
+    ok("N01", "再點一次那一列：收起來", !(await isOpen(p, "東京")));
   }
   if (want("N02")) {
-    await tap(p, hostSel("東京"), true); await settle(p);
-    await tap(p, ".scr:not(.gone) .tbar .tav", true); await settle(p);
-    await p.goBack(); await settle(p); s = await look(p); ok("N02", "瀏覽器上一頁：退到主機", s.title === "東京測試主機", s.title);
-    await p.goBack(); await settle(p); s = await look(p); ok("N02", "再上一頁：回到清單", s.title === listTitle, s.title);
-    await p.goForward(); await settle(p); s = await look(p); ok("N02", "下一頁：回到主機", s.title === "東京測試主機", s.title);
-    await p.goForward(); await settle(p); s = await look(p); ok("N02", "再下一頁：回到主機資訊", s.title === "主機資訊", s.title);
+    await openInfo(p, "東京", true);
+    await p.goBack(); await settle(p); s = await look(p); ok("N02", "瀏覽器上一頁：退回主機分頁", s.title === HOME, s.title);
+    await p.goForward(); await settle(p); s = await look(p); ok("N02", "下一頁：回到主機資訊", s.title === "主機資訊", s.title);
     await p.reload(); await p.waitForSelector(".tbar"); await settle(p); s = await look(p);
     ok("N02", "重新整理還在主機資訊", s.title === "主機資訊", s.title);
-    await p.goBack(); await settle(p); s = await look(p); ok("N02", "重新整理後上一頁照樣退一層", s.title === "東京測試主機", s.title);
-    await p.goBack(); await settle(p); s = await look(p); ok("N02", "沒有多出來的幽靈頁", s.title === listTitle && s.url.startsWith(url), JSON.stringify(s));
-    await p.goBack(); await settle(p); s = await look(p); ok("N02", "主機分頁再上一頁：回到首頁", s.title === "哨站", s.title);
+    await p.goBack(); await settle(p); s = await look(p); ok("N02", "重新整理後上一頁照樣退一層、沒有幽靈頁", s.title === HOME && s.url.startsWith(url), JSON.stringify(s));
     await p.goBack(); await p.waitForTimeout(900);
-    ok("N02", "首頁再上一頁可以正常離開網站", p.url() === "about:blank", p.url());
+    ok("N02", "主機分頁再上一頁可以正常離開網站", p.url() === "about:blank", p.url());
     await p.goForward(); await p.waitForSelector(".ovc", {timeout: 20000}); await settle(p);
-    await p.goForward(); await p.waitForSelector(".crow", {timeout: 20000}); await settle(p);
   }
   if (want("N03")) {
-    await tap(p, hostSel("東京"), true); await settle(p);
-    await tap(p, ".scr:not(.gone) .tbar [data-more]", true); await p.waitForTimeout(350);
-    ok("N03", "⋯ 選單打開", (await look(p)).menus === 1);
-    await tap(p, ".lmenu [data-reboot]", true); await p.waitForTimeout(500); s = await look(p);
-    ok("N03", "選單點了換成對話框（選單關、對話框開）", s.menus === 0 && s.dialogs === 1, JSON.stringify(s));
+    await expand(p, "東京", true);
+    await tap(p, `${cardSel("東京")} [data-reboot]`, true); await p.waitForTimeout(500); s = await look(p);
+    ok("N03", "卡裡的「重開機」：打開確認視窗", s.dialogs === 1, JSON.stringify(s));
     await p.goBack(); await p.waitForTimeout(600); s = await look(p);
-    ok("N03", "上一頁先關對話框、還在那台主機", s.dialogs === 0 && s.title === "東京測試主機", JSON.stringify(s));
-    await p.goBack(); await settle(p); s = await look(p);
-    ok("N03", "再上一頁才退回清單（選單那筆沒有留著）", s.title === listTitle, s.title);
-    // 很快連按：開選單、關、馬上返回
-    await tap(p, hostSel("東京"), true); await settle(p);
-    await tap(p, ".scr:not(.gone) .tbar [data-more]", true); await p.waitForTimeout(120);
-    await tap(p, ".scr:not(.gone) .tbar [data-more]", true); await p.waitForTimeout(60);
+    ok("N03", "上一頁先關對話框、還在主機分頁", s.dialogs === 0 && s.title === HOME && p.url().startsWith(url), JSON.stringify(s));
+    // 很快連按：主機資訊裡開視窗、關、馬上返回
+    await openInfo(p, "東京", true);
+    await tap(p, ".scr:not(.gone) .qa[data-reboot]", true); await p.waitForTimeout(120);
+    await tap(p, "#layer .veil [data-r='0']", true); await p.waitForTimeout(60);
     await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p); s = await look(p);
-    ok("N03", "選單剛關就按返回：直接回清單、沒有殘留", s.title === listTitle && s.menus === 0 && s.layers === 1, JSON.stringify(s));
+    ok("N03", "視窗剛關就按返回：直接回主機分頁、沒有殘留", s.title === HOME && s.dialogs === 0 && s.menus === 0 && s.layers === 1, JSON.stringify(s));
   }
   if (want("N07")) {
-    const row = p.locator(hostSel("東京")).first();
+    await expand(p, "東京", true, false);
+    const h0 = await p.evaluate(() => history.length), row = p.locator(rowSel("東京")).first();
     await row.tap(); await row.tap({force: true, timeout: 800}).catch(() => {}); await row.tap({force: true, timeout: 800}).catch(() => {});
     await settle(p); s = await look(p);
-    ok("N07", "連點三下只推進一層", s.title === "東京測試主機" && s.layers === 1, JSON.stringify(s));
+    ok("N07", "連點三下：還在主機分頁、只有一層、不多紀錄", s.title === HOME && s.layers === 1 && await p.evaluate(() => history.length) === h0, JSON.stringify(s));
+    await openInfo(p, "東京", true);
     let how = await swipe(p, engine, 50); await settle(p); s = await look(p);
-    ok("N07", `往右滑一點放手：留在原地（${how}）`, s.title === "東京測試主機" && s.layers === 1, JSON.stringify(s));
+    ok("N07", `往右滑一點放手：留在原地（${how}）`, s.title === "主機資訊" && s.layers === 1, JSON.stringify(s));
     how = await swipe(p, engine, 280); await settle(p); s = await look(p);
-    ok("N07", `往右滑超過三成：退一層（${how}）`, s.title === listTitle && s.layers === 1, JSON.stringify(s));
-    const bx = await p.locator(hostSel("東京")).first().boundingBox();
+    ok("N07", `往右滑超過三成：退一層（${how}）`, s.title === HOME && s.layers === 1, JSON.stringify(s));
+    const bx = await p.locator(rowSel("東京")).first().boundingBox();
     how = await touch(p, engine, [[bx.x + 60, bx.y + 24]], 700); await settle(p); s = await look(p);
-    ok("N07", `長按 0.7 秒（沒有長按選單）：最多推進一層、沒有殘留（${how}）`, s.layers === 1 && s.menus === 0 && s.dialogs === 0 && ["東京測試主機", listTitle].includes(s.title), JSON.stringify(s));
-    if (s.title !== listTitle) { await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p); }
+    ok("N07", `長按 0.7 秒（沒有長按選單）：沒有推進、沒有殘留（${how}）`, s.layers === 1 && s.menus === 0 && s.dialogs === 0 && s.title === HOME, JSON.stringify(s));
   }
   if (want("N05")) {   // 轉橫再轉回來：還在同一頁
-    await tap(p, hostSel("東京"), true); await settle(p);
+    await openInfo(p, "東京", true);
     await p.setViewportSize({width: 844, height: 390}); await p.waitForTimeout(700); s = await look(p);
-    ok("N05", "轉成橫的：還在那台主機", s.title === "東京測試主機" && s.layers === 1, JSON.stringify(s));
+    ok("N05", "轉成橫的：還在主機資訊", s.title === "主機資訊" && s.layers === 1, JSON.stringify(s));
     await p.setViewportSize({width: 390, height: 844}); await p.waitForTimeout(700); s = await look(p);
-    ok("N05", "轉回直的：還在那台主機", s.title === "東京測試主機" && s.layers === 1, JSON.stringify(s));
+    ok("N05", "轉回直的：還在主機資訊", s.title === "主機資訊" && s.layers === 1, JSON.stringify(s));
     await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p);
   }
   if (want("U01")) {
-    await tap(p, hostSel("東京"), true); await settle(p);
-    ok("U01", "主機頁沒有重複的紀錄", await p.locator(".scr:not(.gone) .mscroll .tl").count() === 0);
-    const sc = p.locator(".scr:not(.gone) .mscroll");
+    await expand(p, "東京", true);
+    ok("U01", "展開的主機卡沒有重複的紀錄", await p.locator(`${cardSel("東京")} .tl`).count() === 0);
+    const sc = p.locator(".scr:not(.gone) .lscroll");
     const ov = await sc.evaluate(e => { e.scrollLeft = 60; return {w: e.scrollWidth - e.clientWidth, x: e.scrollLeft}; });
-    ok("U01", "主機頁不能左右捲", ov.w <= 0 && ov.x === 0, JSON.stringify(ov));
+    ok("U01", "主機分頁不能左右捲", ov.w <= 0 && ov.x === 0, JSON.stringify(ov));
     const how = await touch(p, engine, [[300, 500], ...Array.from({length: 6}, (_, i) => [300 - 30 * (i + 1), 502])]); await settle(p);
     const x2 = await sc.evaluate(e => e.scrollLeft); s = await look(p);
-    ok("U01", `手指往左滑：畫面不會跟著左右跑（${how}）`, x2 === 0 && s.title === "東京測試主機", `${x2} ${s.title}`);
-    await tap(p, ".scr:not(.gone) .tbar .tav", true); await settle(p);
+    ok("U01", `手指往左滑：畫面不會跟著左右跑（${how}）`, x2 === 0 && s.title === HOME, `${x2} ${s.title}`);
+    await openInfo(p, "東京", true);
     await tap(p, ".scr:not(.gone) .qa[data-logall]", true); await settle(p); s = await look(p);
     ok("U01", "主機資訊「紀錄」：到紀錄、只看這台", await p.locator(".scr:not(.gone) .fchipbar").isVisible() && await p.locator(".scr:not(.gone) .tl .ev").count() > 6, s.title);
     await tap(p, ".scr:not(.gone) [data-logclear]", true); await settle(p);
-    for (let i = 0; i < 3 && (await look(p)).title !== listTitle; i++) { await p.goBack(); await settle(p); }
-    ok("U01", "上一頁回到清單", (await look(p)).title === listTitle);
+    for (let i = 0; i < 3 && (await look(p)).title !== HOME; i++) { await p.goBack(); await settle(p); }
+    ok("U01", "上一頁回到主機分頁", (await look(p)).title === HOME);
   }
   if (plat !== "desktop" && want("N06")) {
     const h0 = (await look(p)).hist;
@@ -280,8 +262,7 @@ async function phoneFlow(o, engine, plat, url){
     await tap(p, '[data-tab="set"]', true); await settle(p); s = await look(p);
     ok("N06", "換到設定分頁、最多多一筆紀錄", s.title === "設定" && s.hist <= h0 + 1, `${s.title} ${h0}→${s.hist}`);
     await p.goBack(); await settle(p); s = await look(p);
-    ok("N06", "別的分頁按返回：回首頁、沒離開網站", s.title === "哨站" && p.url().startsWith(url), JSON.stringify(s));
-    await p.locator(".lscroll").evaluate(e => e.scrollTo(0, 0));
+    ok("N06", "別的分頁按返回：回主機分頁、沒離開網站", s.title === HOME && p.url().startsWith(url), JSON.stringify(s));
     await tap(p, '[data-tab="all"]', true); await settle(p);
     await p.locator(".scr:not(.gone) .mscroll").evaluate(e => e.scrollTo(0, 0)); await p.waitForTimeout(200);
     ok("N06", "紀錄是最新的在最下面：捲上去後右下角出現「↓」", await p.locator(".scr:not(.gone).tlup .tldn").count() === 1);
@@ -291,44 +272,42 @@ async function phoneFlow(o, engine, plat, url){
     await tap(p, '[data-tab="home"]', true); await settle(p);
   }
   if (want("U02") && plat !== "desktop") {
+    await expand(p, "東京", true, false);
     await tap(p, '[data-tab="all"]', true); await settle(p);
     await tap(p, '.scr:not(.gone) .fchipbar [data-logf="bad"]', true); await settle(p);   // 種類用上面一排切換鈕（右上角的系統選擇器只挑哪一台）
     ok("U02", "紀錄篩選：點「有狀況」", await p.locator('.scr:not(.gone) .fchipbar [data-logf="bad"].on').count() === 1);
-    const sc = p.locator(".scr:not(.gone) .mscroll");
-    await sc.evaluate(e => e.scrollTo(0, 300)); await p.waitForTimeout(250);
-    const y0 = await sc.evaluate(e => e.scrollTop);
     const ev = p.locator('.scr:not(.gone) .ev.eb.go[data-go="h:@self"]').first();
-    await ev.scrollIntoViewIfNeeded(); const y1 = await sc.evaluate(e => e.scrollTop);
-    await ev.tap(); await settle(p); s = await look(p);
-    ok("U02", "點一則紀錄：到那台主機", s.title === "東京測試主機", JSON.stringify(s));
-    await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p); s = await look(p);
-    const y2 = await p.locator(".scr:not(.gone) .mscroll").evaluate(e => e.scrollTop);
-    ok("U02", "返回：篩選還在、捲到的位置還在", s.title === "紀錄" && await p.locator(".scr:not(.gone) .fchipbar").isVisible() && Math.abs(y2 - y1) < 40, `${s.title} ${y0}/${y1}→${y2}`);
+    await ev.scrollIntoViewIfNeeded(); await ev.tap(); await settle(p); s = await look(p);
+    const vis = await p.locator(cardSel("東京")).first().evaluate(e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight - 80; });
+    ok("U02", "點一則紀錄：到主機分頁、那台展開、捲到看得到", s.title === HOME && await isOpen(p, "東京") && vis, JSON.stringify(s));
+    await tap(p, '[data-tab="all"]', true); await settle(p); s = await look(p);
+    ok("U02", "回到紀錄：篩選還在", s.title === "紀錄" && await p.locator('.scr:not(.gone) .fchipbar [data-logf="bad"].on').count() === 1, s.title);
     await tap(p, '.scr:not(.gone) .fchipbar [data-logf=""]', true); await settle(p);   // 種類的篩選改成上面一排切換鈕：點「全部」就回到沒篩選
     ok("U02", "點「全部」：回到沒篩選", await p.locator('.scr:not(.gone) .fchipbar [data-logf=""].on').count() === 1);
     await tap(p, '[data-tab="home"]', true); await settle(p);
   }
   if (want("U03")) {
-    await tap(p, '[data-tab="home"]', true); await settle(p);   // 前面的項目（例如電腦介面跳過的 U02）可能停在別的分頁：U03 從首頁開始
-    const lab = await p.evaluate(() => { const b = document.querySelector('.tabbar [data-tab="list"]'); return b ? b.getAttribute("aria-label") : ""; });
-    ok("U03", "分頁列四個：首頁、主機、紀錄、設定", (await p.locator(".tabbar .tbi .tbn").allTextContents()).join() === "首頁,主機,紀錄,設定");
+    await tap(p, '[data-tab="home"]', true); await settle(p);   // 前面的項目可能停在別的分頁：U03 從主機分頁開始
+    const lab = await p.evaluate(() => { const b = document.querySelector('.tabbar [data-tab="home"]'); return b ? b.getAttribute("aria-label") : ""; });
+    ok("U03", "分頁列四個：主機、工具、紀錄、設定", (await p.locator(".tabbar .tbi .tbn").allTextContents()).join() === "主機,工具,紀錄,設定");
     ok("U03", "分頁列的數字寫清楚是幾台主機", /台主機/.test(lab || ""), lab);
     const hl = await p.locator(".ovs").first().textContent();
     ok("U03", "連線摘要：只講連線（1 台連不上、2／3 在線），點了到那台", /1 台連不上/.test(hl) && /2／3/.test(hl) && await p.locator(".ovs[data-go]").count() === 1, hl);
     ok("U03", "Telegram 還沒設定是一條提醒，不是一台主機", await p.locator(".lban[data-tg]").count() === 1 && await p.locator(".crow[data-tg]").count() === 0);
-    const once = sel => p.locator(`.scr:not(.gone) :is(.svr,.qk)${sel}`).count();
-    ok("U03", "工具（每日備份、加密筆記、機場起降）跟主機分開，每個只出現一次", await p.locator('.scr:not(.gone) .clist .crow[data-go^="h:"] ~ .svr').count() === 0 && await once("[data-bk]") === 1 && await once("[data-fly]") === 1 && await once("[data-notes]") === 1);
-    ok("U03", "首頁沒有主機列（主機列只在「主機」分頁）", await p.locator('.scr:not(.gone) .crow[data-go^="h:"]').count() === 0);
-    await tap(p, '[data-tab="list"]', true); await settle(p); s = await look(p);
-    const rows = await p.evaluate(() => [...document.querySelectorAll('.crow[data-go^="h:"]')].map(r => ({n: r.querySelector("b").textContent, badge: (r.querySelector(".cbg") || {}).textContent || "", off: !!r.querySelector(".cbg.bad svg"),
+    ok("U03", "主機分頁沒有工具", await p.locator(".scr:not(.gone) :is(.svr,.qk)").count() === 0);
+    const rows = await p.evaluate(() => [...document.querySelectorAll(".scr:not(.gone) .hbx>.hrw")].map(r => ({n: r.querySelector("b").textContent, badge: (r.querySelector(".cbg") || {}).textContent || "", off: !!r.querySelector(".cbg.bad svg"),
       bars: [...r.querySelectorAll(".mb .num")].map(x => x.textContent)})));
     const osaka = rows.find(r => r.n === "大阪"), tokyo = rows.find(r => r.n === "東京測試主機");
+    ok("U03", "全部主機三台", rows.length === 3, JSON.stringify(rows.map(r => r.n)));
     ok("U03", "連不上的主機：標成連不上（不是數字）、三條都是「—」", osaka && osaka.off && osaka.bars.join() === "—,—,—", JSON.stringify(rows));
     ok("U03", "在線的主機：處理器、記憶體、磁碟三條是真的數字", tokyo && tokyo.bars.length === 3 && tokyo.bars.every(x => /^\d+%$/.test(x)), JSON.stringify(tokyo));
-    ok("U03", "主機分頁：全部主機、沒有工具", s.title === "主機" && await p.locator('.scr:not(.gone) .crow[data-go^="h:"]').count() === 3 && await p.locator(".scr:not(.gone) .svr").count() === 0, JSON.stringify(s));
+    await tap(p, '[data-tab="tools"]', true); await settle(p); s = await look(p);
+    const once = sel => p.locator(`.scr:not(.gone) :is(.svr,.qk)${sel}`).count();
+    ok("U03", "工具分頁：每日備份、加密筆記、機場起降各出現一次、沒有主機", s.title === "工具" && await once("[data-bk]") === 1 && await once("[data-fly]") === 1 && await once("[data-notes]") === 1 && await p.locator(".scr:not(.gone) .hrw").count() === 0, JSON.stringify(s));
     await tap(p, '[data-tab="home"]', true); await settle(p);
   }
-  if (want("P01")) {   // 常用工具：最多 4 個、可以調順序、記在這台裝置；放進常用的就不再列在下面
+  if (want("P01")) {   // 常用工具（工具分頁）：最多 4 個、可以調順序、記在這台裝置；放進常用的就不再列在下面
+    await tap(p, '[data-tab="tools"]', true); await settle(p);
     const pins = () => p.locator(".scr:not(.gone) .qgrid .qkn").allTextContents();
     const p0 = await pins();
     ok("P01", "常用工具預設放好（最多 4 個）", p0.length >= 1 && p0.length <= 4, p0.join());
@@ -349,6 +328,7 @@ async function phoneFlow(o, engine, plat, url){
     const p3 = await pins();
     ok("P01", "加回來、往前移一格，重新整理後順序還在", p2.includes(first) && p2.indexOf(first) < p2.length - 1 && p3.join() === p2.join(), `${p2.join()} → ${p3.join()}`);
     await p.evaluate(() => localStorage.removeItem("vs-pins")); await p.reload(); await p.waitForSelector(".qgrid"); await settle(p);
+    await tap(p, '[data-tab="home"]', true); await settle(p);
   }
   if (want("U04")) {
     await tap(p, '[data-tab="set"]', true);
@@ -364,126 +344,98 @@ async function phoneFlow(o, engine, plat, url){
     await p.goBack(); await settle(p); s = await look(p);
     ok("U04", "上一頁從外觀回到設定首頁", s.title === "設定", s.title);
     await tap(p, '[data-tab="home"]', true); await settle(p);
-    s = await look(p); ok("U04", "回到首頁", s.title === "哨站", s.title);
+    s = await look(p); ok("U04", "回到主機分頁", s.title === HOME, s.title);
   }
 }
 
-/* ═════════ 電腦寬度 ═════════ */
+/* ═════════ 電腦寬度：中間那欄是分頁（主機分頁是總覽卡、近期紀錄、近 30 天上線），右邊那欄是主機卡（三台以內全部展開），主機資訊推進右邊 ═════════ */
 async function deskFlow(o, engine, plat, url){
   const {p} = o;
-  const wide = plat === "desktop", logCol = wide ? ".dcol" : ".pcol";
+  const wide = plat === "desktop", HOSTS = "主機";
   let s = await look(p);
-  ok("N04", "畫面是這個平台：中間首頁", s.plat === plat && s.left === "哨站" && (wide ? s.title === "主機總覽" : !!s.title), JSON.stringify(s));
+  ok("N04", "畫面是這個平台：中間主機分頁、右邊主機卡", s.plat === plat && s.left === "哨站" && s.title === HOSTS, JSON.stringify(s));
+  await p.waitForFunction(() => document.querySelectorAll(".dcol .hbx").length === 3, undefined, {timeout: 15000}).catch(() => {});
+  const opened = await p.locator(".dcol .hbx.open").count();
+  ok("D01", "三台以內：右邊的主機卡一開始全部展開", opened === 3, String(opened));
   if (wide) {
-    await p.waitForFunction(() => document.querySelectorAll(".desk-hosts .hrw").length === 3
-      && document.querySelectorAll(".desk-recent .desk-event").length === 5, undefined, {timeout: 15000});
-    const states = await p.locator(".desk-hosts .hrw .tbadge").allTextContents();
-    const arrowsFit = await p.locator(".desk-hosts .hrw>.chev").evaluateAll(nodes => nodes.length === 3
-      && nodes.every(node => node.getBoundingClientRect().height <= 24));
+    await p.waitForFunction(() => document.querySelectorAll(".pcol .desk-recent .desk-event").length === 5, undefined, {timeout: 15000}).catch(() => {});
     const aligned = await p.evaluate(() => {
       const bounds = sel => document.querySelector(sel).getBoundingClientRect();
-      return Math.abs(bounds(".pcol .hhd").bottom - bounds(".dcol .tbar").bottom) <= 1
-        && bounds(".sbar").width < 90;
+      return Math.abs(bounds(".pcol .hhd").bottom - bounds(".dcol .tbar").bottom) <= 1 && bounds(".sbar").width < 90;
     });
-    const uptime = await p.locator(".desk-host-rows .hrw").evaluateAll(rows => rows.every(row =>
-      row.querySelectorAll(".desk-up-days i").length === 30));
-    ok("D01", "圖示側欄、標題列對齊，每台主機的上線紀錄同列顯示", s.side && !s.tabs && (await p.locator(".sbar .sbl .sbi>span").allTextContents()).join() === "首頁,設定"
-      && uptime && aligned && states[0] === "連不上" && arrowsFit, JSON.stringify({...s, states, arrowsFit, uptime, aligned}));
+    const uptime = await p.locator(".pcol .desk-up").evaluateAll(rows => rows.length === 3 && rows.every(row => row.querySelectorAll(".desk-up-days i").length === 30));
+    const recent = await p.locator(".pcol .desk-recent .desk-event").count();
+    ok("D01", "圖示側欄四個（主機、工具、紀錄、設定）、標題列對齊、中間有近期紀錄和每台 30 天上線", s.side && !s.tabs && (await p.locator(".sbar .sbl .sbi>span").allTextContents()).join() === "主機,工具,紀錄,設定"
+      && uptime && aligned && recent === 5, JSON.stringify({...s, uptime, aligned, recent}));
   }
   else ok("D01", `${plat} 夠寬：分頁列在中間那欄下面、沒有側欄`, !s.side && await p.locator(".pcol .tabbar").count() === 1, JSON.stringify(s));
-  await toList(p); s = await look(p);
   if (want("N01")) {
-    await p.locator(hostSel("東京")).first().click(); await settle(p); s = await look(p);
-    ok("N01", "點主機：右邊換成那台", s.title === "東京測試主機" && (wide ? s.left === "哨站" : await p.locator(`${hostSel("東京")}.on`).count() === 1), s.title);
-    const h0 = await p.evaluate(() => history.state.k);
-    await pickDeskHost(p, "大阪"); await settle(p); s = await look(p);
-    ok("N01", "換一台主機：右邊跟著換、不增加導覽層級", s.title === "大阪" && await p.evaluate(() => history.state.k) === h0, JSON.stringify(s));
-    await p.locator(".dcol .tbar [data-go^='i:']").first().click(); await settle(p); s = await look(p);
-    ok("N01", "資訊鈕：右邊推進主機資訊", s.info && s.title === "主機資訊", JSON.stringify(s));
+    const k0 = await p.evaluate(() => history.state.k);
+    await expand(p, "東京", false, false); await expand(p, "東京", false, true);
+    ok("N01", "收起、展開：原地換、不增加導覽層級", await isOpen(p, "東京") && await p.evaluate(() => history.state.k) === k0);
+    await p.locator(`${cardSel("大阪")} [data-go^='i:']`).first().click(); await settle(p); s = await look(p);
+    ok("N01", "卡裡的「主機資訊」：右邊推進那台的資訊", s.info && s.title === "主機資訊" && await p.locator(".dcol .prof .pn").innerText() === "大阪", JSON.stringify(s));
     await p.keyboard.press("Escape"); await settle(p); s = await look(p);
-    ok("A01", "Esc 退回那台主機", !s.info && s.title === "大阪", JSON.stringify(s));
-    if (wide) {
-      await p.locator(".dcol .scr:not(.gone) [data-navback]").click(); await settle(p); s = await look(p);
-      ok("N01", "主機頁返回總覽", s.title === "主機總覽" && s.left === "哨站", JSON.stringify(s));
-      await p.goForward(); await settle(p); s = await look(p);
-      ok("N01", "瀏覽器下一頁還原所選主機", s.title === "大阪", JSON.stringify(s));
-    } else {
-      await p.locator(".dcol .tbar [data-go^='i:']").first().click(); await settle(p);
-      await p.locator(hostSel("東京")).first().click(); await settle(p); s = await look(p);
-      ok("N01", "主機資訊開著時點別台：右邊換成那台主機", !s.info && s.title === "東京測試主機", JSON.stringify(s));
-    }
+    ok("A01", "Esc 退回主機卡", !s.info && s.title === HOSTS, JSON.stringify(s));
+    await p.goForward(); await settle(p); s = await look(p);
+    ok("N01", "瀏覽器下一頁還原主機資訊", s.info && await p.locator(".dcol .prof .pn").innerText() === "大阪", JSON.stringify(s));
+    await p.locator(".dcol .scr:not(.gone) [data-navback]").click(); await settle(p); s = await look(p);
+    ok("N01", "主機資訊的返回：回到主機卡、中間不動", !s.info && s.title === HOSTS && s.left === "哨站", JSON.stringify(s));
   }
   if (want("U01")) {
-    await pickDeskHost(p, "東京"); await settle(p);
     const ov = await p.locator(".dcol .mscroll").evaluate(e => e.scrollWidth - e.clientWidth);
-    ok("U01", "電腦：主機頁不能左右捲", ov <= 0, String(ov));
-    await p.locator(".dcol .tbar [data-go^='i:']").first().click(); await settle(p);
+    ok("U01", "電腦：主機卡那欄不能左右捲", ov <= 0, String(ov));
+    await openInfo(p, "東京", false);
     await p.click(".dcol .qa[data-logall]"); await settle(p); s = await look(p);
-    ok("U01", "主機資訊「紀錄」只看這台", (wide ? s.title === "紀錄" && s.left === "哨站" : s.left === "紀錄")
-      && await p.locator(`${logCol} .fchipbar`).isVisible() && await p.locator(`${logCol} .tl .ev`).count() > 6, JSON.stringify(s));
-    await p.locator(`${logCol} [data-logclear]`).click(); await settle(p);
+    ok("U01", "主機資訊「紀錄」：中間換成紀錄、只看這台", s.left === "紀錄" && await p.locator(".pcol .fchipbar").isVisible() && await p.locator(".pcol .tl .ev").count() > 6, JSON.stringify(s));
+    await p.locator(".pcol [data-logclear]").click(); await settle(p);
     await p.click('[data-tab="home"]'); await settle(p);
     await p.keyboard.press("Escape"); await settle(p);
   }
   if (want("N02") || want("A01")) {
-    await toList(p);   // 前一項結束在首頁，主機列在「主機」分頁
-    await p.locator(hostSel("東京")).first().click(); await settle(p);
     await p.click('[data-tab="set"]'); await settle(p); s = await look(p);
-    ok("N02", "中間換成設定、右邊還是那台", s.left === "設定" && s.title === "東京測試主機", JSON.stringify(s));
+    ok("N02", "中間換成設定、右邊還是主機卡", s.left === "設定" && s.title === HOSTS, JSON.stringify(s));
     await p.click('.pcol [data-go="set:look"]'); await settle(p); s = await look(p);
     ok("N02", "設定裡點分類：中間推進去", s.left === "外觀", s.left);
     await p.goBack(); await settle(p); s = await look(p);
     ok("N02", "上一頁回設定首頁", s.left === "設定", s.left);
     await p.goForward(); await settle(p); s = await look(p);
     ok("N02", "下一頁又到外觀", s.left === "外觀", s.left);
-    await p.locator(".dcol .tbar [data-go^='i:']").first().click(); await settle(p); s = await look(p);
+    await openInfo(p, "東京", false); s = await look(p);
     ok("N02", "外觀開著時右邊推進主機資訊：兩欄各自一層", s.info && s.left === "外觀", JSON.stringify(s));
     await p.click(".pcol [data-navback]"); await settle(p); s = await look(p);
     ok("N02", "中間的返回只退中間、右邊主機資訊還在", s.left === "設定" && s.info, JSON.stringify(s));
     await p.click(".dcol [data-navback]"); await settle(p); s = await look(p);
-    ok("N02", "右邊的返回只退右邊", s.left === "設定" && !s.info && s.title === "東京測試主機", JSON.stringify(s));
+    ok("N02", "右邊的返回只退右邊", s.left === "設定" && !s.info && s.title === HOSTS, JSON.stringify(s));
     await p.click('.pcol [data-go="set:look"]'); await settle(p);
     await p.keyboard.press("Escape"); await settle(p); s = await look(p);
     ok("A01", "Esc 退一層（外觀 → 設定）", s.left === "設定", s.left);
     await p.click('[data-tab="home"]'); await settle(p); s = await look(p);
-    ok("N02", "回到首頁", s.left === "哨站" && s.title === (wide ? "主機總覽" : "東京測試主機"), JSON.stringify(s));
+    ok("N02", "回到主機分頁", s.left === "哨站" && s.title === HOSTS, JSON.stringify(s));
   }
   if (want("D01") && plat === "desktop") {   // 縮窄視窗後仍是圖示側欄
     await p.setViewportSize({width: 1100, height: 900}); await settle(p);
     const lab = await p.locator(".sbar .sbi[data-tab='home'] span").isVisible();
     const w = await p.locator(".sbar").evaluate(e => e.offsetWidth);
-    ok("D01", "1100 寬：側欄只剩圖示（滑鼠指著有名字）", !lab && w < 100 && await p.locator(".sbar .sbi[data-tab='home'][title='首頁']").count() === 1, String(w));
+    ok("D01", "1100 寬：側欄只剩圖示（滑鼠指著有名字）", !lab && w < 100 && await p.locator(".sbar .sbi[data-tab='home'][title='主機']").count() === 1, String(w));
     await p.setViewportSize({width: 1440, height: 900}); await settle(p);
   }
   if (want("D02") && wide) {
-    await toList(p);
     const beside = async (a, b) => {
       const [left, right] = await Promise.all([p.locator(a).boundingBox(), p.locator(b).boundingBox()]);
       return !!left && !!right && Math.abs(left.y - right.y) <= 1 && right.x >= left.x + left.width;
     };
     const noOverflow = () => p.locator(".dcol .scr:not(.gone)>.mscroll").evaluate(e => e.scrollWidth <= e.clientWidth + 1);
-    const hosts = ".desk-hosts", recent = ".desk-recent-section";
-    await p.setViewportSize({width: 2240, height: 1000});
-    ok("D02", "寬右欄：主機與紀錄並排，新增主機在主機區",
-      await beside(hosts, recent) && await noOverflow() && await p.locator(`${hosts} [data-addhost]`).count() === 1);
-    await p.setViewportSize({width: 1440, height: 900});
-    const [hostBox, recentBox] = await Promise.all([p.locator(hosts).boundingBox(), p.locator(recent).boundingBox()]);
-    ok("D02", "縮窄仍為三欄時：紀錄接回主機清單下方",
-      recentBox.y >= hostBox.y + hostBox.height - 1 && await noOverflow());
-    await p.locator(hostSel("東京")).first().click(); await settle(p);
-    const cp = '.host-monitor [data-key="cp"]', np = '.host-monitor [data-key="np"]';
-    await p.setViewportSize({width: 2240, height: 1000});
+    await expand(p, "東京", false);
+    const cp = `${cardSel("東京")} [data-key="cp"]`, np = `${cardSel("東京")} [data-key="np"]`;
+    await p.setViewportSize({width: 2240, height: 1000}); await settle(p);
     ok("D02", "寬右欄：兩張主要圖表並排", await beside(cp, np) && await noOverflow());
-    await p.setViewportSize({width: 1440, height: 900});
+    await p.setViewportSize({width: 1440, height: 900}); await settle(p);
     const cpu = await p.locator(cp).boundingBox(), net = await p.locator(np).boundingBox();
-    ok("D02", "縮窄後圖表恢復上下排列並保留選中的主機",
-      net.y >= cpu.y + cpu.height - 1 && (await look(p)).title === "東京測試主機" && await noOverflow());
-    await toList(p);
+    ok("D02", "縮窄後圖表恢復上下排列、那台還展開著", net.y >= cpu.y + cpu.height - 1 && await isOpen(p, "東京") && await noOverflow());
   }
-  if (want("N05")) {   // 寬窄互換：選的主機、打開的視窗和打到一半的字都還在
-    await toList(p);   // 前一項結束在首頁，主機列在「主機」分頁
-    await p.locator(hostSel("東京")).first().click(); await settle(p);
-    await p.locator(".dcol .tbar [data-go^='i:']").first().click(); await settle(p);
+  if (want("N05")) {   // 寬窄互換：打開的主機資訊、視窗和打到一半的字都還在
+    await openInfo(p, "東京", false);
     await p.click(".dcol .qa[data-rename]"); await p.waitForTimeout(600);
     const inp = p.locator("#layer .veil input").first();
     await inp.fill("打到一半的名字");
@@ -493,29 +445,24 @@ async function deskFlow(o, engine, plat, url){
     await p.setViewportSize({width: 1024, height: 900}); await p.waitForTimeout(900); s = await look(p);
     ok("N05", "1023→1024：回到多欄、還是那台、視窗還開著", !s.phone && s.title === "主機資訊" && s.dialogs === 1, JSON.stringify(s));
     await p.keyboard.press("Escape"); await p.waitForTimeout(600);
-    ok("N05", "Esc 關掉、名字沒有被改", (await look(p)).dialogs === 0 && (wide ? await p.locator(".dcol .prof .pn").innerText() === "東京測試主機" : await p.locator(hostSel("東京")).count() === 1));
+    ok("N05", "Esc 關掉、名字沒有被改", (await look(p)).dialogs === 0 && await p.locator(".dcol .prof .pn").innerText() === "東京測試主機");
     await p.setViewportSize({width: 1440, height: 900}); await settle(p);
     await p.keyboard.press("Escape"); await settle(p);
   }
   if (want("U02")) {
-    if (wide) { await toList(p); await p.locator('.desk-overview [data-logall=""]').click(); }
-    else await p.click('[data-tab="all"]');
-    await settle(p);
-    if (wide) {
-      await p.locator('.dcol [data-logf="bad"]').click(); await settle(p);
-      ok("U02", "查看全部會在右欄顯示紀錄，可以篩選事件種類", await p.locator('.dcol [data-logf="bad"].on').count() === 1 && (await look(p)).left === "哨站");
-      await p.locator('.dcol [data-logf=""]').click(); await settle(p);
-    }
-    const ev = p.locator(`${logCol} .ev.eb.go[data-go="h:首爾-名字特別長的一台測試主機"]`).first();
+    await p.click('[data-tab="all"]'); await settle(p);
+    await p.locator('.pcol [data-logf="bad"]').click(); await settle(p);
+    ok("U02", "紀錄在中間那欄、可以篩選事件種類", await p.locator('.pcol [data-logf="bad"].on').count() === 1 && (await look(p)).left === "紀錄");
+    await p.locator('.pcol [data-logf=""]').click(); await settle(p);
+    await expand(p, "首爾", false, false);
+    const ev = p.locator(`.pcol .ev.eb.go[data-go="h:首爾-名字特別長的一台測試主機"]`).first();
     if (await ev.count()) { await ev.click(); await settle(p); s = await look(p);
-      ok("U02", "點一則紀錄，右邊換成那台主機", /首爾/.test(s.title) && s.left === (wide ? "哨站" : "紀錄"), JSON.stringify(s)); }
+      ok("U02", "點一則紀錄：右邊那台展開、中間還是紀錄", await isOpen(p, "首爾") && s.title === HOSTS && s.left === "紀錄", JSON.stringify(s)); }
     else skip("U02", "電腦：點紀錄到主機", "畫面上沒有那台的紀錄");
     await p.click('[data-tab="home"]'); await settle(p);
   }
   if (want("A01")) {   // 鍵盤：Tab 在視窗裡轉、Esc 關、焦點回到按鈕
-    await toList(p);   // 主機列在「主機」分頁
-    await p.locator(hostSel("大阪")).first().click(); await settle(p);
-    await p.locator(".dcol .tbar [data-go^='i:']").first().click(); await settle(p);
+    await openInfo(p, "大阪", false);
     const rm = p.locator(".dcol [data-rmhost]").first();
     await rm.focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(600);
     const f1 = await p.evaluate(() => document.activeElement && document.activeElement.textContent.trim());
@@ -527,7 +474,7 @@ async function deskFlow(o, engine, plat, url){
     const back = await p.evaluate(() => document.activeElement && document.activeElement.matches("[data-rmhost]"));
     ok("A01", "Esc 關掉後焦點回到原本的按鈕", back);
     await p.keyboard.press("Escape"); await settle(p);
-    await p.locator(wide ? '.sbar [data-tab="home"]' : '[data-tab="list"]').first().focus(); await p.keyboard.press("Tab"); await p.keyboard.press("Shift+Tab");
+    await p.locator('[data-tab="home"]').first().focus(); await p.keyboard.press("Tab"); await p.keyboard.press("Shift+Tab");
     const fv = await p.evaluate(() => { const b = document.activeElement, c = getComputedStyle(b); return b.matches("[data-tab]") && (c.outlineStyle !== "none" && parseFloat(c.outlineWidth) > 0); });
     ok("A01", "鍵盤焦點看得到（分頁鈕有框）", fv);
   }
@@ -536,14 +483,13 @@ async function deskFlow(o, engine, plat, url){
 /* ═════════ 自動更新、來回很多次 ═════════ */
 async function refreshFlow(o, engine, plat, phone){
   const {p} = o;
-  await toList(p);   // 主機列在「主機」分頁
-  if (phone) { await tap(p, hostSel("東京"), true); await settle(p); }
-  else { await p.locator(hostSel("東京")).first().click(); await settle(p); }
-  await p.waitForFunction(() => document.querySelectorAll("#app .scr:not(.gone) .cbox svg").length >= 2, null, {timeout: 20000}).catch(() => {});   // 剛開的測試主機還沒有圖表資料：等圖表畫出來才開始量（不然量到的是圖表出現，不是自動更新）
+  await toList(p);
+  await expand(p, "東京", phone);   // 自動更新量的是展開的主機卡
+  await p.waitForFunction(() => document.querySelectorAll("#app .scr:not(.gone) .hbx.open .cbox svg").length >= 2, null, {timeout: 20000}).catch(() => {});   // 剛開的測試主機還沒有圖表資料：等圖表畫出來才開始量（不然量到的是圖表出現，不是自動更新）
   await p.waitForTimeout(1500);
   const n0 = (await p.evaluate(() => performance.getEntriesByType("resource").filter(e => /\/api\/all/.test(e.name)).length));
   await p.evaluate(() => {
-    window._e2e = {scr: document.querySelector("#app .scr[data-key^='s:h:']"), muts: 0, adds: 0};
+    window._e2e = {scr: [...document.querySelectorAll("#app .scr:not(.gone) .hbx.open")].find(e => /東京/.test(e.querySelector(".hrw b").textContent)), muts: 0, adds: 0};
     new MutationObserver(ms => { for (const m of ms) { window._e2e.muts++; window._e2e.adds += m.addedNodes.length; } }).observe(document.querySelector("#app"), {childList: true, subtree: true});
   });
   const nodes0 = await p.evaluate(() => { window._e2e.adds = 0; window._e2e.muts = 0; return document.querySelectorAll("*").length; });
@@ -561,7 +507,7 @@ async function refreshFlow(o, engine, plat, phone){
   const r = await p.evaluate(() => ({same: window._e2e.scr && window._e2e.scr.isConnected, n: document.querySelectorAll("*").length, adds: window._e2e.adds, muts: window._e2e.muts,
     api: performance.getEntriesByType("resource").filter(e => /\/api\/all/.test(e.name)).length, layers: document.querySelectorAll(".stage>.scr:not(.under)").length}));
   ok("R01", "自動更新真的有抓新資料（兩次以上）", r.api - n0 >= 2, `${n0}→${r.api}`);
-  ok("R01", "自動更新：同一個畫面沿用、沒有重建", r.same, JSON.stringify(r));
+  ok("R01", "自動更新：同一張主機卡沿用、沒有重建", r.same, JSON.stringify(r));
   ok("R02", "自動更新兩次：元素數穩定、加進來的元素不多", Math.abs(r.n - nodes0) < nodes0 * .1 && r.adds < 400, `元素 ${nodes0}→${r.n}、新增 ${r.adds}、變動 ${r.muts}`);
   if (phone) ok("R01", "自動更新後還是一層", r.layers === 1, String(r.layers));
   if (want("R06")) {   // 按鈕、開關、列按下去只改顏色：核准類別 sm-feedback（70 毫秒），自動更新後還在
@@ -574,12 +520,13 @@ async function refreshFlow(o, engine, plat, phone){
   if (want("R03")) {
     const h0 = await p.evaluate(() => history.length), base = await p.evaluate(() => document.querySelectorAll("*").length);
     for (let i = 0; i < 15; i++) {
-      if (phone) { await p.goBack(); await p.waitForTimeout(260); await p.locator(hostSel(i % 2 ? "大阪" : "東京")).first().tap(); await p.waitForTimeout(260); }
-      else { await pickDeskHost(p, i % 2 ? "大阪" : "東京"); await p.waitForTimeout(220); }
+      const b = p.locator(`${cardSel(i % 2 ? "大阪" : "東京")} [data-go^="i:"]`).first();   // 主機資訊進去、上一頁回來，兩台輪流
+      if (await b.count()) { if (phone) await b.tap(); else await b.click(); await p.waitForTimeout(260); await p.goBack(); await p.waitForTimeout(260); }
+      else { await tap(p, rowSel(i % 2 ? "大阪" : "東京"), phone); await p.waitForTimeout(260); }
     }
     await settle(p);
     const r2 = await p.evaluate(() => ({n: document.querySelectorAll("*").length, layers: document.querySelectorAll(".stage>.scr:not(.under)").length, menus: document.querySelectorAll(".lmenu").length, veils: document.querySelectorAll("#layer .veil").length, hist: history.length}));
-    ok("R03", "來回 15 次：只剩一層、沒有殘留選單和視窗", (phone ? r2.layers === 1 : true) && r2.menus === 0 && r2.veils === 0, JSON.stringify(r2));
+    ok("R03", "主機資訊來回 15 次：只剩一層、沒有殘留選單和視窗", (phone ? r2.layers === 1 : true) && r2.menus === 0 && r2.veils === 0, JSON.stringify(r2));
     ok("R03", "來回 15 次：元素數沒有一直變多", r2.n < base * 1.3, `${base}→${r2.n}`);
     ok("R03", "來回 15 次：瀏覽紀錄沒有一直變長", r2.hist - h0 <= (phone ? 2 : 1), `${h0}→${r2.hist}`);
   }
@@ -659,8 +606,7 @@ async function safetyFlow(br, url, own){
     cur = "chromium・android・手機・S01";
     console.log("\n" + cur);
     const o = await open(br, "chromium", "android", true, "light", url, {list: true}), {p, reqs} = o;
-    await tap(p, hostSel("大阪"), true); await settle(p);
-    await tap(p, ".scr:not(.gone) .tbar .tav", true); await settle(p);
+    await openInfo(p, "大阪", true);
     const rmReq = () => reqs.filter(r => /\/api\/peer\b/.test(r.url) && /"remove"/.test(r.body));
     await tap(p, ".scr:not(.gone) [data-rmhost]", true); await p.waitForTimeout(500);
     const btns = await p.$$eval("#layer .veil:not(.closing) .btns button", b => b.map(x => x.textContent.trim()));
@@ -673,23 +619,23 @@ async function safetyFlow(br, url, own){
     await tap(p, ".scr:not(.gone) [data-rmhost]", true); await p.waitForTimeout(500);
     await p.goBack(); await p.waitForTimeout(600); let s = await look(p);
     ok("S01", "返回手勢：只關視窗、沒送出、還在主機資訊", s.dialogs === 0 && rmReq().length === 0 && s.title === "主機資訊", JSON.stringify(s));
-    await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p); await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p);
-    await tap(p, hostSel("東京"), true); await settle(p); await tap(p, ".scr:not(.gone) .tbar .tav", true); await settle(p);
-    await tap(p, ".scr:not(.gone) [data-reboot]", true); await p.waitForTimeout(500);
+    await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p);
+    await openInfo(p, "東京", true);
+    await tap(p, ".scr:not(.gone,.under) .qa[data-reboot]", true); await p.waitForTimeout(500);
     const rb = await p.$$eval("#layer .veil:not(.closing) .btns button", b => b.map(x => x.textContent.trim()));
     ok("S01", "重新開機的視窗也有「取消」", rb.includes("取消"), rb.join("、"));
     await tap(p, "#layer .veil [data-r='0']", true); await p.waitForTimeout(600);
     ok("S01", "重新開機按取消：沒送出", reqs.filter(r => /\/api\/reboot/.test(r.url)).length === 0);
     if (own) {
-      await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p); await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p);
-      await tap(p, hostSel("大阪"), true); await settle(p); await tap(p, ".scr:not(.gone) .tbar .tav", true); await settle(p);
+      await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p);
+      await openInfo(p, "大阪", true);
       await tap(p, ".scr:not(.gone) [data-rmhost]", true); await p.waitForTimeout(500);
       const ok1 = p.locator("#layer .veil [data-r='1']");
       await ok1.tap(); await ok1.tap({force: true, timeout: 500}).catch(() => {});
       await p.waitForTimeout(2500); s = await look(p);
       const rq = rmReq();
       ok("S01", "按移除（連按兩下）：只送一次、送的是大阪", rq.length === 1 && /大阪/.test(rq[0] ? rq[0].body : ""), JSON.stringify(rq));
-      ok("S01", "移除後自己回到主機清單、大阪不見了", s.title === "主機" && await p.locator(hostSel("大阪")).count() === 0, JSON.stringify(s));
+      ok("S01", "移除後自己回到主機分頁、大阪不見了", s.title === "哨站" && await p.locator(rowSel("大阪")).count() === 0, JSON.stringify(s));
     } else skip("S01", "真的移除一台", "用的是外面的哨兵，不改資料");
     ok("S01", "主控台沒有錯誤", !o.errs.length, o.errs.join(" | ").slice(0, 300));
     await o.ctx.close();
@@ -698,16 +644,16 @@ async function safetyFlow(br, url, own){
     cur = "chromium・desktop・電腦・F03";
     console.log("\n" + cur);
     const o = await open(br, "chromium", "desktop", false, "light", url, {list: true}), {p} = o;
-    await p.locator(hostSel("東京")).first().click(); await settle(p);
+    await openInfo(p, "東京", false);
     await p.route("**/api/all*", r => r.fulfill({status: 502, body: "bad gateway"}));
     await p.waitForTimeout(21000);
-    let st = await p.evaluate(() => ({lost: document.documentElement.classList.contains("lost"), t: (document.querySelector(".dcol .tbar .tbt b") || {}).textContent}));
+    let st = await p.evaluate(() => ({lost: document.documentElement.classList.contains("lost"), t: (document.querySelector(".dcol .prof .pn") || {}).textContent}));
     ok("F03", "主機 502 超過 15 秒：標出連線中斷、畫面還在原本那台", st.lost && st.t === "東京測試主機", JSON.stringify(st));
     await p.unroute("**/api/all*"); await p.waitForTimeout(6500);
-    st = await p.evaluate(() => ({lost: document.documentElement.classList.contains("lost"), t: (document.querySelector(".dcol .tbar .tbt b") || {}).textContent}));
+    st = await p.evaluate(() => ({lost: document.documentElement.classList.contains("lost"), t: (document.querySelector(".dcol .prof .pn") || {}).textContent}));
     ok("F03", "恢復後自己接回來、還在原本那台", !st.lost && st.t === "東京測試主機", JSON.stringify(st));
     await p.route("**/api/all*", r => r.abort("connectionrefused")); await p.waitForTimeout(4000);
-    ok("F03", "斷線時沒有跳錯誤、畫面還在", await p.locator(".dcol .tbar").count() === 1);
+    ok("F03", "斷線時沒有跳錯誤、畫面還在", await p.locator(".dcol .prof .pn").count() === 1);
     await p.unroute("**/api/all*");
     await p.route("**/api/all*", r => r.fulfill({status: 401, body: "{}"})); await p.waitForTimeout(7000);
     ok("F03", "登入過期（401）：換成登入畫面", await p.locator("#tok").count() === 1);
