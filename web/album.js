@@ -765,6 +765,7 @@ function zoomWall(z, fx, fy, pre){                            // 換大小：每
   return true;
 }
 /* 這天一句話：早上在哪、下午到哪（搭飛機寫「飛到」）、走了幾公里（照拍照的時間和地點自動寫；飛機、長途車那段不算） */
+const FLY_ONLY = new Set(["TW", "JP", "PH", "LK", "MV", "NZ", "AU", "IS"]);    // 出國只能搭飛機的島（坐船的少，不算）
 const sumWrap = s => s.split("，").map(t => `<em>${esc(t)}</em>`).join("，");   // 一句話要換行時只斷在逗號，不會把「4.2 公里」拆開
 function daySum(k, list){
   const src = list ? list.map(i => PH[i]) : PH;
@@ -772,21 +773,30 @@ function daySum(k, list){
   if (ps.length < 3) return "";
   const SG = ["早上", "中午", "下午", "晚上"], by = [Object.create(null), Object.create(null), Object.create(null), Object.create(null)];
   const slot = p => { const d = pd(p.x.dt); if (!d) return -1; const h = d.h; return h < 5 ? 3 : h < 11 ? 0 : h < 14 ? 1 : h < 18 ? 2 : 3; };
-  ps.forEach(p => { const s = slot(p); if (s >= 0) by[s][p.p.n] = (by[s][p.p.n] || 0) + 1; });
+  const cityOf = Object.create(null);                          // 地點名稱 → 它在哪個城市（名稱就是城市本身時，同一個城市不重複寫）
+  ps.forEach(p => { const s = slot(p); if (s >= 0) { by[s][p.p.n] = (by[s][p.p.n] || 0) + 1; cityOf[p.p.n] = p.p.c || ""; } });
   const g = ps.filter(p => p.g).sort((a, b) => a.x.dt < b.x.dt ? -1 : a.x.dt > b.x.dt ? 1 : 0), fly = new Set();
-  let m = 0;
-  for (let i = 1; i < g.length; i++) {                         // 兩張之間超過 100 公里是搭車、搭飛機，不算進走了幾公里；600 公里以上算飛過去
-    const d = gdist(g[i - 1].g, g[i].g);
-    if (d < 1e5) m += d; else if (d >= 6e5) fly.add(slot(g[i]));
+  let m = 0, car = false;
+  const sec = p => { const d = /^(\d+):(\d+):(\d+) (\d+):(\d+)/.exec(p.x.dt || ""); return d ? Date.UTC(+d[1], d[2] - 1, +d[3], +d[4], +d[5]) / 1e3 : 0; };
+  const air = (...q) => q.some(p => p && p.p && p.p.ap), isl = p => FLY_ONLY.has(p.p.cc);
+  for (let i = 1; i < g.length; i++) {                         // 兩張之間超過 100 公里是搭車、搭飛機，不算進走了幾公里
+    const d = gdist(g[i - 1].g, g[i].g), a = g[i - 1], b = g[i];
+    if (d < 1e5) { m += d; const t = sec(b) - sec(a); if (d > 1500 && t > 0 && d / t > 2) car = true; }   // 比走路快（每小時 7 公里以上）：坐車，這天寫「移動了」
+                                                               // 寫「飛到」要有證據：前後拍到機場，或從台灣這種島出國（高鐵、新幹線跑再遠也只寫「到」）
+    else if (air(g[i - 2], a, b, g[i + 1]) || (a.p.cc !== b.p.cc && (isl(a) || isl(b)))) fly.add(slot(b));
   }
   const parts = [];
-  let last = "", ls = -1;
+  let last = "", lastC = "", ls = -1, spots = 0;
+  const bare = n => cityOf[n] && (n === cityOf[n] || n === cityOf[n] + "市");   // 名稱只是城市（沒認出景點）
   by.forEach((o, s) => {
-    const n = Object.keys(o).sort((a, b) => o[b] - o[a])[0]; if (!n || n === last) return;
+    const ns = Object.keys(o).sort((a, b) => o[b] - o[a]);
+    const n = ns.find(n => !bare(n)) || ns[0]; if (!n || n === last) return;
     const flew = [...fly].some(x => x > ls && x <= s);
-    parts.push(`${SG[s]}${parts.length ? (flew ? "飛到" : "到") : "在"}${n}`); last = n; ls = s;
+    if (bare(n) && cityOf[n] === lastC && !flew) return;        // 「早上在胡志明，中午到胡志明市，晚上到胡志明」：還在同一個城市就不寫
+    parts.push(`${SG[s]}${parts.length ? (flew ? "飛到" : "到") : "在"}${n}`); last = n; lastC = cityOf[n] || n; ls = s; if (!bare(n)) spots++;
   });
-  const km = m >= 1000 ? `${m < 30000 ? "走了" : "移動了"} ${m < 10000 ? (m / 1000).toFixed(1).replace(/\.0$/, "") : Math.round(m / 1000)} 公里` : "";
+  const km = m >= 1000 ? `${m < 30000 && !car ? "走了" : "移動了"} ${m < 10000 ? (m / 1000).toFixed(1).replace(/\.0$/, "") : Math.round(m / 1000)} 公里` : "";
+  if (!spots && parts.length < 2) return km;                     // 整天只認得城市（標題已經寫了）：只寫幾公里
   return parts.length > 1 || (parts.length && km) ? [...parts, km].filter(Boolean).join("，") : "";
 }
 function dayPlaces(k, list){                                 // 這天的城市＋最常拍的地方，例如「阿雷佐・聖方濟各聖殿」
@@ -2331,16 +2341,16 @@ function bigMap(){
 
 /* 旅程路線：照拍攝時間把地點連起來，捲到時一筆畫出來，再有一個亮點沿著走 */
 function route(el, pts, W, H){
-  let km = 0;
+  let km = 0, mv = 0;                                          // km：封面的「距離」全部算；mv：標題「走了」只算 100 公里內的（飛機、長途車那段不算，跟每天那一句話一樣）
   for (let k = 1; k < pts.length; k++) {
     const [a1, o1] = pts[k - 1].g, [a2, o2] = pts[k].g, r = Math.PI / 180;
-    const h = Math.sin((a2 - a1) * r / 2) ** 2 + Math.cos(a1 * r) * Math.cos(a2 * r) * Math.sin((o2 - o1) * r / 2) ** 2;
-    km += 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
+    const h = Math.sin((a2 - a1) * r / 2) ** 2 + Math.cos(a1 * r) * Math.cos(a2 * r) * Math.sin((o2 - o1) * r / 2) ** 2, d = 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
+    km += d; if (d < 100) mv += d;
   }
   const sk = $("[data-skm]");
   if (sk && km >= 1) { sk.hidden = false; const b = sk.querySelector("b"); b.dataset.n = km >= 100 ? Math.round(km) : +km.toFixed(1); if (!STIO) b.textContent = b.dataset.n; const sb = sk.closest(".stats"); if (sb) sb.dataset.n = sb.querySelectorAll(".st:not([hidden])").length; stFit(); }
   const kmEl = $("[data-km]");
-  if (kmEl) kmEl.textContent = km >= 1 ? `走了約 ${km >= 100 ? Math.round(km) : +km.toFixed(1)} 公里` : km >= .05 ? `走了約 ${Math.round(km * 1000 / 10) * 10} 公尺` : `${pts.length} 個地點`;
+  if (kmEl) kmEl.textContent = mv >= 1 ? `${mv < 30 ? "走了" : "移動了"}約 ${mv >= 100 ? Math.round(mv) : +mv.toFixed(1)} 公里` : mv >= .05 ? `走了約 ${Math.round(mv * 1000 / 10) * 10} 公尺` : `${pts.length} 個地點`;
   const r = [];
   pts.forEach(q => { const l = r[r.length - 1]; if (!l || Math.hypot(l.x - q.x, l.y - q.y) > 14) r.push(q); else if (q.d && (!l.d || l.d.k !== q.d.k)) l.d = q.d; q.ri = r.length - 1; });
   if (r.length < 2) { el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove()); return; }
@@ -2350,21 +2360,22 @@ function route(el, pts, W, H){
     d += ` C${(p1.x + (p2.x - p0.x) / 6).toFixed(1)} ${(p1.y + (p2.y - p0.y) / 6).toFixed(1)} ${(p2.x - (p3.x - p1.x) / 6).toFixed(1)} ${(p2.y - (p3.y - p1.y) / 6).toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
   }
   const days = [];
-  r.forEach(q => { if (q.d && !days.some(x => x.d.k === q.d.k)) days.push(q); });
-  /* 「第 N 天」掛在那天第一張所在的泡泡下面；同一個地方好幾天合成一個「第 1–2 天」，不會疊在一起 */
+  pts.forEach(q => { const d = PH[q.i].x.dtf ? null : pd(PH[q.i].x.dt); if (d) days.push({...q, d}); });   // 照每一張自己的日期（路線點合併時 q.d 會被改成最後一天，同一處待三天只寫「第 3 天」）
+  const dk = [...new Set(days.map(q => q.d.k))];
+  /* 「第 N 天」掛在那天拍過的每個泡泡下面；同一個地方好幾天合成一個「第 1–3 天」，不會疊在一起 */
   const bub = [...el.querySelectorAll(".mk")].map(m => ({ids:new Set((m.dataset.cl || m.dataset.i).split(",").map(Number)), x:parseFloat(m.style.left), y:parseFloat(m.style.top)}));
   const dls = [];
-  days.forEach((q, k) => {
-    const n = dayNum(q.d.k) || k + 1, at = bub.find(m => m.ids.has(q.i)) || q;
+  days.forEach(q => {
+    const n = dayNum(q.d.k) || dk.indexOf(q.d.k) + 1, at = bub.find(m => m.ids.has(q.i)) || q;
     let g = dls.find(g => g.at === at || Math.abs(g.x - at.x) < 74 && Math.abs(g.y - at.y) < 26);
     if (!g) dls.push(g = {at, x:at.x, y:at.y, ns:[], ts:[]});
-    if (!g.ns.includes(n)) g.ns.push(n); g.ts.push(fday(q.d));
+    if (!g.ns.includes(n)) { g.ns.push(n); g.ts.push(fday(q.d)); }
   });
   const dtx = ns => { ns = ns.sort((a, b) => a - b); const run = ns.every((n, k) => !k || n === ns[k - 1] + 1);
     return ns.length === 1 ? `第 ${ns[0]} 天` : run ? `第 ${ns[0]}–${ns[ns.length - 1]} 天` : `第 ${ns.join("、")} 天`; };
   el.insertAdjacentHTML("afterbegin", `<svg class="route" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path class="rt0" d="${d}"/><path class="rt" d="${d}"/>
     <circle class="rdot" r="5"><animateMotion dur="${Math.max(4, Math.min(14, r.length * 1.4))}s" repeatCount="indefinite" begin="indefinite" path="${d}" rotate="auto"/></circle></svg>
-    ${days.length > 1 ? dls.map(g => `<span class="dayn num" style="left:${g.x.toFixed(1)}px;top:${g.y.toFixed(1)}px" title="${esc(g.ts.join("、"))}">${dtx(g.ns)}</span>`).join("") : ""}`);
+    ${dk.length > 1 ? dls.map(g => `<span class="dayn num" style="left:${g.x.toFixed(1)}px;top:${g.y.toFixed(1)}px" title="${esc(g.ts.join("、"))}">${dtx(g.ns)}</span>`).join("") : ""}`);
   const path = el.querySelector(".rt"), len = path.getTotalLength();
   el.style.setProperty("--len", len.toFixed(0));
   /* 照片、第幾天等線畫到那裡才跳出來（線是 cubic-bezier(.45,0,.2,1) 畫 2.4 秒，反推到那一點的時間） */

@@ -76,6 +76,7 @@ data/airports.tsv  全世界的機場（機場起降用；改了也要在 SRC_FI
 data/coast.tsv     台灣附近的海岸線（Natural Earth，雷達底圖；同上）
 data/actypes.tsv   國際民航組織的機型分類（ICAO Doc 8643：種類、引擎、尾流等級；雷達畫哪種形狀、算不算私人飛機；tools/actypes.py 產生；同上）
 data/apmap.tsv     四個機場的跑道、滑行道、機坪、航廈（OpenStreetMap，ODbL；雷達放大才畫；tools/apmap.py 在 GitHub Actions 的 apmap 產生；同上）
+data/aerodromes.tsv 相簿用的機場範圍和中文名（目前只有亞洲有定期航班的機場，OurAirports 挑；其他地方要自己加國家重跑；範圍 OpenStreetMap，ODbL；照片在範圍裡就寫機場名、不連網；tools/aerodromes.py 產生，GitHub Actions 的 aerodromes 可重抓；同上要在 SRC_FILES、install.sh）
 data/s2t.tsv       相簿地名的簡轉繁字表（OpenCC，Apache 2.0；album.py 的 alb_zh 讀；同上要在 SRC_FILES、install.sh）
 data/terrain.bin   台灣附近的地形高度（Mapzen Terrain Tiles，雷達畫山；同上，由 tools/terrain.py 產生）
 tools/style_check.py  檢查樣式有沒有照共用規則

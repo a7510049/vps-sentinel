@@ -1,0 +1,18 @@
+# 相簿用的機場範圍：從 OpenStreetMap 重抓 data/aerodromes.tsv 並提交回這個分支（手動執行）
+name: aerodromes
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -u tools/aerodromes.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/aerodromes.tsv
+          git diff --cached --quiet || { git commit -m "更新相簿用的機場範圍（OpenStreetMap）"; git push; }

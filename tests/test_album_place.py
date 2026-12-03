@@ -103,6 +103,7 @@ class Address(unittest.TestCase):
             return p["n"], p["a"], p["c"]
         self.assertEqual(f(HCMC), ("胡志明市", "胡志明市・陳興道路", "胡志明市"))
         self.assertEqual(f(BENTHANH), ("胡志明市", "越南", "胡志明市"))
+        self.assertEqual(S.alb_place_fmt(BENTHANH, "", "胡志明")["n"], "胡志明")      # 標題跟城市分組寫法一樣（以前敘述寫「胡志明市」、地點寫「胡志明」）
 
     def test_tw_village(self):
         """台灣的「里」「村」太小、沒人認得，不當標題，用鄉鎮市區（桃園機場第二航廈外面原本寫「埔心里」）"""
@@ -341,6 +342,90 @@ class Place(unittest.TestCase):
         self.assertEqual(p["n"], "信義區")
         self.assertTrue(p.get("tmp"))
         self.assertLessEqual(abs(p["tmp_t"] - time.time()), 5)
+
+
+# 機場範圍（簡化過的四邊形）：桃園機場、松山機場
+SQ = lambda lo0, la0, lo1, la1: [[(lo0, la0), (lo1, la0), (lo1, la1), (lo0, la1), (lo0, la0)]]
+AERO = [(25.06, 121.19, 25.10, 121.25, "TPE", "TW", "臺灣桃園國際機場", SQ(121.19, 25.06, 121.25, 25.10)),
+        (25.06, 121.53, 25.08, 121.57, "TSA", "TW", "", SQ(121.53, 25.06, 121.57, 25.08)),
+        (35.75, 140.37, 35.80, 140.40, "NRT", "JP", "成田国際空港", SQ(140.37, 35.75, 140.40, 35.80))]
+
+
+class Airport(unittest.TestCase):
+    """內建的機場範圍（data/aerodromes.tsv）：照片在機場裡就寫機場名，不用連網（2026-12-03 使用者回報桃園、曼谷、胡志明機場都只寫地名；使用者要求不送座標到別的網站）"""
+
+    def setUp(self):
+        self.keep = S.ALB.get("aero")
+        S.ALB["aero"] = AERO
+
+    def tearDown(self):
+        S.ALB["aero"] = self.keep
+
+    def test_inside(self):
+        self.assertEqual(S.alb_airport_at(25.0777, 121.2328), ("台灣桃園國際機場", "TW"))
+        self.assertEqual(S.alb_airport_at(35.77, 140.38), ("成田國際機場", "JP"))        # 日文名：「空港」寫成「機場」
+        self.assertIsNone(S.alb_airport_at(25.0550, 121.5640))                           # 松山機場範圍外面一點點不算
+        self.assertIsNone(S.alb_airport_at(25.0336, 121.5648))
+
+    def test_no_name(self):
+        """沒有中文名：用機場城市加「機場」，城市也沒有就不寫"""
+        n = S.alb_airport_at(25.07, 121.55)
+        self.assertTrue(n is None or n[0].endswith("機場"))
+
+    def test_place(self):
+        """查地名時：在機場範圍裡就不問景點伺服器（伺服器沒回應也一樣寫得出機場）"""
+        keep = (S.ALB_PL["d"], S.alb_geo_ask, S.alb_poi_near, S.sec_dump)
+        try:
+            S.ALB_PL["d"] = {}
+            S.alb_geo_ask = lambda la, lo, z: TPE_T2 if z == 18 else None
+            S.alb_poi_near = lambda *a, **k: self.fail("機場裡不該問景點伺服器")
+            S.sec_dump = lambda *a, **k: None
+            p = S.alb_place(25.0777, 121.2328, wait=True)
+            self.assertEqual((p["n"], p["a"]), ("台灣桃園國際機場", "桃園市大園區埔心里航站南路"))
+            self.assertNotIn("tmp", p)
+            self.assertEqual(p.get("ap"), 1)                                              # 網頁要知道這張在機場裡（一天那句話寫「飛到」）
+            S.ALB_PL["d"], S.ALB_WXF = {}, {}
+            S.alb_geo_ask = lambda la, lo, z: None                                        # 地名伺服器也沒回應
+            self.assertEqual(S.alb_place(25.0777, 121.2328, wait=True)["n"], "台灣桃園國際機場")
+        finally:
+            S.ALB_PL["d"], S.alb_geo_ask, S.alb_poi_near, S.sec_dump = keep
+
+    def test_data_file(self):
+        """內建資料檔：真的機場位置要認得出來，旁邊的市區不能算進去（資料檔還沒產生就跳過）"""
+        S.ALB["aero"] = None
+        if not S.alb_aerodromes():
+            self.skipTest("data/aerodromes.tsv 還沒產生")
+        self.assertGreater(len(S.alb_aerodromes()), 500)
+        for la, lo, want in [(25.0777, 121.2328, "桃園"), (25.0760, 121.2270, "桃園"), (10.8130, 106.6630, "新山一"),
+                             (13.6900, 100.7501, "素萬那普"), (21.2187, 105.8042, "內排")]:
+            n = S.alb_airport_at(la, lo)
+            self.assertTrue(n and want in n[0], (la, lo, n))
+        for la, lo in [(25.0600, 121.5640), (25.0336, 121.5648), (10.7725, 106.6980), (13.7437, 100.4888)]:
+            self.assertIsNone(S.alb_airport_at(la, lo), (la, lo))
+
+class CityName(unittest.TestCase):
+    def test_same_spelling(self):
+        """標題只到城市時跟城市分組同一個寫法：「胡志明市」→「胡志明」（舊記錄讀出來也會換，2026-12-03 使用者回報兩種寫法混著出現）"""
+        self.assertEqual(S.alb_place_zh({"n": "胡志明市", "a": "越南", "c": "胡志明", "cc": "VN"})["n"], "胡志明")
+        self.assertEqual(S.alb_place_zh({"n": "濱城市場", "a": "", "c": "胡志明", "cc": "VN"})["n"], "濱城市場")
+        self.assertEqual(S.alb_place_zh({"n": "台北市", "a": "", "c": "台北", "cc": "TW"})["n"], "台北市")   # 台灣照舊
+
+
+class MapCities(unittest.TestCase):
+    def test_big_first(self):
+        """旅程地圖疊的中文地名：大城市先放（2026-12-03 使用者回報胡志明＋曼谷的地圖上都是湄索、坤敬、洛司馬威這種小地方）"""
+        S.ALB["city_rank"] = None
+        names = [x[2] for x in S.alb_map_cities([[10.7630, 106.6911], [13.7437, 100.4888]])]
+        top = names[:15]
+        self.assertIn("曼谷", top)
+        self.assertIn("胡志明", top)
+        for small in ("湄索", "坤敬", "洛司馬威"):
+            self.assertNotIn(small, top)
+        self.assertIn("普吉", names)                                                # 泰國的「府」拿掉
+        self.assertNotIn("春蓬府", names)
+        self.assertIn("金邊", top)                                                # 機場表把金邊新機場的城市寫成「德崇」
+        self.assertNotIn("德崇", names)
+        self.assertFalse([n for n in names if "基地" in n])                         # 空軍基地不是城市
 
 
 if __name__ == "__main__":
