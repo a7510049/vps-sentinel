@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import struct
+import sys
 import tempfile
 import time
 import unittest
@@ -913,6 +914,38 @@ class AlbumFfDocker(unittest.TestCase):
     def test_nice_inside(self):
         self.assertEqual(self.run_ff(True), (["docker", "exec", "-i", "vps-cloud", "nice", "-n", "17", "ffmpeg"], "/folder"))
         self.assertEqual(self.run_ff(False), (["docker", "exec", "-i", "vps-cloud", "ffmpeg"], "/folder"))
+
+
+class AlbumWatch(unittest.TestCase):
+    """轉影片：慢慢轉、一直有進度的不能砍（以前固定等影片長度 6 倍，小主機轉 4K HDR 轉到快好被砍掉重來）；卡住不動的才停"""
+    def setUp(self):
+        import ast
+        import subprocess
+        import threading
+        import time as _t
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "album.py"), encoding="utf-8") as f:
+            fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "alb_run_watch")
+        g = {"subprocess": subprocess, "threading": threading, "time": _t, "ALB_LOCK": threading.Lock(), "ALB": {"procs": set()}, "alb_all": lambda: {"a1": {}}}
+        exec(compile(ast.Module([fn], []), "album.py", "exec"), g)     # noqa: S102
+        self.run_ = lambda code, **kw: g["alb_run_watch"]([sys.executable, "-c", code], "a1", None, kw.get("timeout", 60), kw.get("stall", 1.5), None)
+        self.g = g
+
+    def test_slow_but_moving(self):
+        t0 = time.monotonic()
+        rc, _, err = self.run_("import time,sys\nfor k in range(12):\n print(f'frame={k}',flush=True); time.sleep(.35)\nsys.stderr.write('x')")
+        self.assertEqual((rc, err), (0, b"x"))
+        self.assertGreater(time.monotonic() - t0, 3.5)            # 比 stall 久很多，一直有進度就照樣轉完
+        self.assertEqual(self.g["ALB"]["procs"], set())
+
+    def test_stuck(self):
+        t0 = time.monotonic()
+        rc, _, err = self.run_("import time\nwhile 1:\n print('frame=1',flush=True); time.sleep(.2)")   # 一直印同一個進度＝卡住
+        self.assertEqual((rc, err), (-1, b"timeout"))
+        self.assertLess(time.monotonic() - t0, 8)
+
+    def test_fail_keeps_message(self):
+        rc, _, err = self.run_("import sys\nsys.stderr.write('壞掉了'); sys.exit(1)")
+        self.assertEqual((rc, err.decode()), (1, "壞掉了"))
 
 
 class AlbumJobs(unittest.TestCase):

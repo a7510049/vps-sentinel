@@ -527,7 +527,8 @@ async function refresh(){                                  // 地名、首次轉
     });
     const want = ALL.some(p => (p._wv && p.vr === -1) || (p._wm && !p.lv));   // 這台手機請主機轉的還沒好
     clearTimeout(REFT);
-    if (D.prep ? ++REF < 120 : D.vprep || want ? ++REF < 300 : ALL.some(p => p.g && !p.p) && ++REF < 5) REFT = setTimeout(refresh, D.prep ? 4000 : D.vprep || want ? 12000 : 8000);   // 影片轉得慢：12 秒看一次，最多看一小時
+    const work = D.prep || D.vprep || want;                 // 主機還在做：一直看到做完（以前 8 分鐘、一小時就不看了，進度條卡住，做好了也不會出現）；15 分鐘後改 30 秒看一次
+    if (work ? ++REF : ALL.some(p => p.g && !p.p) && ++REF < 5) REFT = setTimeout(refresh, !work ? 8000 : REF > 150 ? 30000 : D.prep ? 4000 : 12000);
   } catch (e) {}
 }
 function gate(ic, title, form, sub, onReady){

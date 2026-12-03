@@ -134,8 +134,11 @@ def alb_kill(aid):
             pass
 
 
-def alb_run_proc(cmd, aid=None, stdin=None, input_bytes=None, timeout=120, preexec_fn=None, popen_kw=None):
-    """執行 ffmpeg 子行程並登記到 ALB['procs']，相簿被刪時可立刻中止"""
+def alb_run_proc(cmd, aid=None, stdin=None, input_bytes=None, timeout=120, preexec_fn=None, popen_kw=None, stall=None):
+    """執行 ffmpeg 子行程並登記到 ALB['procs']，相簿被刪時可立刻中止
+    stall＝秒數：ffmpeg 要加 -progress pipe:1，這麼久都沒往前才停（慢慢轉的照樣轉完；timeout 只是最後的上限）"""
+    if stall:
+        return alb_run_watch(cmd, aid, stdin, timeout, stall, popen_kw)
     kw = dict(popen_kw or {})
     if preexec_fn is not None:
         kw["preexec_fn"] = preexec_fn
@@ -160,6 +163,57 @@ def alb_run_proc(cmd, aid=None, stdin=None, input_bytes=None, timeout=120, preex
         except (OSError, subprocess.SubprocessError):
             pass
         return -1, b"", b"timeout"
+    finally:
+        if tag:
+            with ALB_LOCK:
+                ALB["procs"].discard(tag)
+
+
+def alb_run_watch(cmd, aid, stdin, timeout, stall, popen_kw):
+    """轉影片用：看 ffmpeg 的進度（-progress 每半秒一行），卡住 stall 秒才停；以前固定只等影片長度的 6 倍，小主機轉 4K HDR 剛好超過，
+    轉到快好被砍掉、換一種再從頭轉（最多 4 次），一支影片要好幾十分鐘"""
+    pr = subprocess.Popen(cmd, stdin=stdin if stdin is not None else subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, **dict(popen_kw or {}))
+    tag = (aid, pr) if aid else None
+    if tag:
+        with ALB_LOCK:
+            ALB["procs"].add(tag)
+        if aid not in alb_all():
+            try:
+                pr.kill()
+            except OSError:
+                pass
+    last, err = [time.monotonic()], []
+
+    def rd_out():
+        prev = None
+        for ln in pr.stdout:
+            if ln.startswith((b"out_time_us=", b"frame=")) and ln != prev:   # 轉出來的時間、張數有變才算往前
+                prev, last[0] = ln, time.monotonic()
+
+    def rd_err():
+        err.append(pr.stderr.read())
+    ths = [threading.Thread(target=rd_out, daemon=True), threading.Thread(target=rd_err, daemon=True)]
+    for t in ths:
+        t.start()
+    t0, why = time.monotonic(), ""
+    try:
+        while pr.poll() is None:
+            try:
+                pr.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                pass
+            now = time.monotonic()
+            if pr.poll() is None and (now - last[0] > stall or now - t0 > timeout):
+                why = "timeout"
+                try:
+                    pr.kill()
+                except OSError:
+                    pass
+                pr.wait()
+        for t in ths:
+            t.join(timeout=5)
+        return (-1 if why else pr.returncode), b"", (why.encode() or b"".join(err))
     finally:
         if tag:
             with ALB_LOCK:
@@ -2187,6 +2241,7 @@ ALB_ROT = {2: "hflip,", 3: "hflip,vflip,", 4: "vflip,", 5: "transpose=0,", 6: "t
 
 
 ALB_FF_UID = 1000                                                 # ffmpeg 用雲端硬碟那個一般帳號跑
+ALB_STALL = float(os.environ.get("SENTINEL_ALB_STALL") or 180)   # 轉影片多久沒進度就當卡住（測試可以調短）
 ALB_FF_MEM = 3 << 30                                              # ffmpeg 最多用這麼多記憶體
 
 
@@ -2918,8 +2973,8 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None):
                 *(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000"] if snd == 2 else []),
                 *(["-c:a", "aac", "-b:a", "128k", "-ac", "2"] if snd else []), "-movflags", "+faststart", "-f", "mp4", tmp]
         with (open(os.devnull, "rb") if mount else alb_safe_open(os.path.join(p, name))) as fin:
-            rc, _, serr = alb_run_proc(alb_ff_wrap([*cmd, "-v", "error", "-nostdin", "-y", *args], mount),
-                                       aid=a.get("id"), stdin=fin, timeout=max(300, dur * 6),
+            rc, _, serr = alb_run_proc(alb_ff_wrap([*cmd, "-v", "error", "-nostdin", "-y", "-progress", "pipe:1", "-nostats", *args], mount),
+                                       aid=a.get("id"), stdin=fin, timeout=max(3600, dur * 60), stall=ALB_STALL,   # 慢慢轉沒關係，卡住才停
                                        popen_kw=alb_ff_popen_kw(mount))
         err = serr.decode("utf-8", "replace").strip().replace("\n", " ")
         if rc == 0 and (not a.get("id") or a["id"] in alb_all()):
