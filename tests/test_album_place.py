@@ -1,0 +1,144 @@
+"""相簿地名：景點要抓得到、地址照亞洲習慣由大到小排。只用 Python 內建模組。
+
+地址資料是 2026-12-03 從 OpenStreetMap 的 Nominatim 實際抓回來的（只留地址那幾層）。"""
+import time
+import unittest
+
+from test_passkey import S
+
+TPE101 = {"category": "place", "type": "house", "name": "", "address": {"house_number": "7號", "road": "信義路五段", "neighbourhood": "西村里", "suburb": "信義區", "village": "信義商圈", "city": "臺北市", "country": "臺灣", "country_code": "tw"}}
+SUNMOON = {"category": "highway", "type": "primary", "name": "中山路", "address": {"road": "中山路", "hamlet": "向山", "city_district": "水社村", "town": "魚池鄉", "county": "南投縣", "country": "臺灣", "country_code": "tw"}}
+KIYOMIZU = {"category": "emergency", "type": "defibrillator", "name": "", "address": {"road": "常盤橋", "neighbourhood": "清水一丁目", "hamlet": "辰巳町", "suburb": "東山区", "city": "京都市", "province": "京都府", "country": "日本", "country_code": "jp"}}
+BUND = {"category": "highway", "type": "cycleway", "name": "东岸绿道", "address": {"road": "东岸绿道", "quarter": "陆家嘴", "suburb": "陆家嘴街道", "city": "浦东新区", "state": "上海市", "country": "中国", "country_code": "cn"}}
+GBG = {"category": "information", "type": "board", "name": "", "address": {"road": "삼청로", "quarter": "昌成洞", "suburb": "淸雲孝子洞", "borough": "鍾路區", "city": "首尔特别市", "country": "韩国 / 南韓", "country_code": "kr"}}
+TST = {"category": "tourism", "type": "viewpoint", "name": "九龍公眾碼頭", "address": {"tourism": "九龍公眾碼頭", "road": "梳士巴利道", "quarter": "尖沙咀", "suburb": "油尖旺區", "region": "九龍", "city": "香港", "country": "中国", "country_code": "cn", "ISO3166-2-lvl3": "CN-HK"}}
+MYEONG = {"category": "tourism", "type": "hotel", "name": "소테츠 프레사 인 서울 명동", "address": {"tourism": "소테츠 프레사 인 서울 명동", "house_number": "48", "road": "명동길", "quarter": "明洞2街", "suburb": "明洞", "borough": "中區", "city": "首尔特别市", "country": "韩国 / 南韓", "country_code": "kr"}}
+PARIS = {"category": "highway", "type": "elevator", "name": "", "address": {"road": "Avenue Gustave Eiffel", "quarter": "格罗斯卡尤街区", "suburb": "第七区;第七區", "city_district": "巴黎", "city": "巴黎", "state": "法兰西岛大区;法蘭西島大區", "country": "法国;法國", "country_code": "fr"}}
+
+
+class Address(unittest.TestCase):
+    def test_asia_big_to_small(self):
+        self.assertEqual(S.alb_place_fmt(TPE101, "台北101")["a"], "臺北市信義區信義路五段")
+        self.assertEqual(S.alb_place_fmt(SUNMOON, "向山遊客中心")["a"], "南投縣魚池鄉水社村中山路")
+        self.assertEqual(S.alb_place_fmt(KIYOMIZU, "清水寺")["a"], "京都府京都市東山区清水一丁目")      # 日本不寫路名
+        self.assertEqual(S.alb_place_fmt(BUND, "外灘")["a"], "上海市浦東新區陸家嘴街道東岸綠道")      # 「陸家嘴」已經在「陸家嘴街道」裡
+        self.assertEqual(S.alb_place_fmt(GBG, "景福宮")["a"], "首爾特別市鍾路區淸雲孝子洞昌成洞")     # 韓文的路名不混進來
+        p = S.alb_place_fmt(TST)
+        self.assertEqual((p["n"], p["a"], p["cc"]), ("九龍公眾碼頭", "香港九龍油尖旺區尖沙咀梳士巴利道", "HK"))
+
+    def test_no_spot(self):
+        p = S.alb_place_fmt(TPE101)                   # 沒有景點：標題是區，地址還是完整的
+        self.assertEqual((p["n"], p["a"], p["c"]), ("信義區", "臺北市信義區信義路五段", "臺北市"))
+
+    def test_hotel_not_spot(self):
+        self.assertEqual(S.alb_place_fmt(MYEONG)["n"], "明洞")        # 飯店、小店不當地點名稱
+
+    def test_multi_value(self):
+        p = S.alb_place_fmt(PARIS, "艾菲爾鐵塔")         # 「第七区;第七區」這種一欄好幾個寫法的只留一個
+        self.assertNotIn(";", p["a"])
+        self.assertEqual(p["a"], "第七區・巴黎・法蘭西島大區")
+        self.assertEqual(S.alb_place_fmt(PARIS)["n"], "第七區")
+        self.assertEqual(S.alb_place_fmt(GBG)["a"].count("韓"), 0)
+
+
+SEP = {"type": "sep"}
+
+
+def node(tags, lat, lon):
+    return {"type": "node", "lat": lat, "lon": lon, "tags": tags}
+
+
+def way(tags, lat, lon, half=0.0002, typ="way"):
+    return {"type": typ, "bounds": {"minlat": lat - half, "minlon": lon - half, "maxlat": lat + half, "maxlon": lon + half}, "tags": tags}
+
+
+class Pick(unittest.TestCase):
+    """Overpass 回來的資料：{"type": "sep"} 前面是站在它範圍裡面的，後面是 300 公尺內的（2026-12-03 真實查詢清水寺、淺草寺、伏見稻荷的樣子）"""
+    LA, LO = 34.9948, 135.7851
+
+    def pick(self, els, cc="JP"):
+        return S.alb_poi_pick(els, self.LA, self.LO, cc)
+
+    def test_inside_beats_station(self):
+        els = [way({"amenity": "place_of_worship", "name": "清水寺"}, self.LA, self.LO, 0.002), SEP,
+               node({"railway": "station", "name": "清水五条"}, self.LA + 0.0003, self.LO)]
+        self.assertEqual(self.pick(els), "清水寺")
+
+    def test_inside_biggest(self):
+        hall = way({"building": "shrine", "historic": "yes", "wikidata": "Q107020576", "name": "本堂"}, self.LA, self.LO, 0.0002)
+        temple = way({"amenity": "place_of_worship", "historic": "yes", "tourism": "attraction", "wikidata": "Q221716", "name": "清水寺"}, self.LA, self.LO, 0.002)
+        heritage = way({"historic": "heritage", "wikidata": "Q874027", "name": "古都京都の文化財"}, self.LA, self.LO, 0.2, "relation")
+        self.assertEqual(self.pick([hall, temple, heritage, SEP]), "清水寺")
+
+    def test_park_with_tourism(self):
+        """公園也標了景點（戰神廣場）：站在鐵塔底下要寫鐵塔"""
+        park = way({"leisure": "park", "tourism": "attraction", "name": "Champ de Mars", "name:zh-Hant": "戰神廣場"}, self.LA, self.LO, 0.005)
+        tower = way({"man_made": "tower", "tourism": "attraction", "name": "Tour Eiffel", "name:zh-Hant": "艾菲爾鐵塔"}, self.LA, self.LO, 0.0006)
+        self.assertEqual(self.pick([park, tower, SEP], "FR"), "艾菲爾鐵塔")
+        self.assertEqual(self.pick([park, SEP, tower], "FR"), "艾菲爾鐵塔")
+
+    def test_spot_beats_station(self):
+        els = [SEP, node({"railway": "station", "name": "某某站"}, self.LA + 0.0010, self.LO),
+               node({"tourism": "attraction", "name": "某景點"}, self.LA + 0.0015, self.LO)]
+        self.assertEqual(self.pick(els), "某景點")
+        els[1]["lat"] = self.LA + 0.0002                   # 人就在車站旁邊：車站
+        self.assertEqual(self.pick(els), "某某站")
+
+    def test_small_things_skipped(self):
+        els = [SEP, node({"tourism": "information", "name": "境内案内図"}, self.LA, self.LO),
+               node({"tourism": "artwork", "name": "出世大黒天"}, self.LA, self.LO),
+               node({"historic": "boundary_stone", "name": "境界標"}, self.LA, self.LO),
+               node({"historic": "memorial", "name": "常夜燈"}, self.LA, self.LO),
+               way({"tourism": "hotel", "building": "yes", "wikidata": "Q111866085", "name": "旅館浅草指月"}, self.LA, self.LO),
+               way({"natural": "water", "name": "Koi Fish Pond"}, self.LA, self.LO)]
+        self.assertEqual(self.pick(els), "")
+
+    def test_big_area_last(self):
+        park = way({"boundary": "national_park", "name": "太魯閣國家公園"}, self.LA, self.LO, 0.3, "relation")
+        self.assertEqual(self.pick([park, SEP], "TW"), "太魯閣國家公園")
+        self.assertEqual(self.pick([park, SEP, node({"natural": "waterfall", "name": "某瀑布"}, self.LA + 0.001, self.LO)], "TW"), "某瀑布")
+
+    def test_park_vs_near(self):
+        park = way({"leisure": "park", "name": "某公園"}, self.LA, self.LO, 0.003)
+        self.assertEqual(self.pick([park, SEP, node({"tourism": "museum", "name": "某博物館"}, self.LA + 0.0020, self.LO)]), "某公園")
+        self.assertEqual(self.pick([park, SEP, node({"tourism": "museum", "name": "某博物館"}, self.LA + 0.0004, self.LO)]), "某博物館")
+
+    def test_zh_name(self):
+        els = [way({"historic": "castle", "name": "경복궁", "name:zh": "景福宫", "name:zh-Hant": "景福宮"}, 37.5796, 126.977, 0.003), SEP]
+        self.assertEqual(S.alb_poi_pick(els, 37.5796, 126.977, "KR"), "景福宮")
+
+    def test_no_sep(self):
+        """伺服器不認得 make（沒有分隔）：全部當成附近的"""
+        self.assertEqual(self.pick([node({"tourism": "attraction", "name": "某景點"}, self.LA + 0.001, self.LO)]), "某景點")
+
+
+class Place(unittest.TestCase):
+    """alb_place：每一個點都問附近景點；問不到（伺服器失敗）就一小時後再問，不把區名永遠記成答案"""
+
+    def setUp(self):
+        self.keep = (S.ALB_PL["d"], S.alb_geo_ask, S.alb_poi_near, S.alb_wikidata_zh, S.alb_bdc_zh, S.sec_dump)
+        S.ALB_PL["d"] = {}
+        S.alb_geo_ask = lambda la, lo, z: TPE101 if z == 18 else None
+        S.alb_wikidata_zh = lambda *a, **k: ""
+        S.alb_bdc_zh = lambda *a, **k: ("", "")
+        S.sec_dump = lambda *a, **k: None
+
+    def tearDown(self):
+        S.ALB_PL["d"], S.alb_geo_ask, S.alb_poi_near, S.alb_wikidata_zh, S.alb_bdc_zh, S.sec_dump = self.keep
+
+    def test_spot(self):
+        S.alb_poi_near = lambda la, lo, cc="": "台北101"
+        p = S.alb_place(25.0336, 121.5648, wait=True)
+        self.assertEqual((p["n"], p["a"]), ("台北101", "臺北市信義區信義路五段"))
+        self.assertNotIn("tmp", p)
+
+    def test_fail_retry(self):
+        S.alb_poi_near = lambda la, lo, cc="": None
+        p = S.alb_place(25.0336, 121.5648, wait=True)
+        self.assertEqual(p["n"], "信義區")
+        self.assertTrue(p.get("tmp"))
+        self.assertLessEqual(abs(p["tmp_t"] - time.time()), 5)
+
+
+if __name__ == "__main__":
+    unittest.main()

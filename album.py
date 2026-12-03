@@ -3171,7 +3171,7 @@ def alb_map_cities(pts):
     return out
 
 
-ALB_PLV = 7                                   # 地名格式版本：7 起排除小餐廳／小店家、擴充大型地標白名單與 250m 搜尋半徑並完整簡轉繁
+ALB_PLV = 8                                   # 地名格式版本：8 起每個點都查站在哪個景點裡、300 公尺內的景點，亞洲地址由大到小
 _ALB_S2T_PAIRS = (
     '区區县縣广廣东東门門龙龍汉漢湾灣庆慶阳陽宁寧苏蘇无無锡錫连連乌烏鲁魯齐齊尔爾滨濱长長兰蘭银銀贵貴厦廈闽閩头頭余餘鸡雞济濟郑鄭开開岛島烟煙潍濰临臨扬揚镇鎮绍紹兴興温溫华華义義丽麗黄黃冈岡荆荊张張凤鳳贺賀钦欽琼瓊亚亞萨薩内內辽遼绥綏郸鄲庄莊沧滄云雲丰豐历歷乡鄉号號园園场場馆館楼樓桥橋庙廟宫宮观觀车車机機厅廳厂廠铺鋪业業体體学學医醫处處关關际際国國环環贸貿万萬达達荟薈汇匯滩灘闸閘宝寶静靜闵閔杨楊贤賢浔潯吴吳盘盤栖棲邺鄴罗羅岗崗盐鹽坝壩从從萝蘿顺順禅禪鹤鶴庐廬岭嶺坛壇纪紀层層阁閣湿濕风風点點级級线線铁鐵轨軌运運动動栋棟单單邮郵电電视視农農渔漁码碼仓倉储儲疗療养養卫衛艺藝术術剧劇戏戲书書图圖档檔饭飯宾賓证證险險网網络絡讯訊软軟产產经經试試验驗们們个個这這进進过過还還时時间間乐樂浑渾邓鄧谭譚陆陸陈陳刘劉孙孫赵趙许許韩韓冯馮郓鄆枣棗滦灤岚嵐兖兗泸瀘绵綿凉涼毕畢铜銅钟鐘随隨荡蕩娄婁怀懷浏瀏帅帥钢鋼铝鋁'
     '旧舊圣聖奥奧莱萊麦麥卢盧库庫顿頓爱愛飞飛马馬维維诺諾伦倫矶磯约約峡峽泽澤纽紐'
@@ -3293,43 +3293,69 @@ def alb_cc_fix(pl):
     return cc
 
 
-ALB_POI_KEYS = ("aeroway", "railway", "mall", "retail", "tourism", "historic", "leisure", "natural", "man_made", "commercial")
-ALB_POI_TYPES = {
+ALB_POI_TYPES = {                             # Nominatim 回來的最近那一個東西，是這幾種才拿它的名字當地點（飯店、小店、告示牌、雕像不算）
     "aeroway": {"aerodrome", "terminal"},
-    "railway": {"station", "halt", "subway_entrance"},
-    "shop": {"mall", "department_store", "supermarket"},
-    "tourism": {"attraction", "museum", "gallery", "viewpoint", "theme_park", "zoo", "aquarium", "artwork", "resort", "alpine_hut", "camp_site"},
+    "railway": {"station", "halt"},
+    "shop": {"mall", "department_store"},
+    "tourism": {"attraction", "museum", "gallery", "viewpoint", "theme_park", "zoo", "aquarium"},
     "historic": {"monument", "castle", "memorial", "temple", "shrine", "palace", "ruins", "archaeological_site", "fort", "city_gate", "lighthouse", "tower", "heritage", "manor", "bridge"},
-    "leisure": {"park", "garden", "nature_reserve", "stadium", "water_park", "beach_resort", "marina", "sports_centre", "resort"},
+    "leisure": {"park", "garden", "nature_reserve", "stadium", "water_park", "marina"},
     "natural": {"beach", "peak", "volcano", "bay", "cape", "glacier", "hot_spring", "waterfall", "lake", "island", "islet", "cliff", "cave_entrance", "valley"},
-    "amenity": {"place_of_worship", "ferry_terminal", "bus_station", "university", "college", "library", "theatre", "cinema", "arts_centre", "concert_hall", "exhibition_centre", "conference_centre", "planetarium", "marketplace", "public_bath", "townhall"},
-    "man_made": {"lighthouse", "pier", "tower", "bridge", "observatory", "windmill", "watermill"},
+    "amenity": {"place_of_worship", "ferry_terminal", "university", "theatre", "arts_centre", "concert_hall", "exhibition_centre", "planetarium", "marketplace"},
+    "man_made": {"lighthouse", "pier", "tower", "bridge", "observatory"},
     "place": {"square", "island", "islet"},
-    "landuse": {"retail"},
 }
-ALB_GENERIC_PLACE = re.compile(r"(街道|路|街|巷|弄|道|胡同|區|区|鎮|镇|鄉|乡|村)$")
+ALB_ASIA = ("TW", "HK", "MO", "CN", "JP", "KR")  # 地址由大到小、不加分隔（「京都府京都市東山区清水一丁目」）
+ALB_ADDR_KEYS = ("state", "province", "county", "city", "region", "town", "municipality", "borough", "city_district", "suburb", "quarter", "neighbourhood", "road")
+ALB_ADDR_SKIP = {"TW": ("neighbourhood",), "JP": ("road",)}   # 台灣地址不寫「里」；日本地址不寫路名
+ALB_CJK = re.compile(r"[぀-ヿ一-鿿]")
 
 
-def alb_place_fmt(j):
+def alb_adv(v, cc):
+    """地址的一欄：好幾個寫法的（「第七区;第七區」「韩国 / 南韓」）只留一個，轉成繁體"""
+    for s in re.split(r";| / ", str(v or "")):
+        s = alb_zh(s.strip(), cc)
+        if s:
+            return s
+    return ""
+
+
+def alb_addr_asia(ad, cc):
+    out, skip = [], ALB_ADDR_SKIP.get(cc, ())
+    for k in ALB_ADDR_KEYS:
+        v = "" if k in skip else alb_adv(ad.get(k), cc)
+        if v and ALB_CJK.search(v) and not any(v in x for x in out):   # 韓文路名不混進來；「陸家嘴」已經在「陸家嘴街道」裡就不重複
+            out.append(v)
+    return "".join(out)
+
+
+def alb_place_fmt(j, poi=""):
+    """poi：另外查到的景點名稱（alb_poi_near），有就用它當標題"""
     ad = j.get("address") or {}
-    city = ad.get("city") or ad.get("town") or ad.get("village") or ad.get("county") or ""
-    area = ad.get("suburb") or ad.get("city_district") or ad.get("quarter") or ad.get("neighbourhood") or ""
-    cat, typ = str(j.get("category") or ""), str(j.get("type") or "")
-    ok_spot = cat in ALB_POI_TYPES and (typ in ALB_POI_TYPES[cat] if typ else cat not in ("shop", "amenity", "place", "landuse"))
-    spot = (j.get("name") if ok_spot else "") or next((str(ad.get(k) or "") for k in ALB_POI_KEYS if ad.get(k)), "")
-    state, country = ad.get("state") or "", ad.get("country") or ""
-    top = spot or area or city or state or country
-    rest = [s for s in (area if spot else "", city, state if state != city else "", country) if s and s != top]
-    seen = []
-    for s in rest:
-        if s not in seen:
-            seen.append(s)
     cc0 = str(ad.get("country_code") or "").upper()[:2]
     cc = alb_region(cc0, ad)
+
+    def g(*ks):
+        return next((v for v in (alb_adv(ad.get(k), cc) for k in ks) if v), "")
+    city, area = g("city", "town", "village", "county"), g("suburb", "city_district", "quarter", "neighbourhood")
+    state, country = g("state"), g("country")
+    cat, typ = str(j.get("category") or ""), str(j.get("type") or "")
+    ok_spot = cat in ALB_POI_TYPES and (typ in ALB_POI_TYPES[cat] if typ else cat not in ("shop", "amenity", "place"))
+    spot = poi or (alb_adv(j.get("name"), cc) if ok_spot else "")
+    top = spot or area or city or state or country
     if cc != cc0:                                   # 香港、澳門不寫國家那一層
-        seen = [x for x in seen if x != country]
         top = top if top != country else (state or top)
-    return {"n": alb_zh(top, cc)[:40], "a": alb_zh("・".join(seen[:3]), cc)[:60], "c": alb_zh(city or state or country, cc)[:30], "cc": cc, "v": ALB_PLV}
+    if cc in ALB_ASIA:
+        a = alb_addr_asia(ad, cc)
+        if not a or a == top:
+            a = country if cc == cc0 and country != top else ""
+    else:
+        seen = []
+        for s in (area if spot else "", city, state if state != city else "", country):
+            if s and s != top and s not in seen and not (cc != cc0 and s == country):
+                seen.append(s)
+        a = "・".join(seen[:3])
+    return {"n": top[:40], "a": a[:60], "c": (city or state or country)[:30], "cc": cc, "v": ALB_PLV}
 
 
 def alb_geo_ask(lat, lon, zoom):
@@ -3387,53 +3413,122 @@ def alb_bdc_zh(lat, lon, cc=""):
         return "", ""
 
 
-def alb_poi_near(lat, lon, cc=""):
-    """當反查只落到「XX街道／XX路」或略過小餐廳時，查半徑 250 公尺內的大型地標（交通樞紐、百貨商場、景點、古蹟、公園與自然景觀）"""
-    if os.environ.get("SENTINEL_ALB_GEO"):          # 測試環境有自訂 geo 時不連外網
+ALB_OVP = os.environ.get("SENTINEL_ALB_OVP") or "https://overpass-api.de/api/interpreter"
+_ALB_LM = (                                   # 景點種類 → (站在裡面的等級, 在附近時距離乘幾倍, 要不要有維基數據)；等級 1 地標、2 公園之類、3 國家公園之類很大的範圍
+    ("leisure", r"park|garden", 2, 2.0, 0),   # 公園放最前面：「戰神廣場」這種公園也標了景點，不能跟鐵塔比大小
+    ("leisure", r"nature_reserve", 3, 3.0, 0),
+    ("boundary", r"national_park|protected_area", 3, 0, 0),
+    ("tourism", r"attraction|museum|gallery|viewpoint|theme_park|zoo|aquarium", 1, 1.0, 0),
+    ("historic", r"monument|castle|temple|shrine|palace|ruins|archaeological_site|fort|city_gate|lighthouse|tower|manor|bridge|church|building", 1, 1.0, 0),
+    ("historic", r"memorial", 1, 0, 0),       # 紀念碑、牌子很多：站在它的範圍裡面才算
+    ("historic", r"heritage", 3, 0, 0),       # 世界遺產這種一大片（「古都京都の文化財」）
+    ("amenity", r"place_of_worship", 1, 1.5, 0),
+    ("man_made", r"lighthouse|tower|bridge|observatory|pier", 1, 1.5, 0),
+    ("leisure", r"stadium|water_park|marina", 1, 1.5, 0),
+    ("natural", r"peak|volcano|waterfall|beach|bay|cape|glacier|hot_spring|cave_entrance|cliff|island|islet|valley", 2, 1.0, 0),
+    ("natural", r"water", 2, 2.0, 0),
+    ("railway", r"station|halt", 1, 2.0, 0),
+    ("aeroway", r"aerodrome|terminal", 1, 2.0, 0),
+    ("amenity", r"ferry_terminal", 1, 2.0, 0),
+    ("tourism", r"yes", 1, 1.5, 1),           # 「伏見稲荷大社」這種只標 tourism=yes、但有維基數據的
+    ("historic", r"yes", 1, 1.5, 1),
+    ("building", r".+", 1, 2.0, 1),           # 有維基數據的大樓（台北101）
+    ("amenity", r"university|theatre|arts_centre|concert_hall|exhibition_centre|planetarium|marketplace", 2, 2.0, 0),
+    ("shop", r"mall|department_store", 2, 2.5, 0),
+    ("place", r"square", 2, 2.0, 0),
+)
+
+
+def alb_poi_kind(tg):
+    bad = str(tg.get("tourism") or "") in ("hotel", "hostel", "guest_house", "motel", "apartment", "information", "artwork")
+    for k, rx, rank, w, wd in _ALB_LM:
+        v = str(tg.get(k) or "")
+        if v and re.fullmatch(rx, v) and (not wd or (tg.get("wikidata") and not bad)):
+            return rank, w
+    return None
+
+
+def alb_poi_name(tg, cc):
+    ks = ("name:zh-TW", "name:zh-Hant", "name:zh-HK", "name") if cc == "JP" else ("name:zh-TW", "name:zh-Hant", "name:zh-HK", "name:zh", "name:zh-Hans", "name")
+    nm = next((str(tg[k]).strip() for k in ks if str(tg.get(k) or "").strip()), "")
+    return alb_adv(nm, cc)[:40]
+
+
+def alb_poi_pick(els, lat, lon, cc=""):
+    """從 Overpass 的結果挑地點。els 用 {"type": "sep"} 分成兩段：前段是站在它範圍裡面的、後段是 300 公尺內的。
+    站在地標裡面最優先（同時在「清水寺」和寺裡的「本堂」裡面時挑大的）；再來是附近的景點（車站、公園要更近才贏過景點）；最後才是國家公園這種大範圍"""
+    c = math.cos(math.radians(lat))
+    cut = next((i for i, el in enumerate(els or ()) if el.get("type") == "sep"), -1)
+    inside, near = [], None
+    for i, el in enumerate(els or ()):
+        tg = el.get("tags") or {}
+        kd = alb_poi_kind(tg)
+        nm = alb_poi_name(tg, cc) if kd else ""
+        if not nm or (cc in ALB_ASIA and not ALB_CJK.search(nm) and not tg.get("wikidata")):   # 亞洲只有英文名的小東西（「Koi Fish Pond」）不用
+            continue
+        rank, w = kd
+        b = el.get("bounds") or {}
+        try:
+            box = (float(b["minlat"]), float(b["minlon"]), float(b["maxlat"]), float(b["maxlon"]))
+        except (KeyError, TypeError, ValueError):
+            box = None
+        if i < cut:
+            size = math.hypot(box[2] - box[0], (box[3] - box[1]) * c) * 111195 if box else 0
+            inside.append((rank if size <= 3000 else 3, size, nm, tg.get("wikidata")))
+            continue
+        if not w:
+            continue
+        try:
+            pla, plo = (float(el["lat"]), float(el["lon"])) if "lat" in el else ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+        except (KeyError, TypeError, ValueError):
+            continue
+        d = math.hypot(pla - lat, (plo - lon) * c) * 111195
+        if el.get("type") != "node":
+            d = min(d, 280)                         # 大的範圍（湖、車站、公園）中心可能很遠，但邊緣就在附近
+        if d * w <= 300 and (near is None or d * w < near[0]):
+            near = (d * w, nm, tg.get("wikidata"))
+
+    def top(rank, big):
+        xs = [x for x in inside if x[0] == rank]
+        return max(xs, key=lambda x: x[1] if big else -x[1])[2:] if xs else None
+    best = top(1, True) or ((not near or near[0] >= 100) and top(2, False)) or (near and near[1:]) or top(3, False)
+    if not best:
         return ""
-    ov = (
-        f"[out:json][timeout:4];("
-        f"nwr(around:250,{lat:.5f},{lon:.5f})[aeroway~\"^(aerodrome|terminal)$\"][name];"
-        f"nwr(around:250,{lat:.5f},{lon:.5f})[railway~\"^(station|halt|subway_entrance)$\"][name];"
-        f"nwr(around:250,{lat:.5f},{lon:.5f})[shop~\"^(mall|department_store|supermarket)$\"][name];"
-        f"nwr(around:250,{lat:.5f},{lon:.5f})[tourism~\"^(attraction|museum|gallery|viewpoint|theme_park|zoo|aquarium|resort)$\"][name];"
-        f"nwr(around:250,{lat:.5f},{lon:.5f})[historic~\"^(monument|castle|memorial|temple|shrine|palace|ruins|fort|city_gate|lighthouse|tower|bridge)$\"][name];"
-        f"nwr(around:250,{lat:.5f},{lon:.5f})[leisure~\"^(park|garden|nature_reserve|stadium|water_park|marina|sports_centre)$\"][name];"
-        f"nwr(around:250,{lat:.5f},{lon:.5f})[natural~\"^(beach|peak|volcano|bay|cape|glacier|hot_spring|waterfall|lake|island|islet|valley)$\"][name];"
-        f"nwr(around:250,{lat:.5f},{lon:.5f})[amenity~\"^(place_of_worship|ferry_terminal|bus_station|university|library|theatre|arts_centre|concert_hall|exhibition_centre|planetarium|marketplace|public_bath)$\"][name];"
-        f"nwr(around:250,{lat:.5f},{lon:.5f})[man_made~\"^(lighthouse|pier|tower|bridge|observatory)$\"][name];"
-        f"nwr(around:250,{lat:.5f},{lon:.5f})[place=\"square\"][name];"
-        f");out center tags 12;"
-    )
+    nm, qid = best
+    if not ALB_HAS_ZH.search(nm) and qid:
+        nm = alb_wikidata_zh(qid, cc) or nm
+    return nm
+
+
+def alb_poi_q(lat, lon):
+    """Overpass 查詢：先「站在哪些範圍裡面」（is_in 再取回原本的路線、關係，才有範圍大小），用 make sep 隔開，再「300 公尺內有名字的景點」"""
+    p = f"{lat:.5f},{lon:.5f}"
+    kinds = ('tourism~"^(attraction|museum|gallery|viewpoint|theme_park|zoo|aquarium|yes)$"', "historic",
+             'natural~"^(peak|volcano|waterfall|beach|bay|cape|glacier|hot_spring|cave_entrance|cliff|island|islet|valley|water)$"',
+             'leisure~"^(park|garden|nature_reserve|stadium|water_park|marina)$"',
+             'amenity~"^(place_of_worship|ferry_terminal|university|theatre|arts_centre|concert_hall|exhibition_centre|planetarium|marketplace)$"',
+             'railway~"^(station|halt)$"', 'aeroway~"^(aerodrome|terminal)$"', 'shop~"^(mall|department_store)$"',
+             'man_made~"^(lighthouse|tower|bridge|observatory|pier)$"', "place=square", "building][wikidata")
+    ins = kinds + ('boundary~"^(national_park|protected_area)$"',)
+    return (f"[out:json][timeout:15];is_in({p})->.a;(way(pivot.a);rel(pivot.a);)->.i;"
+            f"({''.join(f'nwr.i[{f}][name];' for f in ins)});out tags bb 40;make sep;out;"
+            f"nwr(around:300,{p})[name]->.n;({''.join(f'nwr.n[{f}];' for f in kinds)})->.r;node.r;out 200;(way.r;rel.r;);out tags bb 200;")
+
+
+def alb_poi_near(lat, lon, cc=""):
+    """站的地方是哪個景點：OpenStreetMap 的 Overpass 查「在哪個範圍裡面」和「300 公尺內」。查不到回 ""，伺服器失敗回 None（一小時後再問）"""
+    if os.environ.get("SENTINEL_ALB_GEO") and not os.environ.get("SENTINEL_ALB_OVP"):   # 測試環境有自訂 geo 時不連外網
+        return ""
     try:
-        req = urllib.request.Request(
-            "https://overpass-api.de/api/interpreter",
-            data=urllib.parse.urlencode({"data": ov}).encode(),
-            headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"},
-        )
-        with urllib.request.urlopen(req, timeout=5) as r:  # noqa: S310
-            els = (json.loads(r.read(256 << 10)) or {}).get("elements") or []
-        best = None
-        for el in els:
-            tg = el.get("tags") or {}
-            nm = str(tg.get("name:zh-TW") or tg.get("name:zh-Hant") or tg.get("name:zh") or tg.get("name") or "").strip()
-            if not nm:
-                continue
-            c = el.get("center") or el
-            ela, elo = float(c.get("lat", lat)), float(c.get("lon", lon))
-            d = (ela - lat) ** 2 + (elo - lon) ** 2
-            pri = 0 if tg.get("aeroway") or tg.get("railway") in ("station", "halt") or tg.get("amenity") in ("ferry_terminal", "bus_station") else 1 if tg.get("shop") or tg.get("tourism") or tg.get("historic") else 2
-            cand = (pri, d, nm, tg.get("wikidata"))
-            if best is None or cand[:2] < best[:2]:
-                best = cand
-        if best:
-            nm = alb_zh(best[2], cc)[:40]
-            if not ALB_HAS_ZH.search(nm) and best[3]:
-                nm = alb_wikidata_zh(best[3], cc) or nm
-            return nm
+        req = urllib.request.Request(ALB_OVP, data=urllib.parse.urlencode({"data": alb_poi_q(lat, lon)}).encode(),
+                                     headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
+        with urllib.request.urlopen(req, timeout=25) as r:  # noqa: S310
+            j = json.loads(r.read(4 << 20))
     except Exception:  # noqa: BLE001
-        pass
-    return ""
+        return None
+    if not isinstance(j, dict) or "error" in str(j.get("remark") or "").lower():   # 跑太久被伺服器中斷：結果不完整
+        return None
+    return alb_poi_pick(j.get("elements") or [], lat, lon, cc)
 
 
 def alb_place(lat, lon, wait=False):
@@ -3449,7 +3544,7 @@ def alb_place(lat, lon, wait=False):
         ent = d.get(k)
         if ent is not None and ((ent.get("v", 0) >= ALB_PLV and not ent.get("tmp")) or (ent.get("tmp") and time.time() - ent.get("tmp_t", 0) < 3600)):
             return alb_place_zh(ent)
-        res = None
+        res, poi_fail = None, False
         j = alb_geo_ask(lat, lon, 18)
         if j:
             res = alb_place_fmt(j)
@@ -3477,11 +3572,11 @@ def alb_place(lat, lon, wait=False):
                     d[ck] = cn
             if cn:
                 res["c"] = cn
-            if not res["n"] or ALB_GENERIC_PLACE.search(res["n"]):   # 若只拿到一般街道／行政區：補查 150m 內車站／機場／景點
-                pn = alb_poi_near(lat, lon, res["cc"])
-                if pn:
-                    res["n"] = pn
-            if res["n"] and not ALB_HAS_ZH.search(res["n"]):   # 地點名稱本身沒中文：補查 Wikidata 景點／城鎮繁中名
+            pn = alb_poi_near(lat, lon, res["cc"])        # 每個點都問：站在哪個景點裡面、300 公尺內有什麼景點（Nominatim 只給最近的一個小東西）
+            poi_fail = pn is None
+            if pn:
+                res = {**alb_place_fmt(j, pn), "c": res["c"]}
+            elif res["n"] and not ALB_HAS_ZH.search(res["n"]):   # 地點名稱本身沒中文：補查 Wikidata 景點／城鎮繁中名
                 wn = alb_wikidata_zh((j.get("extratags") or {}).get("wikidata"), res["cc"])
                 if not wn:
                     wn, _ = alb_bdc_zh(lat, lon, res["cc"])
@@ -3499,6 +3594,9 @@ def alb_place(lat, lon, wait=False):
         if res.get("tmp") and ent is not None:
             ent["tmp_t"] = int(time.time())
             return alb_place_zh(ent)
+        if poi_fail:                                    # 景點伺服器沒回應：先用這次的，一小時後背景再問（不把區名永遠記成答案）
+            res["tmp"] = 1
+            res["tmp_t"] = int(time.time())
         d[k] = res
         if len(d) > 20000:
             for x in list(d)[:5000]:
