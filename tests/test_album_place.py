@@ -162,6 +162,35 @@ class Pick(unittest.TestCase):
         heritage = way({"historic": "heritage", "wikidata": "Q874027", "name": "古都京都の文化財"}, self.LA, self.LO, 0.2, "relation")
         self.assertEqual(self.pick([hall, temple, heritage, SEP]), "清水寺")
 
+    def test_inside_by_shape(self):
+        """伺服器沒把範圍算進「在裡面」（北京故宮）：自己用形狀判斷，不能量到外牆、輸給旁邊的小景點（2026-12-04 地名稽核寫成「陳獨秀故居」）"""
+        la, lo = 39.9163, 116.3972
+        ring = [{"lat": la + dy, "lon": lo + dx} for dy, dx in ((-.004, -.005), (-.004, .004), (.007, .004), (.007, -.005), (-.004, -.005))]
+        palace = {"type": "way", "bounds": {"minlat": la - .004, "minlon": lo - .005, "maxlat": la + .007, "maxlon": lo + .004}, "geometry": ring,
+                  "tags": {"tourism": "attraction", "wikidata": "Q80290", "name": "故宫"}}
+        house = node({"tourism": "museum", "name": "陈独秀故居"}, la, lo + .0012)
+        self.assertEqual(S.alb_poi_pick([SEP, house, palace], la, lo, "CN"), "故宮")
+
+    def test_kana(self):
+        """日文假名的名字（「東京タワー」）：先問維基數據的中文名；問不到才用日文（2026-12-04 地名稽核）"""
+        keep = S.alb_wikidata_zh
+        try:
+            tower = way({"man_made": "tower", "tourism": "attraction", "wikidata": "Q186309", "name": "東京タワー"}, self.LA, self.LO, 0.0006)
+            S.alb_wikidata_zh = lambda q, cc="": "東京鐵塔" if q == "Q186309" else ""
+            self.assertEqual(self.pick([tower, SEP]), "東京鐵塔")
+            S.alb_wikidata_zh = lambda q, cc="": ""
+            self.assertEqual(self.pick([tower, SEP]), "東京タワー")
+            park = way({"leisure": "park", "name": "芝公園"}, self.LA, self.LO, 0.003)
+            self.assertEqual(self.pick([tower, park, SEP]), "芝公園")                     # 有中文名的先用
+        finally:
+            S.alb_wikidata_zh = keep
+
+    def test_alias(self):
+        """台灣比較知道的叫法：「扯旗山」寫「太平山」、聖保祿教堂遺址寫「大三巴」（2026-12-04 使用者選的）"""
+        self.assertEqual(self.pick([way({"natural": "peak", "name": "扯旗山"}, self.LA, self.LO, 0.003), SEP], "HK"), "太平山")
+        ruin = way({"historic": "ruins", "tourism": "attraction", "name": "聖保祿學院天主之母教堂遺址"}, self.LA, self.LO, 0.0005)
+        self.assertEqual(self.pick([ruin, SEP], "MO"), "大三巴")
+
     def test_park_with_tourism(self):
         """公園也標了景點（戰神廣場）：站在鐵塔底下要寫鐵塔"""
         park = way({"leisure": "park", "tourism": "attraction", "name": "Champ de Mars", "name:zh-Hant": "戰神廣場"}, self.LA, self.LO, 0.005)
@@ -321,7 +350,7 @@ class Place(unittest.TestCase):
         S.alb_geo_ask = lambda la, lo, z: MANILA
         S.alb_poi_near = lambda la, lo, cc="": "王城"
         p = S.alb_place(14.5896, 120.9747, wait=True)
-        self.assertEqual((p["n"], p["a"], p["c"]), ("王城", "馬尼拉大都會・王城", "馬尼拉"))
+        self.assertEqual((p["n"], p["a"], p["c"]), ("王城", "馬尼拉大都會", "馬尼拉"))   # 地址最後一段的「王城」就是標題，不再寫兩次
 
     def test_far_airport(self):
         """地名伺服器沒回應時：最近的機場城市要在 30 公里內才用，太遠不亂寫"""
@@ -372,6 +401,19 @@ class Airport(unittest.TestCase):
         n = S.alb_airport_at(25.07, 121.55)
         self.assertTrue(n is None or n[0].endswith("機場"))
 
+    def test_city(self):
+        """在機場裡的照片，城市卡片寫機場服務的城市（2026-12-04 使用者回報素萬那普的照片變成「邦普里縣」一張卡片）"""
+        self.assertEqual(S.alb_airport_city(25.0777, 121.2328), "桃園")                  # 機場表寫「台灣桃園」
+        self.assertEqual(S.alb_airport_city(35.77, 140.38), "東京")                       # 成田
+        self.assertEqual(S.alb_airport_city(25.0336, 121.5648), "")
+        keep = (S.ALB_PL["d"], S.alb_geo_ask, S.sec_dump)
+        try:
+            S.ALB_PL["d"], S.ALB_WXF = {"35.770,140.380": {"n": "成田國際機場", "a": "千葉縣成田市", "c": "成田", "cc": "JP", "ap": 1, "v": S.ALB_PLV}}, {}
+            S.sec_dump = lambda *a, **k: None
+            self.assertEqual(S.alb_place(35.77, 140.38)["c"], "東京")                     # 舊記錄讀出來就換，不用重查
+        finally:
+            S.ALB_PL["d"], S.alb_geo_ask, S.sec_dump = keep
+
     def test_place(self):
         """查地名時：在機場範圍裡就不問景點伺服器（伺服器沒回應也一樣寫得出機場）"""
         keep = (S.ALB_PL["d"], S.alb_geo_ask, S.alb_poi_near, S.sec_dump)
@@ -402,6 +444,8 @@ class Airport(unittest.TestCase):
             self.assertTrue(n and want in n[0], (la, lo, n))
         for la, lo in [(25.0600, 121.5640), (25.0336, 121.5648), (10.7725, 106.6980), (13.7437, 100.4888)]:
             self.assertIsNone(S.alb_airport_at(la, lo), (la, lo))
+        self.assertEqual(S.alb_airport_city(13.6900, 100.7501), "曼谷")                  # 素萬那普在邦普里縣
+        self.assertEqual(S.alb_airport_city(10.8130, 106.6630), "胡志明")
 
 class CityName(unittest.TestCase):
     def test_same_spelling(self):
@@ -409,6 +453,13 @@ class CityName(unittest.TestCase):
         self.assertEqual(S.alb_place_zh({"n": "胡志明市", "a": "越南", "c": "胡志明", "cc": "VN"})["n"], "胡志明")
         self.assertEqual(S.alb_place_zh({"n": "濱城市場", "a": "", "c": "胡志明", "cc": "VN"})["n"], "濱城市場")
         self.assertEqual(S.alb_place_zh({"n": "台北市", "a": "", "c": "台北", "cc": "TW"})["n"], "台北市")   # 台灣照舊
+
+    def test_no_repeat(self):
+        """地址最後一段就是標題時拿掉（2026-12-03 使用者回報「差甲瓦區」下面又寫「曼谷・差甲瓦區」）"""
+        self.assertEqual(S.alb_place_zh({"n": "差甲瓦區", "a": "曼谷・差甲瓦區", "c": "曼谷", "cc": "TH"})["a"], "曼谷")
+        self.assertEqual(S.alb_place_zh({"n": "信義區", "a": "台北市信義區", "c": "台北市", "cc": "TW"})["a"], "台北市")
+        self.assertEqual(S.alb_place_zh({"n": "台北101", "a": "台北市信義區", "c": "台北市", "cc": "TW"})["a"], "台北市信義區")
+        self.assertEqual(S.alb_place_zh({"n": "東京", "a": "東京", "c": "東京", "cc": "JP"})["a"], "東京")   # 只剩標題：不拿成空的
 
 
 class MapCities(unittest.TestCase):
