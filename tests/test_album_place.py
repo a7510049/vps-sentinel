@@ -14,6 +14,13 @@ GBG = {"category": "information", "type": "board", "name": "", "address": {"road
 TST = {"category": "tourism", "type": "viewpoint", "name": "九龍公眾碼頭", "address": {"tourism": "九龍公眾碼頭", "road": "梳士巴利道", "quarter": "尖沙咀", "suburb": "油尖旺區", "region": "九龍", "city": "香港", "country": "中国", "country_code": "cn", "ISO3166-2-lvl3": "CN-HK"}}
 MYEONG = {"category": "tourism", "type": "hotel", "name": "소테츠 프레사 인 서울 명동", "address": {"tourism": "소테츠 프레사 인 서울 명동", "house_number": "48", "road": "명동길", "quarter": "明洞2街", "suburb": "明洞", "borough": "中區", "city": "首尔特别市", "country": "韩国 / 南韓", "country_code": "kr"}}
 FUZHOU = {"category": "tourism", "type": "museum", "name": "福建省非物质文化遗产博览苑", "address": {"tourism": "福建省非物质文化遗产博览苑", "road": "南后街", "suburb": "南街街道", "city": "鼓楼区", "state": "福建省", "ISO3166-2-lvl4": "CN-FJ", "country": "中国", "country_code": "cn"}}
+BKK = {"category": "highway", "type": "footway", "name": "", "address": {"road": "สนามราชกิจ", "neighbourhood": "ท่าเตียน", "quarter": "大皇宫区", "suburb": "เขตพระนคร", "city": "曼谷", "country": "泰国;泰國", "country_code": "th"}}
+ARUN = {"category": "place", "type": "house", "name": "", "address": {"house_number": "158", "road": "ถนนวังเดิม", "quarter": "แขวงวัดอรุณ", "suburb": "เขตบางกอกใหญ่", "city": "曼谷", "country": "泰国;泰國", "country_code": "th"}}
+PATONG = {"category": "place", "type": "house", "name": "", "address": {"house_number": "162/4", "road": "ถนนราษฎร์อุทิศ200ปี 1", "town": "巴东", "city": "ตำบลป่าตอง", "county": "อำเภอกะทู้", "province": "普吉府", "country": "泰国;泰國", "country_code": "th"}}
+HANOI = {"category": "amenity", "type": "restaurant", "name": "Nhà hàng Lục Thuỷ", "address": {"amenity": "Nhà hàng Lục Thuỷ", "house_number": "16", "road": "黎太祖街", "neighbourhood": "Tổ dân phố Hàng Trống 1", "suburb": "Phường Hoàn Kiếm", "city": "河内市", "country": "越南", "country_code": "vn"}}
+ANGKOR = {"category": "tourism", "type": "attraction", "name": "សាលនៃអេកូ", "address": {"tourism": "សាលនៃអេកូ", "road": "ប្រាសាទអង្គរវត្ត ស្ពានហាល", "city": "暹粒市", "county": "សៀមរាប", "state": "暹粒省", "country": "柬埔寨", "country_code": "kh"}}
+MANILA = {"category": "amenity", "type": "restaurant", "name": "Ristorante delle Mitre", "address": {"amenity": "Ristorante delle Mitre", "road": "General Luna Street", "city_block": "Barangay 655", "quarter": "王城", "city_district": "Fifth District", "city": "马尼拉;馬尼拉", "state_district": "Capital District", "region": "马尼拉大都会;馬尼拉大都會", "country": "菲律宾;菲律賓", "country_code": "ph"}}
+BALI = {"category": "highway", "type": "primary", "name": "Jalan Raya Ubud", "address": {"road": "Jalan Raya Ubud", "suburb": "乌布", "town": "乌布", "region": "吉安雅", "state": "巴厘省", "country": "印度尼西亚 / 印度尼西亞", "country_code": "id"}}
 PARIS = {"category": "highway", "type": "elevator", "name": "", "address": {"road": "Avenue Gustave Eiffel", "quarter": "格罗斯卡尤街区", "suburb": "第七区;第七區", "city_district": "巴黎", "city": "巴黎", "state": "法兰西岛大区;法蘭西島大區", "country": "法国;法國", "country_code": "fr"}}
 
 
@@ -33,6 +40,21 @@ class Address(unittest.TestCase):
         self.assertEqual(S.alb_place_fmt(BUND, "外灘", "上海")["a"], "上海市浦東新區陸家嘴街道東岸綠道")   # 已經有就不重複
         self.assertEqual(S.alb_place_fmt(KIYOMIZU, "清水寺", "京都")["a"], "京都府京都市東山区清水一丁目")
         self.assertEqual(S.alb_place_fmt(FUZHOU, "三坊七巷", "台江區")["a"], "福建省鼓樓區南街街道南後街")   # 只查到區：不亂補
+
+    def test_southeast_asia(self):
+        """泰國、越南這些地方：每一層挑有中文的，泰文、越南文、高棉文、英文不混進來，由大到小用「・」隔開（2026-12-03 實際抓的資料）"""
+        def f(j, poi=""):
+            p = S.alb_place_fmt(j, poi)
+            return p["n"], p["a"], p["c"]
+        self.assertEqual(f(BKK), ("大皇宮區", "曼谷・大皇宮區", "曼谷"))
+        self.assertEqual(f(BKK, "大皇宮"), ("大皇宮", "曼谷・大皇宮區", "曼谷"))
+        self.assertEqual(f(ARUN), ("曼谷", "泰國", "曼谷"))
+        self.assertEqual(f(PATONG), ("巴東", "普吉府・巴東", "巴東"))
+        self.assertEqual(f(HANOI), ("河內市", "河內市・黎太祖街", "河內市"))
+        self.assertEqual(f(ANGKOR), ("暹粒市", "暹粒省・暹粒市", "暹粒市"))      # 高棉文的景點名稱不用
+        self.assertEqual(f(ANGKOR, "吳哥窟"), ("吳哥窟", "暹粒省・暹粒市", "暹粒市"))
+        self.assertEqual(f(MANILA), ("王城", "馬尼拉大都會・王城", "馬尼拉"))
+        self.assertEqual(f(BALI), ("烏布", "巴釐省・吉安雅・烏布", "烏布"))
 
     def test_no_spot(self):
         p = S.alb_place_fmt(TPE101)                   # 沒有景點：標題是區，地址還是完整的
@@ -111,6 +133,12 @@ class Pick(unittest.TestCase):
         self.assertEqual(self.pick([park, SEP, node({"tourism": "museum", "name": "某博物館"}, self.LA + 0.0020, self.LO)]), "某公園")
         self.assertEqual(self.pick([park, SEP, node({"tourism": "museum", "name": "某博物館"}, self.LA + 0.0004, self.LO)]), "某博物館")
 
+    def test_sea_name(self):
+        """泰國的寺廟只有泰文名、沒維基數據：不用；有中文名就用"""
+        els = [SEP, node({"amenity": "place_of_worship", "name": "วัดเล็ก"}, 13.7437, 100.4888),
+               node({"tourism": "attraction", "name": "วัดอรุณราชวราราม", "name:zh": "郑王庙"}, 13.7440, 100.4888)]
+        self.assertEqual(S.alb_poi_pick(els, 13.7437, 100.4888, "TH"), "鄭王廟")
+
     def test_zh_name(self):
         els = [way({"historic": "castle", "name": "경복궁", "name:zh": "景福宫", "name:zh-Hant": "景福宮"}, 37.5796, 126.977, 0.003), SEP]
         self.assertEqual(S.alb_poi_pick(els, 37.5796, 126.977, "KR"), "景福宮")
@@ -154,6 +182,12 @@ class Place(unittest.TestCase):
             self.assertEqual((p["n"], p["a"]), ("福建省非物質文化遺產博覽苑", "福建省福州市鼓樓區南街街道南後街"))
         finally:
             S.alb_near_city = self.near
+
+    def test_city_one_name(self):
+        S.alb_geo_ask = lambda la, lo, z: MANILA
+        S.alb_poi_near = lambda la, lo, cc="": "王城"
+        p = S.alb_place(14.5896, 120.9747, wait=True)
+        self.assertEqual((p["n"], p["a"], p["c"]), ("王城", "馬尼拉大都會・王城", "馬尼拉"))
 
     def test_fail_retry(self):
         S.alb_poi_near = lambda la, lo, cc="": None

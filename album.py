@@ -3255,11 +3255,12 @@ def alb_city_name(*js):
             v = str(ad.get(k) or "")
             if v[-1:] == "市":
                 return v[:-1] if len(v) >= 3 else v
-    for ad in ads:
-        for k in ("city", "town", "municipality", "village", "county", "state"):
-            v = str(ad.get(k) or "")
-            if v:
-                return v
+    for need in (True, False):                      # 有中文的優先（普吉的城市欄是泰文、鎮那欄是「巴东」）
+        for ad in ads:
+            for k in ("city", "town", "municipality", "village", "county", "state"):
+                v = str(ad.get(k) or "")
+                if v and (ALB_CJK.search(v) or not need):
+                    return v
     return ""
 
 
@@ -3306,7 +3307,10 @@ ALB_POI_TYPES = {                             # Nominatim 回來的最近那一�
     "place": {"square", "island", "islet"},
 }
 ALB_ASIA = ("TW", "HK", "MO", "CN", "JP", "KR")  # 地址由大到小、不加分隔（「京都府京都市東山区清水一丁目」）
+ALB_ASIA_X = ("TH", "VN", "SG", "MY", "ID", "PH", "KH", "LA", "MM", "BN", "TL", "IN", "NP", "LK", "MV", "BD", "BT", "MN")   # 亞洲其他地方：也由大到小，但用「・」隔開（音譯的地名連在一起不好讀）
+ALB_ZH_ONLY = ALB_ASIA + ALB_ASIA_X           # 這些地方每一層只用有中文的（泰文、越南文、高棉文、英文不混進來）
 ALB_ADDR_KEYS = ("state", "province", "county", "city", "region", "town", "municipality", "borough", "city_district", "suburb", "quarter", "neighbourhood", "road")
+ALB_ADDR_KEYS_X = ("state", "region", "province", "county", "city", "town", "municipality", "borough", "city_district", "suburb", "quarter", "road")   # 「馬尼拉大都會」在「馬尼拉」前面
 ALB_ADDR_SKIP = {"TW": ("neighbourhood",), "JP": ("road",)}   # 台灣地址不寫「里」；日本地址不寫路名
 ALB_CJK = re.compile(r"[぀-ヿ一-鿿]")
 
@@ -3323,14 +3327,14 @@ def alb_adv(v, cc):
 def alb_addr_asia(ad, cc, city=""):
     """city：另外查到的城市（alb_city_name）；大陸常把「區」放在城市欄、沒有地級市（福州那筆只有「福建省・鼓樓區」），就補在省後面"""
     out, skip, top = [], ALB_ADDR_SKIP.get(cc, ()), 0
-    for k in ALB_ADDR_KEYS:
+    for k in (ALB_ADDR_KEYS if cc in ALB_ASIA else ALB_ADDR_KEYS_X):
         v = "" if k in skip else alb_adv(ad.get(k), cc)
         if v and ALB_CJK.search(v) and not any(v in x for x in out):   # 韓文路名不混進來；「陸家嘴」已經在「陸家嘴街道」裡就不重複
             out.append(v)
             top += k in ("state", "province")
     if cc == "CN" and city and ALB_CJK.search(city) and city[-1:] not in "区區县縣旗" and city not in "".join(out):
         out.insert(top, city if city.endswith(("市", "自治州", "地區", "盟")) else city + "市")   # 城市名去掉了「市」（「福州」）：補回來
-    return "".join(out)
+    return ("" if cc in ALB_ASIA else "・").join(out)
 
 
 def alb_place_fmt(j, poi="", cn=""):
@@ -3339,17 +3343,20 @@ def alb_place_fmt(j, poi="", cn=""):
     cc0 = str(ad.get("country_code") or "").upper()[:2]
     cc = alb_region(cc0, ad)
 
-    def g(*ks):
-        return next((v for v in (alb_adv(ad.get(k), cc) for k in ks) if v), "")
+    def g(*ks):                                     # 有中文的那一層優先；亞洲只用有中文的
+        vs = [v for v in (alb_adv(ad.get(k), cc) for k in ks) if v]
+        return next((v for v in vs if ALB_CJK.search(v)), "" if cc in ALB_ZH_ONLY else (vs[0] if vs else ""))
     city, area = g("city", "town", "village", "county"), g("suburb", "city_district", "quarter", "neighbourhood")
     state, country = g("state"), g("country")
     cat, typ = str(j.get("category") or ""), str(j.get("type") or "")
     ok_spot = cat in ALB_POI_TYPES and (typ in ALB_POI_TYPES[cat] if typ else cat not in ("shop", "amenity", "place"))
     spot = poi or (alb_adv(j.get("name"), cc) if ok_spot else "")
+    if spot and not poi and cc in ALB_ZH_ONLY and not ALB_CJK.search(spot):   # 吳哥窟裡高棉文的「សាលនៃអេកូ」不當標題
+        spot = ""
     top = spot or area or city or state or country
     if cc != cc0:                                   # 香港、澳門不寫國家那一層
         top = top if top != country else (state or top)
-    if cc in ALB_ASIA:
+    if cc in ALB_ZH_ONLY:
         a = alb_addr_asia(ad, cc, cn)
         if not a or a == top:
             a = country if cc == cc0 and country != top else ""
@@ -3468,7 +3475,7 @@ def alb_poi_pick(els, lat, lon, cc=""):
         tg = el.get("tags") or {}
         kd = alb_poi_kind(tg)
         nm = alb_poi_name(tg, cc) if kd else ""
-        if not nm or (cc in ALB_ASIA and not ALB_CJK.search(nm) and not tg.get("wikidata")):   # 亞洲只有英文名的小東西（「Koi Fish Pond」）不用
+        if not nm or (cc in ALB_ZH_ONLY and not ALB_CJK.search(nm) and not tg.get("wikidata")):   # 亞洲沒有中文名的小東西（「Koi Fish Pond」、泰文的小廟）不用
             continue
         rank, w = kd
         b = el.get("bounds") or {}
@@ -3556,10 +3563,10 @@ def alb_place(lat, lon, wait=False):
             cn = d.get(ck)
             cj = None
             if cn is None:
-                cn = alb_zh(alb_city_name(j), res["cc"])[:30]
+                cn = alb_adv(alb_city_name(j), res["cc"])[:30]
                 if cn[-1:] in "区區县縣旗" or not cn:      # 這一筆地址看不出是哪個市：照「城市那一級」再問一次
                     cj = alb_geo_ask(lat, lon, 10)
-                    cn = alb_zh(alb_city_name(cj, j), res["cc"])[:30] if cj else cn
+                    cn = alb_adv(alb_city_name(cj, j), res["cc"])[:30] if cj else cn
                 if cn[-1:] in "区區县縣旗":                # 還是區：用最近的機場城市
                     nc = alb_near_city(lat, lon)
                     cn = nc["c"] if nc and nc["cc"] == res["cc"] else cn
