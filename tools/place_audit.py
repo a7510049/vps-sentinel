@@ -36,6 +36,8 @@ PLACES = (
     ("巴黎鐵塔", 48.8584, 2.2945, "FR", ("艾菲爾鐵塔", "埃菲爾鐵塔"), "巴黎", ""),
 )
 
+BUDGET = 22 * 60                # 最多跑 22 分鐘（GitHub 上限 30 分鐘，超過會被砍掉、什麼都看不到）
+
 # 亞洲的地名裡不該出現的文字：韓文、泰文、寮文、高棉文、緬甸文、越南文的拼音字母
 FOREIGN = re.compile(r"[ᄀ-ᇿ가-힯฀-໿ក-៿က-႟À-ɏḀ-ỿ]")
 CJK = re.compile(r"[぀-ヿ一-鿿]")
@@ -75,7 +77,24 @@ def check(p, want, addr, city):
     return out
 
 
+def probe(S):
+    """先各問一次地名伺服器、景點伺服器，印出連不連得到、花多久（GitHub 上跑不出結果時看這裡）"""
+    import json
+    import urllib.request
+    ua = {"User-Agent": f"vps-sentinel/{S.VERSION} (+https://github.com/a7510049/vps-sentinel)"}
+    for name, url, data in (("地名伺服器", "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=25.0336&lon=121.5648&zoom=18", None),
+                            ("景點伺服器", S.ALB_OVP, b"data=%5Bout%3Ajson%5D%3Bnode%281%29%3Bout%3B")):
+        t = time.time()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=ua), timeout=30) as r:
+                json.loads(r.read(1 << 20))
+                print(f"{name}：連得到（{time.time() - t:.1f} 秒）")
+        except Exception as e:  # noqa: BLE001
+            print(f"{name}：連不到（{time.time() - t:.1f} 秒，{str(e)[:120]}）")
+
+
 def main():
+    sys.stdout.reconfigure(line_buffering=True)            # 一行一行印出來：被中斷也看得到跑到哪
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests"))
     from test_passkey import load_sentinel
     S = load_sentinel()
@@ -83,31 +102,36 @@ def main():
         os.environ.pop(k, None)
     S.sec_dump = lambda *a, **k: None                       # 不寫檔
     safe = S.alb_s2t()[1]
-    bad, quiet = 0, 0
-    for name, lat, lon, cc, want, addr, city in PLACES:
-        p = None
+    probe(S)
+    bad, quiet, t0 = 0, 0, time.time()
+    for i, (name, lat, lon, cc, want, addr, city) in enumerate(PLACES):
+        if time.time() - t0 > BUDGET:                       # 時間快到了：剩下的不跑，算沒回應
+            quiet += len(PLACES) - i
+            print(f"？ 時間到了，剩下 {len(PLACES) - i} 個沒跑")
+            break
+        p, t = None, time.time()
         for n in range(3):                                  # 伺服器沒回應：等一下再問，最多三次
             S.ALB_PL["d"] = {}
             S.ALB_WXF.clear()
             p = S.alb_place(lat, lon, wait=True)
             if p and not p.get("tmp"):
                 break
-            time.sleep(20 * (n + 1))
+            if n < 2:
+                time.sleep(20 * (n + 1))
         if not p or p.get("tmp"):
             quiet += 1
-            print(f"？ {name}：伺服器沒回應（{p and p.get('n')}）")
+            print(f"？ {name}：伺服器沒回應（{p and p.get('n')}，{time.time() - t:.0f} 秒）")
             continue
         probs = check(p, want, addr, city) + text_problems(p, safe, cc in S.ALB_ZH_ONLY)
         if p.get("cc") != cc:
             probs.append(f"地區代碼 {p.get('cc')}，應該是 {cc}")
         bad += bool(probs)
-        print(f"{'✗' if probs else '✓'} {name}：{p.get('n')}｜{p.get('a')}｜{p.get('c')}")
+        print(f"{'✗' if probs else '✓'} {name}：{p.get('n')}｜{p.get('a')}｜{p.get('c')}（{time.time() - t:.0f} 秒）")
         for x in probs:
             print(f"    {x}")
     print(f"\n{len(PLACES)} 個地點：抓錯 {bad} 個，伺服器沒回應 {quiet} 個")
     if bad or quiet * 3 > len(PLACES):
         sys.exit(1)
-
 
 if __name__ == "__main__":
     main()
