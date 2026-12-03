@@ -104,6 +104,27 @@ class DaySum(unittest.TestCase):
         self.assertEqual(s, "移動了約 30.1 公里")                                    # 市區走走＋機場坐車到市區，飛機那段 750 公里不算
 
 
+    def test_trip_days(self):
+        """旅程地圖泡泡下的「第幾天」：胡志明待了三天要寫「第 1–3 天」，不能只寫最後一天（2026-12-03 使用者回報胡志明只寫「第 3 天」）"""
+        with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
+            src = f.read()
+        js = "\n".join([grab(src, "function route(el, pts, W, H)"), "let DAYN = null;", grab(src, "function dayNum(k)")])
+        rows = [("20260419", 50, [10.7630, 106.6911]), ("20260420", 50, [10.7700, 106.6950]), ("20260421", 50, [10.7725, 106.6980]),
+                ("20260422", 200, [13.7437, 100.4888]), ("20260423", 200, [13.7450, 100.4900]), ("20260425", 200, [13.6900, 100.7501])]
+        ph = [{"x": {"dt": f"{d[:4]}:{d[4:6]}:{d[6:]} 10:00:00"}} for d, _, _ in rows]
+        pts = [{"x": x, "y": x, "g": g, "i": i, "d": {"k": d}} for i, (d, x, g) in enumerate(rows)]
+        code = js + f"""
+const PH = {json.dumps(ph)}, ALL = PH, esc = s => s, fday = d => d.k, $ = () => null, I = () => "";
+const pd = s => {{ const k = s.slice(0, 10).replace(/:/g, ""); return {{k}}; }};
+const bub = [{{dataset: {{cl: "0,1,2"}}, style: {{left: "50px", top: "50px"}}}}, {{dataset: {{cl: "3,4,5"}}, style: {{left: "200px", top: "200px"}}}}];
+let out = "";
+const el = {{parentNode: {{querySelectorAll: () => []}}, querySelectorAll: q => q === ".mk" ? bub : [], insertAdjacentHTML: (w, h) => {{ out = h; throw 0; }}}};
+try {{ route(el, {json.dumps(pts)}, 300, 300); }} catch (e) {{ if (e !== 0) throw e; }}
+process.stdout.write([...out.matchAll(/class="dayn[^>]*>([^<]*)</g)].map(m => m[1]).join("|"));"""
+        s = subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True, timeout=30).stdout
+        self.assertEqual(s, "第 1–3 天|第 4、5、7 天")
+
+
 
 class DayHeader(unittest.TestCase):
     def test_refresh_target(self):

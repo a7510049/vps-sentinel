@@ -2317,21 +2317,22 @@ function route(el, pts, W, H){
     d += ` C${(p1.x + (p2.x - p0.x) / 6).toFixed(1)} ${(p1.y + (p2.y - p0.y) / 6).toFixed(1)} ${(p2.x - (p3.x - p1.x) / 6).toFixed(1)} ${(p2.y - (p3.y - p1.y) / 6).toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
   }
   const days = [];
-  r.forEach(q => { if (q.d && !days.some(x => x.d.k === q.d.k)) days.push(q); });
-  /* 「第 N 天」掛在那天第一張所在的泡泡下面；同一個地方好幾天合成一個「第 1–2 天」，不會疊在一起 */
+  pts.forEach(q => { const d = PH[q.i].x.dtf ? null : pd(PH[q.i].x.dt); if (d) days.push({...q, d}); });   // 照每一張自己的日期（路線點合併時 q.d 會被改成最後一天，同一處待三天只寫「第 3 天」）
+  const dk = [...new Set(days.map(q => q.d.k))];
+  /* 「第 N 天」掛在那天拍過的每個泡泡下面；同一個地方好幾天合成一個「第 1–3 天」，不會疊在一起 */
   const bub = [...el.querySelectorAll(".mk")].map(m => ({ids:new Set((m.dataset.cl || m.dataset.i).split(",").map(Number)), x:parseFloat(m.style.left), y:parseFloat(m.style.top)}));
   const dls = [];
-  days.forEach((q, k) => {
-    const n = dayNum(q.d.k) || k + 1, at = bub.find(m => m.ids.has(q.i)) || q;
+  days.forEach(q => {
+    const n = dayNum(q.d.k) || dk.indexOf(q.d.k) + 1, at = bub.find(m => m.ids.has(q.i)) || q;
     let g = dls.find(g => g.at === at || Math.abs(g.x - at.x) < 74 && Math.abs(g.y - at.y) < 26);
     if (!g) dls.push(g = {at, x:at.x, y:at.y, ns:[], ts:[]});
-    if (!g.ns.includes(n)) g.ns.push(n); g.ts.push(fday(q.d));
+    if (!g.ns.includes(n)) { g.ns.push(n); g.ts.push(fday(q.d)); }
   });
   const dtx = ns => { ns = ns.sort((a, b) => a - b); const run = ns.every((n, k) => !k || n === ns[k - 1] + 1);
     return ns.length === 1 ? `第 ${ns[0]} 天` : run ? `第 ${ns[0]}–${ns[ns.length - 1]} 天` : `第 ${ns.join("、")} 天`; };
   el.insertAdjacentHTML("afterbegin", `<svg class="route" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path class="rt0" d="${d}"/><path class="rt" d="${d}"/>
     <circle class="rdot" r="5"><animateMotion dur="${Math.max(4, Math.min(14, r.length * 1.4))}s" repeatCount="indefinite" begin="indefinite" path="${d}" rotate="auto"/></circle></svg>
-    ${days.length > 1 ? dls.map(g => `<span class="dayn num" style="left:${g.x.toFixed(1)}px;top:${g.y.toFixed(1)}px" title="${esc(g.ts.join("、"))}">${dtx(g.ns)}</span>`).join("") : ""}`);
+    ${dk.length > 1 ? dls.map(g => `<span class="dayn num" style="left:${g.x.toFixed(1)}px;top:${g.y.toFixed(1)}px" title="${esc(g.ts.join("、"))}">${dtx(g.ns)}</span>`).join("") : ""}`);
   const path = el.querySelector(".rt"), len = path.getTotalLength();
   el.style.setProperty("--len", len.toFixed(0));
   /* 照片、第幾天等線畫到那裡才跳出來（線是 cubic-bezier(.45,0,.2,1) 畫 2.4 秒，反推到那一點的時間） */
