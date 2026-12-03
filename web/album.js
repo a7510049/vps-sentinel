@@ -501,7 +501,11 @@ async function refresh(){                                  // 地名、首次轉
       const sub = $(".hsub"), cnt = sub && sub.querySelector(".hcnt");
       if (sub) (cnt || sub).insertAdjacentHTML(cnt ? "beforebegin" : "beforeend", `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(D.places.slice(0, 3).join("・"))}</span></span>`);
     }
-    document.querySelectorAll(".dh[data-day]").forEach(h => { const s = h.querySelector("span"), t = dayPlaces(h.dataset.day); if (s && t) s.textContent = t; });
+    document.querySelectorAll(".dh[data-day]").forEach(h => {   // 地名查到了：只換地點那一行的字（第一個 span 是天氣的溫度，以前寫錯地方，天氣旁邊變成地名）
+      const s = h.querySelector(":scope > span"), t = dayPlaces(h.dataset.day); if (!s || !t) return;
+      const pl = h.querySelector(".dsum") ? t.split("・")[0] : t, tx = [...s.childNodes].find(n => n.nodeType === 3);   // 有一句話時只寫城市（跟第一次畫的一樣）
+      if (tx) tx.textContent = pl; else s.insertAdjacentHTML("afterbegin", I("pin") + esc(pl));
+    });
     if (D.prep ? ++REF < 120 : D.vprep ? ++REF < 300 : ALL.some(p => p.g && !p.p) && ++REF < 5) setTimeout(refresh, D.prep ? 4000 : D.vprep ? 12000 : 8000);   // 影片轉得慢：12 秒看一次，最多看一小時
   } catch (e) {}
 }
@@ -738,20 +742,28 @@ function zoomWall(z, fx, fy, pre){                            // 換大小：每
   flyTiles(vis, ZDUR);                                         // 最後才讓照片動（上面量照片現在的位置不能算到動畫）
   return true;
 }
-/* 這天一句話：早上在哪、下午到哪、走了幾公里（照拍照的時間和地點自動寫） */
+/* 這天一句話：早上在哪、下午到哪（搭飛機寫「飛到」）、走了幾公里（照拍照的時間和地點自動寫；飛機、長途車那段不算） */
 const sumWrap = s => s.split("，").map(t => `<em>${esc(t)}</em>`).join("，");   // 一句話要換行時只斷在逗號，不會把「4.2 公里」拆開
 function daySum(k, list){
   const src = list ? list.map(i => PH[i]) : PH;
   const ps = src.filter(p => !p.x.dtf && p.p && (list || (pd(p.x.dt) || {}).k === k));
   if (ps.length < 3) return "";
   const SG = ["早上", "中午", "下午", "晚上"], by = [Object.create(null), Object.create(null), Object.create(null), Object.create(null)];
-  ps.forEach(p => { const d = pd(p.x.dt); if (!d) return; const h = d.h, s = h < 5 ? 3 : h < 11 ? 0 : h < 14 ? 1 : h < 18 ? 2 : 3; by[s][p.p.n] = (by[s][p.p.n] || 0) + 1; });
-  const parts = [];
-  let last = "";
-  by.forEach((o, s) => { const n = Object.keys(o).sort((a, b) => o[b] - o[a])[0]; if (!n || n === last) return; parts.push(`${SG[s]}${parts.length ? "到" : "在"}${n}`); last = n; });
-  const g = ps.filter(p => p.g);
+  const slot = p => { const d = pd(p.x.dt); if (!d) return -1; const h = d.h; return h < 5 ? 3 : h < 11 ? 0 : h < 14 ? 1 : h < 18 ? 2 : 3; };
+  ps.forEach(p => { const s = slot(p); if (s >= 0) by[s][p.p.n] = (by[s][p.p.n] || 0) + 1; });
+  const g = ps.filter(p => p.g).sort((a, b) => a.x.dt < b.x.dt ? -1 : a.x.dt > b.x.dt ? 1 : 0), fly = new Set();
   let m = 0;
-  for (let i = 1; i < g.length; i++) m += gdist(g[i - 1].g, g[i].g);
+  for (let i = 1; i < g.length; i++) {                         // 兩張之間超過 100 公里是搭車、搭飛機，不算進走了幾公里；600 公里以上算飛過去
+    const d = gdist(g[i - 1].g, g[i].g);
+    if (d < 1e5) m += d; else if (d >= 6e5) fly.add(slot(g[i]));
+  }
+  const parts = [];
+  let last = "", ls = -1;
+  by.forEach((o, s) => {
+    const n = Object.keys(o).sort((a, b) => o[b] - o[a])[0]; if (!n || n === last) return;
+    const flew = [...fly].some(x => x > ls && x <= s);
+    parts.push(`${SG[s]}${parts.length ? (flew ? "飛到" : "到") : "在"}${n}`); last = n; ls = s;
+  });
   const km = m >= 1000 ? `${m < 30000 ? "走了" : "移動了"} ${m < 10000 ? (m / 1000).toFixed(1).replace(/\.0$/, "") : Math.round(m / 1000)} 公里` : "";
   return parts.length > 1 || (parts.length && km) ? [...parts, km].filter(Boolean).join("，") : "";
 }

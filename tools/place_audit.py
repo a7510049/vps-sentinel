@@ -20,6 +20,7 @@ PLACES = (
     ("九份老街", 25.1092, 121.8448, "TW", ("九份老街",), "新北市瑞芳區", ""),
     ("草嶺古道", 24.99112, 121.92415, "TW", ("草嶺古道",), "新北市貢寮區", ""),
     ("砂卡礑步道", 24.17598, 121.62430, "TW", ("砂卡礑步道",), "花蓮縣秀林鄉", ""),
+    ("桃園機場登機門", 25.0760, 121.2270, "TW", ("台灣桃園國際機場",), "桃園市大園區", ""),
     ("淺草寺", 35.7148, 139.7967, "JP", ("金龍山 淺草寺", "淺草寺"), "東京都台東區", ""),
     ("清水寺", 34.9948, 135.7851, "JP", ("清水寺",), "京都府京都市東山區", ""),
     ("伏見稻荷", 34.9671, 135.7727, "JP", ("伏見稻荷大社",), "京都府京都市伏見區深草稻荷御前町", ""),
@@ -32,9 +33,12 @@ PLACES = (
     ("曼谷鄭王廟", 13.7437, 100.4888, "TH", ("鄭王廟",), "曼谷", "曼谷"),
     ("普吉芭東", 7.8961, 98.2967, "TH", (), "普吉府", ""),
     ("河內還劍湖", 21.0287, 105.8524, "VN", ("還劍湖",), "河內市", ""),
+    ("胡志明梂翁領坊", 10.7630, 106.6911, "VN", (), "胡志明市", "胡志明"),
     ("吳哥窟", 13.4125, 103.8670, "KH", ("吳哥窟",), "暹粒", ""),
     ("巴黎鐵塔", 48.8584, 2.2945, "FR", ("艾菲爾鐵塔", "埃菲爾鐵塔"), "巴黎", ""),
 )
+
+BUDGET = 22 * 60                # 最多跑 22 分鐘（GitHub 上限 30 分鐘，超過會被砍掉、什麼都看不到）
 
 # 亞洲的地名裡不該出現的文字：韓文、泰文、寮文、高棉文、緬甸文、越南文的拼音字母
 FOREIGN = re.compile(r"[ᄀ-ᇿ가-힯฀-໿ក-៿က-႟À-ɏḀ-ỿ]")
@@ -75,7 +79,43 @@ def check(p, want, addr, city):
     return out
 
 
+# 公開的景點伺服器（Overpass）：只拿來看 GitHub 連得到哪幾台，稽核本身只問程式設定的那台（album.py 的 ALB_OVP）
+OVP_OTHERS = ("https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+              "https://maps.mail.ru/osm/tools/overpass/api/interpreter")
+
+
+def ask(S, url, data=None):
+    """問一次：回傳（連得到嗎, 說明）"""
+    import json
+    import urllib.request
+    ua = {"User-Agent": f"vps-sentinel/{S.VERSION} (+https://github.com/a7510049/vps-sentinel)"}
+    t = time.time()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=ua), timeout=30) as r:
+            json.loads(r.read(1 << 20))
+        return True, f"連得到（{time.time() - t:.1f} 秒）"
+    except Exception as e:  # noqa: BLE001
+        return False, f"連不到（{time.time() - t:.1f} 秒，{str(e)[:120]}）"
+
+
+def probe(S):
+    """先問地名伺服器、景點伺服器連不連得到（GitHub 上跑不出結果時看這裡）；程式用的景點伺服器試三次都不行就回傳 False"""
+    q = b"data=%5Bout%3Ajson%5D%3Bnode%281%29%3Bout%3B"
+    print("地名伺服器：" + ask(S, "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=25.0336&lon=121.5648&zoom=18")[1])
+    for u in OVP_OTHERS:
+        print(f"備用景點伺服器 {u.split('/')[2]}：" + ask(S, u, q)[1])
+    for n in range(3):
+        ok, msg = ask(S, S.ALB_OVP, q)
+        print(f"景點伺服器 {S.ALB_OVP.split('/')[2]}（程式用的）：{msg}")
+        if ok:
+            return True
+        if n < 2:
+            time.sleep(30)
+    return False
+
+
 def main():
+    sys.stdout.reconfigure(line_buffering=True)            # 一行一行印出來：被中斷也看得到跑到哪
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests"))
     from test_passkey import load_sentinel
     S = load_sentinel()
@@ -83,31 +123,38 @@ def main():
         os.environ.pop(k, None)
     S.sec_dump = lambda *a, **k: None                       # 不寫檔
     safe = S.alb_s2t()[1]
-    bad, quiet = 0, 0
-    for name, lat, lon, cc, want, addr, city in PLACES:
-        p = None
+    if not probe(S):
+        print("\n程式用的景點伺服器連不到，這次沒辦法稽核")
+        sys.exit(1)
+    bad, quiet, t0 = 0, 0, time.time()
+    for i, (name, lat, lon, cc, want, addr, city) in enumerate(PLACES):
+        if time.time() - t0 > BUDGET:                       # 時間快到了：剩下的不跑，算沒回應
+            quiet += len(PLACES) - i
+            print(f"？ 時間到了，剩下 {len(PLACES) - i} 個沒跑")
+            break
+        p, t = None, time.time()
         for n in range(3):                                  # 伺服器沒回應：等一下再問，最多三次
             S.ALB_PL["d"] = {}
             S.ALB_WXF.clear()
             p = S.alb_place(lat, lon, wait=True)
             if p and not p.get("tmp"):
                 break
-            time.sleep(20 * (n + 1))
+            if n < 2:
+                time.sleep(20 * (n + 1))
         if not p or p.get("tmp"):
             quiet += 1
-            print(f"？ {name}：伺服器沒回應（{p and p.get('n')}）")
+            print(f"？ {name}：伺服器沒回應（{p and p.get('n')}，{time.time() - t:.0f} 秒）")
             continue
         probs = check(p, want, addr, city) + text_problems(p, safe, cc in S.ALB_ZH_ONLY)
         if p.get("cc") != cc:
             probs.append(f"地區代碼 {p.get('cc')}，應該是 {cc}")
         bad += bool(probs)
-        print(f"{'✗' if probs else '✓'} {name}：{p.get('n')}｜{p.get('a')}｜{p.get('c')}")
+        print(f"{'✗' if probs else '✓'} {name}：{p.get('n')}｜{p.get('a')}｜{p.get('c')}（{time.time() - t:.0f} 秒）")
         for x in probs:
             print(f"    {x}")
     print(f"\n{len(PLACES)} 個地點：抓錯 {bad} 個，伺服器沒回應 {quiet} 個")
     if bad or quiet * 3 > len(PLACES):
         sys.exit(1)
-
 
 if __name__ == "__main__":
     main()
