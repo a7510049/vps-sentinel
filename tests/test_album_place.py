@@ -25,6 +25,9 @@ ASAKUSA = {"category": "information", "type": "map", "name": "西境内案内図
 KOBE = {"category": "highway", "type": "primary", "name": "", "address": {"suburb": "中央区", "city": "神户市", "province": "兵库县/兵庫縣", "ISO3166-2-lvl4": "JP-28", "country": "日本", "country_code": "jp"}}
 NAGOYA = {"category": "highway", "type": "primary", "name": "", "address": {"quarter": "椿町", "suburb": "中村区", "city": "名古屋市", "province": "爱知县", "ISO3166-2-lvl4": "JP-23", "country": "日本", "country_code": "jp"}}
 BUSAN = {"category": "natural", "type": "beach", "name": "海雲台沙灘", "address": {"natural": "海雲台沙灘", "road": "해운대해변로", "suburb": "佑1洞", "borough": "海雲臺區", "city": "釜山廣域市", "country": "韩国 / 南韓", "country_code": "kr"}}
+HCMC = {"category": "amenity", "type": "hospital", "name": "Bệnh viện Răng Hàm Mặt", "address": {"amenity": "Bệnh viện Răng Hàm Mặt", "house_number": "263 - 265", "road": "陈兴道路", "neighbourhood": "Khu phố 15", "suburb": "梂翁領", "city": "胡志明市", "ISO3166-2-lvl4": "VN-SG", "country": "越南", "country_code": "vn"}}
+BENTHANH = {"category": "shop", "type": "florist", "name": "", "address": {"road": "Công trường Quách Thị Trang", "neighbourhood": "Khu phố 1", "suburb": "濱城坊", "city": "胡志明市", "ISO3166-2-lvl4": "VN-SG", "country": "越南", "country_code": "vn"}}
+TPE_T2 = {"category": "highway", "type": "bus_stop", "name": "桃園機場第2航廈;桃園機場第二航廈", "address": {"highway": "桃園機場第2航廈;桃園機場第二航廈", "house_number": "9", "road": "航站南路", "suburb": "埔心里", "town": "大園區", "city": "桃園市", "ISO3166-2-lvl4": "TW-TAO", "country": "臺灣", "country_code": "tw"}}
 PARIS = {"category": "highway", "type": "elevator", "name": "", "address": {"road": "Avenue Gustave Eiffel", "quarter": "格罗斯卡尤街区", "suburb": "第七区;第七區", "city_district": "巴黎", "city": "巴黎", "state": "法兰西岛大区;法蘭西島大區", "country": "法国;法國", "country_code": "fr"}}
 
 
@@ -93,6 +96,19 @@ class Address(unittest.TestCase):
         road = {"category": "highway", "type": "primary", "name": "信義路五段", "address": {"road": "信義路五段", "suburb": "信義區", "city": "臺北市", "country_code": "tw"}}
         self.assertEqual(S.alb_place_fmt(road)["n"], "信義區")              # 一般的路不算
 
+    def test_vietnam_ward(self):
+        """越南的坊、社：地圖上的「中文名」是越南的喃字（「梂翁領」＝Cầu Ông Lãnh），台灣人看不懂，標題、地址都不用（2026-12-03 使用者回報）"""
+        def f(j):
+            p = S.alb_place_fmt(j)
+            return p["n"], p["a"], p["c"]
+        self.assertEqual(f(HCMC), ("胡志明市", "胡志明市・陳興道路", "胡志明市"))
+        self.assertEqual(f(BENTHANH), ("胡志明市", "越南", "胡志明市"))
+
+    def test_tw_village(self):
+        """台灣的「里」「村」太小、沒人認得，不當標題，用鄉鎮市區（桃園機場第二航廈外面原本寫「埔心里」）"""
+        p = S.alb_place_fmt(TPE_T2)
+        self.assertEqual((p["n"], p["a"]), ("大園區", "桃園市大園區埔心里航站南路"))
+
     def test_no_spot(self):
         p = S.alb_place_fmt(TPE101)                   # 沒有景點：標題是區，地址還是完整的
         self.assertEqual((p["n"], p["a"], p["c"]), ("信義區", "台北市信義區信義路五段", "台北市"))
@@ -130,6 +146,14 @@ class Pick(unittest.TestCase):
         els = [way({"amenity": "place_of_worship", "name": "清水寺"}, self.LA, self.LO, 0.002), SEP,
                node({"railway": "station", "name": "清水五条"}, self.LA + 0.0003, self.LO)]
         self.assertEqual(self.pick(els), "清水寺")
+
+    def test_airport(self):
+        """在機場裡：寫整個機場的名字，不寫航廈、登機廊廳（機場範圍好幾公里也一樣）"""
+        la, lo = 25.0760, 121.2270
+        els = [way({"aeroway": "aerodrome", "wikidata": "Q15296", "name": "台灣桃園國際機場"}, la, lo, 0.02),
+               way({"aeroway": "terminal", "name": "第三航廈北登機廊廳"}, la, lo, 0.0008), SEP,
+               node({"aeroway": "terminal", "name": "第二航廈"}, la + 0.001, lo)]
+        self.assertEqual(S.alb_poi_pick(els, la, lo, "TW"), "台灣桃園國際機場")
 
     def test_inside_biggest(self):
         hall = way({"building": "shrine", "historic": "yes", "wikidata": "Q107020576", "name": "本堂"}, self.LA, self.LO, 0.0002)

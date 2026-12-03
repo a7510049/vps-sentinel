@@ -3172,7 +3172,7 @@ def alb_map_cities(pts):
     return out
 
 
-ALB_PLV = 8                                   # 地名格式版本：8 起每個點都查站在哪個景點裡、300 公尺內的景點，亞洲地址由大到小
+ALB_PLV = 9                                   # 地名格式版本：8 起每個點都查站在哪個景點裡、300 公尺內的景點，亞洲地址由大到小；9 機場寫整個機場、越南不用喃字的坊社、台灣不用里村當標題
 _ALB_S2T_PAIRS = (
     '区區县縣广廣东東门門龙龍汉漢湾灣庆慶阳陽宁寧苏蘇无無锡錫连連乌烏鲁魯齐齊尔爾滨濱长長兰蘭银銀贵貴厦廈闽閩头頭余餘鸡雞济濟郑鄭开開岛島烟煙潍濰临臨扬揚镇鎮绍紹兴興温溫华華义義丽麗黄黃冈岡荆荊张張凤鳳贺賀钦欽琼瓊亚亞萨薩内內辽遼绥綏郸鄲庄莊沧滄云雲丰豐历歷乡鄉号號园園场場馆館楼樓桥橋庙廟宫宮观觀车車机機厅廳厂廠铺鋪业業体體学學医醫处處关關际際国國环環贸貿万萬达達荟薈汇匯滩灘闸閘宝寶静靜闵閔杨楊贤賢浔潯吴吳盘盤栖棲邺鄴罗羅岗崗盐鹽坝壩从從萝蘿顺順禅禪鹤鶴庐廬岭嶺坛壇纪紀层層阁閣湿濕风風点點级級线線铁鐵轨軌运運动動栋棟单單邮郵电電视視农農渔漁码碼仓倉储儲疗療养養卫衛艺藝术術剧劇戏戲书書图圖档檔饭飯宾賓证證险險网網络絡讯訊软軟产產经經试試验驗们們个個这這进進过過还還时時间間乐樂浑渾邓鄧谭譚陆陸陈陳刘劉孙孫赵趙许許韩韓冯馮郓鄆枣棗滦灤岚嵐兖兗泸瀘绵綿凉涼毕畢铜銅钟鐘随隨荡蕩娄婁怀懷浏瀏帅帥钢鋼铝鋁'
     '旧舊圣聖奥奧莱萊麦麥卢盧库庫顿頓爱愛飞飛马馬维維诺諾伦倫矶磯约約峡峽泽澤纽紐'
@@ -3326,7 +3326,8 @@ ALB_ASIA_X = ("TH", "VN", "SG", "MY", "ID", "PH", "KH", "LA", "MM", "BN", "TL", 
 ALB_ZH_ONLY = ALB_ASIA + ALB_ASIA_X           # 這些地方每一層只用有中文的（泰文、越南文、高棉文、英文不混進來）
 ALB_ADDR_KEYS = ("state", "province", "county", "city", "region", "town", "municipality", "borough", "city_district", "suburb", "quarter", "neighbourhood", "road")
 ALB_ADDR_KEYS_X = ("state", "region", "province", "county", "city", "town", "municipality", "borough", "city_district", "suburb", "quarter", "road")   # 「馬尼拉大都會」在「馬尼拉」前面
-ALB_ADDR_SKIP = {"TW": ("neighbourhood",), "JP": ("road", "region")}   # 台灣地址不寫「里」；日本地址不寫路名、不寫「北海道地方」這種大區
+ALB_ADDR_SKIP = {"TW": ("neighbourhood",), "JP": ("road", "region"),   # 台灣地址不寫「里」；日本地址不寫路名、不寫「北海道地方」這種大區
+                 "VN": ("suburb", "quarter", "neighbourhood", "village")}   # 越南的坊、社：地圖上的「中文名」是越南喃字（「梂翁領」），台灣人看不懂
 ALB_JP_PREF = ("北海道 青森縣 岩手縣 宮城縣 秋田縣 山形縣 福島縣 茨城縣 栃木縣 群馬縣 埼玉縣 千葉縣 東京都 神奈川縣 新潟縣 富山縣 石川縣 福井縣 山梨縣 長野縣 岐阜縣 靜岡縣 愛知縣 "
                "三重縣 滋賀縣 京都府 大阪府 兵庫縣 奈良縣 和歌山縣 鳥取縣 島根縣 岡山縣 廣島縣 山口縣 德島縣 香川縣 愛媛縣 高知縣 福岡縣 佐賀縣 長崎縣 熊本縣 大分縣 宮崎縣 鹿兒島縣 沖繩縣").split()
 ALB_CJK = re.compile(r"[぀-ヿ一-鿿]")
@@ -3369,7 +3370,11 @@ def alb_place_fmt(j, poi="", cn=""):
     def g(*ks):                                     # 有中文的那一層優先；亞洲只用有中文的
         vs = [v for v in (alb_adv(ad.get(k), cc) for k in ks) if v]
         return next((v for v in vs if ALB_CJK.search(v)), "" if cc in ALB_ZH_ONLY else (vs[0] if vs else ""))
-    city, area = g("city", "town", "village", "county"), g("suburb", "city_district", "quarter", "neighbourhood")
+    skip = ALB_ADDR_SKIP.get(cc, ()) if cc == "VN" else ()
+    city = g(*(k for k in ("city", "town", "village", "county") if k not in skip))
+    area = g(*(k for k in ("suburb", "city_district", "quarter", "neighbourhood") if k not in skip))
+    if cc == "TW" and area[-1:] in "里村":            # 台灣的「里」「村」太小、沒人認得：標題用鄉鎮市區（桃園機場外面的「埔心里」→「大園區」）
+        area = next((v for v in (g("city_district"), g("town")) if v and v[-1:] not in "里村" and v != city), "")
     state, country = g("state"), g("country")
     cat, typ = str(j.get("category") or ""), str(j.get("type") or "")
     ok_spot = cat in ALB_POI_TYPES and (typ in ALB_POI_TYPES[cat] if typ else cat not in ("shop", "amenity", "place"))
@@ -3513,7 +3518,7 @@ def alb_line_dist(geom, lat, lon):
 
 def alb_poi_pick(els, lat, lon, cc=""):
     """從 Overpass 的結果挑地點。els 用 {"type": "sep"} 分成兩段：前段是站在它範圍裡面的、後段是 300 公尺內的。
-    站在地標裡面最優先（同時在「清水寺」和寺裡的「本堂」裡面時挑大的）；再來是附近的景點（車站、公園要更近才贏過景點）；最後才是國家公園這種大範圍"""
+    站在機場裡最優先；再來是站在地標裡面（同時在「清水寺」和寺裡的「本堂」裡面時挑大的）；再來是附近的景點（車站、公園要更近才贏過景點）；最後才是國家公園這種大範圍"""
     c = math.cos(math.radians(lat))
     cut = next((i for i, el in enumerate(els or ()) if el.get("type") == "sep"), -1)
     inside, near, dense = [], [], 0
@@ -3531,7 +3536,9 @@ def alb_poi_pick(els, lat, lon, cc=""):
             box = None
         if i < cut:
             size = math.hypot(box[2] - box[0], (box[3] - box[1]) * c) * 111195 if box else 0
-            inside.append((rank if size <= 3000 else 3, size, nm, tg.get("wikidata")))
+            if tg.get("aeroway") == "aerodrome":        # 在機場裡：整個機場的名字，不寫航廈、登機廊廳（機場範圍好幾公里也一樣）
+                rank, size = 0, 1e9
+            inside.append((rank if rank == 0 or size <= 3000 else 3, size, nm, tg.get("wikidata")))
             continue
         if not w:
             continue
@@ -3562,7 +3569,7 @@ def alb_poi_pick(els, lat, lon, cc=""):
     def rk(rank, big):
         return [x[2:] for x in sorted((x for x in inside if x[0] == rank), key=lambda x: -x[1] if big else x[1])]
     close = [x for x in near if x[3] < 50 and x[0] < 100]   # 站在商圈、公園裡面：旁邊的景點要 50 公尺內才蓋過它（西門町裡 61 公尺外的天后宮不算）
-    seq = rk(1, True) + [x[1:3] for x in close] + rk(2, False) + [x[1:3] for x in near if x not in close] + rk(3, False)
+    seq = rk(0, True) + rk(1, True) + [x[1:3] for x in close] + rk(2, False) + [x[1:3] for x in near if x not in close] + rk(3, False)
     asked = 0
     for nm, qid in seq:                             # 照順序挑第一個有中文名的；沒中文的問維基數據（最多三次），亞洲問不到就換下一個
         if ALB_CJK.search(nm):
