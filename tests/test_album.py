@@ -934,13 +934,23 @@ class AlbumLiveFast(Server):
         c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "原況多", "dl": 1}), headers={"X-Token": TOKEN})
         d = json.loads(c.getresponse().read())
         code = next(x for x in d["list"] if x["dir"] == "原況多")["code"]
+        seen = []                                                                      # 主人的相簿清單上顯示做到哪
         for _ in range(240):
             c.request("GET", f"/a/{code}/m")
             m = json.loads(c.getresponse().read())
+            c.request("POST", "/api/album", body=json.dumps({"action": "list"}), headers={"X-Token": TOKEN})
+            al = next(x for x in json.loads(c.getresponse().read())["list"] if x["code"] == code)
+            seen.append((al.get("pp"), al.get("vp"), m.get("vprep")))
             if not m.get("prep") and not m.get("vprep"):
                 break
             time.sleep(0.25)
         self.assertEqual([p.get("lv") for p in m["photos"]], [1] * 6, m["photos"][:2])   # 6 張都轉好
+        vps = [vp for _, vp, _ in seen if vp]
+        self.assertTrue(vps and all(vp[1] == 6 and vp[0] < 6 for vp in vps), seen)    # 轉的時候：影片處理中 幾／6（跟朋友那頁的進度條同一個算法）
+        self.assertTrue(all(mv is None or mv[1] == 6 for _, _, mv in seen), seen)
+        c.request("POST", "/api/album", body=json.dumps({"action": "list"}), headers={"X-Token": TOKEN})
+        al = next(x for x in json.loads(c.getresponse().read())["list"] if x["code"] == code)
+        self.assertFalse(al.get("pp") or al.get("vp"), al)                             # 做完了就不顯示
         with open(os.path.join(LIVE_FF, "log"), encoding="utf-8") as f:
             ev = [ln.split(" ", 2) for ln in f.read().splitlines()]
         runs = [ln[2] for ln in ev if ln[0] == "s"]
@@ -1005,6 +1015,27 @@ class AlbumWatch(unittest.TestCase):
     def test_fail_keeps_message(self):
         rc, _, err = self.run_("import sys\nsys.stderr.write('壞掉了'); sys.exit(1)")
         self.assertEqual((rc, err.decode()), (1, "壞掉了"))
+
+
+class AlbumStopIn(unittest.TestCase):
+    """借雲端硬碟容器的 ffmpeg：外面的 docker exec 停掉，容器裡的 ffmpeg 還在跑（實測過）；用暫存資料夾的名字找出來停掉，別的不能動"""
+    def test_stop(self):
+        import re as _re
+        import subprocess
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "album.py"), encoding="utf-8") as f:
+            sh = eval(_re.search(r"^ALB_STOP_SH = (.*)$", f.read(), _re.M).group(1))      # noqa: S307  只是讀字串
+        tag = "vsalb-t" + str(os.getpid())                                             # 這個測試的指令裡不能出現完整路徑（不然連自己都停掉）
+        go = lambda x: subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", f"/tmp/{tag}{x}/o.mp4"])
+        a, b = go("A"), go("B")
+        try:
+            time.sleep(0.3)
+            r = subprocess.run(["sh", "-c", sh, f"/tmp/{tag}A/"], capture_output=True, timeout=30)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            a.wait(timeout=5)
+            self.assertIsNone(b.poll(), "不相干的被停掉了")
+        finally:
+            a.kill()
+            b.kill()
 
 
 class AlbumJobs(unittest.TestCase):

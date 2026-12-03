@@ -14,7 +14,7 @@ ALB_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif", ".avif"}
 ALB_EXT2 = {".hif"} | PIC_RAW                                       # 只在雲端硬碟裡看得到的：相機的 HEIF、原始檔（朋友不能上傳）
 ALB_HEIF = {".heic", ".heif", ".hif", ".avif"}
 ALB_RV = 1                                                        # 原檔直接播（只拿掉定位、不重新轉）的做法版本
-ALB_VV = 2                                                        # 影片轉檔的做法版本：轉不出來的影片換新做法後再試一次
+ALB_VV = 3                                                        # 影片轉檔的做法版本：轉不出來的影片換新做法後再試一次（3：以前轉太久被砍掉的，改成卡住才停後重轉）
 ALB_XL = 3840                                                     # 大螢幕看大圖的清晰版：長邊幾點（有人在大螢幕打開才做）
 ALB_MV = 9                                                        # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位）
 ALB_SHOW = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}    # 做不出小圖時，瀏覽器直接看得了原圖的
@@ -1255,13 +1255,24 @@ def alb_base():
 
 def alb_list():
     out = []
+    with ALB_LOCK:
+        work = set(ALB["q"])                           # 背景正在做（或排著要做）的相簿
     for a in sorted(alb_all().values(), key=lambda x: -x.get("t0", 0)):
         idx = alb_index(a, scan=False)
         ph = idx.get("order") or []
         hid = alb_hid(a)
-        out.append({"id": a["id"], "code": a["code"], "name": a["name"], "dir": a["dir"], "exp": a["exp"], "t0": a["t0"],
+        pd, pt = alb_ready_n(a, idx)
+        prog = {}
+        if a["id"] in work:                            # 清單上顯示做到哪（照片做完才轉影片）
+            if pd < pt:
+                prog["pp"] = [pd, pt]
+            else:
+                vd, vt = alb_vready_n(a, idx)
+                if vd < vt:
+                    prog["vp"] = [vd, vt]
+        out.append({**prog, "id": a["id"], "code": a["code"], "name": a["name"], "dir": a["dir"], "exp": a["exp"], "t0": a["t0"],
                     "pw": bool(a.get("pw")), "loc": a["loc"], "dl": alb_dl(a), "views": a.get("views", 0), "last": a.get("last", 0),
-                    "n": len([x for x in ph if x not in hid]), "all": len(ph), "cv": alb_cover(a, idx), "ready": alb_ready(a, idx),
+                    "n": len([x for x in ph if x not in hid]), "all": len(ph), "cv": alb_cover(a, idx), "ready": 1 if not pt else round(pd / pt, 2),
                     "dev": a.get("dev") or 0, "ndev": len(a.get("devs") or {}), "wm": a.get("wm") or "", "wmok": not a.get("wm") or alb_wm_bake(a),
                     "talk": a.get("talk", True), "shy": a.get("shy", True), "snap": bool(a.get("snap")), "nlock": len(a.get("lock") or {}), "mu": (idx.get("mu") or {}).get("n", ""), "up": alb_up(a), "intro": a.get("intro", ""),
                     "npend": len([x for x in a.get("pend") or [] if x in (idx.get("ph") or {})]),
@@ -2207,6 +2218,27 @@ def alb_ready_n(a, idx=None):
     return done, len(order)
 
 
+def alb_vready_n(a, idx=None):
+    """影片、原況照片會動的那段：好了幾個／總共幾個（算法跟 alb_manifest 的 vprep 一樣）"""
+    idx = idx or alb_index(a, scan=False)
+    ph, hid, raw = idx.get("ph") or {}, alb_hid(a), alb_raw_ok(a)
+    root = alb_root() or ""
+    wm = (a.get("wm") or "") if alb_wm_bake(a) else ""
+    done = tot = 0
+    for pid in idx.get("order") or []:
+        m = ph.get(pid) or {}
+        if pid in hid or not (m.get("vid") or m.get("lv")):
+            continue
+        ck, bad = alb_ckey(a, pid, m, root, wm), m.get("vbad", 0) >= ALB_VV
+        if m.get("vid"):
+            tot += 1
+            done += bool(bad or (raw and alb_vinfo(ck, "r")) or alb_vinfo(ck, "v"))
+        elif (lr := raw and alb_vinfo(ck, "n")) or not bad:
+            tot += 1
+            done += bool(lr or alb_vinfo(ck, "m"))
+    return done, tot
+
+
 def alb_ready(a, idx=None):
     done, total = alb_ready_n(a, idx)
     return 1 if not total else round(done / total, 2)
@@ -2242,6 +2274,8 @@ ALB_ROT = {2: "hflip,", 3: "hflip,vflip,", 4: "vflip,", 5: "transpose=0,", 6: "t
 
 ALB_FF_UID = 1000                                                 # ffmpeg 用雲端硬碟那個一般帳號跑
 ALB_STALL = float(os.environ.get("SENTINEL_ALB_STALL") or 180)   # 轉影片多久沒進度就當卡住（測試可以調短）
+# 停掉容器裡還在跑、寫到這個暫存資料夾（$0）的程式：一個一個看 /proc 裡的指令（自己這個 sh 除外），不用另外裝 pkill
+ALB_STOP_SH = 'for d in /proc/[0-9]*; do p=${d#/proc/}; [ "$p" = "$$" ] && continue; tr "\\000" " " < "$d/cmdline" 2>/dev/null | grep -qF -- "$0" && kill -9 "$p"; done; true'
 ALB_FF_MEM = 3 << 30                                              # ffmpeg 最多用這麼多記憶體
 
 
@@ -2935,7 +2969,7 @@ def alb_rmake(a, pid, m, kind):
 def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None):
     """真的叫 ffmpeg 轉一次；回 (成功, 錯誤訊息)
     copy＝編碼（h264／hevc／hevc10）：不重新轉，只拿掉定位這些資料、整理成邊下載邊播的 MP4（snd 1＝聲音照原樣、2＝聲音轉 AAC）"""
-    edge = 1280 if ALB_CPU <= 1 else 1440 if kind == "m" else 1920   # 1 核主機維持 720p＋veryfast 避免超載，多核主機升級 1080p＋fast；原況照片那段 1440（只有幾秒，看的是照片，快一半）
+    edge = 1280 if ALB_CPU <= 1 else 1440 if kind == "m" else 1920   # 1 核主機維持 720p 避免超載，多核主機 1080p；原況照片那段 1440（只有幾秒，看的是照片，快一半）
     vf, tf = f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2", None
     if hdr:                                            # HDR 影片：先縮小再自然滾降高光壓成 BT.709 SDR（避免泛灰與過豔）
         vf = (f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))',zscale=t=linear:npl=203,format=gbrpf32le,"
@@ -2968,7 +3002,7 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None):
                 "-map_metadata", "-1", "-map_metadata:s:v", "-1", "-map_metadata:s:a", "-1", "-map_chapters", "-1",
                 "-movflags", "+faststart", "-f", "mp4", tmp] if copy else [*(["-threads", "1", "-filter_threads", "1"] if lean else []), "-i", src, "-map", "0:v:0", *(["-map", "0:a:0?"] if snd else ["-an"]),
                 "-map_metadata", "-1", "-vf", vf,
-                "-c:v", "libx264", "-preset", "veryfast" if lean or kind == "m" else "fast", "-crf", "24", "-pix_fmt", "yuv420p",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p",   # 以前多核主機用 fast：實測慢 3 成，檔案反而大 2 成多，畫質只好一點點（SSIM 差不到 0.002）
                 "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-threads", "1" if lean else str(min(16, max(2, ALB_CPU // 2))),   # 核心多就多用幾條
                 *(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000"] if snd == 2 else []),
                 *(["-c:a", "aac", "-b:a", "128k", "-ac", "2"] if snd else []), "-movflags", "+faststart", "-f", "mp4", tmp]
@@ -3003,6 +3037,8 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None):
                 pass
         try:
             if mount and cdir:
+                if not ok:                             # 外面的 docker exec 被停掉（卡住、相簿被刪）時，容器裡的 ffmpeg 不會跟著停，還在吃處理器
+                    subprocess.run(["docker", "exec", "vps-cloud", "sh", "-c", ALB_STOP_SH, cdir + "/"], capture_output=True, timeout=30)  # noqa: S607
                 subprocess.run(["docker", "exec", "-u", "1000", "vps-cloud", "rm", "-rf", cdir], capture_output=True, timeout=30)  # noqa: S607
             elif tdir:
                 shutil.rmtree(tdir, ignore_errors=True)
