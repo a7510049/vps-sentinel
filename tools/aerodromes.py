@@ -146,8 +146,8 @@ def main():
     ks = sorted(want)
     cache = os.environ.get("AERO_CACHE")
     print(f"要收 {len(ks)} 個機場", flush=True)
-    for i in range(0, len(ks), 80):
-        part = ks[i:i + 80]
+    for i in range(0, len(ks), 20):             # 一次 20 個：一次查太多，公開的 Overpass 會超時
+        part = ks[i:i + 20]
         fn = cache and os.path.join(cache, f"{part[0]}-{part[-1]}.json")
         if fn and os.path.exists(fn):
             with open(fn, encoding="utf-8") as f:
@@ -159,7 +159,7 @@ def main():
                 os.makedirs(cache, exist_ok=True)
                 with open(fn, "w", encoding="utf-8") as f:
                     json.dump(els, f)
-            time.sleep(5)
+            time.sleep(2)
         for el in els:
             tg = el.get("tags") or {}
             code = str(tg.get("iata") or "").strip().upper()
