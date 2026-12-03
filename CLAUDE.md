@@ -93,6 +93,7 @@ tools/place_audit.py  相簿地名稽核：用真實地名伺服器把常去的�
 tools/layout_audit.js 版面量測（開發用，要 Node＋Playwright；設定在 tools/layout_audit.json）
 tools/layout-baseline.json 版面正式基準（2026-11-28 鎖定）：各平台 `--lead`／`--svi`／`--qki`、主機資訊和主機頁最寬、layout_audit 的容差、平台、群組；tests/test_layout_baseline.py 比對，改要使用者同意
 tools/icon_guard.py   圖示快照（tools/icon-baseline.json，每個圖示一個 SHA-256）：`verify` 比對，test_webjs 也會跑；圖示改、刪、加都要使用者同意才重建
+tools/pw_launch.js    開測試用的瀏覽器（ui_e2e、layout_audit 共用）：WebKit、Firefox 沒裝或缺系統套件就用同一版 Playwright 自己裝好再開
 tools/ui_e2e.js       跨平台操作測試（開發用，要 Node＋Playwright）：Android／電腦兩種介面 × Chromium、WebKit，真的點、滑、返回、等自動更新（用法寫在檔案開頭；只連測試用的哨兵）
 tests/             基本功能測試（含 test_motion_guard、test_motion_upstream、test_motion_baseline；只用 Python 內建模組；test_project_rules 查只用內建模組、網頁呼叫的 API 後端都有）
 ```
@@ -224,7 +225,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 - 在本機跑起來看畫面：`SENTINEL_CONF=/某處/test.conf python3 sentinel.py`（設定檔至少要有 `PORT=`、`TOKEN=`、`NAME=`、`DATA_DIR=`，指到測試用資料夾；可用 `SENTINEL_TG_API` 假的 Telegram 伺服器、`SENTINEL_IF_INET6` 假的 IPv6 資料）。
 - 電腦（1440 寬）和手機（375 寬）各截圖看一次，主控台沒有錯誤；改到版面、導覽、對話框時兩個平台（Android、電腦）都要看。
 - 動到版面、間距、清單列：`node tools/layout_audit.js`（全部要「對齊」，報告和截圖要自己看過）、`python3 tools/icon_guard.py verify`（要「沒有變動」）。
-- 動到導覽、返回、對話框、選單：`node tools/ui_e2e.js`（自己開測試主機；Chromium＋WebKit，Firefox 用 `ENGINES=firefox`；WebKit、Firefox 另外裝時設 `PLAYWRIGHT_BROWSERS_PATH`；WebKit 不等於 iPhone Safari、Chromium 手機模擬不等於安卓實機）。
+- 動到導覽、返回、對話框、選單：`node tools/ui_e2e.js`（自己開測試主機；Chromium＋WebKit，Firefox 用 `ENGINES=firefox`；沒裝的瀏覽器會自己裝好（`tools/pw_launch.js`，不要就設 `PW_AUTO_INSTALL=0`）；WebKit 不等於 iPhone Safari、Chromium 手機模擬不等於安卓實機）。
 - 碰到網頁更新邏輯：確認自動更新兩次後畫面沒有東西跳動或閃爍。
 
 **第 3 級：收工、提交前**（改動大、跨多處、或使用者要求全面測試）

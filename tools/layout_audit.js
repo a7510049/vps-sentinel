@@ -9,7 +9,7 @@
         沒給網址（SENTINEL_URL）時自己在暫存資料夾開三台測試主機（跟 ui_e2e.js 同一套），量完關掉
    可選：ONLY=home,list（只量這幾頁）  PROFILES=android-360,desktop-1440  PLAYWRIGHT_BROWSERS_PATH */
 const fs = require("fs"), os = require("os"), path = require("path"), net = require("net"), {spawn} = require("child_process");
-const pw = require("playwright");
+const pw = require("playwright"), { launch } = require("./pw_launch");
 const ROOT = path.dirname(__dirname);
 const cfgPath = process.argv[2] || path.join(__dirname, "layout_audit.json");
 const out = process.argv[3] || fs.mkdtempSync(path.join(os.tmpdir(), "vs-layout-"));
@@ -81,7 +81,7 @@ function measure({groups, rails, tol}){
   try {
     for (const prof of cfg.profiles) {
       if (onlyP && !onlyP.includes(prof.name)) continue;
-      let br; try { br = await pw[prof.engine].launch(); } catch(e) { res.push({profile: prof.name, status: "blocked", issues: ["瀏覽器打不開：" + e.message.split("\n")[0]]}); continue; }
+      let br; try { br = await launch(prof.engine); } catch(e) { res.push({profile: prof.name, status: "blocked", issues: ["瀏覽器打不開：" + e.message.split("\n")[0]]}); continue; }
       for (const route of cfg.routes) {
         if (onlyR && !onlyR.includes(route.name)) continue;
         if (route.only && !route.only.some(x => prof.name.startsWith(x))) continue;

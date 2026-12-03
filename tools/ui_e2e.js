@@ -9,7 +9,7 @@
         PLAYWRIGHT_BROWSERS_PATH：WebKit、Firefox 裝在別的地方時指過去（Chromium 用預設的）
    注意：WebKit 不等於 iPhone Safari、Chromium 手機模擬不等於安卓實機；WebKit、Firefox 的手指滑動是在網頁裡送的模擬觸控事件，報告會寫出來。 */
 const fs = require("fs"), os = require("os"), path = require("path"), net = require("net"), { spawn } = require("child_process");
-const pw = require("playwright");
+const pw = require("playwright"), { launch } = require("./pw_launch");
 const ROOT = path.dirname(__dirname);
 const ENGINES = (process.env.ENGINES || "chromium,webkit").split(","), PLATS = (process.env.PLATS || "android,desktop").split(",");
 const THEMES = (process.env.THEMES || "light,dark").split(","), SIZES = (process.env.SIZES || "phone,desk").split(",");
@@ -723,7 +723,7 @@ async function safetyFlow(br, url, own){
   try {
     for (const engine of ENGINES) {
       let br;
-      try { br = await pw[engine].launch(); } catch(e) { cur = engine; skip("ALL", `${engine} 全部`, "瀏覽器打不開：" + e.message.split("\n")[0]); continue; }
+      try { br = await launch(engine); } catch(e) { cur = engine; skip("ALL", `${engine} 全部`, "瀏覽器打不開：" + e.message.split("\n")[0]); continue; }
       for (const plat of PLATS) for (const size of SIZES) for (const theme of THEMES) {
         const phone = size === "phone";
         cur = `${engine}・${plat}・${phone ? "手機 390" : "電腦 1440"}・${theme === "dark" ? "深色" : "淺色"}`;
@@ -740,7 +740,7 @@ async function safetyFlow(br, url, own){
       await br.close();
     }
     if (want("S01") || want("F03")) {   // 會移除一台測試主機：放在所有引擎都跑完之後
-      const br = await pw.chromium.launch();
+      const br = await launch("chromium");
       try { await safetyFlow(br, fx.url, fx.own); } catch (e) { ok("RUN", "流程跑完", false, e.message.split("\n")[0]); }
       await br.close();
     }
