@@ -895,6 +895,65 @@ class AlbumAddFast(Server):
         self.assertTrue(all(p.get("vd") for p in ps), ps[:2])                          # 每支都讀到長度
 
 
+LIVE_FF = tempfile.mkdtemp(prefix="vs-liveff-")
+os.chmod(LIVE_FF, 0o777)                                                               # 轉檔用一般帳號跑：要寫得進紀錄
+with open(os.path.join(LIVE_FF, "ff"), "w", encoding="utf-8") as _f:                  # 轉檔時記下開始、結束（看有沒有幾條一起轉）和用的設定
+    _f.write('#!/bin/sh\ncase "$*" in *libx264*) echo "s $(date +%s.%N) $*" >> ' + LIVE_FF + '/log; sleep 1; ffmpeg "$@"; r=$?; echo "e $(date +%s.%N)" >> '
+             + LIVE_FF + '/log; exit $r;; esac\nexec ffmpeg "$@"\n')
+os.chmod(os.path.join(LIVE_FF, "ff"), 0o755)
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "沒有 ffmpeg")
+class AlbumLiveFast(Server):
+    """原況照片會動的那段：只有幾秒，核心多就幾條一起轉、用快的設定、最長邊 1440（以前一張一張、用慢的設定，幾百張要轉好幾個小時）"""
+    ENV = {"SENTINEL_ALB_E": "0", "SENTINEL_ALB_DIR": ROOT_DIR + "-lv", "SENTINEL_ALB_FF": os.path.join(LIVE_FF, "ff"), "SENTINEL_ALB_JOBS": "3",
+           "SENTINEL_ALB_GEO": "http://127.0.0.1:9/none", "SENTINEL_ALB_WX": "http://127.0.0.1:9/none", "SENTINEL_ALB_WX2": "http://127.0.0.1:9/none"}
+
+    @classmethod
+    def setUpClass(cls):
+        import subprocess
+        d = os.path.join(ROOT_DIR + "-lv", "原況多")
+        os.makedirs(d, exist_ok=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1440:r=10:d=1", "-c:v", "libx264", "-pix_fmt", "yuv444p",
+                        os.path.join(d, "IMG_0.mov")], check=True)            # 4:4:4 手機播不了：一定要轉
+        for i in range(6):
+            with open(os.path.join(d, f"IMG_{i}.jpg"), "wb") as f:
+                f.write(photo(dt=f"2026:11:03 1{i}:00:00"))
+            if i:
+                shutil.copy(os.path.join(d, "IMG_0.mov"), os.path.join(d, f"IMG_{i}.mov"))
+        super().setUpClass()
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(ROOT_DIR + "-lv", ignore_errors=True)
+        shutil.rmtree(LIVE_FF, ignore_errors=True)
+
+    def test_live_parallel(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "原況多", "dl": 1}), headers={"X-Token": TOKEN})
+        d = json.loads(c.getresponse().read())
+        code = next(x for x in d["list"] if x["dir"] == "原況多")["code"]
+        for _ in range(240):
+            c.request("GET", f"/a/{code}/m")
+            m = json.loads(c.getresponse().read())
+            if not m.get("prep") and not m.get("vprep"):
+                break
+            time.sleep(0.25)
+        self.assertEqual([p.get("lv") for p in m["photos"]], [1] * 6, m["photos"][:2])   # 6 張都轉好
+        with open(os.path.join(LIVE_FF, "log"), encoding="utf-8") as f:
+            ev = [ln.split(" ", 2) for ln in f.read().splitlines()]
+        runs = [ln[2] for ln in ev if ln[0] == "s"]
+        self.assertEqual(len(runs), 6)
+        self.assertTrue(all("veryfast" in r and "1440" in r and "-threads 1 " in r for r in runs), runs[0])
+        n = most = 0
+        for e in sorted(ev, key=lambda x: float(x[1])):
+            n += 1 if e[0] == "s" else -1
+            most = max(most, n)
+        self.assertGreaterEqual(most, 2, "原況照片還是一張一張轉")
+        self.assertLessEqual(most, 3)                                                  # 不超過一次做幾張
+
+
 class AlbumFfDocker(unittest.TestCase):
     """主機沒有 ffmpeg、借雲端硬碟容器裡的：外面加 nice 管不到容器裡的程式，要在容器裡調低優先順序；容器裡沒有 nice 就照舊"""
     def run_ff(self, has_nice):

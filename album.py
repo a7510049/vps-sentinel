@@ -2861,8 +2861,8 @@ def alb_vread(ck, kind, start, end):
             yield b[lo:hi]
 
 
-def alb_vmake(a, pid, m, kind):
-    """kind v＝影片本身、m＝原況照片會動的那段（沒有聲音）"""
+def alb_vmake(a, pid, m, kind, solo=False):
+    """kind v＝影片本身、m＝原況照片會動的那段（沒有聲音）；solo＝好幾條一起轉，這條只用一個執行緒"""
     p = alb_path(a["dir"])
     if not p:
         return False
@@ -2881,7 +2881,7 @@ def alb_vmake(a, pid, m, kind):
     for hdr, snd, lean in tries:                       # 轉不出來時退一步再試：不壓 HDR、不要聲音、少用幾條執行緒
         if a.get("id") and a["id"] not in alb_all():
             return False
-        ok, err = alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd if kind == "v" else 0, lean or ALB_CPU <= 2, m.get("dur", 4))
+        ok, err = alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd if kind == "v" else 0, lean or solo or ALB_CPU <= 2, m.get("dur", 4))
         if ok:
             return True
     if a.get("id") and a["id"] not in alb_all():
@@ -2935,7 +2935,7 @@ def alb_rmake(a, pid, m, kind):
 def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None):
     """真的叫 ffmpeg 轉一次；回 (成功, 錯誤訊息)
     copy＝編碼（h264／hevc／hevc10）：不重新轉，只拿掉定位這些資料、整理成邊下載邊播的 MP4（snd 1＝聲音照原樣、2＝聲音轉 AAC）"""
-    edge = 1280 if ALB_CPU <= 1 else 1920              # 1 核主機維持 720p＋veryfast 避免超載，多核主機升級 1080p＋fast
+    edge = 1280 if ALB_CPU <= 1 else 1440 if kind == "m" else 1920   # 1 核主機維持 720p＋veryfast 避免超載，多核主機升級 1080p＋fast；原況照片那段 1440（只有幾秒，看的是照片，快一半）
     vf, tf = f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2", None
     if hdr:                                            # HDR 影片：先縮小再自然滾降高光壓成 BT.709 SDR（避免泛灰與過豔）
         vf = (f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))',zscale=t=linear:npl=203,format=gbrpf32le,"
@@ -2968,7 +2968,7 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None):
                 "-map_metadata", "-1", "-map_metadata:s:v", "-1", "-map_metadata:s:a", "-1", "-map_chapters", "-1",
                 "-movflags", "+faststart", "-f", "mp4", tmp] if copy else [*(["-threads", "1", "-filter_threads", "1"] if lean else []), "-i", src, "-map", "0:v:0", *(["-map", "0:a:0?"] if snd else ["-an"]),
                 "-map_metadata", "-1", "-vf", vf,
-                "-c:v", "libx264", "-preset", "veryfast" if lean else "fast", "-crf", "24", "-pix_fmt", "yuv420p",
+                "-c:v", "libx264", "-preset", "veryfast" if lean or kind == "m" else "fast", "-crf", "24", "-pix_fmt", "yuv420p",
                 "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-threads", "1" if lean else str(min(16, max(2, ALB_CPU // 2))),   # 核心多就多用幾條
                 *(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000"] if snd == 2 else []),
                 *(["-c:a", "aac", "-b:a", "128k", "-ac", "2"] if snd else []), "-movflags", "+faststart", "-f", "mp4", tmp]
@@ -3132,23 +3132,41 @@ def alb_worker():
                             break
                         alb_wx(g[0], g[1], day, wait=True)
                 raw = alb_raw_ok(a)
-                for pid in idx.get("order", []):        # 照片都好了再弄影片：手機能直接播的給原檔（不重新轉），播不了的才轉
-                    if aid not in alb_all():
-                        break
+
+                def vone(pid, solo=False):             # 照片都好了再弄影片：手機能直接播的給原檔（不重新轉），播不了的才轉
                     m = idx["ph"][pid]
-                    kind = "v" if m.get("vid") else "m" if m.get("lv") else ""
-                    if not kind:
-                        continue
+                    kind = "v" if m.get("vid") else "m"
                     rk, ck = "r" if kind == "v" else "n", alb_ckey(a, pid, m)
                     if m.get("rbad", 0) < ALB_RV and not alb_vinfo(ck, rk) and alb_rmake(a, pid, m, rk) is False and aid in alb_all():
                         alb_mark_bad(a, pid, "rbad", ALB_RV)
                     with ALB_LOCK:
                         want = (aid, pid, kind) in ALB["vwant"]
-                    if (want or not (raw and alb_vinfo(ck, rk))) and m.get("vbad", 0) < ALB_VV and not alb_vinfo(ck, kind) and not alb_vmake(a, pid, m, kind):
+                    if (want or not (raw and alb_vinfo(ck, rk))) and m.get("vbad", 0) < ALB_VV and not alb_vinfo(ck, kind) and not alb_vmake(a, pid, m, kind, solo):
                         if aid in alb_all():
                             alb_mark_bad(a, pid, "vbad", ALB_VV)
                     with ALB_LOCK:
                         ALB["vwant"].discard((aid, pid, kind))
+                order = idx.get("order", [])
+                lives = iter([pid for pid in order if idx["ph"][pid].get("lv") and not idx["ph"][pid].get("vid")])
+
+                def lone():                            # 原況照片會動的那段只有幾秒：先做，核心多就幾條一起轉（每條一個執行緒，比一條用很多執行緒快）
+                    while aid in alb_all():
+                        with nxt:
+                            pid = next(lives, None)
+                        if pid is None:
+                            return
+                        vone(pid, ALB_JOBS > 1)
+                ths = [threading.Thread(target=lone, daemon=True) for _ in range(ALB_JOBS - 1)]
+                for t in ths:
+                    t.start()
+                lone()
+                for t in ths:
+                    t.join()
+                for pid in order:                      # 影片一支一支來（一支就會用好幾個核心）
+                    if aid not in alb_all():
+                        break
+                    if idx["ph"][pid].get("vid"):
+                        vone(pid)
         except Exception as e:  # noqa: BLE001  相簿出錯不影響監控
             log(f"相簿小圖做不出來（{str(e)[:120]}）")
         with ALB_LOCK:
