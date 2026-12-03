@@ -36,6 +36,10 @@
    "set-sec/帳號與安全",
    "set/設定分類"
   ],
-  "rails": []
+  "rails": [],
+  "iron": {
+   "near_px": 8,
+   "v_near_px": 6
+  }
  }
 }

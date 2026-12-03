@@ -45,6 +45,19 @@ class LayoutBaseline(unittest.TestCase):
         self.assertEqual(sorted(set(a["groups"]) - groups), [], "量測少了群組")
         self.assertEqual(sorted(set(a["rails"]) - rails), [], "量測少了「同一條線」的檢查")
 
+    def test_iron_rule(self):
+        """對齊鐵律（2026-12-03 使用者要求：橫的、直的都不能看起來突出或差一點沒對齊）不能關、範圍不能縮小"""
+        la = json.loads(rd("tools/layout_audit.json"))
+        want, got = self.base["audit"]["iron"], la.get("iron", {})
+        self.assertNotEqual(got.get("on", True), False, "對齊鐵律不能關掉")
+        for k in ("near_px", "v_near_px"):
+            self.assertGreaterEqual(got.get(k, 0), want[k], f"對齊鐵律的 {k} 不能調小（調小等於放寬）")
+        js = rd("tools/layout_audit.js")
+        self.assertIn("function iron(", js, "版面量測少了對齊鐵律")
+        self.assertRegex(js, r"if \(IRON\.on\) \{ const r = await p\.evaluate\(iron,", "版面量測沒有跑對齊鐵律")
+        self.assertIn("對齊鐵律", rd("CLAUDE.md"), "CLAUDE.md 要寫對齊鐵律")
+        self.assertIn("對齊鐵律", rd("DESIGN.md"), "DESIGN.md 要寫對齊鐵律")
+
 
 if __name__ == "__main__":
     unittest.main()
