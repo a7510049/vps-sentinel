@@ -62,6 +62,24 @@ class WebJs(unittest.TestCase):
         r = json.loads(subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout)
         self.assertEqual(r, [[3, "n", 1, "v"], [0, "m", 0, "v"], [2, "m", None, "r"]])
 
+    def test_album_near_skips_not_ready(self):
+        """看大圖的「在這附近拍的」：主機還在做小圖（沒有 q）的不列，不然是破圖、點了只跳「這張還在最佳化」；做完了照常列。"""
+        import json
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("沒有 node")
+        with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
+            src = f.read()
+        fn = lambda n: re.search(r"^function " + n + r"\(.*?^}\n", src, re.M | re.S).group(0)
+        js = "const I=()=>'',src=(p,k)=>'/i/'+p.i+'/'+k;" + fn("gdist") + fn("nearHTML") + \
+             "const g=[25.08,121.23],PH=[{i:'a',g,q:'x'},{i:'b',g,q:'x'},{i:'c',g:[25.0801,121.23],q:''}];let D={prep:[1,3]};" \
+             "const ids=()=>[...nearHTML(PH[0]).matchAll(/\\/i\\/(\\w)\\//g)].map(m=>m[1]);const out=[ids()];D={};out.push(ids());" \
+             "console.log(JSON.stringify(out));"
+        r = json.loads(subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(r, [["b"], ["b", "c"]])
+
     def test_ios_tap_delegation(self):
         """iPhone 點到不是按鈕的東西（標題列、IP）：document 上的 click 委派收不到，body 下每個區塊要掛一個空的點擊監聽。"""
         for name in ("app.js", "album.js"):
