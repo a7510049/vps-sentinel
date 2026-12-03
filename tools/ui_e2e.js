@@ -197,8 +197,9 @@ async function phoneFlow(o, engine, plat, url){
     });
     await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p); s = await look(p);
     const frame = await frameHandle.jsonValue(); await frameHandle.dispose();
-    ok("N01", "返回動畫在上一頁上方播放，減少動態時直接切換",
-      frame.motion ? frame.inFront && frame.playing : frame.retained === false, JSON.stringify(frame));
+    /* 2026-12-03 使用者同意拿掉換頁動畫：按返回鍵直接換，上一頁不能留著播動畫（只有手指往右滑回去才滑完） */
+    ok("N01", "按返回鍵直接換回上一頁，不留著播動畫",
+      frame.retained === false && !frame.playing, JSON.stringify(frame));
     ok("N01", "再返回回到清單", s.title === listTitle && s.layers === 1, s.title);
   }
   if (want("N02")) {

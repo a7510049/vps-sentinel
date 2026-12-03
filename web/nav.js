@@ -149,7 +149,7 @@ function tabGo(id){
   closeMenu(); hideTip();
   if (STK.length === 1 && STK[0] === id) {   // 再點一次同一個分頁：捲回最上面（紀錄是最新的在最下面：捲到最下面）
     const sc = $("#app :is(.stage,.pcol)>.scr:not(.gone,.under) :is(.lscroll,.mscroll,.rscroll)");
-    if (sc) sc.scrollTo({top:sc.classList.contains("tlb") ? sc.scrollHeight : 0, behavior:canAnim() ? "smooth" : "auto"});
+    if (sc) sc.scrollTop = sc.classList.contains("tlb") ? sc.scrollHeight : 0;   // 直接跳過去，不慢慢捲
     return;
   }
   hNow(function go(){
