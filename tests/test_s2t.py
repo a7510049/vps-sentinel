@@ -5,7 +5,7 @@ import re
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-NAMES = {"_ALB_S2T_PAIRS", "ALB_S2T", "ALB_HAS_ZH", "ALB_ZH_SAFE", "_ALB_S2T", "alb_s2t", "alb_zh", "alb_place_zh"}
+NAMES = {"_ALB_S2T_PAIRS", "ALB_S2T", "ALB_HAS_ZH", "ALB_ZH_SAFE", "_ALB_S2T", "_ALB_JP2T", "ALB_JP_KEEP", "ALB_JP_FIX", "alb_s2t", "alb_zh", "alb_place_zh"}
 
 
 def load():
@@ -41,8 +41,12 @@ class S2T(unittest.TestCase):
         self.assertEqual(self.zh("設計規則", "CN"), "設計規則")                        # 已經是繁體的不會被轉回簡體
 
     def test_japan(self):
-        """日本的漢字不轉（「东京」這種日本地名的寫法照舊）"""
-        self.assertEqual(self.zh("东京", "JP"), "东京")
+        """日本的地名：地圖資料常給簡體（「横滨市」「爱知县」）或日本新字體（「心斎橋」「浅草」），都轉成台灣用字（2026-12-03 使用者要求，以前日本不轉）；
+        「台」「岳」「庄」這種台灣也這樣寫的字不動"""
+        for s, t in [("东京", "東京"), ("横滨市", "橫濱市"), ("爱知县名古屋市中村区", "愛知縣名古屋市中村區"), ("心斎橋筋一丁目", "心齋橋筋一丁目"),
+                     ("浅草", "淺草"), ("伏見稲荷", "伏見稻荷"), ("楼門", "樓門"), ("桜木町駅", "櫻木町驛"), ("台東区", "台東區"), ("穂高岳", "穗高岳"), ("庄内", "庄內"),
+                     ("京都府京都市東山区清水一丁目", "京都府京都市東山區清水一丁目"), ("冲绳县那霸市", "沖繩縣那霸市")]:
+            self.assertEqual(self.zh(s, "JP"), t)
 
     def test_table_file(self):
         """字表檔讀得到、夠大（不是退回手寫的小表），也在版本指紋和安裝清單裡"""

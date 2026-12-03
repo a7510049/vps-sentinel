@@ -21,6 +21,10 @@ HANOI = {"category": "amenity", "type": "restaurant", "name": "Nhà hàng Lục 
 ANGKOR = {"category": "tourism", "type": "attraction", "name": "សាលនៃអេកូ", "address": {"tourism": "សាលនៃអេកូ", "road": "ប្រាសាទអង្គរវត្ត ស្ពានហាល", "city": "暹粒市", "county": "សៀមរាប", "state": "暹粒省", "country": "柬埔寨", "country_code": "kh"}}
 MANILA = {"category": "amenity", "type": "restaurant", "name": "Ristorante delle Mitre", "address": {"amenity": "Ristorante delle Mitre", "road": "General Luna Street", "city_block": "Barangay 655", "quarter": "王城", "city_district": "Fifth District", "city": "马尼拉;馬尼拉", "state_district": "Capital District", "region": "马尼拉大都会;馬尼拉大都會", "country": "菲律宾;菲律賓", "country_code": "ph"}}
 BALI = {"category": "highway", "type": "primary", "name": "Jalan Raya Ubud", "address": {"road": "Jalan Raya Ubud", "suburb": "乌布", "town": "乌布", "region": "吉安雅", "state": "巴厘省", "country": "印度尼西亚 / 印度尼西亞", "country_code": "id"}}
+ASAKUSA = {"category": "information", "type": "map", "name": "西境内案内図", "address": {"information": "西境内案内図", "administrative": "浅草二丁目", "quarter": "浅草", "city": "臺東區", "ISO3166-2-lvl4": "JP-13", "country": "日本", "country_code": "jp"}}
+KOBE = {"category": "highway", "type": "primary", "name": "", "address": {"suburb": "中央区", "city": "神户市", "province": "兵库县/兵庫縣", "ISO3166-2-lvl4": "JP-28", "country": "日本", "country_code": "jp"}}
+NAGOYA = {"category": "highway", "type": "primary", "name": "", "address": {"quarter": "椿町", "suburb": "中村区", "city": "名古屋市", "province": "爱知县", "ISO3166-2-lvl4": "JP-23", "country": "日本", "country_code": "jp"}}
+BUSAN = {"category": "natural", "type": "beach", "name": "海雲台沙灘", "address": {"natural": "海雲台沙灘", "road": "해운대해변로", "suburb": "佑1洞", "borough": "海雲臺區", "city": "釜山廣域市", "country": "韩国 / 南韓", "country_code": "kr"}}
 PARIS = {"category": "highway", "type": "elevator", "name": "", "address": {"road": "Avenue Gustave Eiffel", "quarter": "格罗斯卡尤街区", "suburb": "第七区;第七區", "city_district": "巴黎", "city": "巴黎", "state": "法兰西岛大区;法蘭西島大區", "country": "法国;法國", "country_code": "fr"}}
 
 
@@ -28,7 +32,7 @@ class Address(unittest.TestCase):
     def test_asia_big_to_small(self):
         self.assertEqual(S.alb_place_fmt(TPE101, "台北101")["a"], "臺北市信義區信義路五段")
         self.assertEqual(S.alb_place_fmt(SUNMOON, "向山遊客中心")["a"], "南投縣魚池鄉水社村中山路")
-        self.assertEqual(S.alb_place_fmt(KIYOMIZU, "清水寺")["a"], "京都府京都市東山区清水一丁目")      # 日本不寫路名
+        self.assertEqual(S.alb_place_fmt(KIYOMIZU, "清水寺")["a"], "京都府京都市東山區清水一丁目")      # 日本不寫路名
         self.assertEqual(S.alb_place_fmt(BUND, "外灘")["a"], "上海市浦東新區陸家嘴街道東岸綠道")      # 「陸家嘴」已經在「陸家嘴街道」裡
         self.assertEqual(S.alb_place_fmt(GBG, "景福宮")["a"], "首爾特別市鍾路區淸雲孝子洞昌成洞")     # 韓文的路名不混進來
         p = S.alb_place_fmt(TST)
@@ -38,7 +42,7 @@ class Address(unittest.TestCase):
         """大陸常把「區」放在城市欄、沒有地級市：地址補上另外查到的城市（三坊七巷那張少了「福州市」）"""
         self.assertEqual(S.alb_place_fmt(FUZHOU, "三坊七巷", "福州")["a"], "福建省福州市鼓樓區南街街道南後街")
         self.assertEqual(S.alb_place_fmt(BUND, "外灘", "上海")["a"], "上海市浦東新區陸家嘴街道東岸綠道")   # 已經有就不重複
-        self.assertEqual(S.alb_place_fmt(KIYOMIZU, "清水寺", "京都")["a"], "京都府京都市東山区清水一丁目")
+        self.assertEqual(S.alb_place_fmt(KIYOMIZU, "清水寺", "京都")["a"], "京都府京都市東山區清水一丁目")
         self.assertEqual(S.alb_place_fmt(FUZHOU, "三坊七巷", "台江區")["a"], "福建省鼓樓區南街街道南後街")   # 只查到區：不亂補
 
     def test_southeast_asia(self):
@@ -55,6 +59,23 @@ class Address(unittest.TestCase):
         self.assertEqual(f(ANGKOR, "吳哥窟"), ("吳哥窟", "暹粒省・暹粒市", "暹粒市"))
         self.assertEqual(f(MANILA), ("王城", "馬尼拉大都會・王城", "馬尼拉"))
         self.assertEqual(f(BALI), ("烏布", "巴釐省・吉安雅・烏布", "烏布"))
+
+    def test_japan(self):
+        """日本：簡體、日本新字體都換成台灣用字；東京 23 區的地址資料沒有「東京都」，照都道府縣代碼補上（2026-12-03 實際抓的資料）"""
+        self.assertEqual(S.alb_place_fmt(ASAKUSA, "淺草寺")["a"], "東京都臺東區淺草")
+        self.assertEqual(S.alb_place_fmt(KOBE)["a"], "兵庫縣神戶市中央區")
+        yoko = {"quarter": "港町", "neighbourhood": "港町一丁目", "suburb": "中区", "city": "横滨市", "province": "神奈川縣", "region": "北海道地方", "country_code": "jp"}
+        self.assertEqual(S.alb_place_fmt({"address": yoko})["a"], "神奈川縣橫濱市中區港町一丁目")   # 不寫「港町港町一丁目」、不寫「…地方」
+        p = S.alb_place_fmt(NAGOYA)
+        self.assertEqual((p["n"], p["a"], p["c"]), ("中村區", "愛知縣名古屋市中村區椿町", "名古屋市"))
+
+    def test_korea_city(self):
+        """韓國的「特別市」「廣域市」：城市分組寫「首爾」「釜山」，不是「首爾特別」「釜山廣域」"""
+        self.assertEqual(S.alb_city_name(GBG), "首尔")
+        self.assertEqual(S.alb_city_name(BUSAN), "釜山")
+        self.assertEqual(S.alb_city_name(MYEONG), "首尔")
+        self.assertEqual(S.alb_city_name({"address": {"city": "世宗特別自治市"}}), "世宗")
+        self.assertEqual(S.alb_city_name(KIYOMIZU), "京都")
 
     def test_no_spot(self):
         p = S.alb_place_fmt(TPE101)                   # 沒有景點：標題是區，地址還是完整的
@@ -138,6 +159,42 @@ class Pick(unittest.TestCase):
         els = [SEP, node({"amenity": "place_of_worship", "name": "วัดเล็ก"}, 13.7437, 100.4888),
                node({"tourism": "attraction", "name": "วัดอรุณราชวราราม", "name:zh": "郑王庙"}, 13.7440, 100.4888)]
         self.assertEqual(S.alb_poi_pick(els, 13.7437, 100.4888, "TH"), "鄭王廟")
+
+    def test_shopping_area(self):
+        """商圈、夜市（西門町是商業區、士林夜市是零售區，都有維基數據）：站在裡面就寫它；附近 100 公尺內有地標時寫地標"""
+        ximen = way({"landuse": "commercial", "name": "西門町", "wikidata": "Q63227"}, self.LA, self.LO, 0.003)
+        self.assertEqual(self.pick([ximen, SEP], "TW"), "西門町")
+        self.assertEqual(self.pick([way({"landuse": "retail", "name": "士林夜市", "wikidata": "Q697118"}, self.LA, self.LO, 0.002), SEP], "TW"), "士林夜市")
+        self.assertEqual(self.pick([ximen, SEP, way({"historic": "building", "name": "西門紅樓", "wikidata": "Q7304386"}, self.LA + 0.0004, self.LO)], "TW"), "西門紅樓")
+        self.assertEqual(self.pick([way({"landuse": "commercial", "name": "某商業區"}, self.LA, self.LO, 0.003), SEP], "TW"), "")   # 沒維基數據的一般商業區不算
+        self.assertEqual(self.pick([SEP, node({"place": "quarter", "name": "旺角", "wikidata": "Q1207691"}, self.LA + 0.001, self.LO)], "HK"), "旺角")
+
+    def test_plaque(self):
+        """只是一個點的古蹟（石碑、原址牌子）要很近才算，不然寫旁邊真正的景點"""
+        stone = node({"historic": "monument", "name": "某石碑"}, self.LA + 0.0005, self.LO)
+        church = way({"amenity": "place_of_worship", "tourism": "attraction", "name": "明洞聖堂", "wikidata": "Q492380"}, self.LA + 0.0012, self.LO)
+        self.assertEqual(self.pick([SEP, stone, church], "KR"), "明洞聖堂")
+        stone["lat"] = self.LA + 0.0001                    # 就站在石碑前面：石碑
+        self.assertEqual(self.pick([SEP, stone, church], "KR"), "某石碑")
+
+    def test_minor_place(self):
+        """沒有維基數據的小教會、小廟要近一點才算：西門圓環旁邊 122 公尺的小教會，輸給 99 公尺、有維基數據的「西門」站（2026-12-03 實際資料）"""
+        els = [SEP, node({"amenity": "place_of_worship", "name": "台北真道教會"}, self.LA + 0.0011, self.LO),
+               node({"railway": "station", "name": "西門", "wikidata": "Q698004"}, self.LA + 0.0009, self.LO)]
+        self.assertEqual(self.pick(els, "TW"), "西門")
+
+    def test_no_zh_next(self):
+        """韓國附近最近的東西只有韓文名、維基數據也查不到中文：換下一個有中文的"""
+        keep = S.alb_wikidata_zh
+        S.alb_wikidata_zh = lambda q, cc="": ""
+        try:
+            els = [SEP, node({"historic": "monument", "name": "이재명의사의거터", "wikidata": "Q1"}, 37.5636, 126.985),
+                   node({"tourism": "attraction", "name": "明洞聖堂", "wikidata": "Q2"}, 37.5646, 126.985)]
+            self.assertEqual(S.alb_poi_pick(els, 37.5636, 126.985, "KR"), "明洞聖堂")
+            self.assertEqual(S.alb_poi_pick(els[:2], 37.5636, 126.985, "KR"), "")
+            self.assertEqual(S.alb_poi_pick([SEP, node({"tourism": "attraction", "name": "Tour Eiffel", "wikidata": "Q3"}, 37.5636, 126.985)], 37.5636, 126.985, "FR"), "Tour Eiffel")
+        finally:
+            S.alb_wikidata_zh = keep
 
     def test_zh_name(self):
         els = [way({"historic": "castle", "name": "경복궁", "name:zh": "景福宫", "name:zh-Hant": "景福宮"}, 37.5796, 126.977, 0.003), SEP]

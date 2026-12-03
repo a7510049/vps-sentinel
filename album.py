@@ -3183,13 +3183,16 @@ ALB_HAS_ZH = re.compile(r"[\u4e00-\u9fff]")
 
 ALB_ZH_SAFE = ("TW", "HK", "MO")              # 這三地的地名本來就是繁體：只轉只有簡體才會用到的字（不然「台北」變「臺北」、「里長」變「裏長」）
 _ALB_S2T = None
+_ALB_JP2T = None                              # 日本新字體 → 台灣用字（data/s2t.tsv 第三欄是 j 的那幾行）
+ALB_JP_KEEP = "台岳庄余予芸弁欠缺"              # 日本地名裡這幾個字台灣也這樣寫（「穂高岳」「庄内」），不轉
+ALB_JP_FIX = {"冲": "沖"}                     # 簡體「冲」在中文多半是「衝」，日本地名裡是「沖」（沖繩）
 
 
 def alb_s2t():
     """data/s2t.tsv（OpenCC 的簡轉繁字表，見檔頭）：(單字表, 純簡體單字表, 詞組表, 最長詞組)；讀不到就用上面手寫的小表"""
-    global _ALB_S2T
+    global _ALB_S2T, _ALB_JP2T
     if _ALB_S2T is None:
-        ch, safe, ph = {}, {}, {}
+        ch, safe, ph, jp = {}, {}, {}, {}
         try:
             with open(os.path.join(HERE, "data", "s2t.tsv"), encoding="utf-8") as f:
                 for ln in f:
@@ -3198,26 +3201,32 @@ def alb_s2t():
                     t = ln.rstrip("\n").split("\t")
                     if len(t) < 2 or not t[0]:
                         continue
-                    if len(t[0]) == 1:
+                    if len(t) > 2 and t[2] == "j":
+                        jp[t[0]] = t[1]
+                    elif len(t[0]) == 1:
                         ch[t[0]] = t[1]
                         if len(t) > 2 and t[2] == "s":
                             safe[t[0]] = t[1]
                     else:
                         ph[t[0]] = t[1]
         except OSError:
-            ch, safe, ph = {}, {}, {}
+            ch, safe, ph, jp = {}, {}, {}, {}
         if not ch:
             m = dict(zip(_ALB_S2T_PAIRS[0::2], _ALB_S2T_PAIRS[1::2]))
             ch, safe = m, {k: v for k, v in m.items() if k != "台"}
+        _ALB_JP2T = str.maketrans({**safe, **jp, **{c: c for c in ALB_JP_KEEP}, **ALB_JP_FIX})   # 日本：純簡體字＋日本新字體合成一張
         _ALB_S2T = (str.maketrans(ch), str.maketrans(safe), ph, max(map(len, ph), default=1))
     return _ALB_S2T
 
 
 def alb_zh(s, cc):
-    """地名轉成繁體（台灣用字）：日本不轉；台港澳只轉純簡體字；其他照詞組（「沈阳」→「瀋陽」、「后面」→「後面」）再照單字"""
-    if not s or cc == "JP" or not ALB_HAS_ZH.search(s):
+    """地名轉成繁體（台灣用字）：台港澳只轉純簡體字；日本轉純簡體字（地圖資料常給「横滨市」）和日本新字體（「心斎橋」→「心齋橋」）；
+    其他照詞組（「沈阳」→「瀋陽」、「后面」→「後面」）再照單字"""
+    if not s or not ALB_HAS_ZH.search(s):
         return s
     ch, safe, ph, mx = alb_s2t()
+    if cc == "JP":
+        return s.translate(_ALB_JP2T)
     if cc in ALB_ZH_SAFE:
         return s.translate(safe)
     out, i, n = [], 0, len(s)
@@ -3235,7 +3244,7 @@ def alb_zh(s, cc):
 
 
 def alb_place_zh(res):
-    if not res or res.get("cc") == "JP":
+    if not res:
         return res
     cc = res.get("cc", "")
     n, a, c = alb_zh(res.get("n", ""), cc), alb_zh(res.get("a", ""), cc), alb_zh(res.get("c", ""), cc)
@@ -3254,6 +3263,9 @@ def alb_city_name(*js):
         for k in ALB_CITY_KEYS:
             v = str(ad.get(k) or "")
             if v[-1:] == "市":
+                for suf in ("特別自治市", "特别自治市", "特別市", "特别市", "廣域市", "广域市"):   # 韓國「首爾特別市」「釜山廣域市」
+                    if v.endswith(suf) and len(v) > len(suf):
+                        return v[:-len(suf)]
                 return v[:-1] if len(v) >= 3 else v
     for need in (True, False):                      # 有中文的優先（普吉的城市欄是泰文、鎮那欄是「巴东」）
         for ad in ads:
@@ -3311,13 +3323,15 @@ ALB_ASIA_X = ("TH", "VN", "SG", "MY", "ID", "PH", "KH", "LA", "MM", "BN", "TL", 
 ALB_ZH_ONLY = ALB_ASIA + ALB_ASIA_X           # 這些地方每一層只用有中文的（泰文、越南文、高棉文、英文不混進來）
 ALB_ADDR_KEYS = ("state", "province", "county", "city", "region", "town", "municipality", "borough", "city_district", "suburb", "quarter", "neighbourhood", "road")
 ALB_ADDR_KEYS_X = ("state", "region", "province", "county", "city", "town", "municipality", "borough", "city_district", "suburb", "quarter", "road")   # 「馬尼拉大都會」在「馬尼拉」前面
-ALB_ADDR_SKIP = {"TW": ("neighbourhood",), "JP": ("road",)}   # 台灣地址不寫「里」；日本地址不寫路名
+ALB_ADDR_SKIP = {"TW": ("neighbourhood",), "JP": ("road", "region")}   # 台灣地址不寫「里」；日本地址不寫路名、不寫「北海道地方」這種大區
+ALB_JP_PREF = ("北海道 青森縣 岩手縣 宮城縣 秋田縣 山形縣 福島縣 茨城縣 栃木縣 群馬縣 埼玉縣 千葉縣 東京都 神奈川縣 新潟縣 富山縣 石川縣 福井縣 山梨縣 長野縣 岐阜縣 靜岡縣 愛知縣 "
+               "三重縣 滋賀縣 京都府 大阪府 兵庫縣 奈良縣 和歌山縣 鳥取縣 島根縣 岡山縣 廣島縣 山口縣 德島縣 香川縣 愛媛縣 高知縣 福岡縣 佐賀縣 長崎縣 熊本縣 大分縣 宮崎縣 鹿兒島縣 沖繩縣").split()
 ALB_CJK = re.compile(r"[぀-ヿ一-鿿]")
 
 
 def alb_adv(v, cc):
     """地址的一欄：好幾個寫法的（「第七区;第七區」「韩国 / 南韓」）只留一個，轉成繁體"""
-    for s in re.split(r";| / ", str(v or "")):
+    for s in re.split(r";|\s*/\s*", str(v or "")):                 # 「兵库县/兵庫縣」
         s = alb_zh(s.strip(), cc)
         if s:
             return s
@@ -3330,8 +3344,14 @@ def alb_addr_asia(ad, cc, city=""):
     for k in (ALB_ADDR_KEYS if cc in ALB_ASIA else ALB_ADDR_KEYS_X):
         v = "" if k in skip else alb_adv(ad.get(k), cc)
         if v and ALB_CJK.search(v) and not any(v in x for x in out):   # 韓文路名不混進來；「陸家嘴」已經在「陸家嘴街道」裡就不重複
+            if out and v.startswith(out[-1]) and k not in ("state", "province"):   # 「港町」後面接「港町一丁目」：只留長的
+                out[-1] = v
+                continue
             out.append(v)
             top += k in ("state", "province")
+    m = re.fullmatch(r"JP-(\d\d)", str(ad.get("ISO3166-2-lvl4") or ""))
+    if cc == "JP" and not top and m and 1 <= int(m.group(1)) <= 47:   # 東京 23 區的地址資料沒有「東京都」那一層
+        out.insert(0, ALB_JP_PREF[int(m.group(1)) - 1])
     if cc == "CN" and city and ALB_CJK.search(city) and city[-1:] not in "区區县縣旗" and city not in "".join(out):
         out.insert(top, city if city.endswith(("市", "自治州", "地區", "盟")) else city + "市")   # 城市名去掉了「市」（「福州」）：補回來
     return ("" if cc in ALB_ASIA else "・").join(out)
@@ -3446,6 +3466,8 @@ _ALB_LM = (                                   # 景點種類 → (站在裡面�
     ("building", r".+", 1, 2.0, 1),           # 有維基數據的大樓（台北101）
     ("amenity", r"university|theatre|arts_centre|concert_hall|exhibition_centre|planetarium|marketplace", 2, 2.0, 0),
     ("shop", r"mall|department_store", 2, 2.5, 0),
+    ("landuse", r"commercial|retail", 2, 2.0, 1),   # 有維基數據的商圈、夜市（西門町、士林夜市）
+    ("place", r"quarter|neighbourhood", 2, 2.5, 1),   # 有維基數據的街區（旺角）
     ("place", r"square", 2, 2.0, 0),
 )
 
@@ -3470,7 +3492,7 @@ def alb_poi_pick(els, lat, lon, cc=""):
     站在地標裡面最優先（同時在「清水寺」和寺裡的「本堂」裡面時挑大的）；再來是附近的景點（車站、公園要更近才贏過景點）；最後才是國家公園這種大範圍"""
     c = math.cos(math.radians(lat))
     cut = next((i for i, el in enumerate(els or ()) if el.get("type") == "sep"), -1)
-    inside, near = [], None
+    inside, near = [], []
     for i, el in enumerate(els or ()):
         tg = el.get("tags") or {}
         kd = alb_poi_kind(tg)
@@ -3496,19 +3518,29 @@ def alb_poi_pick(els, lat, lon, cc=""):
         d = math.hypot(pla - lat, (plo - lon) * c) * 111195
         if el.get("type") != "node":
             d = min(d, 280)                         # 大的範圍（湖、車站、公園）中心可能很遠，但邊緣就在附近
-        if d * w <= 300 and (near is None or d * w < near[0]):
-            near = (d * w, nm, tg.get("wikidata"))
+        elif tg.get("historic") and not tg.get("tourism"):
+            w *= 3                                  # 只是一個點的古蹟多半是石碑、「原址」牌子：要很近才算（明洞的「이재명의사의거터」）
+        if not tg.get("wikidata"):
+            w *= 1.5                                # 沒有維基數據的多半是小地方（巷子裡的小教會、小廟）：要近一點才算
+        if d * w <= 300:
+            near.append((d * w, nm, tg.get("wikidata")))
+    near.sort(key=lambda x: x[0])
 
-    def top(rank, big):
-        xs = [x for x in inside if x[0] == rank]
-        return max(xs, key=lambda x: x[1] if big else -x[1])[2:] if xs else None
-    best = top(1, True) or ((not near or near[0] >= 100) and top(2, False)) or (near and near[1:]) or top(3, False)
-    if not best:
-        return ""
-    nm, qid = best
-    if not ALB_HAS_ZH.search(nm) and qid:
-        nm = alb_wikidata_zh(qid, cc) or nm
-    return nm
+    def rk(rank, big):
+        return [x[2:] for x in sorted((x for x in inside if x[0] == rank), key=lambda x: -x[1] if big else x[1])]
+    seq = rk(1, True) + [x[1:] for x in near if x[0] < 100] + rk(2, False) + [x[1:] for x in near if x[0] >= 100] + rk(3, False)
+    asked = 0
+    for nm, qid in seq:                             # 照順序挑第一個有中文名的；沒中文的問維基數據（最多三次），亞洲問不到就換下一個
+        if ALB_CJK.search(nm):
+            return nm
+        if qid and asked < 3:
+            asked += 1
+            z = alb_wikidata_zh(qid, cc)
+            if z:
+                return z
+        if cc not in ALB_ZH_ONLY:
+            return nm
+    return ""
 
 
 def alb_poi_q(lat, lon):
@@ -3519,8 +3551,10 @@ def alb_poi_q(lat, lon):
              'leisure~"^(park|garden|nature_reserve|stadium|water_park|marina)$"',
              'amenity~"^(place_of_worship|ferry_terminal|university|theatre|arts_centre|concert_hall|exhibition_centre|planetarium|marketplace)$"',
              'railway~"^(station|halt)$"', 'aeroway~"^(aerodrome|terminal)$"', 'shop~"^(mall|department_store)$"',
-             'man_made~"^(lighthouse|tower|bridge|observatory|pier)$"', "place=square", "building][wikidata")
+             'man_made~"^(lighthouse|tower|bridge|observatory|pier)$"', "place=square", "building][wikidata",
+             'landuse~"^(commercial|retail)$"][wikidata')
     ins = kinds + ('boundary~"^(national_park|protected_area)$"',)
+    kinds += ('place~"^(quarter|neighbourhood)$"][wikidata',)
     return (f"[out:json][timeout:15];is_in({p})->.a;(way(pivot.a);rel(pivot.a);)->.i;"
             f"({''.join(f'nwr.i[{f}][name];' for f in ins)});out tags bb 40;make sep;out;"
             f"nwr(around:300,{p})[name]->.n;({''.join(f'nwr.n[{f}];' for f in kinds)})->.r;node.r;out 200;(way.r;rel.r;);out tags bb 200;")
