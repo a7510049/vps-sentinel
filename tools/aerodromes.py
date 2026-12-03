@@ -1,10 +1,10 @@
 """產生 data/aerodromes.tsv：機場的範圍和中文名（相簿照片在機場範圍裡就寫機場名，不用連網查）
 
 目前只收亞洲（ASIA 那些國家，含中東、中亞）；其他地方的機場要用，自己把國家加進 ASIA 再跑一次（全世界要好幾個小時）。
-來源是 OpenStreetMap（© OpenStreetMap 貢獻者，ODbL 授權），用 Overpass 查 aeroway=aerodrome、有 iata 代碼的機場範圍；
+來源是 OpenStreetMap（© OpenStreetMap 貢獻者，ODbL 授權），用 Overpass 查 aeroway=aerodrome、有 iata 代碼的機場範圍（一國一國查）；
 沒有中文名的再問維基數據（CC0）。收哪些機場：OurAirports（公有領域）標「有定期航班」的（國內線、國際線都有，私人跑道、軍用的不收），
 加上 data/airports.tsv 裡的，都只留 ASIA 的國家。
-每抓好一批先存在 AERO_CACHE 指的資料夾（有設才存），伺服器斷掉重跑會接著抓。
+一次查一個國家；每抓好一國先存在 AERO_CACHE 指的資料夾（有設才存），伺服器斷掉重跑會接著抓。
 每行：機場代碼、國家、中文名（查不到空著）、範圍（經度,緯度 … 一圈一段，好幾圈用 | 隔開）。範圍先簡化（60 公尺內的彎拿掉）。
 只在開發時跑（GitHub Actions 的 aerodromes，或連得到 Overpass 的電腦）；主機上查照片完全不連這些網站。只用 Python 內建模組。
 """
@@ -146,30 +146,23 @@ def main():
     want = codes()
     best = {}                                     # 代碼 → (面積, 中文名, wikidata, 範圍)
     cache = os.environ.get("AERO_CACHE")
-    els_all, done = [], set()
-    for fn in sorted(os.listdir(cache)) if cache and os.path.isdir(cache) else []:
-        with open(os.path.join(cache, fn), encoding="utf-8") as f:
-            j = json.load(f)
-        if isinstance(j, dict):                   # 新格式：記著這批查了哪些代碼
-            done |= set(j["codes"])
-            els_all += j["els"]
-        else:                                     # 舊格式：檔名是照字母排的頭尾代碼
-            a, b = fn[:-5].split("-")
-            done |= {c for c in want if a <= c <= b}
-            els_all += j
-    ks = sorted(c for c in want if c not in done)
-    print(f"要收 {len(want)} 個機場，存好的 {len(done)} 個，這次抓 {len(ks)} 個", flush=True)
-    for i in range(0, len(ks), 20):             # 一次 20 個：一次查太多，公開的 Overpass 會超時
-        part = ks[i:i + 20]
-        q = f'[out:json][timeout:180];nwr[aeroway=aerodrome][iata~"^({"|".join(part)})$"];out tags geom;'
-        els = fetch(q)
+    els_all = []
+    ccs = sorted(set(want.values()))
+    print(f"要收 {len(want)} 個機場，{len(ccs)} 個國家", flush=True)
+    for n, cc in enumerate(ccs, 1):               # 一次查一個國家（照代碼查要掃全世界，很慢又常超時）
+        fn = cache and os.path.join(cache, f"cc-{cc}.json")
+        if fn and os.path.exists(fn):
+            with open(fn, encoding="utf-8") as f:
+                els = json.load(f)
+        else:                                     # out geom：關係（大機場）要連成員的形狀一起拿，out tags geom 會漏掉
+            els = fetch(f'[out:json][timeout:180];area["ISO3166-1"="{cc}"]->.a;nwr[aeroway=aerodrome][iata](area.a);out geom;')
+            if fn:
+                os.makedirs(cache, exist_ok=True)
+                with open(fn, "w", encoding="utf-8") as f:
+                    json.dump(els, f)
+            time.sleep(2)
         els_all += els
-        if cache:
-            os.makedirs(cache, exist_ok=True)
-            with open(os.path.join(cache, f"p{part[0]}-{part[-1]}.json"), "w", encoding="utf-8") as f:
-                json.dump({"codes": part, "els": els}, f)
-        time.sleep(2)
-        print(f"{i + len(part)}/{len(ks)}", flush=True)
+        print(f"{n}/{len(ccs)} {cc}：{len(els)} 筆", flush=True)
     for el in els_all:
         tg = el.get("tags") or {}
         code = str(tg.get("iata") or "").strip().upper()
