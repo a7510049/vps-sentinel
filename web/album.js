@@ -741,6 +741,7 @@ function zoomWall(z, fx, fy, pre){                            // 換大小：每
   return true;
 }
 /* 這天一句話：早上在哪、下午到哪（搭飛機寫「飛到」）、走了幾公里（照拍照的時間和地點自動寫；飛機、長途車那段不算） */
+const FLY_ONLY = new Set(["TW", "JP", "PH", "LK", "MV", "NZ", "AU", "IS"]);    // 出國只能搭飛機的島（坐船的少，不算）
 const sumWrap = s => s.split("，").map(t => `<em>${esc(t)}</em>`).join("，");   // 一句話要換行時只斷在逗號，不會把「4.2 公里」拆開
 function daySum(k, list){
   const src = list ? list.map(i => PH[i]) : PH;
@@ -751,9 +752,11 @@ function daySum(k, list){
   ps.forEach(p => { const s = slot(p); if (s >= 0) by[s][p.p.n] = (by[s][p.p.n] || 0) + 1; });
   const g = ps.filter(p => p.g).sort((a, b) => a.x.dt < b.x.dt ? -1 : a.x.dt > b.x.dt ? 1 : 0), fly = new Set();
   let m = 0;
-  for (let i = 1; i < g.length; i++) {                         // 兩張之間超過 100 公里是搭車、搭飛機，不算進走了幾公里；600 公里以上算飛過去
-    const d = gdist(g[i - 1].g, g[i].g);
-    if (d < 1e5) m += d; else if (d >= 6e5) fly.add(slot(g[i]));
+  const air = (...q) => q.some(p => p && p.p && p.p.ap), isl = p => FLY_ONLY.has(p.p.cc);
+  for (let i = 1; i < g.length; i++) {                         // 兩張之間超過 100 公里是搭車、搭飛機，不算進走了幾公里
+    const d = gdist(g[i - 1].g, g[i].g), a = g[i - 1], b = g[i];
+    if (d < 1e5) m += d;                                       // 寫「飛到」要有證據：前後拍到機場，或從台灣這種島出國（高鐵、新幹線跑再遠也只寫「到」）
+    else if (air(g[i - 2], a, b, g[i + 1]) || (a.p.cc !== b.p.cc && (isl(a) || isl(b)))) fly.add(slot(b));
   }
   const parts = [];
   let last = "", ls = -1;

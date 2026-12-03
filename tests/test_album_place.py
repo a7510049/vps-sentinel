@@ -383,6 +383,7 @@ class Airport(unittest.TestCase):
             p = S.alb_place(25.0777, 121.2328, wait=True)
             self.assertEqual((p["n"], p["a"]), ("台灣桃園國際機場", "桃園市大園區埔心里航站南路"))
             self.assertNotIn("tmp", p)
+            self.assertEqual(p.get("ap"), 1)                                              # 網頁要知道這張在機場裡（一天那句話寫「飛到」）
             S.ALB_PL["d"], S.ALB_WXF = {}, {}
             S.alb_geo_ask = lambda la, lo, z: None                                        # 地名伺服器也沒回應
             self.assertEqual(S.alb_place(25.0777, 121.2328, wait=True)["n"], "台灣桃園國際機場")

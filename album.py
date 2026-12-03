@@ -3717,7 +3717,7 @@ def alb_place(lat, lon, wait=False):
                 res["c"] = cn
             pn = ap[0] if ap else alb_poi_near(lat, lon, res["cc"])        # 每個點都問：站在哪個景點裡面、300 公尺內有什麼景點（Nominatim 只給最近的一個小東西）
             poi_fail = pn is None
-            res = {**alb_place_fmt(j, pn or "", cn or ""), "c": res["c"]}   # 地址補上查到的城市
+            res = {**alb_place_fmt(j, pn or "", cn or ""), "c": res["c"], **({"ap": 1} if ap else {})}   # 地址補上查到的城市；ap：在機場裡（網頁寫「飛到」）
             if not pn and res["n"] and not ALB_HAS_ZH.search(res["n"]):   # 地點名稱本身沒中文：補查 Wikidata 景點／城鎮繁中名
                 wn = alb_wikidata_zh((j.get("extratags") or {}).get("wikidata"), res["cc"])
                 if not wn:
@@ -3727,7 +3727,7 @@ def alb_place(lat, lon, wait=False):
         if not res:
             res = alb_near_city(lat, lon, 30)          # 地名伺服器沒回應：30 公里內的機場城市才用，太遠不亂寫
             if ap:                                      # 在機場裡：標題寫機場（地址等下次再問）
-                res = {**(res or {"c": ap[0]}), "n": ap[0], "a": "", "cc": ap[1]}
+                res = {**(res or {"c": ap[0]}), "n": ap[0], "a": "", "cc": ap[1], "ap": 1}
             if not res:
                 with ALB_CACHE_LOCK:
                     _alb_cap_dict(ALB_WXF, 5000, 1000)
@@ -4054,7 +4054,7 @@ def alb_manifest(a, th=""):
             it["g"] = m["g"]
             pl = alb_place(m["g"][0], m["g"][1])
             if pl:
-                it["p"] = {"n": pl["n"], "a": pl.get("a", ""), "c": pl.get("c") or pl["n"], "cc": alb_cc_fix(pl)}
+                it["p"] = {"n": pl["n"], "a": pl.get("a", ""), "c": pl.get("c") or pl["n"], "cc": alb_cc_fix(pl), **({"ap": 1} if pl.get("ap") else {})}
                 if (pl.get("v", 0) < ALB_PLV and not pl.get("tmp")) or (pl.get("tmp") and time.time() - pl.get("tmp_t", 0) >= 3600):
                     old_pl = True
                 c = pl.get("c") or pl["n"]
