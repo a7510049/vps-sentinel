@@ -1739,6 +1739,9 @@ def include(name):
 SRC_FILES = ["sentinel.py", "pair.py", "download.py", "backup.py", "guard.py", "fly.py", "notes.py", "adblock.py", "photo.py", "album.py", "design-system/motion.tokens.css", "design-system/motion.presets.css", "web/index.html", "web/style.css", "web/fly.css", "web/app.js", "web/nav.js", "web/pin.js", "web/icons.js", "web/motion.js", "web/motion.css", "web/fly.js", "web/font.woff2", "web/seed-rg.woff2", "web/seed-bd.woff2", "web/album.html", "web/album.css", "web/album.js", "web/album-sw.js", "data/airports.tsv", "data/coast.tsv", "data/terrain.bin", "data/actypes.tsv", "data/apmap.tsv", "data/s2t.tsv"]   # 程式本體（含機場起降）＋網頁三個檔＋機場資料、海岸線、地形、機型分類
 
 
+SH_FILES = ("install.sh", "cloud.sh")              # 安裝腳本：不在指紋裡（不會複製到主機的程式資料夾），只改它們也要算有新版，不然雲端硬碟的「更新」一直跑舊的 cloud.sh
+
+
 def build_of(blobs):
     """把所有檔案內容合起來算一個指紋，用來判斷是不是最新版"""
     h = hashlib.sha1(usedforsecurity=False)
@@ -1936,8 +1939,9 @@ def self_check(force=False):
             else:
                 blobs = [git_raw(d, "show", f"@{{u}}:{p}") for p in SRC_FILES]   # 原本的位元組（地形是二進位檔，當文字讀會變，就一直以為有新版）
                 new_build = build_of(blobs) if blobs[0] else ""
+                sh_new = any(git_raw(d, "show", f"HEAD:{p}") != git_raw(d, "show", f"@{{u}}:{p}") for p in SH_FILES)
                 _, logs, _ = git(d, "log", "--format=%s", "-n", "8", "HEAD..@{u}")
-                SELF.update(has=bool(new_build) and new_build != BUILD, err="",
+                SELF.update(has=(bool(new_build) and new_build != BUILD) or sh_new, err="",
                             changes=[x.strip() for x in logs.splitlines() if x.strip()])
         return {**base, "supported": True, "has": SELF["has"], "changes": SELF["changes"], "err": SELF["err"],
                 "checked": SELF["checked"]}

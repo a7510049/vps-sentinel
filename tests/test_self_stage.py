@@ -86,6 +86,30 @@ class UpdateSourceTest(unittest.TestCase):
                 cfg.symlink_to(script)
                 self.assertFalse(S.trusted_checkout(str(d)))
 
+    def test_script_only_change_is_update(self):
+        """GitHub 上只改了 cloud.sh、install.sh（程式本體沒變）也要算有新版：不然主機上的 cloud.sh 一直是舊的"""
+        import subprocess
+        g = lambda d, *a: subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)
+        with tempfile.TemporaryDirectory() as t:
+            up, d = Path(t) / "up", Path(t) / "d"
+            up.mkdir()
+            g(up, "init", "-q", "-b", "main")
+            for n in ("sentinel.py", "cloud.sh", "install.sh"):
+                (up / n).write_text(n)
+            g(up, "add", ".")
+            g(up, "commit", "-qm", "1")
+            subprocess.run(["git", "clone", "-q", str(up), str(d)], check=True)
+            with patch.object(S, "src_dir", return_value=str(d)), patch.object(S, "build_of", return_value=S.BUILD), \
+                    patch.object(S.shutil, "which", return_value="/usr/bin/x"), patch.object(S, "self_running", return_value=False):
+                self.assertFalse(S.self_check(force=True)["has"])                     # 都一樣：沒有新版
+                (up / "cloud.sh").write_text("cloud.sh 2")
+                g(up, "commit", "-qam", "只改 cloud.sh")
+                r = S.self_check(force=True)
+                self.assertTrue(r["has"])
+                self.assertEqual(r["changes"], ["只改 cloud.sh"])
+                g(d, "reset", "-q", "--hard", "@{u}")                                  # 更新完（跟網頁更新一樣 reset 到最新）
+                self.assertFalse(S.self_check(force=True)["has"])
+
     def test_unsafe_configured_checkout_cannot_trigger_privileged_operations(self):
         with patch.dict(S.C, {"SRC_DIR": "/untrusted/checkout"}), \
                 patch.object(S, "trusted_checkout", return_value=False), \
