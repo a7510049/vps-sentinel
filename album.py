@@ -3549,6 +3549,8 @@ def alb_place_zh(res):
     n, a, c = alb_zh(res.get("n", ""), cc), alb_zh(res.get("a", ""), cc), alb_zh(res.get("c", ""), cc)
     if c and n == c + "市" and cc in ALB_ASIA_X:      # 標題跟城市分組同一個寫法（「胡志明市」→「胡志明」，2026-12-03 使用者回報兩種寫法混著出現）
         n = c
+    if n and a != n and a.endswith(n) and a[:-len(n)].rstrip("・"):   # 地址最後一段就是標題：拿掉（「差甲瓦區」下面不再寫「曼谷・差甲瓦區」）
+        a = a[:-len(n)].rstrip("・")
     if n == res.get("n") and a == res.get("a") and c == res.get("c"):
         return res
     return {**res, "n": n, "a": a, "c": c}

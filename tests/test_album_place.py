@@ -321,7 +321,7 @@ class Place(unittest.TestCase):
         S.alb_geo_ask = lambda la, lo, z: MANILA
         S.alb_poi_near = lambda la, lo, cc="": "王城"
         p = S.alb_place(14.5896, 120.9747, wait=True)
-        self.assertEqual((p["n"], p["a"], p["c"]), ("王城", "馬尼拉大都會・王城", "馬尼拉"))
+        self.assertEqual((p["n"], p["a"], p["c"]), ("王城", "馬尼拉大都會", "馬尼拉"))   # 地址最後一段的「王城」就是標題，不再寫兩次
 
     def test_far_airport(self):
         """地名伺服器沒回應時：最近的機場城市要在 30 公里內才用，太遠不亂寫"""
@@ -409,6 +409,13 @@ class CityName(unittest.TestCase):
         self.assertEqual(S.alb_place_zh({"n": "胡志明市", "a": "越南", "c": "胡志明", "cc": "VN"})["n"], "胡志明")
         self.assertEqual(S.alb_place_zh({"n": "濱城市場", "a": "", "c": "胡志明", "cc": "VN"})["n"], "濱城市場")
         self.assertEqual(S.alb_place_zh({"n": "台北市", "a": "", "c": "台北", "cc": "TW"})["n"], "台北市")   # 台灣照舊
+
+    def test_no_repeat(self):
+        """地址最後一段就是標題時拿掉（2026-12-03 使用者回報「差甲瓦區」下面又寫「曼谷・差甲瓦區」）"""
+        self.assertEqual(S.alb_place_zh({"n": "差甲瓦區", "a": "曼谷・差甲瓦區", "c": "曼谷", "cc": "TH"})["a"], "曼谷")
+        self.assertEqual(S.alb_place_zh({"n": "信義區", "a": "台北市信義區", "c": "台北市", "cc": "TW"})["a"], "台北市")
+        self.assertEqual(S.alb_place_zh({"n": "台北101", "a": "台北市信義區", "c": "台北市", "cc": "TW"})["a"], "台北市信義區")
+        self.assertEqual(S.alb_place_zh({"n": "東京", "a": "東京", "c": "東京", "cc": "JP"})["a"], "東京")   # 只剩標題：不拿成空的
 
 
 class MapCities(unittest.TestCase):
