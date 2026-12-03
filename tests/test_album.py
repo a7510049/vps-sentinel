@@ -803,6 +803,31 @@ class AlbumThumbs(Server):
         else:
             self.fail("點開後沒有轉")
 
+    def test_video_no_raw(self):
+        """不給下載原圖的相簿：影片不給原檔（懂技術的人抓得到正在播的影片），照舊主機轉成 1080p"""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "原檔", "dl": 1}), headers={"X-Token": TOKEN})
+        d = json.loads(c.getresponse().read())
+        a = next(x for x in d["list"] if x["dir"] == "原檔" and x["id"] == d["id"])
+        deadline, m = time.time() + 90, {}
+        while time.time() < deadline:
+            c.request("GET", f"/a/{a['code']}/m")
+            m = json.loads(c.getresponse().read())
+            if "prep" not in m and "vprep" not in m:
+                break
+            time.sleep(0.5)
+        else:
+            self.fail(f"沒有處理完：{m}")
+        v = next(p for p in m["photos"] if p.get("vd"))
+        lv = next(p for p in m["photos"] if not p.get("vd"))
+        self.assertEqual((v.get("rr"), v["vr"], lv.get("lr"), lv.get("lv")), (None, 1, None, 1))   # 轉好了、沒有原檔
+        c.request("GET", f"/a/{a['code']}/i/{v['i']}/r", headers={"Sec-Fetch-Dest": "video", "Sec-Fetch-Site": "same-origin"})
+        r = c.getresponse()
+        r.read()
+        self.assertEqual(r.status, 404)
+        c.request("POST", "/api/album", body=json.dumps({"action": "del", "id": a["id"]}), headers={"X-Token": TOKEN})
+        c.getresponse().read()
+
 
 class AlbumRcodec(unittest.TestCase):
     """哪些影片手機能直接播（ffmpeg -i 印出來的那行）"""

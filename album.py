@@ -2845,10 +2845,15 @@ def alb_rcodec(info):
     return "hevc10" if v[2] == "yuv420p10le" else "hevc"
 
 
+def alb_raw_ok(a):
+    """影片能不能直接給原檔：要開放下載原圖（正在播的影片懂技術的人抓得到），也沒有要印在畫面上的浮水印"""
+    return alb_dl(a) == 2 and not alb_wm_bake(a)
+
+
 def alb_rmake(a, pid, m, kind):
     """r＝影片、n＝原況照片會動的那段：原檔直接給手機播（只拿掉定位、不重新轉，幾秒就好）
-    回 True 好了、False 做不了（編碼手機播不了、壞檔）、None 這本不適用（浮水印要印在畫面上，只能重新轉）"""
-    if alb_wm_bake(a):
+    回 True 好了、False 做不了（編碼手機播不了、壞檔）、None 這本不適用（沒開放下載原圖、或浮水印要印在畫面上，只能重新轉）"""
+    if not alb_raw_ok(a):
         return None
     p = alb_path(a["dir"])
     if not p:
@@ -3071,6 +3076,7 @@ def alb_worker():
                         if aid not in alb_all():
                             break
                         alb_wx(g[0], g[1], day, wait=True)
+                raw = alb_raw_ok(a)
                 for pid in idx.get("order", []):        # 照片都好了再弄影片：手機能直接播的給原檔（不重新轉），播不了的才轉
                     if aid not in alb_all():
                         break
@@ -3083,7 +3089,7 @@ def alb_worker():
                         alb_mark_bad(a, pid, "rbad", ALB_RV)
                     with ALB_LOCK:
                         want = (aid, pid, kind) in ALB["vwant"]
-                    if (want or not alb_vinfo(ck, rk)) and m.get("vbad", 0) < ALB_VV and not alb_vinfo(ck, kind) and not alb_vmake(a, pid, m, kind):
+                    if (want or not (raw and alb_vinfo(ck, rk))) and m.get("vbad", 0) < ALB_VV and not alb_vinfo(ck, kind) and not alb_vmake(a, pid, m, kind):
                         if aid in alb_all():
                             alb_mark_bad(a, pid, "vbad", ALB_VV)
                     with ALB_LOCK:
@@ -4048,6 +4054,7 @@ def alb_manifest(a, th=""):
     ph = idx.get("ph") or {}
     out, places, hid, upd = [], {}, alb_hid(a), a.get("upd") or {}
     vdone = vtot = 0                                   # 影片、原況照片會動的那段：轉好幾個／總共幾個（照片好了還在轉，進度條要算進去）
+    raw = alb_raw_ok(a)
     old_pl = False
     root = alb_root() or ""
     wm_bake = alb_wm_bake(a)
@@ -4069,14 +4076,14 @@ def alb_manifest(a, th=""):
             it["rw"] = m.get("rwx") or os.path.splitext(m["n"])[1][1:].upper()
         if m.get("vid"):                               # 影片：長度、轉好了沒
             it["vd"] = m["dur"]
-            rr = alb_vinfo(ck, "r")                    # 原檔（不重新轉）好了：rr＝編碼，手機自己看能不能播；vr 是重新轉的那份
+            rr = raw and alb_vinfo(ck, "r")            # 原檔（不重新轉）好了：rr＝編碼，手機自己看能不能播；vr 是重新轉的那份
             if rr:
                 it["rr"] = rr.get("c", "h264")
             it["vr"] = 0 if m.get("vbad", 0) >= ALB_VV else 1 if alb_vinfo(ck, "v") else -1
             vtot += 1
             vdone += bool(rr) or it["vr"] != -1
         elif m.get("lv"):
-            lr = alb_vinfo(ck, "n")
+            lr = raw and alb_vinfo(ck, "n")
             if lr:
                 it["lr"] = lr.get("c", "h264")
             if lr or m.get("vbad", 0) < ALB_VV:
@@ -4548,6 +4555,8 @@ def alb_http(h, method):
         if kind == "o" and not dlm:                    # 不給下載的相簿一律擋掉 /o（防止命中下方壓縮圖／RAW 分支）
             return h.send(403, '{"error":"不能下載"}') or True
         vk = (kind if kind in ("v", "r") else "") if meta.get("vid") else (kind if kind in ("m", "n") else "") if meta.get("lv") else ""
+        if vk in ("r", "n") and not alb_raw_ok(a):     # 沒開放下載原圖：不給原檔
+            return h.send(404, '{"error":"找不到"}') or True
         if kind == "o" and meta.get("vid") and (dlm == 1 or not a["loc"] or alb_up_who(meta["n"])):   # 影片給拿掉定位的那份：只給壓縮圖的給轉過的，可以下載原檔的給原檔
             vk = "r" if dlm == 2 and alb_vinfo(alb_ckey(a, pid, meta), "r") else "v"
         if vk or kind in ("v", "m", "r", "n"):
