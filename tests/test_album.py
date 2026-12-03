@@ -750,5 +750,125 @@ class AlbumThumbs(Server):
         self.assertEqual(r.status, 206)
 
 
+SLOW_FF = tempfile.mkdtemp(prefix="vs-slowff-")
+os.chmod(SLOW_FF, 0o755)                                                               # 轉檔用一般帳號跑，要看得到
+with open(os.path.join(SLOW_FF, "ff"), "w", encoding="utf-8") as _f:
+    _f.write('#!/bin/sh\ncase "$*" in *" -i "*) sleep 0.5;; esac\nexec ffmpeg "$@"\n')     # 模擬小 VPS：每次叫 ffmpeg 都要等一下
+os.chmod(os.path.join(SLOW_FF, "ff"), 0o755)
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "沒有 ffmpeg")
+class AlbumAddFast(Server):
+    """建立相簿：影片的資訊幾支一起讀，不要一支一支等（小 VPS 上叫一次 ffmpeg 就要等一下，十幾支影片要等很久）"""
+    ENV = {"SENTINEL_ALB_E": "0", "SENTINEL_ALB_DIR": ROOT_DIR + "-v", "SENTINEL_ALB_FF": os.path.join(SLOW_FF, "ff"), "SENTINEL_ALB_GEO": "http://127.0.0.1:9/none",
+           "SENTINEL_ALB_WX": "http://127.0.0.1:9/none", "SENTINEL_ALB_WX2": "http://127.0.0.1:9/none"}
+
+    @classmethod
+    def setUpClass(cls):
+        import subprocess
+        d = os.path.join(ROOT_DIR + "-v", "影片多")
+        os.makedirs(d, exist_ok=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=10:d=1", "-c:v", "libx264", os.path.join(d, "VID_0.mov")], check=True)
+        for i in range(1, 12):
+            shutil.copy(os.path.join(d, "VID_0.mov"), os.path.join(d, f"VID_{i}.mov"))
+        super().setUpClass()
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(ROOT_DIR + "-v", ignore_errors=True)
+        shutil.rmtree(SLOW_FF, ignore_errors=True)
+
+    def test_add_fast(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        t = time.time()
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "影片多"}), headers={"X-Token": TOKEN})
+        d = json.loads(c.getresponse().read())
+        took = time.time() - t
+        self.assertTrue(d["ok"], d)
+        self.assertLess(took, 3, f"12 支影片一支一支讀要 6 秒以上，這次 {took:.1f} 秒")
+        code = next(x for x in d["list"] if x["dir"] == "影片多")["code"]
+        c.request("GET", f"/a/{code}/m")
+        ps = json.loads(c.getresponse().read())["photos"]
+        self.assertEqual(len(ps), 12)
+        self.assertTrue(all(p.get("vd") for p in ps), ps[:2])                          # 每支都讀到長度
+
+
+class AlbumJobs(unittest.TestCase):
+    """一次做幾張照片跟著機器走：小 VPS 省著用，個人電腦火力全開（每張留 1 GB 記憶體）"""
+    def test_jobs(self):
+        import ast
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "album.py"), encoding="utf-8") as f:
+            fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "alb_jobs")
+        g = {}
+        exec(compile(ast.Module([fn], []), "album.py", "exec"), g)     # noqa: S102
+        gb = 1 << 30
+        for cpu, ram, want in [(1, 1 * gb, 1), (2, 8 * gb, 1), (4, 1 * gb, 1), (4, 2 * gb, 2), (4, 24 * gb, 3), (8, 3 * gb, 3), (16, 32 * gb, 15), (64, 256 * gb, 16)]:
+            self.assertEqual(g["alb_jobs"](cpu, ram), want, (cpu, ram // gb))
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "沒有 ffmpeg")
+class AlbumBusy(Server):
+    """一次放幾百張、朋友馬上打開：還沒做好的小圖不能每張都佔著連線排隊（以前排到超過連線上限，整個網頁打不開）"""
+    ENV = {"SENTINEL_ALB_E": "0", "SENTINEL_ALB_DIR": ROOT_DIR + "-b", "SENTINEL_ALB_WAIT": "1,0.3", "SENTINEL_ALB_JOBS": "3", "SENTINEL_ALB_GEO": "http://127.0.0.1:9/none",
+           "SENTINEL_ALB_WX": "http://127.0.0.1:9/none", "SENTINEL_ALB_WX2": "http://127.0.0.1:9/none"}
+
+    @classmethod
+    def setUpClass(cls):
+        import subprocess
+        d = os.path.join(ROOT_DIR + "-b", "多")
+        os.makedirs(d, exist_ok=True)
+        for i in range(16):
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=s=4000x3000:r=1:d=1,hue=h={i * 20}", "-frames:v", "1", "-y",
+                            os.path.join(d, f"IMG_{i}.jpg")], check=True)
+        super().setUpClass()
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(ROOT_DIR + "-b", ignore_errors=True)
+
+    def test_busy_no_pileup(self):
+        import threading
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "多"}), headers={"X-Token": TOKEN})
+        code = next(x for x in json.loads(c.getresponse().read())["list"] if x["dir"] == "多")["code"]
+        c.request("GET", f"/a/{code}/m")
+        ids = [p["i"] for p in json.loads(c.getresponse().read())["photos"]]
+        out = []
+
+        def get(pid):
+            t = time.time()
+            k = http.client.HTTPConnection("127.0.0.1", self.port, timeout=120)
+            k.request("GET", f"/a/{code}/i/{pid}/s")
+            r = k.getresponse()
+            r.read()
+            out.append((r.status, time.time() - t, r.getheader("Retry-After")))
+            k.close()
+        ths = [threading.Thread(target=get, args=(p,)) for p in ids]
+        for t in ths:
+            t.start()
+        for t in ths:
+            t.join()
+        busy = [x for x in out if x[0] == 503]
+        self.assertTrue(busy, f"主機在忙也沒有先回「等一下」：{out}")
+        self.assertTrue(all(x[2] for x in busy))                                       # 告訴瀏覽器幾秒後再試
+        self.assertLess(max(x[1] for x in busy), 3)                                    # 不佔著連線排隊
+        self.assertEqual({x[0] for x in out} - {200, 503}, set())
+        deadline = time.time() + 90                                                    # 背景照樣一張一張做完
+        while time.time() < deadline:
+            c.request("GET", f"/a/{code}/m")
+            if "prep" not in json.loads(c.getresponse().read()):
+                break
+            time.sleep(1)
+        else:
+            self.fail("背景沒有做完")
+        for pid in ids:
+            c.request("GET", f"/a/{code}/i/{pid}/s")
+            r = c.getresponse()
+            r.read()
+            self.assertEqual(r.status, 200)
+
+
 if __name__ == "__main__":
     unittest.main()

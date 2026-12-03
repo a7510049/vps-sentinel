@@ -489,7 +489,7 @@ async function refresh(){                                  // 地名、首次轉
       if (n.p !== p.p) { p.p = n.p; p._st = ""; }
       const gotQ = !p.q && n.q;
       if (gotQ) p.q = n.q;
-      if (gotQ || (wasPrep && !D.prep)) { const el = TM.get(p.i); if (el) tileRevive(el, p); }
+      if (gotQ || (wasPrep && !D.prep)) { const el = TM.get(p.i); if (el) tileRevive(el, p); const hh = $(".hero .hi"); if (hh && !hh.naturalWidth && hh.dataset.i === p.i) hh.src = sdr(p) + `&rev=${Date.now() % 10000}`; }   // 封面主機剛做好：重新抓（在忙時先回了「等一下」）
       if (n.vr !== p.vr || n.lv !== p.lv || n.gf !== p.gf) { p.vr = n.vr; p.lv = n.lv; p.gf = n.gf; const k = PH.indexOf(p); if (k >= 0) { badge(k); if (LB && LB.i === k) LB.chrome(); } } });
     if (wasPrep && !D.prep) finRevive();
     D.places = d.places || [];
@@ -1225,7 +1225,9 @@ function finMarq(){
 /* 首頁封面隨機挑選＋輪播：首圖與輪播 6 張皆從合格照片池分區隨機抽樣，每次進來都有新鮮感 */
 let HEROSTOP = null;
 function heroCover(){
-  const ok = PH.filter(p => !p.broken && !p.raw && !p.o && !isVid(p));
+  const all = PH.filter(p => !p.broken && !p.raw && !p.o && !isVid(p));
+  const ok = D && D.prep ? all.filter(p => p.q) : all;          // 主機還在做小圖：只挑做好的（隨機挑到還在排隊的，封面會黑很久）
+  if (all.length && !ok.length) return all.find(p => p.w > p.h * 1.15) || all[0];   // 一張都還沒好：挑主機最先做的那張（第一張橫的）
   const wide = ok.filter(p => p.w > p.h * 1.15);
   const pool = wide.length ? wide : ok.length ? ok : PH.filter(p => !p.o);
   if (!pool.length) return PH[0];
@@ -1235,7 +1237,7 @@ function heroCover(){
 }
 function heroPicks(cover){
   const out = [cover], seen = new Set([cover.i]);
-  const pool = PH.filter(p => !p.broken && !p.raw && !p.o && !isVid(p) && !seen.has(p.i));
+  const pool = PH.filter(p => !p.broken && !p.raw && !p.o && !isVid(p) && !seen.has(p.i) && (p.q || !(D && D.prep)));   // 輪播也只放做好的
   const wide = pool.filter(p => p.w > p.h * 1.1), srcPool = wide.length >= 4 ? wide : pool;
   if (srcPool.length <= 5) return out.concat(shuf(srcPool));
   const sharp = srcPool.filter(p => (p.qs ?? 50) >= 35);
@@ -1410,7 +1412,7 @@ function draw(){
   const FIND = ALL.filter(p => !p.u).length >= 12;                // 照片夠多才放搜尋
   const pl = (D.places || []).slice(0, 3).join("・");
   $("#app").innerHTML = `
-    <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" src="${sdr(cover)}">
+    <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" data-i="${esc(cover.i)}" src="${sdr(cover)}">
       <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
         <div class="hmeta"><button class="chip go" data-ss>${I("play")}<span>播放回憶</span></button>${FIND ? `<button class="chip ic" data-find aria-label="搜尋" title="搜尋">${I("find")}<span>搜尋</span></button>` : ""}${D.dl ? `<button class="chip ic" data-sel aria-label="下載" title="下載">${I("dl")}<span>下載</span></button>` : ""}${D.up ? `<button class="chip ic" data-up aria-label="放照片" title="放照片">${I("up")}<span>放照片</span></button>` : ""}</div></div></div></header>
     <div class="bar"><div class="btl"><b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${IOS ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-kind aria-label="種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>

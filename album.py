@@ -56,8 +56,51 @@ ALB_FAILS = {}                                                    # (相簿, 來
 ALB_CPU = os.cpu_count() or 1
 ALB = {"d": None, "q": [], "again": set(), "ff": None, "geo_t": 0, "talk": None, "tpost": {}, "rx_t": {}, "di_t": {},
        "upev": {}, "upfl": {}, "idx": {}, "qcache": {}, "assets": {}, "ap": None, "req": 0, "procs": set(), "gc_t": 0}
-ALB_GEN = threading.BoundedSemaphore(1 if ALB_CPU <= 2 else 2)    # 1～2 核主機一次只做一張，避免同時搶單核超載
+
+
+def alb_jobs(cpu, ram):
+    """一次做幾張照片：1～2 核的小 VPS 只做一張；核心多就火力全開，只留一核給監控和其他服務（每張留 1 GB 記憶體，最多 16 張）"""
+    if cpu <= 2:
+        return 1
+    return max(1, min(cpu - 1, ram >> 30, 16))
+
+
+def _alb_ram():
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as f:
+            return next((int(x.split()[1]) << 10 for x in f if x.startswith("MemTotal:")), 0)
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+ALB_JOBS = int(os.environ.get("SENTINEL_ALB_JOBS") or 0) or alb_jobs(ALB_CPU, _alb_ram() or 1 << 30)   # 測試可指定
+ALB_GEN = threading.BoundedSemaphore(ALB_JOBS)                    # 同時最多做幾張（背景和朋友正在看的共用）
 ALB_ZIP_GATE = threading.BoundedSemaphore(2)                      # 同時最多兩個打包下載，避免把主機頻寬和硬碟塞爆
+_w = (os.environ.get("SENTINEL_ALB_WAIT") or "").split(",")                 # 測試用：「最多幾個在等,等幾秒」
+ALB_WAIT_N = int(_w[0]) if _w[0] else ALB_JOBS * 2 + 2                           # 朋友要看還沒做好的照片：同時最多幾個在等主機做（多的先回「等一下」）
+ALB_WAIT_S = float(_w[1]) if len(_w) > 1 else 10                  # 最多等幾秒輪到；等不到也先回「等一下」，不佔著連線（以前幾百張一起排，網頁整個打不開）
+
+
+class AlbBusy(Exception):
+    """主機正在忙著做別張：先回「等一下」"""
+
+
+def alb_gen_do(fn, quick):
+    """輪到了才做；quick＝朋友在看的網頁，不能一直排隊"""
+    with ALB_LOCK:
+        if quick and ALB["req"] >= ALB_WAIT_N:
+            raise AlbBusy
+        ALB["req"] += 1
+    try:
+        if not ALB_GEN.acquire(timeout=ALB_WAIT_S if quick else None):
+            raise AlbBusy
+        try:
+            return fn()
+        finally:
+            ALB_GEN.release()
+    finally:
+        with ALB_LOCK:
+            ALB["req"] = max(0, ALB["req"] - 1)
 ALB_KEY_RE = re.compile(r"[A-Za-z0-9]{10}")
 
 
@@ -1867,16 +1910,20 @@ def alb_index(a, scan=True):
         p = alb_path(a["dir"])
         files = sorted((alb_photos_in(p) + alb_up_files(p)) if p else [], key=lambda x: x[0].lower())
         old = idx.get("ph") or {}
-        ph, changed = {}, False
+        ph, changed, need = {}, False, []
         for name, size, mt in files[:ALB_MAX]:
             pid = alb_pid(name)
             o = old.get(pid)
             if o and o.get("sz") == size and o.get("mt") == mt and o.get("n") == name and o.get("mv") == ALB_MV:
                 ph[pid] = dict(o)
                 continue
-            m = alb_meta(os.path.join(p, name))
-            m.update(n=name, sz=size, mt=mt)
-            ph[pid] = m
+            need.append((pid, name, size, mt))
+            ph[pid] = None                             # 先佔位置，順序照檔名
+        if need:                                       # 幾個一起讀（影片要叫 ffmpeg，一個一個等很久；小 VPS 也開 4 個，大多在等它啟動）
+            with ThreadPoolExecutor(max_workers=min(len(need), 4 if ALB_CPU <= 2 else min(16, ALB_CPU))) as ex:
+                for (pid, name, size, mt), m in zip(need, ex.map(lambda x: alb_meta(os.path.join(p, x[1])), need)):
+                    m.update(n=name, sz=size, mt=mt)
+                    ph[pid] = m
             changed = True
         if set(old) != set(ph):
             changed = True
@@ -2699,8 +2746,8 @@ def alb_qa_make(a, pid, m, big=None, px=None):
         ALB_QA[ck] = q
 
 
-def alb_get(a, pid, kind, meta=None):
-    """回傳 (bytes 或 None, 檔名)；照片還沒做好就現在做"""
+def alb_get(a, pid, kind, meta=None, quick=False):
+    """回傳 (bytes 或 None, 檔名)；照片還沒做好就現在做（quick：主機在忙就丟 AlbBusy，不排隊）"""
     m = meta if meta is not None else (alb_index(a, scan=False).get("ph") or {}).get(pid)
     if not m:
         return None, ""
@@ -2710,26 +2757,15 @@ def alb_get(a, pid, kind, meta=None):
     fn = alb_cfile(ck, kind)
     if kind == "x" and not os.path.exists(fn):
         if not os.path.exists(alb_cfile(ck, "s")):
-            return alb_get(a, pid, "l", meta=m)
-        with ALB_LOCK:
-            ALB["req"] += 1
+            return alb_get(a, pid, "l", meta=m, quick=quick)
         try:
-            with ALB_GEN:
-                if not os.path.exists(fn) and not alb_make(a, pid, m, ALB_XL):
-                    fn = alb_cfile(ck, "l")
-        finally:
-            with ALB_LOCK:
-                ALB["req"] = max(0, ALB["req"] - 1)
+            if not alb_gen_do(lambda: os.path.exists(fn) or alb_make(a, pid, m, ALB_XL), quick):
+                fn = alb_cfile(ck, "l")
+        except AlbBusy:                                # 在忙：先給一般的大圖
+            fn = alb_cfile(ck, "l")
     elif not os.path.exists(fn) and not m.get("bad"):
-        with ALB_LOCK:
-            ALB["req"] += 1
-        try:
-            with ALB_GEN:
-                if not os.path.exists(fn) and not alb_make(a, pid, m):
-                    alb_mark_bad(a, pid)
-        finally:
-            with ALB_LOCK:
-                ALB["req"] = max(0, ALB["req"] - 1)
+        if not alb_gen_do(lambda: os.path.exists(fn) or alb_make(a, pid, m), quick):
+            alb_mark_bad(a, pid)
     try:
         return sec_read(fn), m["n"]
     except (OSError, ValueError):
@@ -2826,7 +2862,7 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
         args = [*(["-threads", "1", "-filter_threads", "1"] if lean else []), "-i", src, "-map", "0:v:0", *(["-map", "0:a:0?"] if snd else ["-an"]),
                 "-map_metadata", "-1", "-vf", vf,
                 "-c:v", "libx264", "-preset", "veryfast" if lean else "fast", "-crf", "24", "-pix_fmt", "yuv420p",
-                "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-threads", "1" if lean else "2",
+                "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-threads", "1" if lean else str(min(16, max(2, ALB_CPU // 2))),   # 核心多就多用幾條
                 *(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000"] if snd == 2 else []),
                 *(["-c:a", "aac", "-b:a", "128k", "-ac", "2"] if snd else []), "-movflags", "+faststart", "-f", "mp4", tmp]
         with (open(os.devnull, "rb") if mount else alb_safe_open(os.path.join(p, name))) as fin:
@@ -2941,21 +2977,32 @@ def alb_worker():
                 if cov and cov != order[0]:
                     order.remove(cov)
                     order.insert(0, cov)
-                for pid in order:
-                    if aid not in alb_all():
-                        break
-                    m = ph[pid]
-                    if not m.get("bad") and not os.path.exists(alb_cfile(alb_ckey(a, pid, m), "s")):
-                        for _ in range(40):
+                todo = iter([pid for pid in order if not ph[pid].get("bad") and not os.path.exists(alb_cfile(alb_ckey(a, pid, ph[pid]), "s"))])
+                nxt = threading.Lock()
+
+                def one():                             # 幾條一起做（核心多的機器火力全開），照順序一張一張拿
+                    while aid in alb_all():
+                        with nxt:
+                            pid = next(todo, None)
+                        if pid is None:
+                            return
+                        m = ph[pid]
+                        for _ in range(40):            # 朋友正在等的先做
                             if not ALB["req"]:
                                 break
                             time.sleep(0.05)
                         with ALB_GEN:
-                            ok = alb_make(a, pid, m)
+                            ok = os.path.exists(alb_cfile(alb_ckey(a, pid, m), "s")) or alb_make(a, pid, m)
                         if not ok and aid in alb_all():
                             alb_mark_bad(a, pid)
                         if ALB_CPU <= 2:
                             time.sleep(0.08)
+                ths = [threading.Thread(target=one, daemon=True) for _ in range(ALB_JOBS - 1)]
+                for t in ths:
+                    t.start()
+                one()
+                for t in ths:
+                    t.join()
                 for pid in idx.get("order", []):        # 以前做好的小圖：補算分數、指紋
                     if aid not in alb_all():
                         break
@@ -4499,7 +4546,10 @@ def alb_http(h, method):
                     h.close_connection = True
             return True
         sdr = kind in ("d", "y")                       # d／y：大圖 l／清晰版 x 不帶增益圖（安卓沒開 HDR 時用）
-        b, _ = alb_get(a, pid, {"d": "l", "y": "x"}.get(kind, kind), meta=meta)
+        try:
+            b, _ = alb_get(a, pid, {"d": "l", "y": "x"}.get(kind, kind), meta=meta, quick=True)
+        except AlbBusy:                                # 主機還在做別張：叫瀏覽器等一下再來（網頁會留著柔光，做好自己補上）
+            return h.send(503, '{"error":"還在做"}', extra=[("Retry-After", "5")]) or True
         if not b:
             return h.send(404, '{"error":"找不到"}') or True
         out_b = pic_sdr(b) if sdr else b
