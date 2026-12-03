@@ -25,10 +25,7 @@ document.documentElement.classList.add("booting");
   var p = JSON.parse(localStorage.getItem("vps-prefs") || "{}"), h = document.documentElement;
   var t = p.theme || "auto", dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   h.dataset.mode = dark ? "dark" : "light";
-  var ua = navigator.userAgent, pl = "";   /* 平台介面：跟 app.js 的 platOf 同一套 */
-  try { pl = sessionStorage.getItem("vs-plat") || ""; } catch(e) {}
-  if (pl !== "android" && pl !== "desktop") pl = /iPhone|iPad|iPod|Android/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "android" : "desktop";
-  h.dataset.plat = pl; h.dataset.accent = p.accent || "blue"; h.dataset.motion = p.motion === false ? "off" : "on";
+  h.dataset.accent = p.accent || "blue"; h.dataset.motion = p.motion === false ? "off" : "on";
 } catch(e){} })();
 </script>
 <style>
