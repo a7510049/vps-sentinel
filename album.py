@@ -3320,17 +3320,21 @@ def alb_adv(v, cc):
     return ""
 
 
-def alb_addr_asia(ad, cc):
-    out, skip = [], ALB_ADDR_SKIP.get(cc, ())
+def alb_addr_asia(ad, cc, city=""):
+    """city：另外查到的城市（alb_city_name）；大陸常把「區」放在城市欄、沒有地級市（福州那筆只有「福建省・鼓樓區」），就補在省後面"""
+    out, skip, top = [], ALB_ADDR_SKIP.get(cc, ()), 0
     for k in ALB_ADDR_KEYS:
         v = "" if k in skip else alb_adv(ad.get(k), cc)
         if v and ALB_CJK.search(v) and not any(v in x for x in out):   # 韓文路名不混進來；「陸家嘴」已經在「陸家嘴街道」裡就不重複
             out.append(v)
+            top += k in ("state", "province")
+    if cc == "CN" and city and ALB_CJK.search(city) and city[-1:] not in "区區县縣旗" and city not in "".join(out):
+        out.insert(top, city if city.endswith(("市", "自治州", "地區", "盟")) else city + "市")   # 城市名去掉了「市」（「福州」）：補回來
     return "".join(out)
 
 
-def alb_place_fmt(j, poi=""):
-    """poi：另外查到的景點名稱（alb_poi_near），有就用它當標題"""
+def alb_place_fmt(j, poi="", cn=""):
+    """poi：另外查到的景點名稱（alb_poi_near），有就用它當標題；cn：另外查到的城市（alb_city_name），大陸地址缺地級市時補上"""
     ad = j.get("address") or {}
     cc0 = str(ad.get("country_code") or "").upper()[:2]
     cc = alb_region(cc0, ad)
@@ -3346,7 +3350,7 @@ def alb_place_fmt(j, poi=""):
     if cc != cc0:                                   # 香港、澳門不寫國家那一層
         top = top if top != country else (state or top)
     if cc in ALB_ASIA:
-        a = alb_addr_asia(ad, cc)
+        a = alb_addr_asia(ad, cc, cn)
         if not a or a == top:
             a = country if cc == cc0 and country != top else ""
     else:
@@ -3574,9 +3578,8 @@ def alb_place(lat, lon, wait=False):
                 res["c"] = cn
             pn = alb_poi_near(lat, lon, res["cc"])        # 每個點都問：站在哪個景點裡面、300 公尺內有什麼景點（Nominatim 只給最近的一個小東西）
             poi_fail = pn is None
-            if pn:
-                res = {**alb_place_fmt(j, pn), "c": res["c"]}
-            elif res["n"] and not ALB_HAS_ZH.search(res["n"]):   # 地點名稱本身沒中文：補查 Wikidata 景點／城鎮繁中名
+            res = {**alb_place_fmt(j, pn or "", cn or ""), "c": res["c"]}   # 地址補上查到的城市
+            if not pn and res["n"] and not ALB_HAS_ZH.search(res["n"]):   # 地點名稱本身沒中文：補查 Wikidata 景點／城鎮繁中名
                 wn = alb_wikidata_zh((j.get("extratags") or {}).get("wikidata"), res["cc"])
                 if not wn:
                     wn, _ = alb_bdc_zh(lat, lon, res["cc"])

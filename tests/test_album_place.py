@@ -13,6 +13,7 @@ BUND = {"category": "highway", "type": "cycleway", "name": "东岸绿道", "addr
 GBG = {"category": "information", "type": "board", "name": "", "address": {"road": "삼청로", "quarter": "昌成洞", "suburb": "淸雲孝子洞", "borough": "鍾路區", "city": "首尔特别市", "country": "韩国 / 南韓", "country_code": "kr"}}
 TST = {"category": "tourism", "type": "viewpoint", "name": "九龍公眾碼頭", "address": {"tourism": "九龍公眾碼頭", "road": "梳士巴利道", "quarter": "尖沙咀", "suburb": "油尖旺區", "region": "九龍", "city": "香港", "country": "中国", "country_code": "cn", "ISO3166-2-lvl3": "CN-HK"}}
 MYEONG = {"category": "tourism", "type": "hotel", "name": "소테츠 프레사 인 서울 명동", "address": {"tourism": "소테츠 프레사 인 서울 명동", "house_number": "48", "road": "명동길", "quarter": "明洞2街", "suburb": "明洞", "borough": "中區", "city": "首尔特别市", "country": "韩国 / 南韓", "country_code": "kr"}}
+FUZHOU = {"category": "tourism", "type": "museum", "name": "福建省非物质文化遗产博览苑", "address": {"tourism": "福建省非物质文化遗产博览苑", "road": "南后街", "suburb": "南街街道", "city": "鼓楼区", "state": "福建省", "ISO3166-2-lvl4": "CN-FJ", "country": "中国", "country_code": "cn"}}
 PARIS = {"category": "highway", "type": "elevator", "name": "", "address": {"road": "Avenue Gustave Eiffel", "quarter": "格罗斯卡尤街区", "suburb": "第七区;第七區", "city_district": "巴黎", "city": "巴黎", "state": "法兰西岛大区;法蘭西島大區", "country": "法国;法國", "country_code": "fr"}}
 
 
@@ -25,6 +26,13 @@ class Address(unittest.TestCase):
         self.assertEqual(S.alb_place_fmt(GBG, "景福宮")["a"], "首爾特別市鍾路區淸雲孝子洞昌成洞")     # 韓文的路名不混進來
         p = S.alb_place_fmt(TST)
         self.assertEqual((p["n"], p["a"], p["cc"]), ("九龍公眾碼頭", "香港九龍油尖旺區尖沙咀梳士巴利道", "HK"))
+
+    def test_city_missing(self):
+        """大陸常把「區」放在城市欄、沒有地級市：地址補上另外查到的城市（三坊七巷那張少了「福州市」）"""
+        self.assertEqual(S.alb_place_fmt(FUZHOU, "三坊七巷", "福州")["a"], "福建省福州市鼓樓區南街街道南後街")
+        self.assertEqual(S.alb_place_fmt(BUND, "外灘", "上海")["a"], "上海市浦東新區陸家嘴街道東岸綠道")   # 已經有就不重複
+        self.assertEqual(S.alb_place_fmt(KIYOMIZU, "清水寺", "京都")["a"], "京都府京都市東山区清水一丁目")
+        self.assertEqual(S.alb_place_fmt(FUZHOU, "三坊七巷", "台江區")["a"], "福建省鼓樓區南街街道南後街")   # 只查到區：不亂補
 
     def test_no_spot(self):
         p = S.alb_place_fmt(TPE101)                   # 沒有景點：標題是區，地址還是完整的
@@ -116,6 +124,7 @@ class Place(unittest.TestCase):
     """alb_place：每一個點都問附近景點；問不到（伺服器失敗）就一小時後再問，不把區名永遠記成答案"""
 
     def setUp(self):
+        self.near = S.alb_near_city
         self.keep = (S.ALB_PL["d"], S.alb_geo_ask, S.alb_poi_near, S.alb_wikidata_zh, S.alb_bdc_zh, S.sec_dump)
         S.ALB_PL["d"] = {}
         S.alb_geo_ask = lambda la, lo, z: TPE101 if z == 18 else None
@@ -131,6 +140,20 @@ class Place(unittest.TestCase):
         p = S.alb_place(25.0336, 121.5648, wait=True)
         self.assertEqual((p["n"], p["a"]), ("台北101", "臺北市信義區信義路五段"))
         self.assertNotIn("tmp", p)
+
+    def test_city_in_address(self):
+        S.alb_geo_ask = lambda la, lo, z: FUZHOU if z == 18 else {"address": FUZHOU["address"]}
+        S.alb_near_city = lambda la, lo: {"n": "福州", "a": "", "c": "福州", "cc": "CN"}
+        try:
+            S.alb_poi_near = lambda la, lo, cc="": "三坊七巷"
+            p = S.alb_place(26.0848, 119.2921, wait=True)
+            self.assertEqual((p["n"], p["a"], p["c"]), ("三坊七巷", "福建省福州市鼓樓區南街街道南後街", "福州"))
+            S.ALB_PL["d"] = {}
+            S.alb_poi_near = lambda la, lo, cc="": ""
+            p = S.alb_place(26.0848, 119.2921, wait=True)
+            self.assertEqual((p["n"], p["a"]), ("福建省非物質文化遺產博覽苑", "福建省福州市鼓樓區南街街道南後街"))
+        finally:
+            S.alb_near_city = self.near
 
     def test_fail_retry(self):
         S.alb_poi_near = lambda la, lo, cc="": None
