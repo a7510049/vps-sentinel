@@ -3657,6 +3657,8 @@ ALB_ADDR_SKIP = {"TW": ("neighbourhood",), "JP": ("road", "region"),   # 台灣�
 ALB_JP_PREF = ("北海道 青森縣 岩手縣 宮城縣 秋田縣 山形縣 福島縣 茨城縣 栃木縣 群馬縣 埼玉縣 千葉縣 東京都 神奈川縣 新潟縣 富山縣 石川縣 福井縣 山梨縣 長野縣 岐阜縣 靜岡縣 愛知縣 "
                "三重縣 滋賀縣 京都府 大阪府 兵庫縣 奈良縣 和歌山縣 鳥取縣 島根縣 岡山縣 廣島縣 山口縣 德島縣 香川縣 愛媛縣 高知縣 福岡縣 佐賀縣 長崎縣 熊本縣 大分縣 宮崎縣 鹿兒島縣 沖繩縣").split()
 ALB_CJK = re.compile(r"[぀-ヿ一-鿿]")
+ALB_KANA = re.compile(r"[぀-ヿ]")                # 日文假名：台灣人看不懂「東京タワー」，先找中文名（2026-12-04 地名稽核）
+ALB_POI_ALIAS = {"扯旗山": "太平山", "聖保祿學院天主之母教堂遺址": "大三巴", "聖保祿教堂遺址": "大三巴"}   # 台灣比較知道的叫法（2026-12-04 使用者選的）
 
 
 def alb_adv(v, cc):
@@ -3828,6 +3830,19 @@ def alb_poi_name(tg, cc):
     return alb_adv(nm, cc)[:40]
 
 
+def alb_in_ring(geom, lat, lon):
+    """點在不在一圈範圍（[{lat, lon}, …]，頭尾同一點）裡面：射線法"""
+    inside = False
+    for p, q in zip(geom, geom[1:]):
+        try:
+            y1, x1, y2, x2 = float(p["lat"]), float(p["lon"]), float(q["lat"]), float(q["lon"])
+        except (KeyError, TypeError, ValueError):
+            return False
+        if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
 def alb_line_dist(geom, lat, lon):
     """點到一條線（[{lat, lon}, …]）最近的距離（公尺）"""
     c = math.cos(math.radians(lat))
@@ -3862,6 +3877,9 @@ def alb_poi_pick(els, lat, lon, cc=""):
             box = (float(b["minlat"]), float(b["minlon"]), float(b["maxlat"]), float(b["maxlon"]))
         except (KeyError, TypeError, ValueError):
             box = None
+        geo = el.get("geometry") or []
+        if i >= cut and len(geo) >= 4 and geo[0] == geo[-1] and alb_in_ring(geo, lat, lon):
+            i = -1                                  # 站在這個範圍裡面，伺服器卻沒算進「在裡面」（北京故宮：量到外牆幾百公尺，輸給旁邊的小景點）
         if i < cut:
             size = math.hypot(box[2] - box[0], (box[3] - box[1]) * c) * 111195 if box else 0
             if tg.get("aeroway") == "aerodrome":        # 在機場裡：整個機場的名字，不寫航廈、登機廊廳（機場範圍好幾公里也一樣）
@@ -3898,18 +3916,21 @@ def alb_poi_pick(els, lat, lon, cc=""):
         return [x[2:] for x in sorted((x for x in inside if x[0] == rank), key=lambda x: -x[1] if big else x[1])]
     close = [x for x in near if x[3] < 50 and x[0] < 100]   # 站在商圈、公園裡面：旁邊的景點要 50 公尺內才蓋過它（西門町裡 61 公尺外的天后宮不算）
     seq = rk(0, True) + rk(1, True) + [x[1:3] for x in close] + rk(2, False) + [x[1:3] for x in near if x not in close] + rk(3, False)
-    asked = 0
+    asked, kana = 0, ""
     for nm, qid in seq:                             # 照順序挑第一個有中文名的；沒中文的問維基數據（最多三次），亞洲問不到就換下一個
-        if ALB_CJK.search(nm):
-            return nm
+        if ALB_CJK.search(nm) and not ALB_KANA.search(nm):
+            return ALB_POI_ALIAS.get(nm, nm)
         if qid and asked < 3:
             asked += 1
             z = alb_wikidata_zh(qid, cc)
-            if z:
-                return z
+            if z and not ALB_KANA.search(z):
+                return ALB_POI_ALIAS.get(z, z)
+        if ALB_KANA.search(nm):                     # 日文假名（「東京タワー」）：中文名問不到才用，先看下一個
+            kana = kana or nm
+            continue
         if cc not in ALB_ZH_ONLY:
             return nm
-    return ""
+    return kana
 
 
 def alb_poi_q(lat, lon):

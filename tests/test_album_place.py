@@ -162,6 +162,35 @@ class Pick(unittest.TestCase):
         heritage = way({"historic": "heritage", "wikidata": "Q874027", "name": "古都京都の文化財"}, self.LA, self.LO, 0.2, "relation")
         self.assertEqual(self.pick([hall, temple, heritage, SEP]), "清水寺")
 
+    def test_inside_by_shape(self):
+        """伺服器沒把範圍算進「在裡面」（北京故宮）：自己用形狀判斷，不能量到外牆、輸給旁邊的小景點（2026-12-04 地名稽核寫成「陳獨秀故居」）"""
+        la, lo = 39.9163, 116.3972
+        ring = [{"lat": la + dy, "lon": lo + dx} for dy, dx in ((-.004, -.005), (-.004, .004), (.007, .004), (.007, -.005), (-.004, -.005))]
+        palace = {"type": "way", "bounds": {"minlat": la - .004, "minlon": lo - .005, "maxlat": la + .007, "maxlon": lo + .004}, "geometry": ring,
+                  "tags": {"tourism": "attraction", "wikidata": "Q80290", "name": "故宫"}}
+        house = node({"tourism": "museum", "name": "陈独秀故居"}, la, lo + .0012)
+        self.assertEqual(S.alb_poi_pick([SEP, house, palace], la, lo, "CN"), "故宮")
+
+    def test_kana(self):
+        """日文假名的名字（「東京タワー」）：先問維基數據的中文名；問不到才用日文（2026-12-04 地名稽核）"""
+        keep = S.alb_wikidata_zh
+        try:
+            tower = way({"man_made": "tower", "tourism": "attraction", "wikidata": "Q186309", "name": "東京タワー"}, self.LA, self.LO, 0.0006)
+            S.alb_wikidata_zh = lambda q, cc="": "東京鐵塔" if q == "Q186309" else ""
+            self.assertEqual(self.pick([tower, SEP]), "東京鐵塔")
+            S.alb_wikidata_zh = lambda q, cc="": ""
+            self.assertEqual(self.pick([tower, SEP]), "東京タワー")
+            park = way({"leisure": "park", "name": "芝公園"}, self.LA, self.LO, 0.003)
+            self.assertEqual(self.pick([tower, park, SEP]), "芝公園")                     # 有中文名的先用
+        finally:
+            S.alb_wikidata_zh = keep
+
+    def test_alias(self):
+        """台灣比較知道的叫法：「扯旗山」寫「太平山」、聖保祿教堂遺址寫「大三巴」（2026-12-04 使用者選的）"""
+        self.assertEqual(self.pick([way({"natural": "peak", "name": "扯旗山"}, self.LA, self.LO, 0.003), SEP], "HK"), "太平山")
+        ruin = way({"historic": "ruins", "tourism": "attraction", "name": "聖保祿學院天主之母教堂遺址"}, self.LA, self.LO, 0.0005)
+        self.assertEqual(self.pick([ruin, SEP], "MO"), "大三巴")
+
     def test_park_with_tourism(self):
         """公園也標了景點（戰神廣場）：站在鐵塔底下要寫鐵塔"""
         park = way({"leisure": "park", "tourism": "attraction", "name": "Champ de Mars", "name:zh-Hant": "戰神廣場"}, self.LA, self.LO, 0.005)
