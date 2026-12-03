@@ -79,7 +79,7 @@ data/apmap.tsv     四個機場的跑道、滑行道、機坪、航廈（OpenStr
 data/s2t.tsv       相簿地名的簡轉繁字表（OpenCC，Apache 2.0；album.py 的 alb_zh 讀；同上要在 SRC_FILES、install.sh）
 data/terrain.bin   台灣附近的地形高度（Mapzen Terrain Tiles，雷達畫山；同上，由 tools/terrain.py 產生）
 tools/style_check.py  檢查樣式有沒有照共用規則
-tools/run_tests.py    平行跑全部單元測試（約 45 秒；以前一個一個跑要 230 秒）：最後一行一樣寫「Ran N tests … OK」，有失敗的檔案會印出完整輸出；自動檢查也用它
+tools/run_tests.py    平行跑全部單元測試（約 45 秒；以前一個一個跑要 230 秒）：最後一行一樣寫「Ran N tests … OK」，有失敗的檔案會印出完整輸出；量速度的測試（`SOLO`）等其他跑完再單獨跑，不被旁邊的測試搶處理器；自動檢查也用它
 tools/check_motion.py 動態效果檢查（Motion Guard v2；掃描全部 css／js／html／svg，鎖定檔雜湊對不上也算失敗；用法見「動態效果規範」）
 MOTION_SPEC.md、SKILL_ROUTING.md  動態效果規範、外部動畫技能調用規則（鎖定，不能改）
 design-system/     動態效果的數值（Carbon）、核准類別、鎖定檔（不能改）
