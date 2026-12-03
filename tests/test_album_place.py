@@ -397,7 +397,7 @@ class Airport(unittest.TestCase):
             self.skipTest("data/aerodromes.tsv 還沒產生")
         self.assertGreater(len(S.alb_aerodromes()), 500)
         for la, lo, want in [(25.0777, 121.2328, "桃園"), (25.0760, 121.2270, "桃園"), (10.8130, 106.6630, "新山一"),
-                             (13.6900, 100.7501, "蘇凡納布"), (21.2187, 105.8042, "內排")]:
+                             (13.6900, 100.7501, "素萬那普"), (21.2187, 105.8042, "內排")]:
             n = S.alb_airport_at(la, lo)
             self.assertTrue(n and want in n[0], (la, lo, n))
         for la, lo in [(25.0600, 121.5640), (25.0336, 121.5648), (10.7725, 106.6980), (13.7437, 100.4888)]:
@@ -415,6 +415,8 @@ class MapCities(unittest.TestCase):
             self.assertNotIn(small, top)
         self.assertIn("普吉", names)                                                # 泰國的「府」拿掉
         self.assertNotIn("春蓬府", names)
+        self.assertIn("金邊", top)                                                # 機場表把金邊新機場的城市寫成「德崇」
+        self.assertNotIn("德崇", names)
         self.assertFalse([n for n in names if "基地" in n])                         # 空軍基地不是城市
 
 

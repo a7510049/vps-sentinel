@@ -3214,10 +3214,10 @@ def alb_map_cities(pts):
     out, seen = [], set()
     rank = alb_city_rank()
     rows = [r for r in alb_ap_rows() if la0 <= r[0] <= la1 and lo0 <= r[1] <= lo1]
-    for alat, alon, city, cc in sorted(rows, key=lambda r: -rank.get(r[2], 0)):   # 大城市先放（以前照機場代碼排，地圖上都是湄索、坤敬這種小地方）
-        nm = alb_zh(city, cc)
+    for alat, alon, city, cc in sorted(rows, key=lambda r: (ALB_CITY_FIX.get(r[2], r[2]) not in ALB_BIG, -rank.get(r[2], 0))):   # 大城市先放（以前照機場代碼排，地圖上都是湄索、坤敬這種小地方）
+        nm = ALB_CITY_FIX.get(city) or alb_zh(city, cc)
         if cc == "TH" and len(nm) > 2 and nm.endswith("府"):
-            nm = nm[:-1]                                              # 「普吉府」→「普吉」
+            nm = nm[:-1]                                              # 「春蓬府」→「春蓬」
         if not nm or nm in seen or not ALB_HAS_ZH.search(nm) or "基地" in nm:   # 「北海空軍基地」不是城市
             continue
         seen.add(nm)
@@ -3227,8 +3227,15 @@ def alb_map_cities(pts):
     return out
 
 
+ALB_CITY_FIX = {"德崇": "金邊", "金海空軍基地": "釜山", "加德滿": "加德滿都", "普吉府": "普吉"}   # 機場表（維基數據）寫錯的城市名
+ALB_BIG = set("台北 高雄 台中 東京 大阪 名古屋 福岡 札幌 那霸 首爾 釜山 北京 上海 廣州 深圳 成都 重慶 西安 杭州 南京 武漢 昆明 廈門 香港 澳門 "
+              "曼谷 清邁 普吉 河內 胡志明 峴港 金邊 暹粒吳哥 永珍 仰光 曼德勒 吉隆坡 新加坡 雅加達 丹帕沙 泗水 馬尼拉 汶萊 "
+              "新德里 孟買 邦加羅爾 清奈 加爾各答 加德滿都 可倫坡 達卡 烏蘭巴托 伊斯蘭瑪巴德 喀拉蚩 拉合爾 "
+              "杜拜 阿布達比 杜哈 伊斯坦堡 安曼 利雅德 吉達 德黑蘭 巴林 科威特 馬斯喀特 塔什干 阿拉木圖".split())   # 首都、大城市：地圖上一定先放
+
+
 def alb_city_rank():
-    """城市有多大：那個城市的機場加起來多大（內建機場範圍的面積，平方公里；沒有範圍的國際機場算 2、其他 0.3）"""
+    """首都、大城市（ALB_BIG）以外的城市排先後：那個城市的機場加起來多大（內建機場範圍的外框面積，平方公里；沒有範圍的國際機場算 2、其他 0.3）"""
     rank = ALB.get("city_rank")
     if rank is None:
         area = {r[4]: (r[2] - r[0]) * (r[3] - r[1]) * 111.2 ** 2 * math.cos(math.radians(r[0])) for r in alb_aerodromes()}
