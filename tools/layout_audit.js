@@ -87,15 +87,14 @@ function measure({groups, rails, tol}){
         if (route.only && !route.only.some(x => prof.name.startsWith(x))) continue;
         const rec = {profile: prof.name, route: route.name, status: "blocked", issues: []};
         const mob = prof.width < 1024;   // 1024 以下是一層一層的手機排法（點的地方不一樣）
-        const wide = !mob && prof.mode === "desktop";
+        const wide = !mob;   // 只有一套介面：1024 以上一律左邊側欄＋兩欄
         const ctx = await br.newContext({viewport: {width: prof.width, height: prof.height}, hasTouch: !!prof.touch, isMobile: !!prof.touch && mob && prof.engine === "chromium", colorScheme: prof.theme || "light"});
-        await ctx.addInitScript(([tok, prefs, plat]) => { if (sessionStorage.getItem("la")) return; sessionStorage.setItem("la", 1); sessionStorage.setItem("vs-plat", plat); localStorage.setItem("vps-sentinel-token", tok); localStorage.setItem("vps-prefs", JSON.stringify(prefs)); }, [TOKEN, {motion: false, ...prof.prefs}, prof.mode || ""]);
+        await ctx.addInitScript(([tok, prefs]) => { if (sessionStorage.getItem("la")) return; sessionStorage.setItem("la", 1); localStorage.setItem("vps-sentinel-token", tok); localStorage.setItem("vps-prefs", JSON.stringify(prefs)); }, [TOKEN, {motion: false, ...prof.prefs}]);
         const p = await ctx.newPage(), errs = [];
         p.on("pageerror", e => errs.push(e.message));
         p.on("console", m => { if (m.type() === "error" && !/flagcdn|open-meteo|ipinfo|favicon|Failed to load resource/.test(m.text())) errs.push(m.text()); });
         try {
           await p.goto(fx.url); await p.waitForSelector(".crow", {timeout: 20000}); await p.waitForTimeout(1200);
-          if (prof.mode && !(await p.evaluate(m => document.documentElement.dataset.plat === m, prof.mode))) throw new Error(`介面沒有換成 ${prof.mode}`);
           const steps = (wide ? route.steps_wide : null) || route.steps || [];
           for (const s0 of steps) {   // 「?」開頭的步驟：有那個東西才點（例如主機卡已經展開就不用再點）
             const s = typeof s0 === "string" ? s0 : (mob ? s0.phone : s0.desk), opt = s.startsWith("?"), loc = p.locator(opt ? s.slice(1) : s).first();

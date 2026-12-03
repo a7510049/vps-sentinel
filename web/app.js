@@ -71,16 +71,12 @@ let PREF = (() => { try { const p = JSON.parse(store("vps-prefs") || "{}"); if (
 const getP = k => k.split(".").reduce((o,x)=>o && o[x], PREF);
 function setP(k, v){ const ks = k.split("."); let o = PREF; while (ks.length > 1) o = o[ks.shift()]; o[ks[0]] = v; store("vps-prefs", JSON.stringify(PREF)); }
 const DARKQ = matchMedia("(prefers-color-scheme: dark)");
-/* 平台介面：手機、平板（iPhone、iPad、安卓）用 Android 的樣子，其他用電腦的樣子；跟螢幕寬度分開管（電腦視窗拉窄還是電腦）。
-   沒有設定可以換；測試才會用 sessionStorage 的 vs-plat 強制指定。index.html 開頭有一份一樣的判斷，畫面出來前就套好，不會先閃一下別的平台 */
-const UAS = navigator.userAgent, MOBDEV = /iPhone|iPad|iPod|Android/.test(UAS) || (/Macintosh/.test(UAS) && navigator.maxTouchPoints > 1);
-const platOf = () => { let f = ""; try { f = sessionStorage.getItem("vs-plat") || ""; } catch(e) {} return f === "android" || f === "desktop" ? f : MOBDEV ? "android" : "desktop"; };
-let PLAT = platOf();
-const SIDE = () => PLAT === "desktop" && DESK.matches;   // 電腦介面、夠寬：左邊是側欄（其他時候下面是分頁列）            // iOS、Android：下面有分頁列（主機、紀錄、設定）；電腦：左上選單
+/* 只有一套介面（2026-12-03 使用者要求電腦手機一樣）：手機、平板、電腦長相和元件都相同，螢幕寬度（DESK）只決定幾欄；
+   只有滑鼠才有的（指著變色、對話框右上的 ×）照 (hover:hover)／(pointer:fine) 自己出現。夠寬：左邊側欄＋兩欄；不夠寬：下面分頁列、一層一層 */
+const SIDE = () => DESK.matches;
 const ROOTS = ["home", "tools", "all", "set"];    // 四個分頁：主機、工具、紀錄、設定（2026-12-03 方案一：首頁和主機合成一個分頁）
 function applyPrefs(){
   const h = document.documentElement, dark = PREF.theme === "dark" || (PREF.theme === "auto" && DARKQ.matches);
-  PLAT = platOf(); h.dataset.plat = PLAT;
   h.dataset.mode = dark ? "dark" : "light"; h.dataset.accent = PREF.accent; h.dataset.tone = PREF.tone; h.dataset.motion = PREF.motion ? "on" : "off";
   h.style.setProperty("--zoom", {s:.92, m:1, l:1.1}[PREF.size] || 1);
   let tc = dark ? "#1a1c20" : "#ffffff";                                           // 算不出來時的備用色
@@ -694,8 +690,8 @@ const isBad = s => !s.online || lvOf(s) !== "ok" || (s.problems || []).length > 
 const issueN = s => s.online ? (s.problems || []).length + (s.notices || []).length : 1;
 let NAVSWT = 0;
 navBoot();
-/* 推進一層時底下那層往左退多少、多暗（iOS NavigationTransitionCoordinator 退 30%、不變暗；telegram-tt 退 20%、.9；Android 往右滑返回時底下不動） */
-const UNDX = () => PLAT === "android" ? 0 : 20, UNDO = () => PLAT === "desktop" ? .9 : 1;
+/* 往右滑返回時底下那層往左退多少、多暗：跟 Android 一樣底下不動、不變暗 */
+const UNDX = () => 0, UNDO = () => 1;
 /* 每一層捲到哪：退回來、換回這個分頁、電腦換回這台時照原本的位置（推進新的一層從最上面開始） */
 const SCRY = new Map();
 const scrBox = sc => sc && sc.querySelector(":scope>:is(.lscroll,.mscroll,.rscroll)");
@@ -752,7 +748,7 @@ function tabBar(list, cur){
   const [n, lv] = navBadge(list);
   const it = ([id, ic, l]) => { const b = id === "home" && n ? `<b class="cbg ${lv}" data-x>${n}</b>` : "";
     return `<button class="tbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="t:${id}" aria-label="${l}${b ? `，${n} 台主機有狀況` : ""}"${cur === id ? ' aria-current="page"' : ""}><span class="tbg">${I(ic)}${b}</span><span class="tbn">${l}</span></button>`; };
-  return `<nav class="tabbar"${PLAT === "android" ? " data-slide" : ""} data-key="tabbar" aria-label="分頁">${NAVS.map(it).join("")}</nav>`;   // 手機：選到的那塊底左右滑過去，跟其他單選一樣
+  return `<nav class="tabbar" data-slide data-key="tabbar" aria-label="分頁">${NAVS.map(it).join("")}</nav>`;   // 手機：選到的那塊底左右滑過去，跟其他單選一樣
 }
 /* 三欄電腦版：側欄跟手機的分頁列一樣四個 */
 function sideBar(list, cur){
@@ -830,7 +826,7 @@ function hostCards(list){
   /* 有狀況的主機：5 台以下不放（每台旁邊的數字就夠了）；多的時候一排小膠囊「🔴 1 異常」「🟠 2 要注意」，點了只看那幾台、再點一次回到全部 */
   const chip = (k, emo, n, l) => n ? `<button class="lfc ${k}${QF === k ? " on" : ""}" data-qf="${QF === k ? "" : k}" data-key="qf:${k}" aria-pressed="${QF === k}">${emo}<b class="num">${n}</b><span>${l}</span></button>` : "";
   const tabs = many && (nb || nw) ? `<div class="lfcs" data-key="lfcs">${chip("bad", "🔴", nb, "異常")}${chip("warn", "🟠", nw, "要注意")}</div>` : "";
-  const add = DESK.matches || PLAT !== "android" ? `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "";   // 手機 Android 是右下的圓鈕
+  const add = DESK.matches ? `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "";   // 手機 Android 是右下的圓鈕
   const head = `<div class="hsec" data-key="hs:all"><h2>全部主機・${list.length}</h2><span class="hsx">${list.length > 1 ? `<button class="hsb" data-expall data-key="xa">${all ? "全部收起" : "全部展開"}</button>` : ""}${add}</span></div>`;
   return head + tabs + `<div class="clist hcl" data-key="cl" data-keyed>${rows.map(s => hostCard(s, list)).join("") || `<p class="hnote" data-key="none">還沒有主機</p>`}</div>`;
 }
@@ -925,7 +921,7 @@ function homeScreen(list, desk = false){
   const head = `<header class="tbar hhd" data-key="tbar"><div class="hbr"><small>SENTINEL</small><b>哨站</b></div></header>`;
   const body = homeCard(list) + tgBan(list) + (desk ? deskRecent(list) + deskUptime(list) : hostCards(list));
   return head + `<div class="lscroll hscr" data-key="hs">${body}</div>`
-    + (!desk && PLAT === "android" ? `<button class="fab" data-addhost data-key="fab" title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "");
+    + (!desk ? `<button class="fab" data-addhost data-key="fab" title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "");
 }
 /* 電腦寬度右邊那欄：全部主機的卡（標題寫幾台在線） */
 function hostsPane(list){

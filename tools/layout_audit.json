@@ -2,16 +2,16 @@
   "說明": "tools/layout_audit.js 的設定：哪些平台和寬度、哪些頁、每一頁要對齊的欄位。新增同一種列（清單、設定列、工具…）時把它加進來；改了欄位的 class 要跟著改，不能為了通過刪掉群組或放寬容差。",
   "tolerance_css_px": 1,
   "profiles": [
-    {"name": "android-wk-320", "engine": "webkit", "width": 320, "height": 640, "touch": true, "mode": "android", "prefs": {}},
-    {"name": "android-wk-390", "engine": "webkit", "width": 390, "height": 844, "touch": true, "mode": "android", "prefs": {}},
-    {"name": "android-wk-430-大字", "engine": "webkit", "width": 430, "height": 932, "touch": true, "mode": "android", "prefs": {"size": "l"}},
-    {"name": "android-360", "engine": "chromium", "width": 360, "height": 780, "touch": true, "mode": "android", "prefs": {}},
-    {"name": "android-412-深色", "engine": "chromium", "width": 412, "height": 915, "touch": true, "mode": "android", "theme": "dark", "prefs": {"theme": "dark"}},
-    {"name": "desktop-900", "engine": "chromium", "width": 900, "height": 800, "mode": "desktop", "prefs": {}},
-    {"name": "desktop-1100", "engine": "chromium", "width": 1100, "height": 800, "mode": "desktop", "prefs": {}},
-    {"name": "desktop-1440", "engine": "chromium", "width": 1440, "height": 900, "mode": "desktop", "prefs": {}},
-    {"name": "desktop-1440-大字", "engine": "chromium", "width": 1440, "height": 900, "mode": "desktop", "prefs": {"size": "l"}},
-    {"name": "android-1180", "engine": "chromium", "width": 1180, "height": 820, "touch": true, "mode": "android", "prefs": {}}
+    {"name": "android-wk-320", "engine": "webkit", "width": 320, "height": 640, "touch": true, "prefs": {}},
+    {"name": "android-wk-390", "engine": "webkit", "width": 390, "height": 844, "touch": true, "prefs": {}},
+    {"name": "android-wk-430-大字", "engine": "webkit", "width": 430, "height": 932, "touch": true, "prefs": {"size": "l"}},
+    {"name": "android-360", "engine": "chromium", "width": 360, "height": 780, "touch": true, "prefs": {}},
+    {"name": "android-412-深色", "engine": "chromium", "width": 412, "height": 915, "touch": true, "theme": "dark", "prefs": {"theme": "dark"}},
+    {"name": "desktop-900", "engine": "chromium", "width": 900, "height": 800, "prefs": {}},
+    {"name": "desktop-1100", "engine": "chromium", "width": 1100, "height": 800, "prefs": {}},
+    {"name": "desktop-1440", "engine": "chromium", "width": 1440, "height": 900, "prefs": {}},
+    {"name": "desktop-1440-大字", "engine": "chromium", "width": 1440, "height": 900, "prefs": {"size": "l"}},
+    {"name": "android-1180", "engine": "chromium", "width": 1180, "height": 820, "touch": true, "prefs": {}}
   ],
   "routes": [
     {"name": "home", "steps": ["[data-tab='tools']"], "ready": ".pinbody",

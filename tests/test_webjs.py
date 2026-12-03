@@ -98,16 +98,15 @@ class WebJs(unittest.TestCase):
         self.assertTrue(":not(.gone,.under)" in src[j:k], "拖的要是現在這一層，不是底下那層")
 
     def test_platform_ui(self):
-        """兩種平台介面（Android＝手機和平板、電腦）：畫面出來前就判斷好平台（不閃別的平台）、都有樣式、iOS 的樣式已經拿掉、確認視窗不能撞到主機頁的 .alert。"""
-        html = open(os.path.join(ROOT, "web", "index.html"), encoding="utf-8").read()
+        """只有一套介面（2026-12-03 使用者要求電腦手機一樣）：不准再照裝置分平台寫樣式或程式（螢幕寬度只決定幾欄，滑鼠才有的用 (hover:hover)／(pointer:fine)）；
+        確認視窗不能撞到主機卡的 .alert。"""
         js = open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8").read()
         css = open(os.path.join(ROOT, "web", "style.css"), encoding="utf-8").read()
-        head = html[:html.index("/*@style.css*/")]
-        self.assertIn("dataset.plat", head, "index.html 要在樣式之前先設好 data-plat")
-        for p in ("android", "desktop"):
-            self.assertIn(f'"{p}"', head)
-            self.assertIn(f'[data-plat="{p}"]', css, f"style.css 少了 {p} 的樣式")
-        self.assertNotIn('data-plat="ios"', css, "iOS 介面已經拿掉，手機一律用 Android 的樣子")
+        for f in sorted(os.listdir(os.path.join(ROOT, "web"))):
+            if not f.endswith((".css", ".js", ".html")): continue
+            src = re.sub(r"/\*.*?\*/", "", open(os.path.join(ROOT, "web", f), encoding="utf-8").read(), flags=re.S)
+            for bad in ("data-plat", "dataset.plat", "vs-plat", "platOf", "PLAT ==", "PLAT !="):
+                self.assertNotIn(bad, src, f"{f} 又照裝置分平台了（{bad}）：電腦手機要同一套，差別只能是幾欄")
         self.assertNotIn('data-pref="plat"', js, "設定裡不再有切換介面的選項")
         self.assertNotIn(".dialog.alert", css, "確認視窗用 .dlga（.alert 是主機頁的告警）")
         # 換分頁：只在離開第一個分頁時多記一筆（返回先回「主機」），不能每換一次就多一筆

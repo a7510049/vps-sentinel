@@ -4,15 +4,15 @@
    只用真的操作（點、長按、滑、鍵盤、瀏覽器上一頁／下一頁、重新整理、改視窗大小），結果看畫面和送出去的請求，不改程式裡的變數。
 
    用法：node tools/ui_e2e.js
-   可選：ENGINES=chromium,webkit,firefox  PLATS=android,desktop  THEMES=light,dark  SIZES=phone,desk
+   可選：ENGINES=chromium,webkit,firefox  THEMES=light,dark  SIZES=phone,tab,desk（手機 390、平板 1180 手指、電腦 1440 滑鼠；只有一套介面，差別只在幾欄）
         ONLY=N01,S01（只跑這幾項；L01 是相簿看大圖）  SENTINEL_URL=已經在跑的測試哨兵（要配 SENTINEL_TOKEN；會跳過要改資料的 S01）
         PLAYWRIGHT_BROWSERS_PATH：WebKit、Firefox 裝在別的地方時指過去（Chromium 用預設的）
    注意：WebKit 不等於 iPhone Safari、Chromium 手機模擬不等於安卓實機；WebKit、Firefox 的手指滑動是在網頁裡送的模擬觸控事件，報告會寫出來。 */
 const fs = require("fs"), os = require("os"), path = require("path"), net = require("net"), { spawn } = require("child_process");
 const pw = require("playwright"), { launch } = require("./pw_launch");
 const ROOT = path.dirname(__dirname);
-const ENGINES = (process.env.ENGINES || "chromium,webkit").split(","), PLATS = (process.env.PLATS || "android,desktop").split(",");
-const THEMES = (process.env.THEMES || "light,dark").split(","), SIZES = (process.env.SIZES || "phone,desk").split(",");
+const ENGINES = (process.env.ENGINES || "chromium,webkit").split(",");
+const THEMES = (process.env.THEMES || "light,dark").split(","), SIZES = (process.env.SIZES || "phone,tab,desk").split(",");
 const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(",")) : null;
 const results = [];
 let cur = "";
@@ -75,17 +75,18 @@ const toList = async p => {   // 主機分頁（手機是主機卡；電腦右�
   await p.waitForSelector(".hcl .hrw", {timeout: 30000});
   await p.waitForTimeout(500);
 };
-async function open(br, engine, plat, phone, theme, url, extra0 = {}){
-  const {list, ...extra} = extra0;
-  const opt = {viewport: phone ? {width: 390, height: 844} : {width: 1440, height: 900}, hasTouch: phone, colorScheme: theme, reducedMotion: theme === "dark" ? "reduce" : "no-preference", ...extra};   // 深色那輪順便開「減少動態效果」
+const SIZEV = {phone: {width: 390, height: 844}, tab: {width: 1180, height: 820}, desk: {width: 1440, height: 900}};
+async function open(br, engine, size, theme, url, extra0 = {}){
+  const {list, ...extra} = extra0, phone = size === "phone";
+  const opt = {viewport: SIZEV[size], hasTouch: size !== "desk", colorScheme: theme, reducedMotion: theme === "dark" ? "reduce" : "no-preference", ...extra};   // 深色那輪順便開「減少動態效果」
   if (phone && engine === "chromium") opt.isMobile = true;
   const ctx = await br.newContext(opt);
-  await ctx.addInitScript(([plat, tok, theme]) => { try {
+  await ctx.addInitScript(([tok, theme]) => { try {
     if (location.protocol === "about:" || sessionStorage.getItem("e2e")) return;
     sessionStorage.setItem("e2e", "1");
     localStorage.setItem("vps-sentinel-token", tok); localStorage.setItem("vps-sentinel-token-exp", String(Date.now() + 9e8));
-    sessionStorage.setItem("vs-plat", plat); localStorage.setItem("vps-prefs", JSON.stringify({theme}));
-  } catch(e) {} }, [plat, TOKEN, theme]);
+    localStorage.setItem("vps-prefs", JSON.stringify({theme}));
+  } catch(e) {} }, [TOKEN, theme]);
   const p = await ctx.newPage(), errs = [], reqs = [];
   p.on("pageerror", e => errs.push(e.message));
   p.on("console", m => { if (m.type() === "error" && !/flagcdn|open-meteo|ipinfo|favicon/.test(m.text())) errs.push(m.text()); });
@@ -101,7 +102,7 @@ const look = p => p.evaluate(() => {
   const ph = !!document.querySelector(".dash.m");
   const tt = scr => t(scr + " .tbar .tbt b") || t(scr + " .hhd .hbr b");
   return {
-    plat: document.documentElement.dataset.plat, phone: ph, url: location.href, hist: history.length,
+    phone: ph, url: location.href, hist: history.length,
     title: ph ? tt(".stage>.scr:not(.gone,.under)") : tt(".dcol>.scr:not(.gone)"),
     left: ph ? "" : tt(".pcol>.scr:not(.gone)"), side: !!document.querySelector(".sbar"),
     layers: document.querySelectorAll(".stage>.scr:not(.under)").length,
@@ -160,11 +161,11 @@ async function expand(p, name, phone, on = true){ if ((await isOpen(p, name)) !=
 async function openInfo(p, name, phone){ await expand(p, name, phone); await tap(p, `${cardSel(name)} [data-go^="i:"]`, phone); await settle(p); }
 
 /* ═════════ 手機寬度 ═════════ */
-async function phoneFlow(o, engine, plat, url){
+async function phoneFlow(o, engine, url){
   const {p} = o;
   const HOME = "哨站";
   let s = await look(p);
-  ok("N04", "畫面是這個平台、一開始在主機分頁、有三張主機卡", s.plat === plat && s.layers === 1 && s.title === HOME && s.tabs && await p.locator(".scr:not(.gone) .hcl>.hbx").count() === 3, JSON.stringify(s));
+  ok("N04", "一開始在主機分頁、有三張主機卡、下面有分頁列", s.layers === 1 && s.title === HOME && s.tabs && await p.locator(".scr:not(.gone) .hcl>.hbx").count() === 3, JSON.stringify(s));
   if (want("N01")) {
     const h0 = await p.evaluate(() => history.length);
     await expand(p, "東京", true); s = await look(p);
@@ -256,7 +257,7 @@ async function phoneFlow(o, engine, plat, url){
     for (let i = 0; i < 3 && (await look(p)).title !== HOME; i++) { await p.goBack(); await settle(p); }
     ok("U01", "上一頁回到主機分頁", (await look(p)).title === HOME);
   }
-  if (plat !== "desktop" && want("N06")) {
+  if (want("N06")) {
     const h0 = (await look(p)).hist;
     await tap(p, '[data-tab="all"]', true); await settle(p);
     await tap(p, '[data-tab="set"]', true); await settle(p); s = await look(p);
@@ -271,7 +272,7 @@ async function phoneFlow(o, engine, plat, url){
     ok("N06", "再點同一個分頁：回到最新（最下面）", y < 5, String(y));
     await tap(p, '[data-tab="home"]', true); await settle(p);
   }
-  if (want("U02") && plat !== "desktop") {
+  if (want("U02")) {
     await expand(p, "東京", true, false);
     await tap(p, '[data-tab="all"]', true); await settle(p);
     await tap(p, '.scr:not(.gone) .fchipbar [data-logf="bad"]', true); await settle(p);   // 種類用上面一排切換鈕（右上角的系統選擇器只挑哪一台）
@@ -349,26 +350,23 @@ async function phoneFlow(o, engine, plat, url){
 }
 
 /* ═════════ 電腦寬度：中間那欄是分頁（主機分頁是總覽卡、近期紀錄、近 30 天上線），右邊那欄是主機卡（三台以內全部展開），主機資訊推進右邊 ═════════ */
-async function deskFlow(o, engine, plat, url){
+async function deskFlow(o, engine, size, url){
   const {p} = o;
-  const wide = plat === "desktop", HOSTS = "主機";
+  const HOSTS = "主機";
   let s = await look(p);
-  ok("N04", "畫面是這個平台：中間主機分頁、右邊主機卡", s.plat === plat && s.left === "哨站" && s.title === HOSTS, JSON.stringify(s));
+  ok("N04", "夠寬：中間主機分頁、右邊主機卡", s.left === "哨站" && s.title === HOSTS, JSON.stringify(s));
   await p.waitForFunction(() => document.querySelectorAll(".dcol .hbx").length === 3, undefined, {timeout: 15000}).catch(() => {});
   const opened = await p.locator(".dcol .hbx.open").count();
   ok("D01", "三台以內：右邊的主機卡一開始全部展開", opened === 3, String(opened));
-  if (wide) {
-    await p.waitForFunction(() => document.querySelectorAll(".pcol .desk-recent .desk-event").length === 5, undefined, {timeout: 15000}).catch(() => {});
-    const aligned = await p.evaluate(() => {
-      const bounds = sel => document.querySelector(sel).getBoundingClientRect();
-      return Math.abs(bounds(".pcol .hhd").bottom - bounds(".dcol .tbar").bottom) <= 1 && bounds(".sbar").width < 90;
-    });
-    const uptime = await p.locator(".pcol .desk-up").evaluateAll(rows => rows.length === 3 && rows.every(row => row.querySelectorAll(".desk-up-days i").length === 30));
-    const recent = await p.locator(".pcol .desk-recent .desk-event").count();
-    ok("D01", "圖示側欄四個（主機、工具、紀錄、設定）、標題列對齊、中間有近期紀錄和每台 30 天上線", s.side && !s.tabs && (await p.locator(".sbar .sbl .sbi>span").allTextContents()).join() === "主機,工具,紀錄,設定"
-      && uptime && aligned && recent === 5, JSON.stringify({...s, uptime, aligned, recent}));
-  }
-  else ok("D01", `${plat} 夠寬：分頁列在中間那欄下面、沒有側欄`, !s.side && await p.locator(".pcol .tabbar").count() === 1, JSON.stringify(s));
+  await p.waitForFunction(() => document.querySelectorAll(".pcol .desk-recent .desk-event").length === 5, undefined, {timeout: 15000}).catch(() => {});
+  const aligned = await p.evaluate(() => {
+    const bounds = sel => document.querySelector(sel).getBoundingClientRect();
+    return Math.abs(bounds(".pcol .hhd").bottom - bounds(".dcol .tbar").bottom) <= 1 && bounds(".sbar").width < 90;
+  });
+  const uptime = await p.locator(".pcol .desk-up").evaluateAll(rows => rows.length === 3 && rows.every(row => row.querySelectorAll(".desk-up-days i").length === 30));
+  const recent = await p.locator(".pcol .desk-recent .desk-event").count();
+  ok("D01", "圖示側欄四個（主機、工具、紀錄、設定）、標題列對齊、中間有近期紀錄和每台 30 天上線", s.side && !s.tabs && (await p.locator(".sbar .sbl .sbi>span").allTextContents()).join() === "主機,工具,紀錄,設定"
+    && uptime && aligned && recent === 5, JSON.stringify({...s, uptime, aligned, recent}));
   if (want("N01")) {
     const k0 = await p.evaluate(() => history.state.k);
     await expand(p, "東京", false, false); await expand(p, "東京", false, true);
@@ -413,14 +411,14 @@ async function deskFlow(o, engine, plat, url){
     await p.click('[data-tab="home"]'); await settle(p); s = await look(p);
     ok("N02", "回到主機分頁", s.left === "哨站" && s.title === HOSTS, JSON.stringify(s));
   }
-  if (want("D01") && plat === "desktop") {   // 縮窄視窗後仍是圖示側欄
+  if (want("D01")) {   // 縮窄視窗後仍是圖示側欄
     await p.setViewportSize({width: 1100, height: 900}); await settle(p);
     const lab = await p.locator(".sbar .sbi[data-tab='home'] span").isVisible();
     const w = await p.locator(".sbar").evaluate(e => e.offsetWidth);
     ok("D01", "1100 寬：側欄只剩圖示（滑鼠指著有名字）", !lab && w < 100 && await p.locator(".sbar .sbi[data-tab='home'][title='主機']").count() === 1, String(w));
     await p.setViewportSize({width: 1440, height: 900}); await settle(p);
   }
-  if (want("D02") && wide) {
+  if (want("D02")) {
     const beside = async (a, b) => {
       const [left, right] = await Promise.all([p.locator(a).boundingBox(), p.locator(b).boundingBox()]);
       return !!left && !!right && Math.abs(left.y - right.y) <= 1 && right.x >= left.x + left.width;
@@ -481,7 +479,7 @@ async function deskFlow(o, engine, plat, url){
 }
 
 /* ═════════ 自動更新、來回很多次 ═════════ */
-async function refreshFlow(o, engine, plat, phone){
+async function refreshFlow(o, engine, phone){
   const {p} = o;
   await toList(p);
   await expand(p, "東京", phone);   // 自動更新量的是展開的主機卡
@@ -605,7 +603,7 @@ async function safetyFlow(br, url, own){
   if (want("S01")) {
     cur = "chromium・android・手機・S01";
     console.log("\n" + cur);
-    const o = await open(br, "chromium", "android", true, "light", url, {list: true}), {p, reqs} = o;
+    const o = await open(br, "chromium", "phone", "light", url, {list: true}), {p, reqs} = o;
     await openInfo(p, "大阪", true);
     const rmReq = () => reqs.filter(r => /\/api\/peer\b/.test(r.url) && /"remove"/.test(r.body));
     await tap(p, ".scr:not(.gone) [data-rmhost]", true); await p.waitForTimeout(500);
@@ -643,7 +641,7 @@ async function safetyFlow(br, url, own){
   if (want("F03")) {
     cur = "chromium・desktop・電腦・F03";
     console.log("\n" + cur);
-    const o = await open(br, "chromium", "desktop", false, "light", url, {list: true}), {p} = o;
+    const o = await open(br, "chromium", "desk", "light", url, {list: true}), {p} = o;
     await openInfo(p, "東京", false);
     await p.route("**/api/all*", r => r.fulfill({status: 502, body: "bad gateway"}));
     await p.waitForTimeout(21000);
@@ -670,19 +668,19 @@ async function safetyFlow(br, url, own){
     for (const engine of ENGINES) {
       let br;
       try { br = await launch(engine); } catch(e) { cur = engine; skip("ALL", `${engine} 全部`, "瀏覽器打不開：" + e.message.split("\n")[0]); continue; }
-      for (const plat of PLATS) for (const size of SIZES) for (const theme of THEMES) {
+      for (const size of SIZES) for (const theme of THEMES) {
         const phone = size === "phone";
-        cur = `${engine}・${plat}・${phone ? "手機 390" : "電腦 1440"}・${theme === "dark" ? "深色" : "淺色"}`;
+        cur = `${engine}・${{phone: "手機 390", tab: "平板 1180", desk: "電腦 1440"}[size]}・${theme === "dark" ? "深色" : "淺色"}`;
         console.log("\n" + cur);
-        const o = await open(br, engine, plat, phone, theme, fx.url);
+        const o = await open(br, engine, size, theme, fx.url);
         try {
-          if (phone) await phoneFlow(o, engine, plat, fx.url); else await deskFlow(o, engine, plat, fx.url);
-          if (theme === THEMES[0] && (want("R01") || want("R02") || want("R03") || want("R04") || want("R05") || want("R06"))) await refreshFlow(o, engine, plat, phone);
+          if (phone) await phoneFlow(o, engine, fx.url); else await deskFlow(o, engine, size, fx.url);
+          if (theme === THEMES[0] && (want("R01") || want("R02") || want("R03") || want("R04") || want("R05") || want("R06"))) await refreshFlow(o, engine, phone);
         } catch (e) { ok("RUN", "流程跑完", false, e.message.split("\n")[0]); }
         ok("RUN", "主控台沒有錯誤", !o.errs.length, o.errs.join(" | ").slice(0, 300));
         await o.ctx.close();
       }
-      if (want("L01")) { if (fx.album) for (const size of SIZES) await albumFlow(br, engine, size === "phone", fx.album); else { cur = engine; skip("L01", "相簿看大圖", "用的是外面的哨兵，沒有測試相簿"); } }
+      if (want("L01")) { if (fx.album) for (const size of SIZES.filter(x => x !== "tab")) await albumFlow(br, engine, size === "phone", fx.album); else { cur = engine; skip("L01", "相簿看大圖", "用的是外面的哨兵，沒有測試相簿"); } }
       await br.close();
     }
     if (want("S01") || want("F03")) {   // 會移除一台測試主機：放在所有引擎都跑完之後

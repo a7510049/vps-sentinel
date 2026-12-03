@@ -688,7 +688,7 @@ body:has(.dash.d) .fwrap{max-width:var(--pw)}
    左欄：主機清單（聊天清單的寫法：圓頭像＋名字＋一行狀態＋右邊時間或數字小圓）
    中間：選到的那一個；灰底上放圓角區塊
    右欄、設定：一段一段的白色區段，中間 10px 灰色帶隔開（telegram-tt side-panel-section） */
-/* 夠寬（1024 以上）：中間一欄是現在的分頁、右邊一欄是選到的主機；電腦介面左邊多一條側欄（只顯示圖示） */
+/* 夠寬（1024 以上）：中間一欄是現在的分頁、右邊一欄是主機卡；左邊一條側欄（窄的時候只顯示圖示） */
 :root{--lw:clamp(340px,30vw,460px); --sbw:76px; --hh:56px}   /* 中間一欄、側欄寬度（機場起降的整頁也要用，所以放在最外層） */
 .dash.d.app2{display:flex;height:calc(100vh / var(--zoom));height:calc(100dvh / var(--zoom));min-height:0;overflow:hidden;padding:0}
 .dash.m.app2{padding:0;overflow:visible}
@@ -901,7 +901,7 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .eb::before{display:none}
 /* 右欄、設定：大頭像＋名字＋狀態＋快捷鍵，下面一段一段 */
 .rscroll{background:var(--bg)}
-.dcol .rscroll{--readw:640px;padding-inline:max(0px, calc((100% - var(--readw)) / 2))}   /* 右邊那欄很寬時主機資訊不撐滿：標籤和數值離太遠不好讀，最寬 640 置中（跟主機頁 .mwrap 840 同一個道理） */
+:root .dcol .rscroll{--readw:640px;padding-inline:max(0px, calc((100% - var(--readw)) / 2))}   /* 右邊那欄很寬時主機資訊不撐滿：標籤和數值離太遠不好讀，最寬 640 置中（跟主機頁 .mwrap 840 同一個道理） */
 .prof{display:flex;flex-direction:column;align-items:center;gap:4px;padding:24px 16px 20px;background:var(--s1);text-align:center}
 .cav.big{width:112px;height:112px;font-size:var(--fs-4xl);margin-bottom:10px}
 .cav.big img.flag{width:112px;height:112px}
@@ -1519,7 +1519,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .abd .abst .codebox{background:var(--s1)}
 .abd .abst .ubtn svg{width:16px;height:16px}
 .abjob{display:flex;align-items:center;justify-content:center;gap:10px;padding:18px;color:var(--tx2);font-size:var(--fs-m)}
-/* ═════════ 平台介面：iOS／Android／電腦各照 Telegram 原生版本（html 的 data-plat；數值出處見 DESIGN.md 第 15 節） ═════════ */
+/* ═════════ 介面：只有一套（2026-12-03 使用者要求電腦手機一樣，照 Telegram for Android；數值出處見 DESIGN.md 第 15 節）。螢幕寬度只決定幾欄，不准再分平台寫 ═════════ */
 /* 共用：分頁列（Android 的主機／紀錄／設定）、設定那一層、主選單側欄 */
 .tabbar{position:absolute;z-index:2;display:flex}
 .tbi{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;color:var(--tx3);overflow:hidden;transition:color var(--t-fast) var(--ease)}
@@ -1532,19 +1532,6 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .tbl:empty{display:none}
 .pcol.tabs>.scr :is(.lscroll,.mscroll,.rscroll){padding-bottom:calc(var(--tabh) + 24px + env(safe-area-inset-bottom))}
 .scr.root>:is(.lscroll,.mscroll,.rscroll){padding-bottom:calc(var(--tabh) + env(safe-area-inset-bottom))}
-/* 外觀的「介面」預覽圖 */
-.lks.l4{grid-template-columns:repeat(4,minmax(0,1fr))}
-.lkp.pm b{left:0;right:0;top:0;height:22%;border-radius:0}
-.lkp.pm s{left:auto;right:auto;top:6%;width:34%;height:10%;aspect-ratio:auto;border-radius:var(--r-pill);background:var(--tx3);opacity:.6}
-.lkp.pm s::after{display:none}
-.lkp.pm u,.lkp.pm i{position:absolute;display:block}
-.lkp.pm.android s{left:10%}
-.lkp.pm.android u{left:8%;right:8%;bottom:7%;width:auto;height:18%;border-radius:var(--r-pill);background:var(--s1);box-shadow:var(--sh-2)}
-.lkp.pm.android i{right:10%;bottom:31%;width:18%;aspect-ratio:1;border-radius:50%;background:var(--p)}
-.lkp.pm.desktop b{right:auto;width:34%;height:100%;box-shadow:1px 0 0 var(--line)}
-.lkp.pm.desktop s{left:44%;top:12%}
-.lkp.pm.desktop u{left:44%;right:8%;top:32%;bottom:auto;width:auto;height:24%;border-radius:var(--r-xs);background:var(--s1)}
-.lkp.pm.desktop i{left:6%;top:30%;width:22%;height:12%;border-radius:var(--r-xs);background:var(--p)}
 
 /* 標題列（NavigationBar）：44 高、毛玻璃、標題 17 粗體置中；左邊「‹ 上一層」主題色字；頭像在右邊 */
 
@@ -1566,108 +1553,86 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 
    /* 取消在左、動作在右，中間一條線（UIAlertController） */
 
-
-/* ── Android（Telegram for Android）── */
-[data-plat="android"]{--tabh:72px; --hh:56px}
-[data-plat="android"][data-mode="light"]{--rip:rgba(0,0,0,.06)}
-[data-plat="android"] body{font-family:Roboto,"Noto Sans TC","Noto Sans CJK TC",system-ui,sans-serif}
+/* ── 標題列、清單、分頁列、選單、對話框（照 Telegram for Android）── */
+:root{--tabh:72px; --hh:56px}
+@media (min-width:1024px){:root{--tabh:0px}}   /* 夠寬是左邊側欄，下面沒有分頁列 */
+@media (hover:hover){.tbi:not(.on):hover{color:var(--tx)}}
+:root[data-mode="light"]{--rip:rgba(0,0,0,.06)}
+:root body{font-family:Roboto,"Noto Sans TC","Noto Sans CJK TC",system-ui,sans-serif}
 /* 標題列（ActionBar）：56 高、白底；標題靠左 20、粗；返回是 ← */
-[data-plat="android"] .tbar{padding-left:4px;padding-right:4px;gap:2px;box-shadow:none}
-[data-plat="android"] .scr:not(.root) .tbar,[data-plat="android"] .tbar.pagebar{box-shadow:0 1px 0 var(--line)}
-[data-plat="android"] .tbt{padding:0 12px}
-[data-plat="android"] .tbl:empty+.tbt{padding-left:16px}
-[data-plat="android"] .tbt b{font-size:var(--fs-xl);font-weight:500}
-[data-plat="android"] .tbar:has(.tav) .tbt b{font-size:var(--fs-l3)}
-[data-plat="android"] .tbar .iconbtn{width:48px;height:48px}
-[data-plat="android"] .ltabs{padding:0 6px;box-shadow:0 1px 0 var(--line)}
-[data-plat="android"] .ltb{height:44px;font-size:var(--fs-m);font-weight:500}
+:root .tbar{padding-left:4px;padding-right:4px;gap:2px;box-shadow:none}
+:root .scr:not(.root) .tbar,:root .tbar.pagebar{box-shadow:0 1px 0 var(--line)}
+:root .tbt{padding:0 12px}
+:root .tbl:empty+.tbt{padding-left:16px}
+:root .tbt b{font-size:var(--fs-xl);font-weight:500}
+:root .tbar:has(.tav) .tbt b{font-size:var(--fs-l3)}
+:root .tbar .iconbtn{width:48px;height:48px}
+:root .ltabs{padding:0 6px;box-shadow:0 1px 0 var(--line)}
+:root .ltb{height:44px;font-size:var(--fs-m);font-weight:500}
 /* 聊天清單的列（DialogCell）：70 高、頭像 56、字從 72 開始、名字 17 粗、狀態 16、時間 13；按下去水波紋（6% 黑） */
-[data-plat="android"] .clist{padding:0 0 calc(var(--tabh) + 80px)}
-[data-plat="android"] .crow{min-height:70px;padding:0 16px 0 10px;gap:8px;border-radius:0}
-[data-plat="android"] .crow+.crow::after{content:"";position:absolute;top:0;left:72px;right:0;height:1px;background:var(--div);transform:scaleY(.5);transform-origin:top}
-[data-plat="android"] .crow .cav{width:54px;height:54px}
-[data-plat="android"] .crow .cav img.flag{width:54px;height:54px}
-[data-plat="android"] .ct1 b{font-size:var(--fs-l2);font-weight:500}
-[data-plat="android"] .cst{font-size:var(--fs-l)}
-[data-plat="android"] .ct1 time,[data-plat="android"] .cmt{font-size:var(--fs-s)}
-[data-plat="android"] .cbg{min-width:24px;height:24px;font-size:var(--fs-xs);font-weight:500}
+:root .clist{padding:0 0 calc(var(--tabh) + 80px)}
+:root .crow{min-height:70px;padding:0 16px 0 10px;gap:8px;border-radius:0}
+:root .crow+.crow::after{content:"";position:absolute;top:0;left:72px;right:0;height:1px;background:var(--div);transform:scaleY(.5);transform-origin:top}
+:root .crow .cav{width:54px;height:54px}
+:root .crow .cav img.flag{width:54px;height:54px}
+:root .ct1 b{font-size:var(--fs-l2);font-weight:500}
+:root .cst{font-size:var(--fs-l)}
+:root .ct1 time,:root .cmt{font-size:var(--fs-s)}
+:root .cbg{min-width:24px;height:24px;font-size:var(--fs-xs);font-weight:500}
 /* 下面的分頁（MainTabsActivity、GlassTabView）：浮起來的膠囊 56 高、四周留 8，字 12 粗，選到的那一格一塊淡底 */
-[data-plat="android"] .tabbar{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));height:56px;padding:4px;border-radius:var(--r-pill);background:color-mix(in srgb,var(--s1) 86%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar);box-shadow:0 1px 6px rgba(0,0,0,.15),0 0 0 .5px var(--line);--tbar-bg:var(--s1)}
-[data-plat="android"] .pcol.tabs .tabbar{bottom:calc(8px + env(safe-area-inset-bottom))}
-[data-plat="android"] .tbi{border-radius:var(--r-pill);color:var(--tx2);gap:0}
-[data-plat="android"] .tbi::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--pc);opacity:0;transform:scale(.7)}
-[data-plat="android"] .tbi.on{color:var(--on-pc);--tbar-bg:var(--pc)}
-[data-plat="android"] .tbi.on::before{opacity:1;transform:none}
-[data-plat="android"] .tbi>*{position:relative}
-[data-plat="android"] .tbg svg{width:24px;height:24px}
-[data-plat="android"] .tbn{font-size:var(--fs-xs);font-weight:600}
-[data-plat="android"] .tbi.on .tbn{font-weight:700}
-[data-plat="android"] .fab{right:16px;bottom:calc(16px + var(--tabh) + env(safe-area-inset-bottom));background:var(--pf);border-radius:var(--r-lg)}
-[data-plat="android"] .pcol .fab{bottom:calc(16px + var(--tabh) + env(safe-area-inset-bottom))}
+:root .tabbar{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));height:56px;padding:4px;border-radius:var(--r-pill);background:color-mix(in srgb,var(--s1) 86%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar);box-shadow:0 1px 6px rgba(0,0,0,.15),0 0 0 .5px var(--line);--tbar-bg:var(--s1)}
+:root .tabbar{left:max(8px, calc(50% - 240px));right:max(8px, calc(50% - 240px))}   /* 平板直的、視窗拉窄：分頁列最寬 480 置中，不拉成一整條 */
+:root .pcol.tabs .tabbar{bottom:calc(8px + env(safe-area-inset-bottom))}
+:root .tbi{border-radius:var(--r-pill);color:var(--tx2);gap:0}
+:root .tbi::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--pc);opacity:0;transform:scale(.7)}
+:root .tbi.on{color:var(--on-pc);--tbar-bg:var(--pc)}
+:root .tbi.on::before{opacity:1;transform:none}
+:root .tbi>*{position:relative}
+:root .tbg svg{width:24px;height:24px}
+:root .tbn{font-size:var(--fs-xs);font-weight:600}
+:root .tbi.on .tbn{font-weight:700}
+:root .fab{right:16px;bottom:calc(16px + var(--tabh) + env(safe-area-inset-bottom));background:var(--pf);border-radius:var(--r-lg)}
+:root .pcol .fab{bottom:calc(16px + var(--tabh) + env(safe-area-inset-bottom))}
 /* 設定、主機資訊：照 Telegram 的大圓角設計——一塊清單就是一張左右留 16、圓角 26 的卡片，段落標題在卡片外面；列 50 高、16 字 */
-[data-plat="android"] .rscroll{padding:0 0 24px}
-[data-plat="android"] .rscroll>.prof{background:none}
-[data-plat="android"] .rscroll>.lbl{margin:0;padding:24px 32px 7px;border:0;background:none;color:var(--tx3);font-size:var(--fs-s);font-weight:500}
-[data-plat="android"] .rscroll>.lbl:empty{padding:16px 0 0}
-[data-plat="android"] .rscroll>.lbl button{color:var(--p);font-size:var(--fs-s)}
-[data-plat="android"] .rscroll>:is(.group,.cc,.selfsum,.gx){margin:0 16px;border:0;border-radius:var(--r-glass)}
-[data-plat="android"] .rscroll>.group{padding:0}
-[data-plat="android"] .rscroll>.cc,[data-plat="android"] .rscroll>.gx,[data-plat="android"] .rscroll>.prof+.group,[data-plat="android"] .rscroll>.selfsum+.group{margin-top:16px}
-[data-plat="android"] .rscroll>.group:first-child,[data-plat="android"] .rscroll>.group+.group{margin-top:16px}
-[data-plat="android"] .rscroll>.lbl+.group,[data-plat="android"] .rscroll>.lbl+.cc{margin-top:0}
-[data-plat="android"] .rscroll .group:not(.pane)>*+*::before{right:16px}
-[data-plat="android"] .rscroll .li{min-height:50px;padding:6px 21px;gap:24px}
-[data-plat="android"] .rscroll .group:not(.pane)>*+*::before{left:var(--dx,21px)}
-[data-plat="android"] .rscroll .group:not(.pane)>:has(>.ico)+*,[data-plat="android"] .rscroll .group:not(.pane)>*+:has(>.ico){--dx:73px}
-[data-plat="android"] .rscroll .li>.ico{width:28px;height:28px;border-radius:var(--r-box)}
-[data-plat="android"] .rscroll .li>.ico svg{width:17px;height:17px}
-[data-plat="android"] .rscroll .selfrow{padding-inline:21px;--lx:52px;--lx2:-5px}
-[data-plat="android"] .rscroll>.selfsum{padding:8px 21px}   /* 「全部更新」跟下面「更新」「檢查更新」的右邊切齊 */   /* 維護那一塊：跟下面的列同一欄 */
-[data-plat="android"] .rscroll .cl2{gap:24px}
-[data-plat="android"] .rscroll .cl2>.ico{width:28px;height:28px;border-radius:var(--r-box)}
-[data-plat="android"] .rscroll .cl2>.ico svg{width:17px;height:17px}
-[data-plat="android"] .rscroll .group:not(.pane)>:has(.cl2>.ico)+*,[data-plat="android"] .rscroll .group:not(.pane)>*+:has(.cl2>.ico){--dx:73px}
-[data-plat="android"] .rscroll .li .lab{font-size:var(--fs-l)}
-[data-plat="android"] .rscroll .li .lab small{font-size:var(--fs-s)}
-[data-plat="android"] .rscroll .li>.chev{display:none}
+:root .rscroll{padding:0 0 24px}
+:root .rscroll>.prof{background:none}
+:root .rscroll>.lbl{margin:0;padding:24px 32px 7px;border:0;background:none;color:var(--tx3);font-size:var(--fs-s);font-weight:500}
+:root .rscroll>.lbl:empty{padding:16px 0 0}
+:root .rscroll>.lbl button{color:var(--p);font-size:var(--fs-s)}
+:root .rscroll>:is(.group,.cc,.selfsum,.gx){margin:0 16px;border:0;border-radius:var(--r-glass)}
+:root .rscroll>.group{padding:0}
+:root .rscroll>.cc,:root .rscroll>.gx,:root .rscroll>.prof+.group,:root .rscroll>.selfsum+.group{margin-top:16px}
+:root .rscroll>.group:first-child,:root .rscroll>.group+.group{margin-top:16px}
+:root .rscroll>.lbl+.group,:root .rscroll>.lbl+.cc{margin-top:0}
+:root .rscroll .group:not(.pane)>*+*::before{right:16px}
+:root .rscroll .li{min-height:50px;padding:6px 21px;gap:24px}
+:root .rscroll .group:not(.pane)>*+*::before{left:var(--dx,21px)}
+:root .rscroll .group:not(.pane)>:has(>.ico)+*,:root .rscroll .group:not(.pane)>*+:has(>.ico){--dx:73px}
+:root .rscroll .li>.ico{width:28px;height:28px;border-radius:var(--r-box)}
+:root .rscroll .li>.ico svg{width:17px;height:17px}
+:root .rscroll .selfrow{padding-inline:21px;--lx:52px;--lx2:-5px}
+:root .rscroll>.selfsum{padding:8px 21px}   /* 「全部更新」跟下面「更新」「檢查更新」的右邊切齊 */   /* 維護那一塊：跟下面的列同一欄 */
+:root .rscroll .cl2{gap:24px}
+:root .rscroll .cl2>.ico{width:28px;height:28px;border-radius:var(--r-box)}
+:root .rscroll .cl2>.ico svg{width:17px;height:17px}
+:root .rscroll .group:not(.pane)>:has(.cl2>.ico)+*,:root .rscroll .group:not(.pane)>*+:has(.cl2>.ico){--dx:73px}
+:root .rscroll .li .lab{font-size:var(--fs-l)}
+:root .rscroll .li .lab small{font-size:var(--fs-s)}
+:root .rscroll .li>.chev{display:none}
 /* 選單（ItemOptions）：圓角 28、每一項 48 高 16 字，圖示在左 */
-[data-plat="android"] .lmenu{padding:8px 0;border-radius:var(--r-and);background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 1px 6px rgba(0,0,0,.15),0 0 0 .5px var(--line)}
-[data-plat="android"] .hmenu button{min-height:48px;margin:0;padding:0 18px;gap:20px;border-radius:0;font-size:var(--fs-l);font-weight:400}
-[data-plat="android"] .hmenu button:active,[data-plat="android"] .hmenu button.prs{transform:none}
-[data-plat="android"] .hmenu button svg{width:24px;height:24px}
+:root .lmenu{padding:8px 0;border-radius:var(--r-and);background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 1px 6px rgba(0,0,0,.15),0 0 0 .5px var(--line)}
+:root .hmenu button{min-height:48px;margin:0;padding:0 18px;gap:20px;border-radius:0;font-size:var(--fs-l);font-weight:400}
+:root .hmenu button:active,:root .hmenu button.prs{transform:none}
+:root .hmenu button svg{width:24px;height:24px}
 /* 確認視窗（AlertDialog）：靠左，標題 20、說明 16，按鈕是靠右的主題色文字 */
-[data-plat="android"] .dialog.dlga{max-width:320px;padding:24px 24px 8px;border-radius:var(--r-xl);text-align:left}
-[data-plat="android"] .dialog.dlga>.ico.big{margin:0 0 16px;width:48px;height:48px;border-radius:var(--r-sm)}
-[data-plat="android"] .dialog.dlga p{font-size:var(--fs-l);color:var(--tx2)}
-[data-plat="android"] .dialog.dlga .btns{margin:20px -16px 0 0}
-[data-plat="android"] .dialog.dlga .btns .ubtn{flex:none;height:44px;padding:0 16px;background:none;color:var(--p);border-radius:var(--r-sm);font-size:var(--fs-l)}
-[data-plat="android"] .dialog.dlga .btns .ubtn.bad{color:var(--bad)}[data-plat="android"] .dialog.dlga .btns .ubtn.warn{color:var(--warn)}
-@media (max-width:599px){:is([data-plat="android"],[data-plat="desktop"]) .dialog.dlga .btns>.ubtn:only-child{flex:1;margin-right:16px}}   /* 只剩一顆鈕：手機上撐滿整排（使用者要求） */
+:root .dialog.dlga{max-width:320px;padding:24px 24px 8px;border-radius:var(--r-xl);text-align:left}
+:root .dialog.dlga>.ico.big{margin:0 0 16px;width:48px;height:48px;border-radius:var(--r-sm)}
+:root .dialog.dlga p{font-size:var(--fs-l);color:var(--tx2)}
+:root .dialog.dlga .btns{margin:20px -16px 0 0}
+:root .dialog.dlga .btns .ubtn{flex:none;height:44px;padding:0 16px;background:none;color:var(--p);border-radius:var(--r-sm);font-size:var(--fs-l)}
+:root .dialog.dlga .btns .ubtn.bad{color:var(--bad)}:root .dialog.dlga .btns .ubtn.warn{color:var(--warn)}
+@media (max-width:599px){:root .dialog.dlga .btns>.ubtn:only-child{flex:1;margin-right:16px}}   /* 只剩一顆鈕：手機上撐滿整排（使用者要求） */
 
-/* ── 電腦（Telegram Desktop）── */
-[data-plat="desktop"]{--tabh:0px}
-[data-plat="desktop"][data-mode="light"]{--rip:rgba(0,0,0,.1)}
-/* 聊天清單的列（defaultDialogRow）：62 高、頭像 46、字從 68 開始、名字和內容 13、選到的整列主題色 */
-[data-plat="desktop"] .clist{padding:0 0 16px}
-[data-plat="desktop"] .crow{min-height:62px;padding:0 10px;gap:12px;border-radius:0}
-[data-plat="desktop"] .crow .cav{width:46px;height:46px;font-size:var(--fs-l)}
-[data-plat="desktop"] .crow .cav img.flag{width:46px;height:46px}
-[data-plat="desktop"] .crow .cav.ic svg{width:22px;height:22px}
-[data-plat="desktop"] .crow .cdot{width:10px;height:10px}
-[data-plat="desktop"] .ct1 b{font-size:var(--fs-s);font-weight:600}
-[data-plat="desktop"] .cst,[data-plat="desktop"] .ct1 time,[data-plat="desktop"] .cmt{font-size:var(--fs-s)}
-[data-plat="desktop"] .cbg{min-width:19px;height:19px;padding:0 6px;font-size:var(--fs-xs);font-weight:600}
-[data-plat="desktop"] .tbt b{font-weight:600}
-/* 主機資訊和設定：同一區的標題與清單共用卡片外框 */
-[data-plat="desktop"] :is(.host-info,.settings-scroll)>:is(.prof,.cc,.group,.lbl){border-top:0;border-radius:var(--r-xl)}
-[data-plat="desktop"] :is(.host-info,.settings-scroll)>:is(.cc,.lbl,.gx,.group:first-child,.group+.group,.prof+.group){margin-top:10px}
-[data-plat="desktop"] :is(.host-info,.settings-scroll)>.lbl:has(+:is(.group,.selfsum)){border-radius:var(--r-xl) var(--r-xl) 0 0}
-[data-plat="desktop"] :is(.host-info,.settings-scroll)>:is(.lbl:not(:empty)+.group,.selfsum+.group){border-radius:0 0 var(--r-xl) var(--r-xl)}
-[data-plat="desktop"] .host-info>.selfsum{background:var(--s1)}
-[data-plat="desktop"] .settings-scroll{padding-inline:8px}
-[data-plat="desktop"] .settings-scroll>.prof{margin-top:10px}
-[data-plat="desktop"] .settings-scroll>.prof:has(+.group){border-radius:var(--r-xl) var(--r-xl) 0 0}
-[data-plat="desktop"] .settings-scroll>.prof+.group{margin-top:0;border-radius:0 0 var(--r-xl) var(--r-xl)}
 /* 三欄首頁的主機總覽 */
 .dash.d.side .dcol{container:desktop-workspace / inline-size}
 .dash.d.side .dcol .mwrap{margin-inline:0}
@@ -1681,7 +1646,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .desk-overview .cc{background:var(--s1)}
 .desk-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .desk-host-rows{margin-top:8px}
-[data-plat="desktop"] .desk-hosts .hrw{width:100%;padding:12px 6px;gap:12px;align-items:center}
+
 .desk-hosts .hrw>.chev{width:18px;height:18px;flex:none;color:var(--tx3);transform:rotate(-90deg)}
 .desk-hosts .cbd{display:grid;grid-template-columns:minmax(80px,1fr) 72px minmax(130px,1.25fr);align-items:center;gap:12px}
 .desk-hosts .tbadge{justify-self:start}
@@ -1717,43 +1682,22 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
   .dash.d.side .host-monitor .cgrid:has(>[data-key="cp"]+[data-key="np"])>:is([data-key="cp"],[data-key="np"]){grid-column:auto}
 }
 /* 電腦確認視窗：寬 320，沿用共用對話框圓角。 */
-[data-plat="desktop"] .dialog.dlga{max-width:320px;padding:13px 24px 8px;text-align:left}
-[data-plat="desktop"] .dialog.dlga>.ico.big{display:none}
-[data-plat="desktop"] .dialog.dlga h3{font-size:var(--fs-l);font-weight:600;line-height:22px;padding:0 0 8px}
-[data-plat="desktop"] .dialog.dlga p{font-size:var(--fs-m);color:var(--tx);margin-top:4px}
-[data-plat="desktop"] .dialog.dlga .btns{margin:22px -16px 0 0;gap:4px}
-[data-plat="desktop"] .dialog.dlga .btns .ubtn{flex:none;--h:34px;min-width:0;padding:0 14px;background:none;color:var(--p);font-weight:600;font-size:var(--fs-m)}
-[data-plat="desktop"] .dialog.dlga .btns .ubtn.bad{color:var(--bad)}[data-plat="desktop"] .dialog.dlga .btns .ubtn.warn{color:var(--warn)}
-@media (hover:hover){[data-plat="desktop"] .dialog.dlga .btns .ubtn:hover{background:var(--hov)}}
-[data-plat="desktop"] .dialog.dlga .dx{display:none}
+
 /* 電腦選單：沿用共用選單和項目的圓角。 */
-[data-plat="desktop"] .lmenu{min-width:180px;padding:8px 0}
-[data-plat="desktop"] .hmenu button{min-height:34px;padding:0 13px;gap:16px;font-size:var(--fs-m);font-weight:400}
-[data-plat="desktop"] .hmenu button:active{transform:none}
-[data-plat="desktop"] .ubtn{border-radius:var(--r-md);font-weight:600}
+
 /* Android 底部通知 */
 
-[data-plat="android"] .toast{border-radius:var(--r-md)}
+:root .toast{border-radius:var(--r-md)}
 
-[data-plat="android"] .toasts{bottom:calc(env(safe-area-inset-bottom) + 16px + var(--tabh))}
+:root .toasts{bottom:calc(env(safe-area-inset-bottom) + 16px + var(--tabh))}
 /* 要填東西的視窗、工具視窗（全站）
    Android：標題靠左；
    電腦：tdesktop 的方塊（BoxContent）：標題靠左、輸入框只有底線（defaultInputField）、按鈕是右下的主題色字 */
 
-[data-plat="android"] .veil:has(.form) .dialog,[data-plat="android"] .dialog.tdlg{text-align:left}
-[data-plat="android"] .veil:has(.form) .dialog>.ico.big{margin:0 0 12px}
-[data-plat="android"] .veil:has(.form) .dialog h3{font-size:var(--fs-xl);font-weight:500}
-[data-plat="desktop"] .dialog:not(.dlga,.upd){text-align:left}
-[data-plat="desktop"] .dialog:not(.dlga,.tdlg)>.ico.big{display:none}
-[data-plat="desktop"] .dialog:not(.dlga) h3{font-size:var(--fs-l);font-weight:600}
-[data-plat="desktop"] .dialog .field:not(select){border-radius:0;padding-left:0;padding-right:0;background:none;box-shadow:inset 0 -1px 0 var(--in-b)}
-[data-plat="desktop"] .dialog textarea.field{padding:8px 0}
-[data-plat="desktop"] .dialog .field:not(select):focus{box-shadow:inset 0 -2px 0 var(--p)}
-@media (hover:hover){[data-plat="desktop"] .dialog .field:not(select):hover{box-shadow:inset 0 -1px 0 var(--p)}}
-[data-plat="desktop"] .dialog:not(.dlga) .btns{margin-right:-12px}
-[data-plat="desktop"] .dialog:not(.dlga) .btns .ubtn{--h:34px;background:none;color:var(--p);padding:0 12px}
-[data-plat="desktop"] .dialog:not(.dlga) .btns .ubtn.bad{color:var(--bad)}[data-plat="desktop"] .dialog:not(.dlga) .btns .ubtn.warn{color:var(--warn)}
-@media (hover:hover){[data-plat="desktop"] .dialog:not(.dlga) .btns .ubtn:hover{background:var(--hov)}}
+:root .veil:has(.form) .dialog,:root .dialog.tdlg{text-align:left}
+:root .veil:has(.form) .dialog>.ico.big{margin:0 0 12px}
+:root .veil:has(.form) .dialog h3{font-size:var(--fs-xl);font-weight:500}
+
 /* 手機、平板：輸入框字一律不小於 16px（iPhone 小於這個一點就自己放大畫面，放大後對話框的「儲存」「×」會被擠出畫面點不到）；
    放最後、一律套用，免得後面又有比較精確的規則把字改小 */
 @media (pointer:coarse){:is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]),textarea,select){font-size:max(var(--fs-l),calc(var(--fs-input) / var(--zoom)))!important}}
@@ -1835,7 +1779,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .hsx{display:inline-flex;align-items:center;gap:4px}
 /* 電腦寬度的主機分頁（中間那欄）：近期紀錄、每台近 30 天上線 */
 .hscr>.desk-recent,.hscr>.desk-ups{margin:0;padding:0 16px}
-.desk-up{display:grid;grid-template-columns:minmax(0,72px) minmax(0,1fr);align-items:center;gap:8px;padding:6px 0;font-size:var(--fs-m)}
+.desk-up{display:grid;grid-template-columns:minmax(0,112px) minmax(0,1fr);align-items:center;gap:8px;padding:6px 0;font-size:var(--fs-m)}
 .desk-up>b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .desk-up .desk-up-row{grid-column:auto}
 .desk-up .desk-up-row>small{display:none}
@@ -1878,46 +1822,26 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .pinr .iconbtn{color:var(--p)}
 .pinr+.pinr{box-shadow:inset 0 1px 0 var(--div)}
 
-   /* 10 留白＋52 起始欄＋14 間距：跟主機列的分隔線同一條 */
-
-/* ── Android（Material：主機一張一張卡片、圓角大一點，選到的分頁一塊膠囊底） ── */
-[data-plat="android"] .hscr,[data-plat="android"] .pcol>.scr:has(>.lscroll) .lscroll,[data-plat="android"] .stage>.scr>.lscroll{background:var(--bg)}
-[data-plat="android"] .app2 .tbar.hhd{background:var(--bg)}
-[data-plat="android"] .hbr b{font-size:var(--fs-3xl);font-weight:500}
-[data-plat="android"] .clist .crow.hrw{margin:0 0 8px;border-radius:var(--r-xl);background:var(--s1);padding:14px 14px 14px 12px}
-[data-plat="android"] .clist .crow.hrw::after{display:none}
-[data-plat="android"] .clist .crow.hrw.on{background:var(--pc);color:var(--on-pc)}
-[data-plat="android"] .hscr .clist,[data-plat="android"] .lscroll>.clist{padding:0 12px}
-[data-plat="android"] .lscroll:not(.hscr)>.clist{padding-bottom:calc(var(--tabh) + 88px)}   /* 留位置給主機分頁右下的新增圓鈕；首頁沒有圓鈕，不留 */
-[data-plat="android"] .slist{margin:0 12px;border-radius:var(--r-xl);background:var(--s1);overflow:hidden}
-[data-plat="android"] .hscr .slist{padding:4px 0}
-[data-plat="android"]{--lead:54px; --svi:40px; --qki:50px}
-[data-plat="android"] .crow.svr{padding-left:12px}   /* 跟主機卡片同樣 12 留白，名字都從 86 開始 */
-[data-plat="android"] .crow.svr+.crow::after{left:74px}
-[data-plat="android"] .svi{border-radius:var(--r-lg)}
-[data-plat="android"] .hlth{border-radius:var(--r-xl)}
-[data-plat="android"] .ovc{border-radius:var(--r-xl);background:var(--s1);box-shadow:var(--cs)}[data-plat="android"] .ovkk>div{background:var(--s2)}
-[data-plat="android"] .pinl{margin:0 12px;border-radius:var(--r-xl);background:var(--s1);padding:4px 8px}
-/* ── 電腦（側欄、清單、右邊主機）：清單列跟 Telegram Desktop 一樣緊湊 ── */
-[data-plat="desktop"] .hbr b{font-size:var(--fs-2xl)}
-[data-plat="desktop"] .hscr>:is(.hlth,.lban,.ovc),[data-plat="desktop"] .lscroll>.hlth{width:calc(100% - 16px);margin-left:8px;margin-right:8px}   /* 卡片外緣跟清單列（8 留白）切齊 */
-[data-plat="desktop"] .crow.hrw{min-height:0;padding-top:10px;padding-bottom:10px;border-radius:var(--r-md)}
-[data-plat="desktop"] .hscr .clist,[data-plat="desktop"] .lscroll>.clist{padding:0 8px}
-[data-plat="desktop"] .crow.svr{border-radius:var(--r-md)}
-[data-plat="desktop"]{--lead:46px; --svi:36px; --qki:44px}
-[data-plat="desktop"] .crow.svr>.svi{border-radius:var(--r-sm)}
-[data-plat="desktop"] .crow.svr>.svi svg{width:20px;height:20px}
+/* ── 主機卡、工具清單（Material：一張一張卡片、圓角大一點） ── */
+:root .hscr,:root .pcol>.scr:has(>.lscroll) .lscroll,:root .stage>.scr>.lscroll{background:var(--bg)}
+:root .app2 .tbar.hhd{background:var(--bg)}
+:root .hbr b{font-size:var(--fs-3xl);font-weight:500}
+:root .clist .crow.hrw{margin:0 0 8px;border-radius:var(--r-xl);background:var(--s1);padding:14px 14px 14px 12px}
+:root .clist .crow.hrw::after{display:none}
+:root .clist .crow.hrw.on{background:var(--pc);color:var(--on-pc)}
+:root .hscr .clist,:root .lscroll>.clist{padding:0 12px}
+:root .stage .hscr>.hcl{padding-bottom:88px}   /* 手機留位置給右下的新增圓鈕，最後一張卡的按鈕不會被擋住（下面分頁列的高度捲動區自己留了） */
+:root .slist{margin:0 12px;padding:4px 0;border-radius:var(--r-xl);background:var(--s1);overflow:hidden}   /* 工具清單：卡片底下不留給分頁列的空白（捲動區自己留） */
+:root{--lead:54px; --svi:40px; --qki:50px}
+:root .crow.svr{padding-left:12px}   /* 跟主機卡片同樣 12 留白，名字都從 86 開始 */
+:root .crow.svr+.crow::after{left:74px}
+:root .svi{border-radius:var(--r-lg)}
+:root .hlth{border-radius:var(--r-xl)}
+:root .ovc{border-radius:var(--r-xl);background:var(--s1);box-shadow:var(--cs)}:root .ovkk>div{background:var(--s2)}
+:root .pinl{margin:0 12px;border-radius:var(--r-xl);background:var(--s1);padding:4px 8px}
 .hscr>.lban{width:calc(100% - 24px);margin:8px 12px 0;border-radius:var(--r-lg)}
 
-[data-plat="android"] .hscr>.lban{border-radius:var(--r-xl)}
-/* 電腦介面但視窗不夠寬（1024 以下）：跟手機一樣一欄，下面一條分頁列 */
-@media (max-width:1023px){[data-plat="desktop"]{--tabh:56px}}
-[data-plat="desktop"] .tabbar{left:0;right:0;bottom:0;height:calc(56px + env(safe-area-inset-bottom));padding:0 8px env(safe-area-inset-bottom);background:var(--s1);box-shadow:0 -1px 0 var(--line);--tbar-bg:var(--s1)}
-[data-plat="desktop"] .tbi{margin:6px 4px;border-radius:var(--r-md)}
-[data-plat="desktop"] .tbg svg{width:22px;height:22px}
-[data-plat="desktop"] .tbn{font-size:var(--fs-xs)}
-@media (hover:hover){[data-plat="desktop"] .tbi:not(.on):hover{background:var(--hov);color:var(--tx)}}
-
+:root .hscr>.lban{border-radius:var(--r-xl)}
 .tbi:focus-visible{outline:2px solid var(--p);outline-offset:-4px}
 @media (pointer:coarse){.rng button{min-height:36px}}   /* 平板手指點：時間範圍鈕不要太矮 */
 
@@ -1926,10 +1850,10 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
    由 app.js 的 tbhSync 量好放在 .scr 的 --tbh，內容的起點留出一樣高，所以列表的位置跟以前一樣 */
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar:not(.pagebar){position:absolute;top:0;left:0;right:0;background:color-mix(in srgb,var(--s1) 72%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}
-  [data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:color-mix(in srgb,var(--bg) 72%,transparent)}
+  :root .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:color-mix(in srgb,var(--bg) 72%,transparent)}
   :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar:not(.pagebar)+:is(.lscroll,.mscroll,.rscroll){padding-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}
 }
 @media (prefers-reduced-transparency:reduce){
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar:not(.pagebar),[data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
-  [data-plat="android"] .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--bg)}
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar:not(.pagebar),:root .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
+  :root .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--bg)}
 }

@@ -92,10 +92,10 @@ tools/fly_perf.py     量機場起降會不會拖慢監控（GitHub Actions 手�
 tools/fly_audit.py    機場起降：用真實資料把四個機場跑一遍、列出不合理的地方（這台連不到，到 GitHub Actions 手動執行 fly-audit）
 tools/place_audit.py  相簿地名稽核：用真實地名伺服器把常去的景點跑一遍、列出抓錯的（GitHub Actions 的 place-audit 每週一自動跑，也可手動；看到抓錯的地點就加進 PLACES，只放公開景點）
 tools/layout_audit.js 版面量測（開發用，要 Node＋Playwright；設定在 tools/layout_audit.json）
-tools/layout-baseline.json 版面正式基準（2026-11-28 鎖定）：各平台 `--lead`／`--svi`／`--qki`、主機資訊和主機頁最寬、layout_audit 的容差、平台、群組；tests/test_layout_baseline.py 比對，改要使用者同意
+tools/layout-baseline.json 版面正式基準（2026-11-28 鎖定）：`--lead`／`--svi`／`--qki`、主機資訊和主機頁最寬、layout_audit 的容差、量測的寬度、群組；tests/test_layout_baseline.py 比對，改要使用者同意
 tools/icon_guard.py   圖示快照（tools/icon-baseline.json，每個圖示一個 SHA-256）：`verify` 比對，test_webjs 也會跑；圖示改、刪、加都要使用者同意才重建
 tools/pw_launch.js    開測試用的瀏覽器（ui_e2e、layout_audit 共用）：WebKit、Firefox 沒裝或缺系統套件就用同一版 Playwright 自己裝好再開
-tools/ui_e2e.js       跨平台操作測試（開發用，要 Node＋Playwright）：Android／電腦兩種介面 × Chromium、WebKit，真的點、滑、返回、等自動更新（用法寫在檔案開頭；只連測試用的哨兵）
+tools/ui_e2e.js       跨平台操作測試（開發用，要 Node＋Playwright）：手機 390／平板 1180／電腦 1440 × Chromium、WebKit，真的點、滑、返回、等自動更新（用法寫在檔案開頭；只連測試用的哨兵）
 tests/             基本功能測試（含 test_motion_guard、test_motion_upstream、test_motion_baseline；只用 Python 內建模組；test_project_rules 查只用內建模組、網頁呼叫的 API 後端都有）
 ```
 
@@ -144,8 +144,8 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 
 ## 網頁的設計規則（不能破壞）
 
-- **兩種平台介面**（2026-11-29 使用者要求拿掉 iOS 介面和設定裡的切換選項）：`<html data-plat="android|desktop">`，手機和平板（iPhone、iPad、安卓）用 Android 的樣子（Telegram for Android），其他用電腦的樣子（Telegram Desktop）（`platOf`、`PLAT`；`index.html` 開頭同一套判斷，畫面出來前就套好；測試用 `sessionStorage` 的 `vs-plat` 強制指定）。平台管長相和操作，螢幕寬度（`DESK`）管幾欄，兩個分開。
-  - 四個分頁（主機・工具・紀錄・設定；2026-12-03 方案一：主機在主機分頁原地展開，沒有單獨的主機頁）、各平台標題列、電腦版面、手機一層一層的導覽細節：`docs/功能/網頁畫面.md`「導覽與平台介面」
+- **只有一套介面**（2026-12-03 使用者要求：電腦手機盡量一樣，不要做到後面又變兩套）：手機、平板、電腦長相、元件、對話框、選單全部一樣（照 Telegram for Android），螢幕寬度（`DESK`，1024）只決定幾欄：夠寬左邊側欄＋兩欄，不夠寬下面分頁列、一層一層。只有滑鼠才有的（指著變色、對話框右上的 ×）用 `(hover:hover)`／`(pointer:fine)`。**不准再照裝置分平台寫**（`data-plat`、`PLAT`、`vs-plat` 這類，`tests/test_webjs.py` 會擋）；某個寬度真的要不一樣，用寬度的 `@media`／`@container`。
+  - 四個分頁（主機・工具・紀錄・設定；2026-12-03 方案一：主機在主機分頁原地展開，沒有單獨的主機頁）、標題列、寬螢幕兩欄、手機一層一層的導覽細節：`docs/功能/網頁畫面.md`「導覽與平台介面」
   - Telegram 的原始碼都是 GPL：只讀數值和流程自己寫，不能複製程式或圖示。
 - **完整的美術設計規範在 `DESIGN.md`**（顏色、文字、圓角、間距、陰影、圖示、控制項、動畫、深淺模式），改網頁前先看。
 - **共用設計規則**都在 `web/style.css` 開頭的 `:root`：
@@ -160,7 +160,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
   不要寫死 px 圓角、px 字級、cubic-bezier、linear()、毫秒數、z-index 或顏色（顏色只能寫在 `--變數:` 和 `.ico.名稱` 裡，白色、黑色例外）。
 - **圖示一律用共用圖示系統 `web/icons.js`**（使用者給的 Sentinel Icon Kit；不能混用別的圖示庫或另外畫一套，缺的照 DESIGN.md 第 8 節的規格補進 `ICONS`）。
 - **圖示顏色**（2026-11-29 照 Telegram 設定頁重做；`python3 tools/style_check.py`、`tests/test_icon_colors.py` 會檢查）：方塊圖示 `.ico`、工具圖示 `.svi` 一律實心方塊配白圖案、由上往下一點漸層；每個圖示有自己固定的一色（藍、天藍、青、靛、紫、粉、灰七種），**不跟主題色走**，對照表只有 `style.css` 一份（`:is(.ico,.svi):is(.名稱…){--ig:…}`），新增圖示要加進去；**紅、橘、綠只留給狀態**，不當圖示色。**每個概念的線條圖案仍不能重複**（`ICO` 第二個值，檢查會擋）。
-  - 確認視窗的圖示和確定鈕看「動作」：一般用主題色；要小心的（重新開機、換密碼）用 `warn` 橘色；刪除、移除、解除配對用 `bad` 紅色（`modal({cls:"bad"})` 會連確定鈕一起變紅）。電腦介面的確認視窗照原生版本不放圖示，只靠確定鈕的顏色；Android 放在左上。
+  - 確認視窗的圖示和確定鈕看「動作」：一般用主題色；要小心的（重新開機、換密碼）用 `warn` 橘色；刪除、移除、解除配對用 `bad` 紅色（`modal({cls:"bad"})` 會連確定鈕一起變紅）。圖示放在左上（手機電腦一樣）。
   - 線條圖示：一般灰色；連結和重點用 `var(--p)`；選單裡有風險的項目，圖示和文字一起變色。
   - 綠／橘／紅的文字、圓點、線條圖示只用來表示狀態（正常／注意／異常）或有風險的動作，不拿來裝飾（開關打開用主題色）。
   - 進度條（波浪條）平常用主題色，75% 變橘、90% 變紅；不用資料色（磁碟橘、負載綠會跟狀態色搞混）。
@@ -170,8 +170,8 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 - 首頁小標題 `.lbl` 旁的文字按鈕樣式只給視窗外面（`.lbl:not(.form .lbl) button`）；視窗裡 `.form .lbl` 包的按鈕不能吃到它（以前讓 Telegram 視窗的「自動尋找」、保留時間那排疊在一起）
 - **對齊**：清單、看板同一種資料每一列都要在同一條線上（規則在 `DESIGN.md` 第 5 節「對齊」，使用者要求必須遵守）。
 - **版面規範**（Sentinel Layout Review v1.0，2026-11-28 合進來；佈局契約和候選基準在 `DESIGN.md` 第 16 節）：
-  - 先實際渲染再判斷：改版面要開網頁看兩個平台、窄螢幕、大字、深色，跑 `node tools/layout_audit.js`；編譯成功、看程式碼不算通過。
-  - 同一種東西用同一個共用元件和變數（清單列的起始欄 `--lead`、工具圖示 `--svi`、常用工具圖示 `--qki`、主機資訊最寬 `--readw`），不為單一頁另造一套；兩個平台可以不一樣，差異集中寫在 style.css 平台那段。
+  - 先實際渲染再判斷：改版面要開網頁看手機、平板、電腦寬度、窄螢幕、大字、深色，跑 `node tools/layout_audit.js`；編譯成功、看程式碼不算通過。
+  - 同一種東西用同一個共用元件和變數（清單列的起始欄 `--lead`、工具圖示 `--svi`、常用工具圖示 `--qki`、主機資訊最寬 `--readw`），不為單一頁另造一套，也不為某種裝置另造一套。
   - 圖示系統已驗收：只能用 `web/icons.js`，顯示大小由容器（`--svi`、`--qki`…）決定，不能改線條、拉伸變形（`tools/icon_guard.py` 會查）。
   - **版面基準已鎖定**（2026-11-28 使用者驗收，值在 `tools/layout-baseline.json`，`tests/test_layout_baseline.py` 會比對）：要改得先問、改基準檔、在 DESIGN.md 第 16 節「基準變更紀錄」寫舊值、新值、原因，再跑回歸。不能自己重建快照、改基準檔、刪測試、放寬容差或刪掉 layout_audit.json 的群組來讓檢查通過，也不能把沒量到的頁面寫成通過。
 - **畫面更新**是比對差異（`data-key`／`data-keyed`／`data-x`／`data-keep`），不是整塊重畫。新增區塊要給 key，不然自動更新時會閃。判斷「有沒有變」不要拿 `innerHTML` 跟 `I()` 圖示字串比（瀏覽器存的寫法不一樣，永遠不同，會一直重播進場動畫；`stSet` 改記 `data-v`）。切換（換分頁、換主機、換時段）的動畫還在跑時，自動更新要先等（主畫面 `settle()`／`uiBusy()`，機場看板 `FLYBZ`／`flyLater`），不然舊的還在收、新的長出來會疊在一起。
@@ -224,7 +224,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 **第 2 級：動到畫面行為（版面、導覽、對話框、選單、清單列、自動更新）**
 - 先跑第 1 級，再加：
 - 在本機跑起來看畫面：`SENTINEL_CONF=/某處/test.conf python3 sentinel.py`（設定檔至少要有 `PORT=`、`TOKEN=`、`NAME=`、`DATA_DIR=`，指到測試用資料夾；可用 `SENTINEL_TG_API` 假的 Telegram 伺服器、`SENTINEL_IF_INET6` 假的 IPv6 資料）。
-- 電腦（1440 寬）和手機（375 寬）各截圖看一次，主控台沒有錯誤；改到版面、導覽、對話框時兩個平台（Android、電腦）都要看。
+- 電腦（1440 寬）和手機（375 寬）各截圖看一次，主控台沒有錯誤；改到版面、導覽、對話框時平板（1180 寬）也要看。
 - 動到版面、間距、清單列：`node tools/layout_audit.js`（全部要「對齊」，報告和截圖要自己看過）、`python3 tools/icon_guard.py verify`（要「沒有變動」）。
 - 動到導覽、返回、對話框、選單：`node tools/ui_e2e.js`（自己開測試主機；Chromium＋WebKit，Firefox 用 `ENGINES=firefox`；沒裝的瀏覽器會自己裝好（`tools/pw_launch.js`，不要就設 `PW_AUTO_INSTALL=0`）；WebKit 不等於 iPhone Safari、Chromium 手機模擬不等於安卓實機）。
 - 碰到網頁更新邏輯：確認自動更新兩次後畫面沒有東西跳動或閃爍。

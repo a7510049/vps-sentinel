@@ -6,16 +6,6 @@
    "--lead": "54px",
    "--svi": "40px",
    "--qki": "50px"
-  },
-  "android": {
-   "--lead": "54px",
-   "--svi": "40px",
-   "--qki": "50px"
-  },
-  "desktop": {
-   "--lead": "46px",
-   "--svi": "36px",
-   "--qki": "44px"
   }
  },
  "readw": "640px",
