@@ -499,7 +499,11 @@ async function refresh(){                                  // 地名、首次轉
       const sub = $(".hsub"), cnt = sub && sub.querySelector(".hcnt");
       if (sub) (cnt || sub).insertAdjacentHTML(cnt ? "beforebegin" : "beforeend", `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(D.places.slice(0, 3).join("・"))}</span></span>`);
     }
-    document.querySelectorAll(".dh[data-day]").forEach(h => { const s = h.querySelector("span"), t = dayPlaces(h.dataset.day); if (s && t) s.textContent = t; });
+    document.querySelectorAll(".dh[data-day]").forEach(h => {   // 地名查到了：只換地點那一行的字（第一個 span 是天氣的溫度，以前寫錯地方，天氣旁邊變成地名）
+      const s = h.querySelector(":scope > span"), t = dayPlaces(h.dataset.day); if (!s || !t) return;
+      const pl = h.querySelector(".dsum") ? t.split("・")[0] : t, tx = [...s.childNodes].find(n => n.nodeType === 3);   // 有一句話時只寫城市（跟第一次畫的一樣）
+      if (tx) tx.textContent = pl; else s.insertAdjacentHTML("afterbegin", I("pin") + esc(pl));
+    });
     if (D.prep ? ++REF < 120 : ALL.some(p => p.vr === -1) ? ++REF < 90 : ALL.some(p => p.g && !p.p) && ++REF < 5) setTimeout(refresh, D.prep ? 4000 : 8000);
   } catch (e) {}
 }

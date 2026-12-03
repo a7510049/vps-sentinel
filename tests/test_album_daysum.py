@@ -67,5 +67,16 @@ class DaySum(unittest.TestCase):
         self.assertNotIn("飛到", s)
 
 
+
+class DayHeader(unittest.TestCase):
+    def test_refresh_target(self):
+        """地名在背景查到後更新每天標題：只能改地點那一行，不能抓「第一個 span」（那是天氣的溫度，2026-12-03 使用者回報天氣旁邊又寫一次地名）"""
+        with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
+            src = f.read()
+        i = src.index('document.querySelectorAll(".dh[data-day]").forEach(h =>')
+        body = src[i:src.index("});", i)]
+        self.assertNotIn('h.querySelector("span")', body)
+        self.assertIn(":scope > span", body)
+
 if __name__ == "__main__":
     unittest.main()
