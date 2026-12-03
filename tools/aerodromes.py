@@ -1,7 +1,9 @@
 """產生 data/aerodromes.tsv：機場的範圍和中文名（相簿照片在機場範圍裡就寫機場名，不用連網查）
 
 來源是 OpenStreetMap（© OpenStreetMap 貢獻者，ODbL 授權），用 Overpass 查 aeroway=aerodrome、有 iata 代碼的機場範圍；
-沒有中文名的再問維基數據（CC0）。收哪些機場：data/airports.tsv 裡亞洲的全部，加上其他地方名字有 International 的。
+沒有中文名的再問維基數據（CC0）。收哪些機場：OurAirports（公有領域）標「有定期航班」的（國內線、國際線都有，私人跑道、軍用的不收），
+加上 data/airports.tsv 裡亞洲的全部、名字有 International 的。
+每抓好一批先存在 AERO_CACHE 指的資料夾（有設才存），伺服器斷掉重跑會接著抓。
 每行：機場代碼、國家、中文名（查不到空著）、範圍（經度,緯度 … 一圈一段，好幾圈用 | 隔開）。範圍先簡化（60 公尺內的彎拿掉）。
 只在開發時跑（GitHub Actions 的 aerodromes，或連得到 Overpass 的電腦）；主機上查照片完全不連這些網站。只用 Python 內建模組。
 """
@@ -26,9 +28,25 @@ ZH = re.compile(r"[一-鿿]")
 ZH_KEYS = ("name:zh-Hant", "name:zh-TW", "name:zh-HK", "name:zh", "name:zh-Hans", "name:zh-CN", "name:ja", "name")
 
 
+def scheduled():
+    """OurAirports 標「有定期航班」的機場代碼（水上飛機、直升機場不算）；下載不到回空的"""
+    import csv
+    import io
+    for n in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request("https://davidmegginson.github.io/ourairports-data/airports.csv", headers=UA), timeout=120) as r:
+                rows = csv.DictReader(io.StringIO(r.read().decode("utf-8")))
+                return {x["iata_code"]: x["iso_country"] for x in rows if x.get("scheduled_service") == "yes"
+                        and re.fullmatch(r"[A-Z]{3}", x.get("iata_code") or "") and x.get("type") not in ("seaplane_base", "heliport")}
+        except Exception as e:  # noqa: BLE001
+            print("OurAirports 重試", e, file=sys.stderr)
+            time.sleep(10 * (n + 1))
+    raise SystemExit("OurAirports 下載不到")
+
+
 def codes():
     """要收的機場：代碼 → 國家"""
-    out = {}
+    out = dict(scheduled())
     with open(os.path.join(HERE, "data", "airports.tsv"), encoding="utf-8") as f:
         for line in f:
             if line.startswith("#"):
@@ -126,10 +144,22 @@ def main():
     want = codes()
     best = {}                                     # 代碼 → (面積, 中文名, wikidata, 範圍)
     ks = sorted(want)
+    cache = os.environ.get("AERO_CACHE")
+    print(f"要收 {len(ks)} 個機場", flush=True)
     for i in range(0, len(ks), 80):
         part = ks[i:i + 80]
-        q = f'[out:json][timeout:180];nwr[aeroway=aerodrome][iata~"^({"|".join(part)})$"];out tags geom;'
-        els = fetch(q)
+        fn = cache and os.path.join(cache, f"{part[0]}-{part[-1]}.json")
+        if fn and os.path.exists(fn):
+            with open(fn, encoding="utf-8") as f:
+                els = json.load(f)
+        else:
+            q = f'[out:json][timeout:180];nwr[aeroway=aerodrome][iata~"^({"|".join(part)})$"];out tags geom;'
+            els = fetch(q)
+            if fn:
+                os.makedirs(cache, exist_ok=True)
+                with open(fn, "w", encoding="utf-8") as f:
+                    json.dump(els, f)
+            time.sleep(5)
         for el in els:
             tg = el.get("tags") or {}
             code = str(tg.get("iata") or "").strip().upper()
@@ -141,7 +171,6 @@ def main():
             if code not in best or a > best[code][0]:
                 best[code] = (a, zh_name(tg), str(tg.get("wikidata") or ""), rs)
         print(f"{i + len(part)}/{len(ks)}：有範圍的 {len(best)} 個", flush=True)
-        time.sleep(5)
     wd = wikidata(sorted({v[2] for v in best.values() if not v[1] and v[2]}))
     lines = ["# 機場\t國家\t中文名\t範圍（經度,緯度…；好幾圈用 | 隔開）（© OpenStreetMap 貢獻者，ODbL；中文名缺的用維基數據 CC0；tools/aerodromes.py 產生）"]
     for code in sorted(best):
