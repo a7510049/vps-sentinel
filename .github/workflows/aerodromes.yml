@@ -2,9 +2,6 @@
 name: aerodromes
 on:
   workflow_dispatch:
-  push:                     # 暫時：開發分支改到產生程式就跑一次（合併前拿掉）
-    branches: [claude/blissful-cerf-ytyydh]
-    paths: [tools/aerodromes.py, .github/workflows/aerodromes.yml]
 permissions:
   contents: write
 jobs:
