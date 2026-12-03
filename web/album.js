@@ -378,13 +378,30 @@ async function boot(){
   splStep();
   devInfo();
   ALL = D.photos || [];
-  ALL.forEach(p => { if (!(p.w > 0 && p.h > 0)) { p.w = 4; p.h = 3; } });
+  ALL.forEach(p => { if (!(p.w > 0 && p.h > 0)) { p.w = 4; p.h = 3; } vnorm(p); });
   if (!ALL.some(p => !p.u) && ALL.length) WHO = ALL[0].u;
   PH = pickW();
   document.title = D.name;
   if (!PH.length) return gate("photo", "這本相簿還沒有照片", D.up ? `<button type="button" class="btn" data-up>放照片</button>` : "");
   draw();
-  if (D.prep || D.vprep || (D.loc && ALL.some(p => p.g && !p.p))) setTimeout(refresh, D.prep ? 4000 : 6000);
+  if (D.prep || D.vprep || (D.loc && ALL.some(p => p.g && !p.p))) REFT = setTimeout(refresh, D.prep ? 4000 : 6000);
+}
+/* 影片、原況照片：這台手機播得了原檔（H.264、HEVC）就直接播原檔，主機不用轉；播不了（或播的時候出錯 _nor／_nol）才用主機轉好的 */
+const RC = (() => { const v = document.createElement("video"), ok = c => { try { return !!v.canPlayType(`video/mp4; codecs="${c}"`); } catch (e) { return false; } };
+  return {h264:ok("avc1.640028"), hevc:ok("hvc1.1.6.L153.B0"), hevc10:ok("hvc1.2.4.L153.B0")}; })();
+function vnorm(p){
+  if (!("_vr0" in p)) { p._vr0 = p.vr; p._lv0 = p.lv; }   // 主機轉好的那份好了沒（_vr0／_lv0），播原檔出錯時退回來看
+  p.vr = p._vr0; p.lv = p._lv0;
+  p.vk = p.rr && RC[p.rr] && !p._nor ? "r" : "v";
+  if (p.vk === "r") p.vr = 1;
+  p.lk = p.lr && RC[p.lr] && !p._nol ? "n" : "m";
+  if (p.lk === "n") p.lv = 1;
+}
+function vWant(p, k){                                       // 播不了原檔：請主機現在轉（只有這台需要時才轉），好了 refresh 會補上
+  if (p["_w" + k]) return;
+  p["_w" + k] = 1;
+  fetch(src(p, k), {credentials:"same-origin", headers:{Range:"bytes=0-0"}}).catch(() => {});
+  clearTimeout(REFT); REFT = setTimeout(refresh, 8000);
 }
 /* ── 首次轉檔無感進度：頂端 2px 極細光線，僅在訪客滑到尚未載好的照片格時低調輕聲提示 ── */
 let PREPT = 0;
@@ -476,7 +493,7 @@ async function devInfo(){
     if (r.ok) store.set("vsa-di-" + CODE, k);
   } catch (e) {}
 }
-let REF = 0;
+let REF = 0, REFT = 0;
 async function refresh(){                                  // 地名、首次轉檔進度在主機背景慢慢跑：好了即時補上去
   if (document.hidden) { document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); }, {once:true}); return; }
   try {
@@ -488,11 +505,12 @@ async function refresh(){                                  // 地名、首次轉
     D.vprep = d.vprep || null;
     prepSync();
     ALL.forEach(p => { const n = by[p.i]; if (!n) return;
+      n._nor = p._nor; n._nol = p._nol; vnorm(n); p._vr0 = n._vr0; p._lv0 = n._lv0;
       if (n.p !== p.p) { p.p = n.p; p._st = ""; }
       const gotQ = !p.q && n.q;
       if (gotQ) p.q = n.q;
       if (gotQ || (wasPrep && !D.prep)) { const el = TM.get(p.i); if (el) tileRevive(el, p); const hh = $(".hero .hi"); if (hh && !hh.naturalWidth && hh.dataset.i === p.i) hh.src = sdr(p) + `&rev=${Date.now() % 10000}`; }   // 封面主機剛做好：重新抓（在忙時先回了「等一下」）
-      if (n.vr !== p.vr || n.lv !== p.lv || n.gf !== p.gf) { p.vr = n.vr; p.lv = n.lv; p.gf = n.gf; const k = PH.indexOf(p); if (k >= 0) { badge(k); if (LB && LB.i === k) LB.chrome(); } } });
+      if (n.vr !== p.vr || n.lv !== p.lv || n.gf !== p.gf || n.vk !== p.vk || n.lk !== p.lk) { p.vr = n.vr; p.lv = n.lv; p.gf = n.gf; p.rr = n.rr; p.lr = n.lr; p.vk = n.vk; p.lk = n.lk; const k = PH.indexOf(p); if (k >= 0) { badge(k); if (LB && LB.i === k) LB.chrome(); } } });
     if (wasPrep && !D.prep) finRevive();
     D.places = d.places || [];
     const ch = $(".hsub [data-pl]");
@@ -506,7 +524,9 @@ async function refresh(){                                  // 地名、首次轉
       const pl = h.querySelector(".dsum") ? t.split("・")[0] : t, tx = [...s.childNodes].find(n => n.nodeType === 3);   // 有一句話時只寫城市（跟第一次畫的一樣）
       if (tx) tx.textContent = pl; else s.insertAdjacentHTML("afterbegin", I("pin") + esc(pl));
     });
-    if (D.prep ? ++REF < 120 : D.vprep ? ++REF < 300 : ALL.some(p => p.g && !p.p) && ++REF < 5) setTimeout(refresh, D.prep ? 4000 : D.vprep ? 12000 : 8000);   // 影片轉得慢：12 秒看一次，最多看一小時
+    const want = ALL.some(p => (p._wv && p.vr === -1) || (p._wm && !p.lv));   // 這台手機請主機轉的還沒好
+    clearTimeout(REFT);
+    if (D.prep ? ++REF < 120 : D.vprep || want ? ++REF < 300 : ALL.some(p => p.g && !p.p) && ++REF < 5) REFT = setTimeout(refresh, D.prep ? 4000 : D.vprep || want ? 12000 : 8000);   // 影片轉得慢：12 秒看一次，最多看一小時
   } catch (e) {}
 }
 function gate(ic, title, form, sub, onReady){
@@ -2676,12 +2696,17 @@ function openLb(i, from){
   }
   function vToggle(){
     const v = vid(), p = PH[S.i]; if (!v || !isVid(p)) return;
-    if (p.vr !== 1) return toast(p.vr === 0 ? "這段影片放不出來" : "主機正在將影片轉檔為串流格式，完成後將自動開放播放");
-    if (!v.src) {
-      v.src = src(p, "v");
+    if (p.vr !== 1) { if (p.vr === -1 && p.rr) vWant(p, "v"); return toast(p.vr === 0 ? "這段影片放不出來" : "主機正在將影片轉檔為串流格式，完成後將自動開放播放"); }
+    if (!v._on) {
+      v._on = 1;
       v.addEventListener("timeupdate", vSync); v.addEventListener("pause", vSync); v.addEventListener("play", vSync);
       v.addEventListener("ended", () => { v.closest(".zw").classList.remove("playing", "von"); el.classList.remove("bare"); vSync(); });
-      v.addEventListener("error", () => toast("這段影片放不出來"), {once:true});
+      v.addEventListener("error", () => {
+        if (!v.getAttribute("src")) return;                   // 滑走時拿掉來源（freeVids）不算出錯
+        if (p.vk !== "r") return toast("這段影片放不出來");
+        p._nor = 1; vnorm(p); v.removeAttribute("src"); v.load(); v.closest(".zw").classList.remove("playing", "von");   // 這台其實播不了原檔：改用主機轉的
+        if (p.vr === 1) vToggle(); else { vWant(p, "v"); toast("主機正在將影片轉檔為串流格式，完成後將自動開放播放"); vSync(); }
+      });
       const zw = v.closest(".zw"), buf = on => zw.classList.toggle("buf", on);   // 緩衝中：中間轉圈（等一下才出現，短暫的不閃）
       v.addEventListener("waiting", () => buf(!v.paused));
       /* 影片真的畫出第一格才從封面淡過去（.von，album.css）：以前一按播放就開始淡，影片還在載入沒畫面，淡完才突然換上，
@@ -2690,6 +2715,7 @@ function openLb(i, from){
       v.addEventListener("playing", () => { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(von); else von(); });
       ["playing", "pause", "ended", "error", "emptied"].forEach(k => v.addEventListener(k, () => buf(false)));
     }
+    if (!v.getAttribute("src")) v.src = src(p, p.vk);
     clearTimeout(S.vbT);
     if (v.paused) { v.closest(".zw").classList.add("playing"); if (v.readyState < 3) v.closest(".zw").classList.add("buf"); v.play().catch(() => {}); S.vbT = setTimeout(() => { if (LB === S && !S.closing && !v.paused) el.classList.add("bare"); }, 1200); }
     else v.pause();
@@ -2697,7 +2723,10 @@ function openLb(i, from){
   }
   function live(){                                           // 原況照片：動一下（按住照片、或按上面的原況鈕）
     const p = PH[S.i], v = cur().querySelector(".lvv"); if (!p.lv || !v) return;
-    if (!v.src) { v.src = src(p, "m"); v.addEventListener("ended", () => v.closest(".zw").classList.remove("moving")); }
+    if (!v._on) { v._on = 1; v.addEventListener("ended", () => v.closest(".zw").classList.remove("moving"));
+      v.addEventListener("error", () => { if (!v.getAttribute("src")) return; v.closest(".zw").classList.remove("moving"); if (p.lk !== "n") return;   // 這台其實播不了原檔：改用主機轉的
+        p._nol = 1; vnorm(p); v.removeAttribute("src"); v.load(); if (p.lv) live(); else { vWant(p, "m"); LB && LB.chrome(); } }); }
+    if (!v.getAttribute("src")) v.src = src(p, p.lk);
     v.currentTime = 0; v.closest(".zw").classList.add("moving"); v.play().catch(() => v.closest(".zw").classList.remove("moving"));
   }
   function liveOff(){ const v = cur().querySelector(".lvv"); if (v) { v.pause(); v.closest(".zw").classList.remove("moving"); } }
@@ -2755,6 +2784,7 @@ function openLb(i, from){
     if (moved) stopAll();
     if (moved && p.gf && p.lv) setTimeout(() => { if (LB === S && S.at === S.i && !S.closing) live(); }, anim() ? T.mid : 0);   // 會動的 GIF：自己一直動
     $("[data-lv]", el).classList.toggle("show", !!p.lv && !p.gf);
+    if (isVid(p) ? p.vr === -1 && p.rr && p.vk === "v" : !p.lv && p.lr && p.lk === "m") vWant(p, isVid(p) ? "v" : "m");
     social(); vSync();
     const tb = $(".ttl b", el), ts = $(".ttl small", el), t1 = p.o ? "其他圖片" : d ? `${YR ? d.y + "年" : ""}${d.mo}月${d.d}日 星期${WD[d.wd]}` : "", t2 = p.o || !d ? "" : p.x.dtf ? "檔案時間" : ftod(p, d);   // 上面中間：日期、時間（學 iOS／Google，取代張數）
     [[tb, t1, 1], [ts, t2, 2]].forEach(([e, t, row]) => {       // 日期、時間：變了的那行舊字往滑走的方向淡出、新字從另一邊滑進來（沒變的那行不動）
@@ -3991,7 +4021,7 @@ function show(start, day){
     }
     const where = p.p ? p.p.n : "", when = d ? `${d.y}年${d.mo}月${d.d}日` : "";
     const fill = Math.abs(Math.log((p.w / p.h) / (innerWidth / innerHeight))) < .22;   // 跟螢幕差不多比例就填滿
-    L.innerHTML = `<img class="sbg" alt="" src="${bg}"><div class="sfg${fill ? " cv" : ""}">${isVid(p) ? `<video muted playsinline preload="auto" src="${src(p, "v")}"></video>`
+    L.innerHTML = `<img class="sbg" alt="" src="${bg}"><div class="sfg${fill ? " cv" : ""}">${isVid(p) ? `<video muted playsinline preload="auto" src="${src(p, p.vk || "v")}"></video>`
       : `<img class="sl" alt="" src="${src(p, "s")}"><img class="hi2" alt="" src="${src(p, "l")}">`}</div>${where || when ? `<div class="scap"><b>${esc(where || when)}</b>${where && when ? `<span class="num">${esc(when)}</span>` : ""}</div>` : ""}`;
     return L;
   }

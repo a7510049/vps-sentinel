@@ -548,11 +548,18 @@ class AlbumThumbs(Server):
         d = os.path.join(ROOT_DIR + "-t", "影片")
         os.makedirs(d, exist_ok=True)
         ff = ["ffmpeg", "-v", "error", "-y"]
-        subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=25:d=4", "-f", "lavfi", "-i", "sine=d=4", "-c:v", "libx264", "-c:a", "aac", "-shortest",
+        subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=25:d=4", "-f", "lavfi", "-i", "sine=d=4", "-c:v", "libx264", "-pix_fmt", "yuv444p", "-c:a", "aac", "-shortest",   # 4:4:4：手機播不了原檔，要轉
                         "-metadata", "location=+25.0330+121.5654/", "-metadata", "creation_time=2026-11-03T06:00:00Z", os.path.join(d, "VID_1.mov")], check=True)
         subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=640x480", "-frames:v", "1", os.path.join(d, "IMG_2.jpg")], check=True)
-        subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=640x480:r=25:d=2", "-c:v", "libx264", os.path.join(d, "IMG_2.mov")], check=True)
+        subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=640x480:r=25:d=2", "-c:v", "libx264", "-pix_fmt", "yuv444p", os.path.join(d, "IMG_2.mov")], check=True)
         subprocess.run([*ff, "-f", "lavfi", "-i", "sine=d=2", os.path.join(d, "歌.mp3")], check=True)
+        d = os.path.join(ROOT_DIR + "-t", "原檔")
+        os.makedirs(d, exist_ok=True)
+        h264 = ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
+        subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=3", "-f", "lavfi", "-i", "sine=d=3", *h264, "-c:a", "aac", "-shortest",
+                        "-metadata", "location=+25.0330+121.5654/", "-metadata", "creation_time=2026-11-03T06:00:00Z", os.path.join(d, "VID_A.mov")], check=True)
+        subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=640x480", "-frames:v", "1", os.path.join(d, "IMG_3.jpg")], check=True)
+        subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=s=640x480:r=25:d=2", *h264, "-metadata", "location=+25.0330+121.5654/", os.path.join(d, "IMG_3.mov")], check=True)
         d = os.path.join(ROOT_DIR + "-t", "動圖")
         os.makedirs(d, exist_ok=True)
         src = ["-f", "lavfi", "-i", "testsrc2=s=160x120:r=10:d=1"]
@@ -751,6 +758,71 @@ class AlbumThumbs(Server):
         r = c.getresponse()
         r.read()
         self.assertEqual(r.status, 206)
+
+    def test_video_direct(self):
+        """手機能直接播的影片（H.264、HEVC）不重新轉：只拿掉定位、整理成邊下載邊播的 MP4；播不了的手機點開時才轉"""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "原檔"}), headers={"X-Token": TOKEN})
+        code = next(x for x in json.loads(c.getresponse().read())["list"] if x["dir"] == "原檔")["code"]
+        deadline, m = time.time() + 90, {}
+        while time.time() < deadline:
+            c.request("GET", f"/a/{code}/m")
+            m = json.loads(c.getresponse().read())
+            if "prep" not in m and "vprep" not in m:
+                break
+            time.sleep(0.5)
+        else:
+            self.fail(f"沒有處理完：{m}")
+        v = next(p for p in m["photos"] if p.get("vd"))
+        lv = next(p for p in m["photos"] if not p.get("vd"))
+        self.assertEqual((v.get("rr"), v["vr"]), ("h264", -1))                       # 原檔好了、沒有另外轉
+        self.assertEqual((lv.get("lr"), lv.get("lv")), ("h264", None))
+        media = {"Sec-Fetch-Dest": "video", "Sec-Fetch-Site": "same-origin"}
+        c.request("GET", f"/a/{code}/i/{v['i']}/r", headers=media)
+        r = c.getresponse()
+        b = r.read()
+        self.assertEqual((r.status, b[4:8]), (200, b"ftyp"))
+        self.assertNotIn(b"121.5654", b)                                               # 定位拿掉了
+        self.assertLess(b.find(b"moov"), b.find(b"mdat"))                              # 邊下載邊播
+        c.request("GET", f"/a/{code}/i/{lv['i']}/n", headers=media)
+        r = c.getresponse()
+        b = r.read()
+        self.assertEqual((r.status, b[4:8]), (200, b"ftyp"))
+        self.assertNotIn(b"121.5654", b)
+        c.request("GET", f"/a/{code}/i/{v['i']}/v", headers=media)                    # 播不了原檔的手機：點開才轉
+        r = c.getresponse()
+        r.read()
+        self.assertEqual(r.status, 202)
+        deadline = time.time() + 90
+        while time.time() < deadline:
+            c.request("GET", f"/a/{code}/m")
+            v2 = next(p for p in json.loads(c.getresponse().read())["photos"] if p["i"] == v["i"])
+            if v2["vr"] == 1:
+                break
+            time.sleep(0.5)
+        else:
+            self.fail("點開後沒有轉")
+
+
+class AlbumRcodec(unittest.TestCase):
+    """哪些影片手機能直接播（ffmpeg -i 印出來的那行）"""
+    def test_rcodec(self):
+        import ast
+        import re as _re
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "album.py"), encoding="utf-8") as f:
+            fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "alb_rcodec")
+        g = {"re": _re}
+        exec(compile(ast.Module([fn], []), "album.py", "exec"), g)      # noqa: S102
+        rc = g["alb_rcodec"]
+        line = "  Stream #0:0[0x1](und): Video: {}, 1920x1080, 9000 kb/s, 30 fps\n"
+        self.assertEqual(rc(line.format("hevc (Main) (hvc1 / 0x31637668), yuv420p(tv, bt709)")), "hevc")
+        self.assertEqual(rc(line.format("hevc (Main 10) (hvc1 / 0x31637668), yuv420p10le(tv, bt2020nc/bt2020/arib-std-b67)")), "hevc10")
+        self.assertEqual(rc(line.format("h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709, progressive)")), "h264")
+        self.assertEqual(rc(line.format("h264 (High) (avc1 / 0x31637661), yuvj420p(pc)")), "h264")
+        self.assertIsNone(rc(line.format("h264 (High 4:4:4 Predictive) (avc1 / 0x31637661), yuv444p(progressive)")))
+        self.assertIsNone(rc(line.format("h264 (High 10) (avc1 / 0x31637661), yuv420p10le(progressive)")))
+        self.assertIsNone(rc(line.format("prores (HQ) (apch / 0x68637061), yuv422p10le(tv, bt709)")))
+        self.assertIsNone(rc(""))
 
 
 SLOW_FF = tempfile.mkdtemp(prefix="vs-slowff-")

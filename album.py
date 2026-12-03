@@ -13,6 +13,7 @@ ALB_PLACES = os.path.join(DATA_DIR, "album-places.json")          # 座標 → �
 ALB_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif", ".avif"}
 ALB_EXT2 = {".hif"} | PIC_RAW                                       # 只在雲端硬碟裡看得到的：相機的 HEIF、原始檔（朋友不能上傳）
 ALB_HEIF = {".heic", ".heif", ".hif", ".avif"}
+ALB_RV = 1                                                        # 原檔直接播（只拿掉定位、不重新轉）的做法版本
 ALB_VV = 2                                                        # 影片轉檔的做法版本：轉不出來的影片換新做法後再試一次
 ALB_XL = 3840                                                     # 大螢幕看大圖的清晰版：長邊幾點（有人在大螢幕打開才做）
 ALB_MV = 9                                                        # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位）
@@ -55,7 +56,7 @@ ALB_SCAN_LOCKS = {}
 ALB_FAILS = {}                                                    # (相簿, 來源) → [輸錯的時間…]
 ALB_CPU = os.cpu_count() or 1
 ALB = {"d": None, "q": [], "again": set(), "ff": None, "geo_t": 0, "talk": None, "tpost": {}, "rx_t": {}, "di_t": {},
-       "upev": {}, "upfl": {}, "idx": {}, "qcache": {}, "assets": {}, "ap": None, "req": 0, "procs": set(), "gc_t": 0}
+       "upev": {}, "upfl": {}, "idx": {}, "qcache": {}, "assets": {}, "ap": None, "req": 0, "procs": set(), "gc_t": 0, "vwant": set()}
 
 
 def alb_jobs(cpu, ram):
@@ -1984,6 +1985,8 @@ def alb_index(a, scan=True):
                             m["bad"] = cm["bad"]
                         if cm.get("vbad", 0) > m.get("vbad", 0):
                             m["vbad"] = cm["vbad"]
+                        if cm.get("rbad", 0) > m.get("rbad", 0):
+                            m["rbad"] = cm["rbad"]
                 idx = {"ph": ph, "order": sorted(show, key=key), "mu": mu}
                 os.makedirs(ALB_CACHE, mode=0o700, exist_ok=True)
                 sec_dump(fn, idx)
@@ -2832,8 +2835,46 @@ def alb_vmake(a, pid, m, kind):
     return False
 
 
-def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
-    """真的叫 ffmpeg 轉一次；回 (成功, 錯誤訊息)"""
+def alb_rcodec(info):
+    """這支影片大部分手機能不能直接播：h264（8 位元 4:2:0）、hevc、hevc10（10 位元，HDR）；其他（ProRes、4:2:2、4:4:4…）回 None"""
+    v = re.search(r"Stream #[^\n]*Video: (h264|hevc) [^\n]*?, (yuv420p10le|yuvj420p|yuv420p)[(,\s]", info)
+    if not v:
+        return None
+    if v[1] == "h264":
+        return None if v[2] == "yuv420p10le" else "h264"
+    return "hevc10" if v[2] == "yuv420p10le" else "hevc"
+
+
+def alb_rmake(a, pid, m, kind):
+    """r＝影片、n＝原況照片會動的那段：原檔直接給手機播（只拿掉定位、不重新轉，幾秒就好）
+    回 True 好了、False 做不了（編碼手機播不了、壞檔）、None 這本不適用（浮水印要印在畫面上，只能重新轉）"""
+    if alb_wm_bake(a):
+        return None
+    p = alb_path(a["dir"])
+    if not p:
+        return False
+    ck = alb_ckey(a, pid, m)
+    if alb_vinfo(ck, kind):
+        return True
+    name = m["n"] if kind == "r" else (m.get("lv") or {}).get("n")
+    if not name:
+        return False
+    cmd, src = alb_ff_src(os.path.join(p, name))
+    c = alb_rcodec(alb_ff_info(os.path.join(p, name))) if cmd else None
+    if not c:
+        return False
+    for snd in (1, 2) if kind == "r" else (0,):        # 聲音先照原樣，裝不進 MP4 再轉成 AAC（聲音轉很快）
+        if a.get("id") and a["id"] not in alb_all():
+            return False
+        ok, _ = alb_vrun(a, ck, p, name, kind, cmd, src, 0, snd, False, m.get("dur", 4), copy=c)
+        if ok:
+            return True
+    return False
+
+
+def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None):
+    """真的叫 ffmpeg 轉一次；回 (成功, 錯誤訊息)
+    copy＝編碼（h264／hevc／hevc10）：不重新轉，只拿掉定位這些資料、整理成邊下載邊播的 MP4（snd 1＝聲音照原樣、2＝聲音轉 AAC）"""
     edge = 1280 if ALB_CPU <= 1 else 1920              # 1 核主機維持 720p＋veryfast 避免超載，多核主機升級 1080p＋fast
     vf, tf = f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2", None
     if hdr:                                            # HDR 影片：先縮小再自然滾降高光壓成 BT.709 SDR（避免泛灰與過豔）
@@ -2845,7 +2886,7 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
     os.makedirs(ALB_CACHE, mode=0o700, exist_ok=True)
     ok, err = False, ""
     try:
-        if alb_wm_bake(a):
+        if alb_wm_bake(a) and not copy:
             tf = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8")  # noqa: SIM115
             tf.write(a["wm"])
             tf.close()
@@ -2862,7 +2903,10 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
             tdir = tempfile.mkdtemp(prefix="vsalb-")
             alb_ff_give(tdir)
             tmp, src = os.path.join(tdir, "o.mp4"), "fd:"
-        args = [*(["-threads", "1", "-filter_threads", "1"] if lean else []), "-i", src, "-map", "0:v:0", *(["-map", "0:a:0?"] if snd else ["-an"]),
+        args = ["-i", src, "-map", "0:v:0", *(["-map", "0:a:0?"] if snd else ["-an"]), "-c:v", "copy", *(["-tag:v", "hvc1"] if copy.startswith("hevc") else []),
+                *(["-c:a", "copy"] if snd == 1 else ["-c:a", "aac", "-b:a", "192k"] if snd == 2 else []),
+                "-map_metadata", "-1", "-map_metadata:s:v", "-1", "-map_metadata:s:a", "-1", "-map_chapters", "-1",
+                "-movflags", "+faststart", "-f", "mp4", tmp] if copy else [*(["-threads", "1", "-filter_threads", "1"] if lean else []), "-i", src, "-map", "0:v:0", *(["-map", "0:a:0?"] if snd else ["-an"]),
                 "-map_metadata", "-1", "-vf", vf,
                 "-c:v", "libx264", "-preset", "veryfast" if lean else "fast", "-crf", "24", "-pix_fmt", "yuv420p",
                 "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-threads", "1" if lean else str(min(16, max(2, ALB_CPU // 2))),   # 核心多就多用幾條
@@ -2877,7 +2921,7 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
             if mount:                                  # 容器裡做的：倒出來再刪掉
                 pr = subprocess.Popen(["docker", "exec", "-u", "1000", "vps-cloud", "cat", tmp], stdout=subprocess.PIPE)  # noqa: S607
                 try:
-                    ok = alb_vstore(ck, kind, pr.stdout)
+                    ok = alb_vstore(ck, kind, pr.stdout, {"c": copy} if copy else None)
                     pr.wait(timeout=60)
                     ok = ok and pr.returncode == 0
                 finally:
@@ -2888,7 +2932,7 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
                         pr.wait()
             else:
                 with alb_safe_open(tmp) as f:
-                    ok = alb_vstore(ck, kind, f)
+                    ok = alb_vstore(ck, kind, f, {"c": copy} if copy else None)
     except (OSError, subprocess.SubprocessError, ValueError) as e:
         err = str(e)
     finally:
@@ -2907,8 +2951,8 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur):
     return ok, err
 
 
-def alb_vstore(ck, kind, f):
-    """一段一段加密寫進去，最後寫清單（有清單就代表整支好了）"""
+def alb_vstore(ck, kind, f, extra=None):
+    """一段一段加密寫進去，最後寫清單（有清單就代表整支好了）；extra：原檔直接播的記編碼"""
     n = sz = 0
     while True:
         b = f.read(ALB_VCH)
@@ -2924,7 +2968,7 @@ def alb_vstore(ck, kind, f):
         sz += len(b)
     if not sz:
         return False
-    sec_dump(alb_vfile(ck, kind), {"n": n, "sz": sz})
+    sec_dump(alb_vfile(ck, kind), {"n": n, "sz": sz, **(extra or {})})
     return True
 
 
@@ -3027,14 +3071,23 @@ def alb_worker():
                         if aid not in alb_all():
                             break
                         alb_wx(g[0], g[1], day, wait=True)
-                for pid in idx.get("order", []):        # 照片都好了再慢慢轉影片
+                for pid in idx.get("order", []):        # 照片都好了再弄影片：手機能直接播的給原檔（不重新轉），播不了的才轉
                     if aid not in alb_all():
                         break
                     m = idx["ph"][pid]
                     kind = "v" if m.get("vid") else "m" if m.get("lv") else ""
-                    if kind and m.get("vbad", 0) < ALB_VV and not alb_vinfo(alb_ckey(a, pid, m), kind) and not alb_vmake(a, pid, m, kind):
+                    if not kind:
+                        continue
+                    rk, ck = "r" if kind == "v" else "n", alb_ckey(a, pid, m)
+                    if m.get("rbad", 0) < ALB_RV and not alb_vinfo(ck, rk) and alb_rmake(a, pid, m, rk) is False and aid in alb_all():
+                        alb_mark_bad(a, pid, "rbad", ALB_RV)
+                    with ALB_LOCK:
+                        want = (aid, pid, kind) in ALB["vwant"]
+                    if (want or not alb_vinfo(ck, rk)) and m.get("vbad", 0) < ALB_VV and not alb_vinfo(ck, kind) and not alb_vmake(a, pid, m, kind):
                         if aid in alb_all():
                             alb_mark_bad(a, pid, "vbad", ALB_VV)
+                    with ALB_LOCK:
+                        ALB["vwant"].discard((aid, pid, kind))
         except Exception as e:  # noqa: BLE001  相簿出錯不影響監控
             log(f"相簿小圖做不出來（{str(e)[:120]}）")
         with ALB_LOCK:
@@ -3093,7 +3146,7 @@ def alb_gc():
         try:
             for fn in os.listdir(ALB_CACHE):
                 fp = os.path.join(ALB_CACHE, fn)
-                m = re.fullmatch(r"\.?([0-9a-f]{24})-(?:[slqx]\.jpg|a\.json|[vm](?:-\d+\.bin|\.json|\.mp4))", fn)
+                m = re.fullmatch(r"\.?([0-9a-f]{24})-(?:[slqx]\.jpg|a\.json|[vmrn](?:-\d+\.bin|\.json|\.mp4))", fn)
                 if m and m[1] not in keep:
                     try:
                         if now - os.stat(fp).st_mtime >= 600:   # 十分鐘內新產出的快取先不刪，避免與正在建索引的請求互搶
@@ -4016,15 +4069,23 @@ def alb_manifest(a, th=""):
             it["rw"] = m.get("rwx") or os.path.splitext(m["n"])[1][1:].upper()
         if m.get("vid"):                               # 影片：長度、轉好了沒
             it["vd"] = m["dur"]
+            rr = alb_vinfo(ck, "r")                    # 原檔（不重新轉）好了：rr＝編碼，手機自己看能不能播；vr 是重新轉的那份
+            if rr:
+                it["rr"] = rr.get("c", "h264")
             it["vr"] = 0 if m.get("vbad", 0) >= ALB_VV else 1 if alb_vinfo(ck, "v") else -1
             vtot += 1
-            vdone += it["vr"] != -1
-        elif m.get("lv") and m.get("vbad", 0) < ALB_VV:
-            vtot += 1
-            if alb_vinfo(ck, "m"):
-                vdone += 1
-                it["lv"] = 1                           # 原況照片：會動的那段好了
-                if m.get("anim"):
+            vdone += bool(rr) or it["vr"] != -1
+        elif m.get("lv"):
+            lr = alb_vinfo(ck, "n")
+            if lr:
+                it["lr"] = lr.get("c", "h264")
+            if lr or m.get("vbad", 0) < ALB_VV:
+                vtot += 1
+                lok = m.get("vbad", 0) < ALB_VV and alb_vinfo(ck, "m")
+                vdone += bool(lr or lok)
+                if lok:
+                    it["lv"] = 1                       # 原況照片：會動的那段好了
+                if (lok or lr) and m.get("anim"):
                     it["gf"] = 1                       # 會動的 GIF、PNG：看大圖時自己一直動
         if m.get("anim") == 2 and not m.get("bad") and not wm_bake:
             it["gf"] = 2                               # 會動的 WebP：瀏覽器自己放（/i/編號/a）
@@ -4466,7 +4527,7 @@ def alb_http(h, method):
         except (BrokenPipeError, ConnectionResetError, OSError):
             h.close_connection = True
         return True
-    m = re.fullmatch(r"/i/([0-9a-f]{12})/([slqovmaxdy])", rest)
+    m = re.fullmatch(r"/i/([0-9a-f]{12})/([slqovmaxdyrn])", rest)
     if m:
         pid, kind = m[1], m[2]
         idx = alb_index(a, scan=False)
@@ -4486,16 +4547,21 @@ def alb_http(h, method):
         dlm = alb_dl(a)
         if kind == "o" and not dlm:                    # 不給下載的相簿一律擋掉 /o（防止命中下方壓縮圖／RAW 分支）
             return h.send(403, '{"error":"不能下載"}') or True
-        vk = "v" if kind == "v" and meta.get("vid") else "m" if kind == "m" and meta.get("lv") else ""
-        if kind == "o" and meta.get("vid") and (dlm == 1 or not a["loc"] or alb_up_who(meta["n"])):   # 影片只給壓縮的（定位也一起拿掉了）
-            vk = "v"
-        if vk or kind in ("v", "m"):
+        vk = (kind if kind in ("v", "r") else "") if meta.get("vid") else (kind if kind in ("m", "n") else "") if meta.get("lv") else ""
+        if kind == "o" and meta.get("vid") and (dlm == 1 or not a["loc"] or alb_up_who(meta["n"])):   # 影片給拿掉定位的那份：只給壓縮圖的給轉過的，可以下載原檔的給原檔
+            vk = "r" if dlm == 2 and alb_vinfo(alb_ckey(a, pid, meta), "r") else "v"
+        if vk or kind in ("v", "m", "r", "n"):
             if kind != "o" and not own and not alb_media_ok(h, a):
                 return h.send(403, '{"error":"只能在相簿頁面播放"}', cache=False) or True
             ck = alb_ckey(a, pid, meta)
             info = alb_vinfo(ck, vk) if vk else None
             if not info:
-                return h.send(202 if vk and meta.get("vbad", 0) < ALB_VV else 404, json.dumps({"ok": False, "wait": True}), cache=False) or True
+                wait = (vk in ("v", "m") and meta.get("vbad", 0) < ALB_VV) or (vk in ("r", "n") and meta.get("rbad", 0) < ALB_RV)
+                if wait and vk in ("v", "m"):             # 這台手機播不了原檔（或要下載轉過的）：現在才轉
+                    with ALB_LOCK:
+                        ALB["vwant"].add((a["id"], pid, vk))
+                    alb_kick(a["id"])
+                return h.send(202 if wait else 404, json.dumps({"ok": False, "wait": True}), cache=False) or True
             extra = [("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(os.path.splitext(os.path.basename(meta["n"]))[0] + ".mp4"))] if kind == "o" else []
             return alb_send_part(h, info["sz"], lambda s0, e0: alb_vread(ck, vk, s0, e0), "video/mp4", extra)
         strip_loc = not a["loc"] or bool(alb_up_who(meta["n"]))
@@ -4609,14 +4675,19 @@ def alb_http(h, method):
                             continue
                         strip_loc = not a["loc"] or bool(alb_up_who(meta["n"]))
                         dt6 = _alb_zip_dt(meta.get("mt", 0))
-                        if meta.get("vid") and (dlm == 1 or strip_loc):   # 影片：壓縮過、沒有定位的那份
+                        if meta.get("vid") and (dlm == 1 or strip_loc):   # 影片：沒有定位的那份（可以下載原檔的給原檔，只給壓縮的給轉過的）
                             ck = alb_ckey(a, pid, meta)
-                            info = alb_vinfo(ck, "v")
+                            vk = "r" if dlm == 2 and alb_vinfo(ck, "r") else "v"
+                            info = alb_vinfo(ck, vk)
+                            if not info and meta.get("vbad", 0) < ALB_VV:
+                                with ALB_LOCK:
+                                    ALB["vwant"].add((a["id"], pid, "v"))
+                                alb_kick(a["id"])
                             if info:
                                 try:
                                     zname = _alb_zip_name(used, os.path.splitext(meta["n"])[0] + ".mp4")
                                     with z.open(zipfile.ZipInfo(zname, dt6), "w", force_zip64=True) as w:
-                                        for b in alb_vread(ck, "v", 0, info["sz"] - 1):
+                                        for b in alb_vread(ck, vk, 0, info["sz"] - 1):
                                             w.write(b)
                                 except (OSError, ValueError):
                                     continue
