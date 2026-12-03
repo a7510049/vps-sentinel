@@ -2298,16 +2298,16 @@ function bigMap(){
 
 /* 旅程路線：照拍攝時間把地點連起來，捲到時一筆畫出來，再有一個亮點沿著走 */
 function route(el, pts, W, H){
-  let km = 0;
+  let km = 0, mv = 0;                                          // km：封面的「距離」全部算；mv：標題「走了」只算 100 公里內的（飛機、長途車那段不算，跟每天那一句話一樣）
   for (let k = 1; k < pts.length; k++) {
     const [a1, o1] = pts[k - 1].g, [a2, o2] = pts[k].g, r = Math.PI / 180;
-    const h = Math.sin((a2 - a1) * r / 2) ** 2 + Math.cos(a1 * r) * Math.cos(a2 * r) * Math.sin((o2 - o1) * r / 2) ** 2;
-    km += 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
+    const h = Math.sin((a2 - a1) * r / 2) ** 2 + Math.cos(a1 * r) * Math.cos(a2 * r) * Math.sin((o2 - o1) * r / 2) ** 2, d = 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
+    km += d; if (d < 100) mv += d;
   }
   const sk = $("[data-skm]");
   if (sk && km >= 1) { sk.hidden = false; const b = sk.querySelector("b"); b.dataset.n = km >= 100 ? Math.round(km) : +km.toFixed(1); if (!STIO) b.textContent = b.dataset.n; const sb = sk.closest(".stats"); if (sb) sb.dataset.n = sb.querySelectorAll(".st:not([hidden])").length; stFit(); }
   const kmEl = $("[data-km]");
-  if (kmEl) kmEl.textContent = km >= 1 ? `走了約 ${km >= 100 ? Math.round(km) : +km.toFixed(1)} 公里` : km >= .05 ? `走了約 ${Math.round(km * 1000 / 10) * 10} 公尺` : `${pts.length} 個地點`;
+  if (kmEl) kmEl.textContent = mv >= 1 ? `${mv < 30 ? "走了" : "移動了"}約 ${mv >= 100 ? Math.round(mv) : +mv.toFixed(1)} 公里` : mv >= .05 ? `走了約 ${Math.round(mv * 1000 / 10) * 10} 公尺` : `${pts.length} 個地點`;
   const r = [];
   pts.forEach(q => { const l = r[r.length - 1]; if (!l || Math.hypot(l.x - q.x, l.y - q.y) > 14) r.push(q); else if (q.d && (!l.d || l.d.k !== q.d.k)) l.d = q.d; q.ri = r.length - 1; });
   if (r.length < 2) { el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove()); return; }

@@ -93,6 +93,17 @@ class DaySum(unittest.TestCase):
         self.assertNotIn("飛到", s)
 
 
+    def test_trip_header(self):
+        """旅程標題「走了約幾公里」：胡志明飛曼谷那段不算（2026-12-03 使用者回報「走了約 849 公里」）"""
+        with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
+            fn = grab(f.read(), "function route(el, pts, W, H)")
+        pts = [[10.7630, 106.6911], [10.7725, 106.6980], [13.6900, 100.7501], [13.7437, 100.4888]]
+        code = (fn + "\nconst kmEl = {textContent: ''}, $ = q => q === '[data-km]' ? kmEl : null, el = {parentNode: {querySelectorAll: () => []}};"
+                f"\nroute(el, {json.dumps([{'x': 0, 'y': 0, 'g': g} for g in pts])}, 300, 300); process.stdout.write(kmEl.textContent);")
+        s = subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True, timeout=30).stdout
+        self.assertEqual(s, "移動了約 30.1 公里")                                    # 市區走走＋機場坐車到市區，飛機那段 750 公里不算
+
+
 
 class DayHeader(unittest.TestCase):
     def test_refresh_target(self):
