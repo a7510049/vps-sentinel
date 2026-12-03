@@ -1,9 +1,10 @@
 """產生 data/aerodromes.tsv：機場的範圍和中文名（相簿照片在機場範圍裡就寫機場名，不用連網查）
 
+目前只收亞洲（ASIA 那些國家，含中東、中亞）；其他地方的機場要用，自己把國家加進 ASIA 再跑一次（全世界要好幾個小時）。
 來源是 OpenStreetMap（© OpenStreetMap 貢獻者，ODbL 授權），用 Overpass 查 aeroway=aerodrome、有 iata 代碼的機場範圍；
 沒有中文名的再問維基數據（CC0）。收哪些機場：OurAirports（公有領域）標「有定期航班」的（國內線、國際線都有，私人跑道、軍用的不收），
-加上 data/airports.tsv 裡亞洲的全部、名字有 International 的。
-每抓好一批先存在 AERO_CACHE 指的資料夾（有設才存），伺服器斷掉重跑會接著抓；亞洲先抓，AERO_ONLY=asia 只抓亞洲（其他用存好的）。
+加上 data/airports.tsv 裡的，都只留 ASIA 的國家。
+每抓好一批先存在 AERO_CACHE 指的資料夾（有設才存），伺服器斷掉重跑會接著抓。
 每行：機場代碼、國家、中文名（查不到空著）、範圍（經度,緯度 … 一圈一段，好幾圈用 | 隔開）。範圍先簡化（60 公尺內的彎拿掉）。
 只在開發時跑（GitHub Actions 的 aerodromes，或連得到 Overpass 的電腦）；主機上查照片完全不連這些網站。只用 Python 內建模組。
 """
@@ -20,7 +21,8 @@ sys.path.insert(0, os.path.join(HERE, "tools"))
 from apmap import simplify  # noqa: E402
 
 OUT = os.path.join(HERE, "data", "aerodromes.tsv")
-ASIA = set("TW HK MO CN JP KR TH VN SG MY ID PH KH LA MM BN TL IN NP LK MV BD BT MN".split())
+ASIA = set("TW HK MO CN JP KR KP MN TH VN SG MY ID PH KH LA MM BN TL IN NP LK MV BD BT PK AF "     # 只收這些國家
+           "AE QA BH KW OM SA YE IR IQ JO IL PS LB SY TR GE AM AZ KZ UZ KG TJ TM".split())
 URLS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
         "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
 UA = {"User-Agent": "vps-sentinel aerodromes (+https://github.com/a7510049/vps-sentinel)"}
@@ -45,14 +47,14 @@ def scheduled():
 
 
 def codes():
-    """要收的機場：代碼 → 國家"""
-    out = dict(scheduled())
+    """要收的機場：代碼 → 國家（只留亞洲）"""
+    out = {c: cc for c, cc in scheduled().items() if cc in ASIA}
     with open(os.path.join(HERE, "data", "airports.tsv"), encoding="utf-8") as f:
         for line in f:
             if line.startswith("#"):
                 continue
             p = line.rstrip("\n").split("\t")
-            if len(p) >= 4 and re.fullmatch(r"[A-Z]{3}", p[0]) and (p[3] in ASIA or "International" in p[1]):
+            if len(p) >= 4 and re.fullmatch(r"[A-Z]{3}", p[0]) and p[3] in ASIA:
                 out[p[0]] = p[3]
     return out
 
@@ -144,7 +146,6 @@ def main():
     want = codes()
     best = {}                                     # 代碼 → (面積, 中文名, wikidata, 範圍)
     cache = os.environ.get("AERO_CACHE")
-    only = os.environ.get("AERO_ONLY", "")        # 只抓某些國家（例如 asia 或 TW,JP），其他的用已經存好的
     els_all, done = [], set()
     for fn in sorted(os.listdir(cache)) if cache and os.path.isdir(cache) else []:
         with open(os.path.join(cache, fn), encoding="utf-8") as f:
@@ -156,9 +157,8 @@ def main():
             a, b = fn[:-5].split("-")
             done |= {c for c in want if a <= c <= b}
             els_all += j
-    keep = ASIA if only.lower() == "asia" else set(only.split(",")) if only else None
-    ks = sorted((c for c in want if c not in done and (keep is None or want[c] in keep)), key=lambda c: (want[c] not in ASIA, c))
-    print(f"要收 {len(want)} 個機場，存好的 {len(done)} 個，這次抓 {len(ks)} 個（亞洲先抓）", flush=True)
+    ks = sorted(c for c in want if c not in done)
+    print(f"要收 {len(want)} 個機場，存好的 {len(done)} 個，這次抓 {len(ks)} 個", flush=True)
     for i in range(0, len(ks), 20):             # 一次 20 個：一次查太多，公開的 Overpass 會超時
         part = ks[i:i + 20]
         q = f'[out:json][timeout:180];nwr[aeroway=aerodrome][iata~"^({"|".join(part)})$"];out tags geom;'
@@ -181,7 +181,7 @@ def main():
         if code not in best or a > best[code][0]:
             best[code] = (a, zh_name(tg), str(tg.get("wikidata") or ""), rs)
     wd = wikidata(sorted({v[2] for v in best.values() if not v[1] and v[2]}))
-    lines = ["# 機場\t國家\t中文名\t範圍（經度,緯度…；好幾圈用 | 隔開）（© OpenStreetMap 貢獻者，ODbL；中文名缺的用維基數據 CC0；tools/aerodromes.py 產生）"]
+    lines = ["# 機場\t國家\t中文名\t範圍（經度,緯度…；好幾圈用 | 隔開）（目前只有亞洲，其他地方要自己加國家重跑；© OpenStreetMap 貢獻者，ODbL；中文名缺的用維基數據 CC0；tools/aerodromes.py 產生）"]
     for code in sorted(best):
         _, nm, qid, rs = best[code]
         nm = nm or wd.get(qid, "")
