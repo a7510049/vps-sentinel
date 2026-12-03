@@ -384,7 +384,7 @@ async function boot(){
   document.title = D.name;
   if (!PH.length) return gate("photo", "這本相簿還沒有照片", D.up ? `<button type="button" class="btn" data-up>放照片</button>` : "");
   draw();
-  if (D.prep || (D.loc && ALL.some(p => p.g && !p.p)) || ALL.some(p => p.vr === -1)) setTimeout(refresh, D.prep ? 4000 : 6000);
+  if (D.prep || D.vprep || (D.loc && ALL.some(p => p.g && !p.p))) setTimeout(refresh, D.prep ? 4000 : 6000);
 }
 /* ── 首次轉檔無感進度：頂端 2px 極細光線，僅在訪客滑到尚未載好的照片格時低調輕聲提示 ── */
 let PREPT = 0;
@@ -413,7 +413,8 @@ function prepHint(){
 }
 function prepSync(){
   let el = $(".prepb");
-  const pr = D && D.prep;
+  const ph = D && D.prep, vp = D && D.vprep;                     // 照片做好了還要轉影片、原況照片會動的那段：一起算，主機還在忙就不要看起來跑完了
+  const pr = ph || vp ? [(ph ? ph[0] : 0) + (vp ? vp[0] : 0) + (ph ? 0 : ALL.length), (ph ? ph[1] : ALL.length) + (vp ? vp[1] : 0)] : null;
   if (!pr || pr[0] >= pr[1]) {
     if (el) { el.classList.add("off"); setTimeout(() => el.remove(), T.mid + 50); }
     prepHint();
@@ -484,6 +485,7 @@ async function refresh(){                                  // 地名、首次轉
     const d = await r.json(), by = Object.fromEntries((d.photos || []).map(p => [p.i, p]));
     const wasPrep = !!D.prep;
     D.prep = d.prep || null;
+    D.vprep = d.vprep || null;
     prepSync();
     ALL.forEach(p => { const n = by[p.i]; if (!n) return;
       if (n.p !== p.p) { p.p = n.p; p._st = ""; }
@@ -500,7 +502,7 @@ async function refresh(){                                  // 地名、首次轉
       if (sub) (cnt || sub).insertAdjacentHTML(cnt ? "beforebegin" : "beforeend", `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(D.places.slice(0, 3).join("・"))}</span></span>`);
     }
     document.querySelectorAll(".dh[data-day]").forEach(h => { const s = h.querySelector("span"), t = dayPlaces(h.dataset.day); if (s && t) s.textContent = t; });
-    if (D.prep ? ++REF < 120 : ALL.some(p => p.vr === -1) ? ++REF < 90 : ALL.some(p => p.g && !p.p) && ++REF < 5) setTimeout(refresh, D.prep ? 4000 : 8000);
+    if (D.prep ? ++REF < 120 : D.vprep ? ++REF < 300 : ALL.some(p => p.g && !p.p) && ++REF < 5) setTimeout(refresh, D.prep ? 4000 : D.vprep ? 12000 : 8000);   // 影片轉得慢：12 秒看一次，最多看一小時
   } catch (e) {}
 }
 function gate(ic, title, form, sub, onReady){

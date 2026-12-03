@@ -687,15 +687,18 @@ class AlbumThumbs(Server):
         a = next(x for x in d["list"] if x["dir"] == "影片")
         self.assertEqual((a["n"], a["nv"], a["mu"]), (2, 1, "歌.mp3"))                 # 原況那段不另外列
         code = a["code"]
-        deadline, m = time.time() + 90, {}
+        deadline, m, vps = time.time() + 90, {}, []
         while time.time() < deadline:
             c.request("GET", f"/a/{code}/m")
             m = json.loads(c.getresponse().read())
+            vps.append(m.get("vprep"))
             if all(p.get("vr", 1) == 1 for p in m["photos"]) and any(p.get("lv") for p in m["photos"]):
                 break
             time.sleep(0.5)
         else:
             self.fail(f"影片沒有轉好：{m}")
+        self.assertEqual(vps[0], [0, 2])                                               # 剛建立：影片、原況那段都還沒轉（進度條要算進去）
+        self.assertNotIn("vprep", m)                                                   # 都轉好了就不再有
         v = next(p for p in m["photos"] if p.get("vd"))
         self.assertEqual((v["w"], v["h"], v["x"]["dt"], v["g"][:2]), (1920, 1080, time.strftime("%Y:%m:%d %H:%M:%S", time.localtime(1793685600)), [25.033, 121.5654]))
         self.assertAlmostEqual(v["vd"], 4, delta=0.2)

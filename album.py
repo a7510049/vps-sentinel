@@ -3984,6 +3984,7 @@ def alb_manifest(a, th=""):
     talk = alb_talk_of(a, th) if a.get("talk", True) else {}
     ph = idx.get("ph") or {}
     out, places, hid, upd = [], {}, alb_hid(a), a.get("upd") or {}
+    vdone = vtot = 0                                   # 影片、原況照片會動的那段：轉好幾個／總共幾個（照片好了還在轉，進度條要算進去）
     old_pl = False
     root = alb_root() or ""
     wm_bake = alb_wm_bake(a)
@@ -4006,10 +4007,15 @@ def alb_manifest(a, th=""):
         if m.get("vid"):                               # 影片：長度、轉好了沒
             it["vd"] = m["dur"]
             it["vr"] = 0 if m.get("vbad", 0) >= ALB_VV else 1 if alb_vinfo(ck, "v") else -1
-        elif m.get("lv") and m.get("vbad", 0) < ALB_VV and alb_vinfo(ck, "m"):
-            it["lv"] = 1                               # 原況照片：會動的那段好了
-            if m.get("anim"):
-                it["gf"] = 1                           # 會動的 GIF、PNG：看大圖時自己一直動
+            vtot += 1
+            vdone += it["vr"] != -1
+        elif m.get("lv") and m.get("vbad", 0) < ALB_VV:
+            vtot += 1
+            if alb_vinfo(ck, "m"):
+                vdone += 1
+                it["lv"] = 1                           # 原況照片：會動的那段好了
+                if m.get("anim"):
+                    it["gf"] = 1                       # 會動的 GIF、PNG：看大圖時自己一直動
         if m.get("anim") == 2 and not m.get("bad") and not wm_bake:
             it["gf"] = 2                               # 會動的 WebP：瀏覽器自己放（/i/編號/a）
         qa = None if m.get("vid") else alb_qa_get(ck)
@@ -4062,7 +4068,7 @@ def alb_manifest(a, th=""):
     done_n, tot_n = alb_ready_n(a, idx)
     rdy = 1 if not tot_n else round(done_n / tot_n, 2)
     pl_miss = any("g" in x and "p" not in x and time.time() - ALB_WXF.get(f"p{x['g'][0]:.3f},{x['g'][1]:.3f}", 0) >= 3600 for x in out)
-    if rdy < 1 or any(x.get("vr") == -1 for x in out) or qa_miss or (a["loc"] and (old_pl or wx_miss or pl_miss)):
+    if rdy < 1 or vdone < vtot or qa_miss or (a["loc"] and (old_pl or wx_miss or pl_miss)):
         alb_kick(a["id"])
     wmo = a.get("wm") if a.get("wm") and not wm_bake else ""
     res = {"ok": True, "name": a["name"], "photos": out, "dl": alb_dl(a), "loc": a["loc"], "exp": a["exp"], "es": a.get("es") or a.get("t0", 0), "wmo": wmo, "wx": wx, "intro": a.get("intro", ""), "gb": talk.get(ALB_GB, {}).get("cm", []) if a.get("talk", True) else [],
@@ -4070,6 +4076,8 @@ def alb_manifest(a, th=""):
            "places": [k for k, _ in sorted(places.items(), key=lambda x: -x[1])][:6], "mc": alb_map_cities([x["g"] for x in out if x.get("g")]) if a["loc"] else [], "ready": rdy}
     if tot_n and done_n < tot_n:
         res["prep"] = [done_n, tot_n]
+    if vdone < vtot:
+        res["vprep"] = [vdone, vtot]
     return res
 
 
