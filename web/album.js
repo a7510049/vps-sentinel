@@ -512,6 +512,7 @@ async function refresh(){                                  // 地名、首次轉
       if (gotQ || (wasPrep && !D.prep)) { const el = TM.get(p.i); if (el) tileRevive(el, p); const hh = $(".hero .hi"); if (hh && !hh.naturalWidth && hh.dataset.i === p.i) hh.src = sdr(p) + `&rev=${Date.now() % 10000}`; }   // 封面主機剛做好：重新抓（在忙時先回了「等一下」）
       if (n.vr !== p.vr || n.lv !== p.lv || n.gf !== p.gf || n.vk !== p.vk || n.nk !== p.nk) { p.vr = n.vr; p.lv = n.lv; p.gf = n.gf; p.rr = n.rr; p.lr = n.lr; p.vk = n.vk; p.nk = n.nk; const k = PH.indexOf(p); if (k >= 0) { badge(k); if (LB && LB.i === k) LB.chrome(); } } });
     if (wasPrep && !D.prep) finRevive();
+    sFill();
     D.places = d.places || [];
     const ch = $(".hsub [data-pl]");
     if (ch && D.places.length) ch.lastChild.textContent = D.places.slice(0, 3).join("・");
@@ -1766,6 +1767,14 @@ function phTint(el, p){
   im.src = qurl(p.q);
 }
 const notReady = el => !!(el && el.classList.contains("wt"));   // 主機還在做這張的縮圖：不能點開，看大圖時左右滑也跳過
+/* 主機還在做這張的小圖（相簿剛建立）：小圖的位置先空著、不放網址（不然是破圖），refresh 拿到時 sFill 補上；挑照片的清單直接不列 */
+const phOk = p => !!(p && (p.q || !D.prep));
+const sAt = p => phOk(p) ? `src="${src(p, "s")}"` : `data-sw="${esc(p.i)}"`;
+function sFill(){
+  const ims = document.querySelectorAll("img[data-sw]"); if (!ims.length) return;
+  const by = new Map(ALL.map(p => [p.i, p]));
+  ims.forEach(im => { const p = by.get(im.dataset.sw); if (phOk(p)) { im.removeAttribute("data-sw"); im.src = src(p, "s"); } });
+}
 function tileRevive(el, p){                                  // 背景轉檔完成了：補上縮圖預覽並喚醒還在等的格子
   if (!el || !p) return;
   const hi = el.querySelector(".hi");
@@ -2123,6 +2132,7 @@ document.addEventListener("click", e => {
   if (e.target.closest("[data-mzx]")) { MAPF = null; return bigMap(); }
   const m = e.target.closest(".mk");
   if (m && m.dataset.cl) return placeSheet(m.dataset.cl.split(",").map(Number));   // 好幾張疊在一起：先列出那裡拍的全部
+  if (m && !phOk(PH[+m.dataset.i])) return toast("這張還在最佳化");
   if (m) return openLb(+m.dataset.i, m.querySelector("img") || m);
   const hg = e.target.closest("[data-hlgo]");
   if (hg) { const r = hg.closest(".hl").querySelector(".hlr"); return glideX(r, (r._tx != null ? r._tx : r.scrollLeft) + +hg.dataset.hlgo * r.clientWidth * .8); }
@@ -2174,8 +2184,9 @@ function cityCards(cs){
   // 這個城市在整本相簿的哪幾天（一條細線上的一段）
   const tl = c => sp > 0 && c.d0 ? `<i class="ctl" aria-hidden="true"><em style="left:${((dn(c.d0) - s0) / (sp + 1) * 100).toFixed(1)}%;width:${((dn(c.d1) - dn(c.d0) + 1) / (sp + 1) * 100).toFixed(1)}%"></em></i>` : "";
   box.innerHTML = cs.length < 2 ? "" : cs.map(c => {
-    const pick = c.ps.filter(p => !isVid(p)).slice(0, 3), ims = (pick.length ? pick : c.ps.slice(0, 1));
-    return `<button class="cty" data-city="${esc(c.k)}"><span class="ctc n${ims.length}">${ims.map(p => `<img alt="" loading="lazy" draggable="false" src="${src(p, "s")}">`).join("")}<i class="num">${I("photo")}${c.ps.length}</i></span>
+    const ok = c.ps.filter(phOk), pool = ok.length ? ok : c.ps;   // 先挑主機做好的；一張都還沒好就先空著
+    const pick = pool.filter(p => !isVid(p)).slice(0, 3), ims = (pick.length ? pick : pool.slice(0, 1));
+    return `<button class="cty" data-city="${esc(c.k)}"><span class="ctc n${ims.length}">${ims.map(p => `<img alt="" loading="lazy" draggable="false" ${sAt(p)}>`).join("")}<i class="num">${I("photo")}${c.ps.length}</i></span>
       <span class="ctt"><b>${flagImg(c.cc)}<span>${esc(c.c)}</span></b><small class="num">${esc(cityDates(c.d0, c.d1))}</small>${tl(c)}</span></button>`;
   }).join("");
   flagFix(box);
@@ -2300,7 +2311,7 @@ function bigMap(){
     }
     mapLabels(el, cx, cy, z, W, H, gs);
     el.insertAdjacentHTML("beforeend", gs.map((g, k) => { const c = g.cs[0], many = g.cs.length > 1;
-      return `<button class="mk cmk${many ? " cmg" : ""}" ${many ? `data-mzf="${esc(g.cs.map(c => c.k).join("\n"))}"` : `data-city="${esc(c.k)}"`} style="left:${g.x.toFixed(1)}px;top:${g.y.toFixed(1)}px;animation-delay:${Math.min(k * 60, 600)}ms"><img alt="" loading="lazy" src="${src(c.ps[0], "s")}"><i class="num">${g.n}</i><em>${esc(g.cs.length > 2 ? `${c.c}等 ${g.cs.length} 個城市` : g.cs.map(c => c.c).join("・"))}</em></button>`; }).join("")
+      return `<button class="mk cmk${many ? " cmg" : ""}" ${many ? `data-mzf="${esc(g.cs.map(c => c.k).join("\n"))}"` : `data-city="${esc(c.k)}"`} style="left:${g.x.toFixed(1)}px;top:${g.y.toFixed(1)}px;animation-delay:${Math.min(k * 60, 600)}ms"><img alt="" loading="lazy" ${sAt(c.ps.find(phOk) || c.ps[0])}><i class="num">${g.n}</i><em>${esc(g.cs.length > 2 ? `${c.c}等 ${g.cs.length} 個城市` : g.cs.map(c => c.c).join("・"))}</em></button>`; }).join("")
       + (MAPF ? `<button class="mback" data-mzx>${I("x")}<span>全部城市</span></button>` : ""));
     const kmEl = $("[data-km]"); if (kmEl) kmEl.textContent = `${all.length} 個城市`;
     el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove());
@@ -2312,7 +2323,7 @@ function bigMap(){
     if (c) { c.n++; c.ids.push(i); } else cl.push({x, y, i, n:1, ids:[i]});
   });
   mapLabels(el, cx, cy, z, W, H, cl);
-  el.insertAdjacentHTML("beforeend", cl.map((c, k) => `<button class="mk" data-i="${c.i}"${c.n > 1 ? ` data-cl="${c.ids.join(",")}"` : ""} style="left:${c.x.toFixed(1)}px;top:${c.y.toFixed(1)}px;animation-delay:${Math.min(k * 40, 600)}ms"><img alt="" loading="lazy" src="${src(PH[c.i], "s")}">${c.n > 1 ? `<i class="num">${c.n}</i>` : ""}</button>`).join(""));
+  el.insertAdjacentHTML("beforeend", cl.map((c, k) => `<button class="mk" data-i="${c.i}"${c.n > 1 ? ` data-cl="${c.ids.join(",")}"` : ""} style="left:${c.x.toFixed(1)}px;top:${c.y.toFixed(1)}px;animation-delay:${Math.min(k * 40, 600)}ms"><img alt="" loading="lazy" ${sAt(PH[c.ids.find(k => phOk(PH[k])) ?? c.i])}>${c.n > 1 ? `<i class="num">${c.n}</i>` : ""}</button>`).join(""));
   if (trip) route(el, pts.map(([p, i], k) => ({x:xs[k] - cx + W / 2, y:ys[k] - cy + H / 2, g:p.g, d:pd(p.x.dt), i})), W, H);
   else { el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove()); const kmEl = $("[data-km]"); if (kmEl) kmEl.textContent = `${cl.length} 個地方`; }
 }
@@ -2858,7 +2869,7 @@ function openLb(i, from){
     if (sLo >= 0 && c >= sLo + 12 && c <= sHi - 12 && !(lo === 0 && sLo > 0) && !(hi === PH.length - 1 && sHi < hi)) return;
     sLo = lo; sHi = hi;
     let h = "";
-    for (let k = lo; k <= hi; k++) h += `<button class="lbst${k === S.i ? " on" : ""}" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}"></button>`;
+    for (let k = lo; k <= hi; k++) h += `<button class="lbst${k === S.i ? " on" : ""}" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" loading="lazy" draggable="false" ${sAt(PH[k])}></button>`;
     r.style.paddingLeft = `${lo * 62}px`; r.style.paddingRight = `${(PH.length - 1 - hi) * 62}px`;
     r.innerHTML = h;
   }
@@ -3761,6 +3772,7 @@ function selBar(){
 let SH = null, UPING = 0;
 function placeSheet(ids){                                     // 地圖上一顆泡泡裡的全部照片
   if (SH) return;
+  ids = ids.filter(k => phOk(PH[k])); if (!ids.length) return toast("這張還在最佳化");   // 主機還沒做好的先不列
   const p0 = PH[ids[0]], d0 = pd(p0.x.dt), d1 = pd(PH[ids[ids.length - 1]].x.dt);
   const bg = document.createElement("div");
   bg.className = "shbg";
@@ -3800,6 +3812,7 @@ function nameSheet(then){                                    // 第一次放照�
 /* 兩張並排比較（同一疊連拍、包圍曝光）：左右（手機上下）各一張，放大、拖曳兩張一起動；下面一排換要比的那張 */
 function cmpOpen(list, a, b){
   if (SH || !list || b == null) return;
+  list = list.filter(k => k === a || k === b || phOk(PH[k]));   // 主機還沒做好的先不列
   const bg = document.createElement("div"), sel = [a, b], z = {s:1, x:0, y:0};
   let act = 1;
   const best = list.reduce((m, k) => (PH[k].qs ?? -1) > (PH[m].qs ?? -1) ? k : m, list[0]);
@@ -4299,7 +4312,7 @@ function smapGo(k, force){
   mapLabels(ly2, cx, cy, z, W, H, cl);
   const pts = cl.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
   ly2.insertAdjacentHTML("beforeend", (cl.length > 1 ? `<svg class="smr" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline points="${pts}"/></svg>` : "")
-    + cl.map((c, n) => `<button class="mk" data-i="${c.i}"${c.n > 1 ? ` data-cl="${c.ids.join(",")}"` : ""} style="left:${c.x.toFixed(1)}px;top:${c.y.toFixed(1)}px;animation-delay:${Math.min(n * 50, 500)}ms"><img alt="" loading="lazy" src="${src(PH[c.i], "s")}">${c.n > 1 ? `<i class="num">${c.n}</i>` : ""}</button>`).join(""));
+    + cl.map((c, n) => `<button class="mk" data-i="${c.i}"${c.n > 1 ? ` data-cl="${c.ids.join(",")}"` : ""} style="left:${c.x.toFixed(1)}px;top:${c.y.toFixed(1)}px;animation-delay:${Math.min(n * 50, 500)}ms"><img alt="" loading="lazy" ${sAt(PH[c.ids.find(k => phOk(PH[k])) ?? c.i])}>${c.n > 1 ? `<i class="num">${c.n}</i>` : ""}</button>`).join(""));
   const d = k && pd(ps[0][0].x.dt), c = $(".smap .smc");
   if (c) {
     const n = dayNum(k);
@@ -4571,7 +4584,7 @@ function palHTML(p){
 /* 在這附近拍的其他照片（300 公尺內，近的先）：點了直接換過去；主機還沒做好小圖的先不列（不然是破圖、點了也打不開） */
 function gdist(a, b){ const r = Math.PI / 180, h = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2; return 12742000 * Math.asin(Math.min(1, Math.sqrt(h))); }
 function nearHTML(p){
-  const ns = PH.map((q, k) => [q, k]).filter(([q]) => q !== p && q.g && !q.broken && (q.q || !D.prep)).map(([q, k]) => [k, gdist(p.g, q.g)]).filter(x => x[1] <= 300).sort((a, b) => a[1] - b[1]);
+  const ns = PH.map((q, k) => [q, k]).filter(([q]) => q !== p && q.g && !q.broken && phOk(q)).map(([q, k]) => [k, gdist(p.g, q.g)]).filter(x => x[1] <= 300).sort((a, b) => a[1] - b[1]);
   if (!ns.length) return "";
   return `<div class="inear"><div class="inh"><b>在這附近拍的</b><span class="inm"><span class="num">${ns.length} 張</span><span class="ina" hidden><button class="rb" data-ingo="-1" aria-label="往左" disabled>${I("l")}</button><button class="rb" data-ingo="1" aria-label="往右">${I("r")}</button></span></span></div><div class="inr">${ns.slice(0, 16).map(([k, m]) => `<button class="inp" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}"><small class="num">${m < 15 ? "同一處" : `${Math.round(m / 10) * 10} 公尺`}</small></button>`).join("")}</div></div>`;
 }
