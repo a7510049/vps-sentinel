@@ -68,6 +68,14 @@ class LayoutBaseline(unittest.TestCase):
         self.assertIn("if (prof.touch && TAP.on) rec.issues.push(...await p.evaluate(taps,", js, "版面量測沒有量手指點的範圍")
         self.assertIn("對齊鐵律", rd("DESIGN.md"), "DESIGN.md 要寫對齊鐵律")
 
+    def test_row_same(self):
+        """同一張清單卡片裡每一列一樣大（2026-12-04 使用者要求：選項間距不同、明顯看得出大小不一樣，以後要避免）：不能拿掉"""
+        js = rd("tools/layout_audit.js")
+        self.assertIn("function rowsame(", js, "版面量測少了「列一樣大」")
+        self.assertIn("rec.issues.push(...await p.evaluate(rowsame, {tol}));", js, "版面量測沒有跑「列一樣大」")
+        for k in ("上內距", "下內距", "最矮高度", "標題字", "說明小字", "不是共用列"):
+            self.assertIn(k, js, f"「列一樣大」少量了{k}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -158,7 +158,7 @@
 :is(.ico,.svi){background:var(--ig,var(--ig-gray));color:#fff}
 :is(.ico,.svi):is(.cpu,.archive,.theme,.look,.trend,.keep){--ig:var(--ig-blue)}
 :is(.ico,.svi):is(.load,.down,.net,.cloud,.sky,.sun){--ig:var(--ig-sky)}
-:is(.ico,.svi):is(.disk,.dl,.fly,.pin,.safe,.box){--ig:var(--ig-teal)}
+:is(.ico,.svi):is(.disk,.dl,.fly,.pin,.safe,.box,.maint){--ig:var(--ig-teal)}
 :is(.ico,.svi):is(.mem,.note,.finger,.link,.info){--ig:var(--ig-indigo)}
 :is(.ico,.svi):is(.up,.month,.dnsf,.intg){--ig:var(--ig-purple)}
 :is(.ico,.svi):is(.album,.key,.flag,.bell){--ig:var(--ig-pink)}
@@ -509,7 +509,6 @@ html.dhid .dash>.view,html.dhid .dash.m>.stage{content-visibility:hidden;contain
   transition:background-color var(--t-fast) var(--ease)}
 .group:not(.pane)>*+*::before{content:"";position:absolute;z-index:1;top:0;left:var(--dx,16px);right:0;height:1px;background:var(--div);pointer-events:none}
 .group:not(.pane)>:has(>.ico)+*,.group:not(.pane)>*+:has(>.ico){--dx:70px}
-.group>.selfbox{position:relative}
 button.li.prs,a.li.prs{background:var(--hov)}
 @media (hover:hover){button.li:hover,a.li:hover{background:var(--hov)}}
 .li .lab{flex:1;min-width:0;font-size:var(--fs-l);line-height:1.35;overflow-wrap:anywhere}
@@ -1132,20 +1131,11 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .bkat b{font-weight:500;color:var(--tx);font-size:var(--fs-m)}
 .bkat small{font-size:var(--fs-xs);color:var(--tx3)}
 /* 軟體更新（設定裡） */
-.selfbox{display:flex;flex-direction:column;gap:0}
-.selfrow{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:56px;padding:12px 16px;background:transparent}
-.selfrow+.selfrow::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--div)}
-.selfrow .hn{display:block;font-size:var(--fs-l);font-weight:500}
-.selfrow .new{color:var(--p);font-weight:500}.selfrow .warn{color:var(--warn)}
-.selfrow .spin{width:11px;height:11px;margin-right:4px;vertical-align:-1px}
-.cl2{display:flex;align-items:center;gap:16px;margin-top:10px;padding-top:10px;border-top:1px solid var(--div)}
-.cl2.first{border-top:0;padding-top:0;margin-top:8px}
-.selfrow>.cl2:not(.first){position:relative;border-top:0}   /* 同一塊裡的第二列：線跟其他列一樣，從文字開始、畫到最右邊 */
-.selfrow>.cl2:not(.first)::before{content:"";position:absolute;top:0;left:var(--lx,54px);right:var(--lx2,-16px);height:1px;background:var(--div);pointer-events:none}
-.cl2>span:not(.ico){flex:1;min-width:0;display:block;font-size:var(--fs-l)}
-.cl2 small{display:block;font-size:var(--fs-s);color:var(--tx3)}
-.chg{margin:6px 0 0;padding-left:16px;font-size:var(--fs-xs);color:var(--tx3);line-height:1.6}
-.selfrow>.cl2.first{margin-top:0}
+.chg{margin:4px 0 0;padding-left:16px;font-size:var(--fs-xs);color:var(--tx3);line-height:1.6}
+/* 設定列小字裡的狀態（主機維護：有新版、出錯、安全性更新、上次失敗、更新中） */
+.lab small .new{color:var(--p);font-weight:500}.lab small .warn{color:var(--warn)}.lab small .bad{color:var(--bad)}
+.lab small .spin{width:11px;height:11px;margin-right:4px;vertical-align:-1px}
+.cbg.up{background:var(--pf);color:var(--on-p)}   /* 設定分頁：有新版的台數（不是狀況，用主題色） */
 
 /* ═════════ 更新進度視窗 ═════════ */
 .upd{max-width:400px}
@@ -1195,7 +1185,6 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .selfsum:empty{display:none}
 .selfsum{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:12px 12px 12px 16px;background:var(--card);box-shadow:var(--cs);border-radius:var(--r-xl);font-size:var(--fs-m)}
 .selfsum>span{flex:1;min-width:0;color:var(--p);font-weight:500}
-.selfwait{display:flex;align-items:center;min-height:56px;padding:12px 16px;background:transparent;color:var(--tx3)}
 
 /* ═════════ 選單 ═════════ */
 .lmenu{position:fixed;z-index:var(--z-menu);min-width:216px;max-width:290px;padding:4px 0;gap:0;border-radius:var(--r-lg);display:flex;flex-direction:column;
@@ -1610,7 +1599,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 :root .rscroll>:is(.group,.cc,.selfsum,.gx){margin:0 16px;border:0;border-radius:var(--r-glass)}
 :root .rscroll>.group{padding:0}
 :root .rscroll>.cc,:root .rscroll>.gx,:root .rscroll>.prof+.group,:root .rscroll>.selfsum+.group{margin-top:16px}
-:root .rscroll>.group:first-child,:root .rscroll>.group+.group{margin-top:16px}
+:root .rscroll>:is(.group,.selfsum):first-child,:root .rscroll>.group+.group{margin-top:16px}
 :root .rscroll>.lbl+.group,:root .rscroll>.lbl+.cc{margin-top:0}
 :root .rscroll .group:not(.pane)>*+*::before{right:16px}
 :root .rscroll .li{min-height:50px;padding:6px 16px;gap:24px}   /* 圖示從 32 開始，跟段落標題、卡片裡的字同一條線（對齊鐵律） */
@@ -1619,12 +1608,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 :root .rscroll .group:not(.pane)>:has(>.ico)+*,:root .rscroll .group:not(.pane)>*+:has(>.ico){--dx:68px}
 :root .rscroll .li>.ico{width:28px;height:28px;border-radius:var(--r-box)}
 :root .rscroll .li>.ico svg{width:17px;height:17px}
-:root .rscroll .selfrow{padding-inline:16px;--lx:52px;--lx2:-5px}
 :root .rscroll>.selfsum{padding:8px 16px}   /* 「全部更新」跟下面「更新」「檢查更新」的右邊切齊 */   /* 維護那一塊：跟下面的列同一欄 */
-:root .rscroll .cl2{gap:24px}
-:root .rscroll .cl2>.ico{width:28px;height:28px;border-radius:var(--r-box)}
-:root .rscroll .cl2>.ico svg{width:17px;height:17px}
-:root .rscroll .group:not(.pane)>:has(.cl2>.ico)+*,:root .rscroll .group:not(.pane)>*+:has(.cl2>.ico){--dx:68px}
 :root .rscroll .li .lab{font-size:var(--fs-l)}
 :root .rscroll .li .lab small{font-size:var(--fs-s)}
 :root .rscroll .li>.chev{display:none}
