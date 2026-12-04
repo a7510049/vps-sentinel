@@ -1,8 +1,11 @@
 # 維基數據編號	國家	台灣叫法	英文名（亞洲景點的台灣叫法；tools/poi_tw.py 從 tools/poi_tw_src.txt 查維基數據產生，CC0；相簿照維基數據編號換景點名稱）
 Q865312	CN	上海迪士尼樂園	Shanghai Disneyland
+Q798826	CN	八達嶺長城	Badaling Great Wall
 Q244877	CN	北京水立方	Beijing National Aquatics Center
 Q18233530	CN	北京環球影城	Universal Studios Beijing
+Q10902438	CN	北京路步行街	Beijing Road Pedestrian Street
 Q133525	CN	北京鳥巢	Beijing National Stadium
+Q835494	CN	南京夫子廟	Confucius Temple, Nanjing
 Q1632027	CN	哈爾濱聖索菲亞教堂	Saint Sophia Cathedral, Harbin
 Q1723644	CN	喀納斯湖	Kanas Lake
 Q168400	CN	廣州塔	Canton Tower
@@ -23,6 +26,7 @@ Q528079	HK	天壇大佛	Tian Tan Buddha
 Q17541	HK	太平山	Victoria Peak
 Q10942710	HK	女人街	Ladies' Market
 Q1652985	HK	山頂纜車	Peak Tram
+Q7698673	HK	廟街夜市	Temple Street Night Market
 Q155643	HK	維多利亞港	Victoria Harbour
 Q7599773	HK	赤柱市集	Stanley Market
 Q28121712	HK	香港故宮	Hong Kong Palace Museum
@@ -46,6 +50,7 @@ Q7809287	ID	聖泉寺	Tirta Empul
 Q26239085	ID	莫納斯國家紀念塔	Monas
 Q7809285	ID	蒂爾塔岡加水宮	Tirta Gangga
 Q116266189	ID	賈蒂盧維梯田	Jatiluwih Rice Terraces
+Q670243	ID	金巴蘭海灘	Jimbaran Beach
 Q51910893	ID	雅加達老城區	Kota Tua Jakarta
 Q746216	JP	上野公園	Ueno Park
 Q714828	JP	伏見稻荷大社	Fushimi Inari Taisha
@@ -76,11 +81,14 @@ Q223665	KH	大吳哥城	Angkor Thom
 Q790099	KH	女皇宮	Banteay Srei
 Q944217	KH	寶劍寺	Preah Khan
 Q817162	KH	崩密列	Beng Mealea
+Q654024	KH	巴戎寺	Bayon
 Q790118	KH	巴本宮	Baphuon
 Q307181	KH	東美蓬寺	East Mebon
+Q199938	KH	洞里薩湖	Tonle Sap Lake
 Q1066013	KH	涅槃宮	Neak Pean
 Q616520	KH	癲王台	Terrace of the Leper King
 Q1075826	KH	變身塔	Pre Rup
+Q190668	KH	金邊中央市場	Phsar Thmei
 Q420618	KH	金邊王宮	Royal Palace, Phnom Penh
 Q767080	KH	鬥象台	Terrace of the Elephants
 Q490981	KR	北村韓屋村	Bukchon Hanok Village
@@ -93,8 +101,10 @@ Q71829204	KR	星空圖書館	Starfield Library, COEX
 Q490809	KR	札嘎其市場	Jagalchi Market
 Q5295847	KR	東大門設計廣場	Dongdaemun Design Plaza
 Q496454	KR	東宮與月池	Donggung Palace and Wolji Pond
+Q494668	KR	樂天世界	Lotte World Adventure Seoul
 Q494895	KR	樂天世界塔	Lotte World Tower
 Q491203	KR	海雲台海水浴場	Haeundae Beach
+Q12601839	KR	涉地可支	Seopjikoji
 Q18641306	KR	甘川文化村	Gamcheon Culture Village
 Q55643086	KR	白淺灘文化村	Huinnyeoul Culture Village
 Q655853	LA	佛像公園	Buddha Park
@@ -102,6 +112,7 @@ Q2671098	LA	坦丁洞	Pak Ou Caves
 Q15040939	LA	坦普坎洞	Tham Phu Kham
 Q1059720	LA	塔鑾寺	Pha That Luang
 Q38161	LA	孔恩瀑布	Khone Phapheng Falls
+Q7187956	LA	普西山	Mount Phousi
 Q1442518	LA	永珍凱旋門	Patuxai
 Q1442509	LA	永珍玉佛寺	Haw Phra Kaew
 Q579860	LA	瓦普寺	Vat Phou
@@ -120,6 +131,7 @@ Q4948533	MM	波特濤佛塔	Botataung Pagoda
 Q2157246	MM	烏本橋	U Bein Bridge
 Q2747222	MM	瑞喜宮佛塔	Shwezigon Pagoda
 Q385991	MM	皇家湖	Kandawgyi Lake
+Q870075	MM	翁山市場	Bogyoke Aung San Market
 Q1043461	MM	茵萊湖	Inle Lake
 Q1750928	MM	蘇拉瑪尼寺	Sulamani Temple
 Q1209410	MM	蘇雷佛塔	Sule Pagoda
@@ -129,7 +141,7 @@ Q3320246	MM	金色宮殿僧院	Shwenandaw Monastery
 Q485727	MM	阿難陀寺	Ananda Temple
 Q946518	MM	馬哈穆尼佛塔	Mahamuni Buddha Temple
 Q1551411	MO	大三巴	Ruins of St. Paul's
-Q10936658	MO	大砲台	Mount Fortress
+Q838085	MO	大砲台	Mount Fortress
 Q2149114	MO	媽閣廟	A-Ma Temple
 Q7375637	MO	官也街	Rua do Cunha
 Q3181816	MO	市政署大樓	Leal Senado Building
@@ -139,8 +151,10 @@ Q1156708	MO	澳門威尼斯人	The Venetian Macao
 Q18207985	MO	澳門巴黎人	The Parisian Macao
 Q1568304	MO	澳門旅遊塔	Macau Tower
 Q4130614	MO	玫瑰堂	St. Dominic's Church
+Q3271236	MO	聖老楞佐教堂	St. Lawrence's Church
 Q837935	MO	議事亭前地	Senado Square
 Q15216026	MO	龍環葡韻	Taipa Houses
+Q1041262	MY	中央藝術坊	Central Market Kuala Lumpur
 Q877363	MY	丹絨亞路海灘	Tanjung Aru Beach
 Q745016	MY	吉隆坡塔	Kuala Lumpur Tower
 Q7155871	MY	柏威年廣場	Pavilion Kuala Lumpur
@@ -155,9 +169,11 @@ Q1954873	MY	荷蘭紅屋	Stadthuys
 Q308510	MY	藍色清真寺	Sultan Salahuddin Abdul Aziz Mosque
 Q1164611	MY	蘭卡威天空之橋	Langkawi Sky Bridge
 Q83063	MY	雙子星塔	Petronas Twin Towers
+Q12700473	MY	雞場街	Jonker Street
 Q3229105	MY	馬來西亞樂高樂園	LEGOLAND Malaysia
 Q687629	MY	黑風洞	Batu Caves
 Q1435577	PH	亞洲購物中心	SM Mall of Asia
+Q15290987	PH	公主港地下河	Puerto Princesa Underground River
 Q125206346	PH	凱央根湖	Kayangan Lake
 Q4830868	PH	宿霧阿亞拉購物中心	Ayala Center Cebu
 Q977422	PH	巧克力山	Chocolate Hills
@@ -184,7 +200,6 @@ Q548679	SG	濱海灣金沙	Marina Bay Sands
 Q559113	SG	濱海藝術中心	Esplanade – Theatres on the Bay
 Q1318670	SG	牛車水	Chinatown
 Q7697795	SG	老巴剎	Lau Pa Sat
-Q125792614	SG	花穹	Flower Dome
 Q2681107	SG	螺旋橋	Helix Bridge
 Q49324767	SG	西樂索海灘	Siloso Beach
 Q1072593	SG	讚美廣場	CHIJMES
@@ -192,6 +207,7 @@ Q120450702	SG	超級樹	Supertree Grove
 Q125792587	SG	雲霧林	Cloud Forest
 Q6819812	SG	魚尾獅公園	Merlion Park
 Q13014948	TH	丹嫩莎朵水上市場	Damnoen Saduak Floating Market
+Q2282230	TH	北碧桂河大橋	Bridge on the River Kwai
 Q1235886	TH	四面佛	Erawan Shrine
 Q13016585	TH	塔佩門	Tha Phae Gate
 Q660585	TH	大城瑪哈泰寺	Wat Mahathat, Ayutthaya
@@ -200,6 +216,7 @@ Q1657130	TH	帕邢寺	Wat Phra Singh
 Q1068311	TH	恰圖恰市集	Chatuchak Weekend Market
 Q20585880	TH	暹羅天地	ICONSIAM
 Q972334	TH	暹羅百麗宮	Siam Paragon
+Q34053037	TH	曼谷唐人街	Yaowarat Chinatown
 Q873769	TH	曼谷大皇宮	Grand Palace, Bangkok
 Q648038	TH	水門市場	Pratunam Market
 Q13026076	TH	河濱夜市	Asiatique The Riverfront
@@ -217,7 +234,10 @@ Q81648240	TH	藍廟	Wat Rong Suea Ten
 Q724970	TH	鄭王廟	Wat Arun
 Q638512	VN	Bitexco金融塔	Bitexco Financial Tower
 Q192721	VN	古芝地道	Cu Chi Tunnels
+Q600269	VN	婆那加占婆塔	Po Nagar Cham Towers
+Q23513	VN	峰牙－己榜國家公園	Phong Nha–Ke Bang National Park
 Q10800905	VN	峴港粉紅教堂	Da Nang Cathedral
+Q5305270	VN	峴港龍橋	Dragon Bridge, Da Nang
 Q5004763	VN	巴拿山	Ba Na Hills
 Q703871	VN	戰爭遺跡博物館	War Remnants Museum
 Q5965459	VN	會安古鎮	Hoi An Ancient Town
