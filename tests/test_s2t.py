@@ -5,7 +5,7 @@ import re
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-NAMES = {"_ALB_S2T_PAIRS", "ALB_S2T", "ALB_HAS_ZH", "ALB_ZH_SAFE", "_ALB_S2T", "_ALB_JP2T", "ALB_JP_KEEP", "ALB_JP_FIX", "alb_s2t", "alb_zh", "alb_place_zh"}
+NAMES = {"_ALB_S2T_PAIRS", "ALB_S2T", "ALB_HAS_ZH", "ALB_ZH_SAFE", "_ALB_S2T", "_ALB_JP2T", "ALB_JP_KEEP", "ALB_JP_FIX", "_ALB_OLD", "alb_s2t", "alb_zh", "alb_place_zh"}
 
 
 def load():
@@ -50,6 +50,11 @@ class S2T(unittest.TestCase):
                      ("自衛隊", "自衛隊"), ("鎮守", "鎮守"), ("由緒", "由緒"), ("煙突", "煙突"), ("餅屋", "餅屋"), ("真駒内", "真駒內"),
                      ("富士山頂郵便局", "富士山頂郵便局"), ("証券", "證券")]:
             self.assertEqual(self.zh(s, "JP"), t)
+
+    def test_korean_old_forms(self):
+        """韓國地址的漢字是舊字形（「淸雲孝子洞」），台灣寫「清」（2026-12-04 稽核：景福宮的地址）"""
+        self.assertEqual(self.zh("首爾特別市鍾路區淸雲孝子洞", "KR"), "首爾特別市鍾路區清雲孝子洞")
+        self.assertEqual(self.zh("眞", "TW"), "真")
 
     def test_japan_table(self):
         """日本新字體表（s2t.tsv 的 j 行）不能把台灣常用字（Big5 第一級）換掉：2026-12-03 稽核抓到「御前町」被轉成「禦前町」；

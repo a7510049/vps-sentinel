@@ -38,7 +38,7 @@ class Address(unittest.TestCase):
         self.assertEqual(S.alb_place_fmt(SUNMOON, "向山遊客中心")["a"], "南投縣魚池鄉水社村中山路")
         self.assertEqual(S.alb_place_fmt(KIYOMIZU, "清水寺")["a"], "京都府京都市東山區清水一丁目")      # 日本不寫路名
         self.assertEqual(S.alb_place_fmt(BUND, "外灘")["a"], "上海市浦東新區陸家嘴街道東岸綠道")      # 「陸家嘴」已經在「陸家嘴街道」裡
-        self.assertEqual(S.alb_place_fmt(GBG, "景福宮")["a"], "首爾特別市鍾路區淸雲孝子洞昌成洞")     # 韓文的路名不混進來
+        self.assertEqual(S.alb_place_fmt(GBG, "景福宮")["a"], "首爾特別市鍾路區清雲孝子洞昌成洞")     # 韓文的路名不混進來；舊字形「淸」寫成台灣的「清」（2026-12-04 使用者要求）
         p = S.alb_place_fmt(TST)
         self.assertEqual((p["n"], p["a"], p["cc"]), ("九龍公眾碼頭", "香港九龍油尖旺區尖沙咀梳士巴利道", "HK"))
 
@@ -58,7 +58,7 @@ class Address(unittest.TestCase):
         self.assertEqual(f(BKK, "大皇宮"), ("大皇宮", "曼谷・大皇宮區", "曼谷"))
         self.assertEqual(f(ARUN), ("曼谷", "泰國", "曼谷"))
         self.assertEqual(f(PATONG), ("巴東", "普吉府・巴東", "巴東"))
-        self.assertEqual(f(HANOI), ("河內市", "河內市・黎太祖街", "河內市"))
+        self.assertEqual(f(HANOI), ("河內市", "越南", "河內市"))       # 路名不寫（2026-12-04 使用者要求：越南、泰國的路名台灣人不認得）
         self.assertEqual(f(ANGKOR), ("暹粒市", "暹粒省・暹粒市", "暹粒市"))      # 高棉文的景點名稱不用
         self.assertEqual(f(ANGKOR, "吳哥窟"), ("吳哥窟", "暹粒省・暹粒市", "暹粒市"))
         self.assertEqual(f(MANILA), ("王城", "馬尼拉大都會・王城", "馬尼拉"))
@@ -102,7 +102,7 @@ class Address(unittest.TestCase):
         def f(j):
             p = S.alb_place_fmt(j)
             return p["n"], p["a"], p["c"]
-        self.assertEqual(f(HCMC), ("胡志明市", "胡志明市・陳興道路", "胡志明市"))
+        self.assertEqual(f(HCMC), ("胡志明市", "越南", "胡志明市"))     # 路名不寫（2026-12-04 使用者要求）
         self.assertEqual(f(BENTHANH), ("胡志明市", "越南", "胡志明市"))
         self.assertEqual(S.alb_place_fmt(BENTHANH, "", "胡志明")["n"], "胡志明")      # 標題跟城市分組寫法一樣（以前敘述寫「胡志明市」、地點寫「胡志明」）
 
@@ -203,8 +203,8 @@ class Pick(unittest.TestCase):
         mall = way({"shop": "mall", "name": "Vincom Megamall Thảo Điền"}, self.LA, self.LO, 0.001)
         station = node({"railway": "station", "wikidata": "Q60314166", "name": "An Phú", "name:zh": "安富站"}, self.LA, self.LO + 0.0014)
         self.assertEqual(self.pick([mall, SEP, station], "VN"), "Vincom Megamall")
-        self.assertEqual(self.pick([SEP, station, way({"shop": "mall", "name": "Vincom Megamall Thảo Điền"}, self.LA, self.LO + 0.004, 0.0005)], "VN"), "安富站")
-        self.assertEqual(self.pick([way({"shop": "mall", "name": "เซ็นทรัล"}, self.LA, self.LO, 0.001), SEP, station], "TH"), "安富站")   # 只有泰文：不用
+        self.assertEqual(self.pick([SEP, station, way({"shop": "mall", "name": "Vincom Megamall Thảo Điền"}, self.LA, self.LO + 0.004, 0.0005)], "VN"), "安富站附近")
+        self.assertEqual(self.pick([way({"shop": "mall", "name": "เซ็นทรัล"}, self.LA, self.LO, 0.001), SEP, station], "TH"), "安富站附近")   # 只有泰文：不用
         self.assertEqual(self.pick([way({"shop": "mall", "name": "暹羅百麗宮", "name:en": "Siam Paragon"}, self.LA, self.LO, 0.001), SEP], "TH"), "暹羅百麗宮")   # 有中文名照舊用中文
 
     def test_ovp_failover(self):
@@ -257,6 +257,9 @@ class Pick(unittest.TestCase):
         try:
             S.ALB_PL["d"], S.ALB_WXF["wd"] = {"qQ703871": "戰爭遺跡博物館"}, 0
             self.assertEqual(S.alb_wikidata_zh("Q703871", "VN"), "戰爭遺跡博物館")
+            S.ALB_PL["d"]["qQ10800886"] = "聖斐理伯宗徒堂 (胡志明市)"                 # 區分同名的括號拿掉（2026-12-04 使用者回報）
+            self.assertEqual(S.alb_wikidata_zh("Q10800886", "VN"), "聖斐理伯宗徒堂")
+            self.assertEqual(S.alb_wd_trim("（某某）"), "（某某）")                     # 整個名字就是括號的不動
             S.ALB_WXF["wd"] = time.time()
             self.assertIsNone(S.alb_wikidata_zh("Q1", "VN"))                       # 剛被擋過：不連網，直接說沒回應
         finally:
@@ -282,7 +285,7 @@ class Pick(unittest.TestCase):
     def test_spot_beats_station(self):
         els = [SEP, node({"railway": "station", "name": "某某站"}, self.LA + 0.0010, self.LO),
                node({"tourism": "attraction", "name": "某景點"}, self.LA + 0.0015, self.LO)]
-        self.assertEqual(self.pick(els), "某景點")
+        self.assertEqual(self.pick(els), "某景點附近")
         els[1]["lat"] = self.LA + 0.0002                   # 人就在車站旁邊：車站
         self.assertEqual(self.pick(els), "某某站")
 
@@ -298,7 +301,7 @@ class Pick(unittest.TestCase):
     def test_big_area_last(self):
         park = way({"boundary": "national_park", "name": "太魯閣國家公園"}, self.LA, self.LO, 0.3, "relation")
         self.assertEqual(self.pick([park, SEP], "TW"), "太魯閣國家公園")
-        self.assertEqual(self.pick([park, SEP, node({"natural": "waterfall", "name": "某瀑布"}, self.LA + 0.001, self.LO)], "TW"), "某瀑布")
+        self.assertEqual(self.pick([park, SEP, node({"natural": "waterfall", "name": "某瀑布"}, self.LA + 0.001, self.LO)], "TW"), "某瀑布附近")
 
     def test_park_vs_near(self):
         park = way({"leisure": "park", "name": "某公園"}, self.LA, self.LO, 0.003)
@@ -358,6 +361,43 @@ class Pick(unittest.TestCase):
         radio = way({"building": "yes", "man_made": "tower", "name": "山頂無線電台"}, self.LA + 0.0003, self.LO, 0.0001)
         self.assertEqual(self.pick([SEP, peak, radio], "HK"), "太平山")
 
+    def test_mall_building(self):
+        """有維基數據的商場大樓照商場算：站在雙子星塔下面的陽光廣場、2 公尺外就是塔，寫塔（2026-12-04 稽核）；旁邊沒地標照舊寫商場"""
+        suria = way({"building": "yes", "shop": "mall", "name": "陽光廣場", "wikidata": "Q1306924"}, self.LA, self.LO, 0.0015)
+        towers = {"type": "way", "tags": {"building": "office", "tourism": "attraction", "name": "雙子星塔", "wikidata": "Q83063"},
+                  "geometry": [{"lat": self.LA + 0.00002, "lon": self.LO - 0.0005}, {"lat": self.LA + 0.00002, "lon": self.LO + 0.0005}]}
+        self.assertEqual(self.pick([suria, SEP, towers], "MY"), "雙子星塔")
+        self.assertEqual(self.pick([suria, SEP], "MY"), "陽光廣場")
+        tower101 = way({"building": "yes", "name": "台北101", "wikidata": "Q48467"}, self.LA, self.LO, 0.0004)   # 沒標商場的大樓照舊是地標
+        self.assertEqual(self.pick([tower101, SEP, node({"tourism": "attraction", "name": "某觀景台"}, self.LA + 0.0001, self.LO)], "TW"), "台北101")
+
+    def test_relation_box_not_inside(self):
+        """斜斜長長的公園（關係，只有外框）：外框蓋到街上、伺服器沒算站在裡面，不能量成 0 公尺（九月二十三日公園外的麵包店，2026-12-04 使用者回報）"""
+        park = {"type": "relation", "tags": {"leisure": "park", "name": "9月23日公園", "wikidata": "Q10752046"},
+                "bounds": {"minlat": self.LA - 0.0035, "minlon": self.LO - 0.0022, "maxlat": self.LA + 0.0003, "maxlon": self.LO + 0.0055}}
+        self.assertEqual(self.pick([SEP, park], "VN"), "")
+        small = way({"leisure": "park", "name": "某小公園", "wikidata": "Q1"}, self.LA + 0.0006, self.LO, 0.0002, "relation")   # 外框外面 44 公尺：照舊量到外框
+        self.assertEqual(self.pick([SEP, small], "VN"), "某小公園")
+        lane = {"type": "relation", "tags": {"amenity": "marketplace", "tourism": "attraction", "name": "薩彭巷市場", "wikidata": "Q139293171"},
+                "bounds": {"minlat": self.LA - 0.0057, "minlon": self.LO - 0.0066, "maxlat": self.LA - 0.0001, "maxlon": self.LO - 0.0001}}
+        road = {"type": "way", "tags": {"highway": "primary", "tourism": "attraction", "name": "ถนนเยาวราช", "wikidata": "Q1518029"},
+                "geometry": [{"lat": self.LA + 0.00007, "lon": self.LO - 0.003}, {"lat": self.LA + 0.00007, "lon": self.LO + 0.003}]}
+        S.ALB["poi_tw"] = {"Q1518029": "曼谷唐人街"}
+        try:                                        # 1 公里長的市場外框外面幾公尺：照中心算，不蓋過正站著的耀華力路（2026-12-04 使用者回報）
+            self.assertEqual(self.pick([SEP, lane, road], "TH"), "曼谷唐人街")
+        finally:
+            S.ALB["poi_tw"] = None
+
+    def test_near_suffix(self):
+        """沒站在景點裡、又超過 50 公尺：寫「某某附近」，不要看起來像去過（7-Eleven 寫成旁邊的教堂，2026-12-04 使用者同意）；
+        站在裡面、50 公尺內、街區的中心點都不加"""
+        church = way({"amenity": "place_of_worship", "name": "聖斐理伯宗徒堂", "wikidata": "Q10800886"}, self.LA + 0.0008, self.LO, 0.0001)
+        self.assertEqual(self.pick([SEP, church], "VN"), "聖斐理伯宗徒堂附近")          # 外框邊 78 公尺
+        church = way({"amenity": "place_of_worship", "name": "聖斐理伯宗徒堂", "wikidata": "Q10800886"}, self.LA + 0.0004, self.LO, 0.0001)
+        self.assertEqual(self.pick([SEP, church], "VN"), "聖斐理伯宗徒堂")              # 33 公尺：就在旁邊
+        self.assertEqual(self.pick([way({"amenity": "place_of_worship", "name": "聖斐理伯宗徒堂"}, self.LA, self.LO, 0.0004), SEP], "VN"), "聖斐理伯宗徒堂")   # 站在裡面
+        self.assertEqual(self.pick([SEP, node({"place": "quarter", "name": "旺角", "wikidata": "Q1207691"}, self.LA + 0.001, self.LO)], "HK"), "旺角")   # 街區中心 111 公尺
+
     def test_gps_tie(self):
         """差不到 10 公尺的兩條街分不出來：寫比較長的（道頓堀 3 公尺、戎橋筋商店街 3 公尺，2026-12-04 實際資料）"""
         def street(nm, half, dla):
@@ -371,7 +411,7 @@ class Pick(unittest.TestCase):
         """只是一個點的古蹟（石碑、原址牌子）要很近才算，不然寫旁邊真正的景點"""
         stone = node({"historic": "monument", "name": "某石碑"}, self.LA + 0.0005, self.LO)
         church = way({"amenity": "place_of_worship", "tourism": "attraction", "name": "明洞聖堂", "wikidata": "Q492380"}, self.LA + 0.0012, self.LO)
-        self.assertEqual(self.pick([SEP, stone, church], "KR"), "明洞聖堂")
+        self.assertEqual(self.pick([SEP, stone, church], "KR"), "明洞聖堂附近")
         stone["lat"] = self.LA + 0.0001                    # 就站在石碑前面：石碑
         self.assertEqual(self.pick([SEP, stone, church], "KR"), "某石碑")
 
@@ -379,7 +419,7 @@ class Pick(unittest.TestCase):
         """沒有維基數據的小教會、小廟要近一點才算：西門圓環旁邊 122 公尺的小教會，輸給 99 公尺、有維基數據的「西門」站（2026-12-03 實際資料）"""
         els = [SEP, node({"amenity": "place_of_worship", "name": "台北真道教會"}, self.LA + 0.0011, self.LO),
                node({"railway": "station", "name": "西門", "wikidata": "Q698004"}, self.LA + 0.0009, self.LO)]
-        self.assertEqual(self.pick(els, "TW"), "西門")
+        self.assertEqual(self.pick(els, "TW"), "西門附近")
 
     def test_no_zh_next(self):
         """韓國附近最近的東西只有韓文名、維基數據也查不到中文：換下一個有中文的"""
@@ -388,7 +428,7 @@ class Pick(unittest.TestCase):
         try:
             els = [SEP, node({"historic": "monument", "name": "이재명의사의거터", "wikidata": "Q1"}, 37.5636, 126.985),
                    node({"tourism": "attraction", "name": "明洞聖堂", "wikidata": "Q2"}, 37.5646, 126.985)]
-            self.assertEqual(S.alb_poi_pick(els, 37.5636, 126.985, "KR"), "明洞聖堂")
+            self.assertEqual(S.alb_poi_pick(els, 37.5636, 126.985, "KR"), "明洞聖堂附近")
             self.assertEqual(S.alb_poi_pick(els[:2], 37.5636, 126.985, "KR"), "")
             self.assertEqual(S.alb_poi_pick([SEP, node({"tourism": "attraction", "name": "Tour Eiffel", "wikidata": "Q3"}, 37.5636, 126.985)], 37.5636, 126.985, "FR"), "Tour Eiffel")
         finally:
@@ -414,18 +454,18 @@ class Pick(unittest.TestCase):
         small = node({"tourism": "attraction", "name": "某小景點", "wikidata": "Q5"}, self.LA - 0.00055, self.LO)    # 61 公尺
         self.assertEqual(self.pick([SEP, small, zoo], "TW"), "某動物園")
         far = {**zoo, "geometry": [{**g, "lat": g["lat"] + 0.0024} for g in ring]}                                 # 邊在 289 公尺外
-        self.assertEqual(self.pick([SEP, small, far], "TW"), "某小景點")
+        self.assertEqual(self.pick([SEP, small, far], "TW"), "某小景點附近")
         big = way({"tourism": "attraction", "name": "某大景點", "wikidata": "Q8"}, self.LA + 0.006, self.LO, 0.0035, "relation")   # 關係沒有線、範圍大：照中心 670 公尺，不算
         self.assertEqual(self.pick([SEP, big], "TW"), "")
 
     def test_dense_city(self):
         """大城市（300 公尺內景點很多）只看 150 公尺內；鄉下、觀光區照樣看到 300 公尺"""
         spot = node({"tourism": "attraction", "name": "某景點", "wikidata": "Q7"}, self.LA + 0.0018, self.LO)   # 200 公尺
-        self.assertEqual(self.pick([SEP, spot], "TW"), "某景點")
+        self.assertEqual(self.pick([SEP, spot], "TW"), "某景點附近")
         crowd = [node({"amenity": "place_of_worship", "name": f"小廟{i}"}, self.LA - 0.0024, self.LO + i * 0.0001) for i in range(9)]
         self.assertEqual(self.pick([SEP, spot] + crowd, "TW"), "")
         close = node({"tourism": "attraction", "name": "近的景點", "wikidata": "Q6"}, self.LA + 0.0009, self.LO)   # 100 公尺
-        self.assertEqual(self.pick([SEP, spot, close] + crowd, "TW"), "近的景點")
+        self.assertEqual(self.pick([SEP, spot, close] + crowd, "TW"), "近的景點附近")
 
     def test_zh_name(self):
         els = [way({"historic": "castle", "name": "경복궁", "name:zh": "景福宫", "name:zh-Hant": "景福宮"}, 37.5796, 126.977, 0.003), SEP]
@@ -433,7 +473,7 @@ class Pick(unittest.TestCase):
 
     def test_no_sep(self):
         """伺服器不認得 make（沒有分隔）：全部當成附近的"""
-        self.assertEqual(self.pick([node({"tourism": "attraction", "name": "某景點"}, self.LA + 0.001, self.LO)]), "某景點")
+        self.assertEqual(self.pick([node({"tourism": "attraction", "name": "某景點"}, self.LA + 0.001, self.LO)]), "某景點附近")
 
 
 class Place(unittest.TestCase):
