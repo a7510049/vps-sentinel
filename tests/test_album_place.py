@@ -323,6 +323,50 @@ class Pick(unittest.TestCase):
         self.assertEqual(self.pick([ximen, SEP, temple], "TW"), "西門町")    # 站在商圈裡：旁邊的廟要 50 公尺內才算
         self.assertEqual(self.pick([SEP, node({"place": "quarter", "name": "旺角", "wikidata": "Q1207691"}, self.LA + 0.001, self.LO)], "HK"), "旺角")
 
+    def test_temple_heritage(self):
+        """寺廟、神社範圍常一起標「文化遺產」「保護區」：照寺廟算，不能排到最後被池子、舞台搶走（2026-12-04 金閣寺、嚴島神社實際資料）"""
+        pond = way({"natural": "water", "name": "鏡湖池"}, self.LA + 0.0004, self.LO, 0.0004, "relation")
+        kinkaku = way({"amenity": "place_of_worship", "historic": "heritage", "heritage": "1", "landuse": "religious", "name": "金閣寺", "wikidata": "Q270983"}, self.LA, self.LO, 0.002)
+        self.assertEqual(self.pick([kinkaku, SEP, pond]), "金閣寺")
+        stage = way({"amenity": "stage", "building": "shrine", "name": "能舞台", "wikidata": "Q134598528"}, self.LA + 0.0002, self.LO, 0.0001)
+        itsuku = way({"boundary": "protected_area", "heritage": "1", "landuse": "religious", "protect_class": "22", "name": "嚴島神社", "wikidata": "Q191763"}, self.LA, self.LO, 0.0015)
+        self.assertEqual(self.pick([itsuku, SEP, stage]), "嚴島神社")
+        reserve = way({"boundary": "protected_area", "name": "某保護區"}, self.LA, self.LO, 0.0015)   # 一般的保護區照舊排最後
+        self.assertEqual(self.pick([reserve, SEP, stage]), "能舞台")
+        kyoto = way({"historic": "heritage", "heritage": "1", "name": "古京都遺址", "wikidata": "Q874027"}, self.LA, self.LO, 0.0015)
+        self.assertEqual(self.pick([kyoto, SEP, stage]), "能舞台")    # 只是文化遺產的一大片照舊排最後
+
+    def test_big_park(self):
+        """公園可以很大（奈良公園外框 5 公里）：超過 3 公里也照公園算，不被 24 公尺外的小庭園搶走；國家公園、保護區照舊排最後"""
+        nara = way({"leisure": "park", "name": "奈良公園", "wikidata": "Q1186358"}, self.LA, self.LO, 0.017)
+        garden = way({"leisure": "garden", "name": "甍庭園"}, self.LA + 0.0004, self.LO, 0.0002)
+        self.assertEqual(self.pick([nara, SEP, garden]), "奈良公園")
+        self.assertEqual(self.pick([way({"leisure": "park", "name": "某大公園"}, self.LA, self.LO, 0.04), SEP, garden]), "甍庭園")   # 超過 10 公里照舊排最後
+
+    def test_bridge_not_over_park(self):
+        """站在公園裡：旁邊的一般橋、碼頭、街區再近也不蓋過公園（魚尾獅公園旁的海濱橋、紅燈碼頭）；有景點標記的橋照舊算"""
+        park = way({"leisure": "park", "name": "魚尾獅公園", "wikidata": "Q3305442"}, self.LA, self.LO, 0.0008)
+        bridge = way({"man_made": "bridge", "name": "海濱橋", "wikidata": "Q7393996"}, self.LA + 0.0003, self.LO, 0.0001)
+        pier = node({"place": "neighbourhood", "name": "紅燈碼頭", "wikidata": "Q5132956"}, self.LA + 0.0002, self.LO)
+        self.assertEqual(self.pick([park, SEP, bridge, pier], "SG"), "魚尾獅公園")
+        bridge["tags"]["tourism"] = "attraction"
+        self.assertEqual(self.pick([park, SEP, bridge, pier], "SG"), "海濱橋")
+
+    def test_peak_not_inside_park(self):
+        """沒站在公園裡：旁邊的山頂照距離算，不輸給更遠一點的電台（太平山頂 16 公尺的扯旗山、22 公尺的無線電台，2026-12-04 稽核）"""
+        peak = node({"natural": "peak", "name": "扯旗山", "wikidata": "Q17541"}, self.LA + 0.000144, self.LO)
+        radio = way({"building": "yes", "man_made": "tower", "name": "山頂無線電台"}, self.LA + 0.0003, self.LO, 0.0001)
+        self.assertEqual(self.pick([SEP, peak, radio], "HK"), "太平山")
+
+    def test_gps_tie(self):
+        """差不到 10 公尺的兩條街分不出來：寫比較長的（道頓堀 3 公尺、戎橋筋商店街 3 公尺，2026-12-04 實際資料）"""
+        def street(nm, half, dla):
+            return {"type": "way", "tags": {"highway": "pedestrian", "tourism": "attraction", "name": nm},
+                    "geometry": [{"lat": self.LA + dla, "lon": self.LO - half}, {"lat": self.LA + dla, "lon": self.LO + half}]}
+        els = [SEP, street("戎橋筋商店街", 0.0008, 0.000026), street("道頓堀", 0.003, -0.000028)]
+        self.assertEqual(self.pick(els), "道頓堀")
+        self.assertEqual(self.pick([SEP, street("戎橋筋商店街", 0.0008, 0.000026), street("道頓堀", 0.003, -0.0002)]), "戎橋筋商店街")   # 差 20 公尺：近的
+
     def test_plaque(self):
         """只是一個點的古蹟（石碑、原址牌子）要很近才算，不然寫旁邊真正的景點"""
         stone = node({"historic": "monument", "name": "某石碑"}, self.LA + 0.0005, self.LO)
