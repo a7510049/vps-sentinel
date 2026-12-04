@@ -329,9 +329,10 @@ async function phoneFlow(o, engine, url){
     await tap(p, '[data-tab="tools"]', true); await settle(p);
     const g = await p.evaluate(() => { const t = [...document.querySelectorAll(".scr:not(.gone) .tgrid>.tbx")], r = t.map(x => x.getBoundingClientRect());
       return {n: t.length, cols: new Set(r.map(x => Math.round(x.left))).size, pin: document.querySelectorAll(".scr:not(.gone) :is([data-pinedit],.qgrid)").length,
-        dots: document.querySelectorAll(".scr:not(.gone) .tbx[data-bk] .bkdots>i").length, st: (document.querySelector(".scr:not(.gone) .tbx[data-bk] .bkbdg") || {}).textContent || ""}; });
+        dots: document.querySelectorAll(".scr:not(.gone) .tbx[data-bk] .bkdots>i").length, st: (document.querySelector(".scr:not(.gone) .tbx[data-bk] .bkbdg") || {}).className || "",
+        desc: (document.querySelector(".scr:not(.gone) .tbx[data-bk] .bkst") || {}).textContent || ""}; });
     ok("P01", "工具是兩欄大方塊、沒有常用工具", g.n >= 3 && g.cols === 2 && g.pin === 0, JSON.stringify(g));
-    ok("P01", "每日備份的方塊：狀態膠囊和最近 7 天", g.dots === 7 && g.st !== "", JSON.stringify(g));
+    ok("P01", "每日備份的方塊：現況已讀到、最近 7 天、沒事不放綠色膠囊（2026-12-04：膠囊只放要注意或進行中的）", g.dots === 7 && g.desc !== "" && !/讀取中/.test(g.desc) && !/\bok\b/.test(g.st), JSON.stringify(g));
     await tap(p, '[data-tab="home"]', true); await settle(p);
   }
   if (want("U04")) {
