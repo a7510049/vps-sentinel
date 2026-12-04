@@ -3514,7 +3514,7 @@ def alb_city_rank():
     return rank
 
 
-ALB_PLV = 12                                  # 地名格式版本：8 起每個點都查站在哪個景點裡、300 公尺內的景點，亞洲地址由大到小；9 機場寫整個機場、越南不用喃字的坊社、台灣不用里村當標題；10 內建機場範圍（data/aerodromes.tsv）；11 維基數據沒回應時一小時後再問（舊的被擋過的景點重查）；12 台灣叫法表（data/poi_tw.tsv）
+ALB_PLV = 13                                  # 地名格式版本：8 起每個點都查站在哪個景點裡、300 公尺內的景點，亞洲地址由大到小；9 機場寫整個機場、越南不用喃字的坊社、台灣不用里村當標題；10 內建機場範圍（data/aerodromes.tsv）；11 維基數據沒回應時一小時後再問（舊的被擋過的景點重查）；12 台灣叫法表（data/poi_tw.tsv）；13 寺廟範圍、大公園不再排最後，旁邊的橋不蓋過公園
 _ALB_S2T_PAIRS = (
     '区區县縣广廣东東门門龙龍汉漢湾灣庆慶阳陽宁寧苏蘇无無锡錫连連乌烏鲁魯齐齊尔爾滨濱长長兰蘭银銀贵貴厦廈闽閩头頭余餘鸡雞济濟郑鄭开開岛島烟煙潍濰临臨扬揚镇鎮绍紹兴興温溫华華义義丽麗黄黃冈岡荆荊张張凤鳳贺賀钦欽琼瓊亚亞萨薩内內辽遼绥綏郸鄲庄莊沧滄云雲丰豐历歷乡鄉号號园園场場馆館楼樓桥橋庙廟宫宮观觀车車机機厅廳厂廠铺鋪业業体體学學医醫处處关關际際国國环環贸貿万萬达達荟薈汇匯滩灘闸閘宝寶静靜闵閔杨楊贤賢浔潯吴吳盘盤栖棲邺鄴罗羅岗崗盐鹽坝壩从從萝蘿顺順禅禪鹤鶴庐廬岭嶺坛壇纪紀层層阁閣湿濕风風点點级級线線铁鐵轨軌运運动動栋棟单單邮郵电電视視农農渔漁码碼仓倉储儲疗療养養卫衛艺藝术術剧劇戏戲书書图圖档檔饭飯宾賓证證险險网網络絡讯訊软軟产產经經试試验驗们們个個这這进進过過还還时時间間乐樂浑渾邓鄧谭譚陆陸陈陳刘劉孙孫赵趙许許韩韓冯馮郓鄆枣棗滦灤岚嵐兖兗泸瀘绵綿凉涼毕畢铜銅钟鐘随隨荡蕩娄婁怀懷浏瀏帅帥钢鋼铝鋁'
     '旧舊圣聖奥奧莱萊麦麥卢盧库庫顿頓爱愛飞飛马馬维維诺諾伦倫矶磯约約峡峽泽澤纽紐'
@@ -3528,7 +3528,8 @@ ALB_ZH_SAFE = ("TW", "HK", "MO")              # 這三地的地名本來就是�
 _ALB_S2T = None
 _ALB_JP2T = None                              # 日本新字體 → 台灣用字（data/s2t.tsv 第三欄是 j 的那幾行）
 ALB_JP_KEEP = "台岳庄余予芸弁欠缺"              # 日本地名裡這幾個字台灣也這樣寫（「穂高岳」「庄内」），不轉
-ALB_JP_FIX = {"冲": "沖"}                     # 簡體「冲」在中文多半是「衝」，日本地名裡是「沖」（沖繩）
+ALB_JP_FIX = {"冲": "沖", "广": "廣", "叶": "葉", "丰": "豐", "云": "雲", "胜": "勝"}   # 簡體「冲」在中文多半是「衝」，日本地名裡是「沖」（沖繩）；
+                                                # 「广」「叶」這幾個繁體也有、表上不算純簡體，日本地名裡都是簡體（「广岛县」以前變成「广島縣」）
 
 
 def alb_s2t():
@@ -3820,12 +3821,13 @@ ALB_OVP_MORE = () if os.environ.get("SENTINEL_ALB_OVP") else (   # 第一台沒�
 _ALB_LM = (                                   # 景點種類 → (站在裡面的等級, 在附近時距離乘幾倍, 要不要有維基數據)；等級 1 地標、2 公園之類、3 國家公園之類很大的範圍
     ("leisure", r"park|garden", 2, 2.0, 0),   # 公園放最前面：「戰神廣場」這種公園也標了景點，不能跟鐵塔比大小
     ("leisure", r"nature_reserve", 3, 3.0, 0),
+    ("landuse", r"religious", 1, 1.5, 1),     # 有維基數據的寺廟、神社範圍：常一起標「文化遺產」「保護區」（金閣寺、嚴島神社），不能被當成國家公園那種一大片
     ("boundary", r"national_park|protected_area", 3, 0, 0),
     ("tourism", r"attraction|museum|gallery|viewpoint|theme_park|zoo|aquarium", 1, 1.0, 0),
     ("historic", r"monument|castle|temple|shrine|palace|ruins|archaeological_site|fort|city_gate|lighthouse|tower|manor|bridge|church|building", 1, 1.0, 0),
     ("historic", r"memorial", 1, 0, 0),       # 紀念碑、牌子很多：站在它的範圍裡面才算
-    ("historic", r"heritage", 3, 0, 0),       # 世界遺產這種一大片（「古都京都の文化財」）
     ("amenity", r"place_of_worship", 1, 1.5, 0),
+    ("historic", r"heritage", 3, 0, 0),       # 世界遺產這種一大片（「古都京都の文化財」）；同時是寺廟的照寺廟算
     ("man_made", r"lighthouse|tower|bridge|observatory|pier", 1, 1.5, 0),
     ("leisure", r"stadium|water_park|marina", 1, 1.5, 0),
     ("natural", r"peak|volcano|waterfall|beach|bay|cape|glacier|hot_spring|cave_entrance|cliff|island|islet|valley", 2, 1.0, 0),
@@ -3933,7 +3935,8 @@ def alb_poi_pick(els, lat, lon, cc=""):
             size = math.hypot(box[2] - box[0], (box[3] - box[1]) * c) * 111195 if box else 0
             if tg.get("aeroway") == "aerodrome":        # 在機場裡：整個機場的名字，不寫航廈、登機廊廳（機場範圍好幾公里也一樣）
                 rank, size = 0, 1e9
-            inside.append((rank if rank == 0 or size <= 3000 else 3, size, nm, tg.get("wikidata")))
+            big = 10000 if tg.get("leisure") == "park" else 3000   # 公園可以很大（奈良公園 5 公里），超過 3 公里不能跟國家公園一起排最後
+            inside.append((rank if rank == 0 or size <= big else 3, size, nm, tg.get("wikidata")))
             if en:
                 en_ok.add(nm)
             continue
@@ -3958,14 +3961,28 @@ def alb_poi_pick(els, lat, lon, cc=""):
             w *= 1.5                                # 沒有維基數據的多半是小地方（巷子裡的小教會、小廟）：要近一點才算
         if d <= 300:
             dense += 1
-        if d * w <= 300:
-            near.append((d * w, nm, tg.get("wikidata"), d))
+        if d * w <= 300:                            # 一般的橋、碼頭不算「特地去看的」：再近也不蓋過正站在裡面的公園（魚尾獅公園旁的海濱橋）
+            strong = rank == 1 and not (tg.get("man_made") in ("bridge", "pier") and not tg.get("tourism") and not tg.get("historic"))
+            if geo:
+                try:
+                    la_, lo_ = [float(g["lat"]) for g in geo], [float(g["lon"]) for g in geo]
+                    box = (min(la_), min(lo_), max(la_), max(lo_))
+                except (KeyError, TypeError, ValueError):
+                    pass
+            ext = math.hypot(box[2] - box[0], (box[3] - box[1]) * c) * 111195 if box else 0
+            near.append((d * w, nm, tg.get("wikidata"), d, strong, ext))
     lim = 150 if dense >= 8 else 300                # 大城市（300 公尺內景點很多）只看 150 公尺內；鄉下、觀光區看到 300 公尺
     near = sorted((x for x in near if x[0] <= lim), key=lambda x: x[0])
+    if near:                                        # 差不到 10 公尺的分不出來（手機定位本來就會差）：有維基數據的、比較大的優先
+        tie = [x for x in near if x[0] - near[0][0] < 10]   # （道頓堀 3 公尺、戎橋筋商店街 3 公尺：寫比較長的道頓堀）
+        top = max(tie, key=lambda x: (bool(x[2]), x[5]))
+        near.remove(top)
+        near.insert(0, top)
 
     def rk(rank, big):
         return [x[2:] for x in sorted((x for x in inside if x[0] == rank), key=lambda x: -x[1] if big else x[1])]
-    close = [x for x in near if x[3] < 50 and x[0] < 100]   # 站在商圈、公園裡面：旁邊的景點要 50 公尺內才蓋過它（西門町裡 61 公尺外的天后宮不算）
+    close = [x for x in near if x[4] and x[3] < 50 and x[0] < 100]   # 站在商圈、公園裡面：旁邊的地標要 50 公尺內才蓋過它（西門町裡 61 公尺外的天后宮不算）；
+                                                    # 庭園、水池、街區、步道這種同等級的不算（奈良公園裡 24 公尺外的甍庭園）
     seq = rk(0, True) + rk(1, True) + [x[1:3] for x in close] + rk(2, False) + [x[1:3] for x in near if x not in close] + rk(3, False)
     asked, kana, tw = 0, "", alb_poi_tw()
     for nm, qid in seq:                             # 照順序挑第一個有中文名的；沒中文的問維基數據（最多三次），亞洲問不到就換下一個
