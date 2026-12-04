@@ -23,7 +23,7 @@ AB_URLS = ("https://static.adtidy.org/adguardhome/release/AdGuardHome_linux_{a}.
            "https://github.com/AdguardTeam/AdGuardHome/releases/latest/download/AdGuardHome_linux_{a}.tar.gz")
 AB_ARCH = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64", "armv7l": "armv7", "armv6l": "armv6", "i686": "386"}
 AB_LOCK = threading.Lock()
-AB = {"c": None, "job": "", "err": "", "stats": None, "st_t": 0, "down": 0, "upd_t": 0, "pub": "", "pub_t": 0, "ext": None, "ext_by": "", "ext_t": 0}
+AB = {"c": None, "job": "", "err": "", "stats": None, "st_t": 0, "down": 0, "upd_t": 0, "pub": "", "pub_t": 0, "ext": None, "ext_by": "", "ext_t": 0, "pause_until": 0, "flist": {}}
 AB_TOK = {}                                                             # 一次性的 iPhone 描述檔連結：代碼 → (到期, 內容)
 
 
@@ -203,6 +203,7 @@ def ab_unit():
 Description=哨站：擋廣告 DNS（AdGuard Home）
 After=network-online.target caddy.service
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart={AB_BIN} -c {AB_YAML} -w {AB_DIR} --web-addr {AB_WEB} --no-permcheck
@@ -257,19 +258,21 @@ def ab_fw(on):
         ab_sh(["ufw", "allow" if on else "delete", *([] if on else ["allow"]), f"{p}/tcp"])
     elif shutil.which("netfilter-persistent") and shutil.which("iptables"):
         rule = ["INPUT", "-p", "tcp", "--dport", p, "-j", "ACCEPT"]
-        has = ab_sh(["iptables", "-C", *rule])[0] == 0
-        if on and not has:
-            ab_sh(["iptables", "-I", *rule])
-        elif not on and has:
-            ab_sh(["iptables", "-D", *rule])
+        for tool in ("iptables", "ip6tables"):
+            if not shutil.which(tool):
+                continue
+            has = ab_sh([tool, "-C", *rule])[0] == 0
+            if on and not has:
+                ab_sh([tool, "-I", *rule])
+            elif not on and has:
+                ab_sh([tool, "-D", *rule])
         ab_sh(["netfilter-persistent", "save"])
 
 
-# 國際網站：常用的國際 DNS 一起用（哪家快就多問哪家）；Google、Quad9（dns11）、AdGuard 會照手機的網段回答（ECS）
-AB_UP = ["https://dns.google/dns-query", "https://cloudflare-dns.com/dns-query", "https://dns11.quad9.net/dns-query",
-         "https://unfiltered.adguard-dns.com/dns-query", "https://doh.opendns.com/dns-query"]
-# 大陸網站才問大陸的 DNS（阿里、騰訊 DNSPod、360），其他一律不經過它們
-AB_CN_UP = ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query", "https://doh.360.cn/dns-query"]
+# 國際網站：只放支援 ECS（依手機網段回傳就近 CDN）的國際 DNS，避免 load_balance 全跑去不支援 ECS 的上游；Cloudflare 放備援
+AB_UP = ["https://dns.google/dns-query", "https://dns11.quad9.net/dns-query", "https://unfiltered.adguard-dns.com/dns-query"]
+# 大陸網站才問大陸的 DNS（阿里、騰訊 DNSPod），其他一律不經過它們
+AB_CN_UP = ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"]
 AB_CN = ("cn xn--fiqs8s baidu.com bdstatic.com bcebos.com baidupcs.com qq.com gtimg.com tencent.com myqcloud.com "
          "wechat.com weixin.com taobao.com tmall.com alicdn.com alipay.com aliyun.com alibaba.com alibabacloud.com "
          "jd.com 360buyimg.com bilibili.com hdslb.com biliapi.net douyin.com douyinvod.com douyincdn.com bytedance.com "
@@ -277,7 +280,7 @@ AB_CN = ("cn xn--fiqs8s baidu.com bdstatic.com bcebos.com baidupcs.com qq.com gt
          "netease.com xiaohongshu.com xhscdn.com meituan.com dianping.com pinduoduo.com yangkeduo.com zhihu.com zhimg.com "
          "csdn.net ctrip.com amap.com autonavi.com sohu.com ifeng.com dingtalk.com kugou.com ximalaya.com douban.com "
          "doubanio.com xiaomi.com mi.com 10010.com 360.com so.com mgtv.com").split()
-AB_DNSV = 3       # 這份設定改了就加一，舊的設定會換成新的
+AB_DNSV = 4       # 這份設定改了就加一，舊的設定會換成新的
 # 完整的大陸網站清單（大家維護的 dnsmasq-china-list，約 10 萬個網域），每週更新；抓不到就用上面那份
 AB_CNLIST = os.environ.get("SENTINEL_AB_CNLIST") or "https://raw.githubusercontent.com/felixonmars/dnsmasq-china-list/master/accelerated-domains.china.conf"
 AB_UPFILE = os.path.join(AB_DIR, "upstream.txt")
@@ -301,21 +304,28 @@ def ab_cn_fetch():
 
 
 def ab_upstreams(cn=None):
-    """上游 DNS 設定檔的每一行：國際的放前面；大陸網站一千個一行、指給大陸的 DNS"""
+    """上游 DNS 設定檔的每一行：國際的放前面；大陸網站一千個一行，單行多上游減少檔體積與解析量"""
     doms = sorted(set(AB_CN) | set(cn or []))
     lines = list(AB_UP)
+    cn_u = " ".join(AB_CN_UP)
     for i in range(0, len(doms), 1000):
         part = "/".join(doms[i:i + 1000])
-        lines += [f"[/{part}/]{u}" for u in AB_CN_UP]
+        lines.append(f"[/{part}/]{cn_u}")
     return lines
 
 
 def ab_dns(c):
-    """國際網站只問國際 DNS、大陸網站問大陸 DNS；查詢帶上手機所在的網段（ECS）；快取過期先給舊的答案、背景再更新（開網頁快）；
-    檢查答案有沒有被竄改（DNSSEC）；同一支手機每秒最多 100 次（原本 20 次，開網頁時常常不夠）。
-    設定版本（c["dnsv"]）沒變就只每週更新大陸清單；回傳更新過的 c（沒成功回 None）"""
+    """國際網站只問支援 ECS 的國際 DNS、大陸網站問大陸 DNS；查詢帶上手機所在的網段（ECS）；快取過期先給舊的答案、背景再更新（開網頁快）；
+    快取最小 TTL 60 秒減少短 TTL 回源；檢查答案有沒有被竄改（DNSSEC）；同一支手機每秒最多 100 次。
+    每週更新大陸清單時若抓不到，保留既有檔案並在 6 小時後重試，不覆蓋成保底清單"""
     cn = ab_cn_fetch()
+    have_file = os.path.isfile(AB_UPFILE)
+    if cn is None and have_file and c.get("dnsv") == AB_DNSV:
+        c = dict(c)
+        c["cn_t"] = time.time() - 7 * 86400 + 6 * 3600
+        return c
     try:
+        os.makedirs(AB_DIR, mode=0o700, exist_ok=True)
         tmp = AB_UPFILE + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             f.write("\n".join(ab_upstreams(cn)) + "\n")
@@ -324,41 +334,67 @@ def ab_dns(c):
         return None
     base = {"upstream_dns": AB_UP, "upstream_dns_file": AB_UPFILE, "upstream_mode": "load_balance",
             "edns_cs_enabled": True, "edns_cs_use_custom": False, "cache_optimistic": True, "cache_size": 8 << 20}
-    more = {"enable_dnssec": True, "ratelimit": 100, "blocked_response_ttl": 10,
+    more = {"enable_dnssec": True, "ratelimit": 100, "blocked_response_ttl": 10, "cache_ttl_min": 60,
             "bootstrap_dns": ["1.1.1.1", "8.8.8.8", "9.9.9.10", "223.5.5.5"],
-            "fallback_dns": ["https://dns.google/dns-query", "https://cloudflare-dns.com/dns-query"]}
+            "fallback_dns": ["https://cloudflare-dns.com/dns-query", "https://dns.google/dns-query"]}
     code, _ = ab_req("/control/dns_config", {**base, **more}, timeout=60)
     if code != 200:                     # 版本不認得其中幾個欄位：至少把分流、快取設好
         code, _ = ab_req("/control/dns_config", base, timeout=60)
     if code != 200:
         return None
     c = dict(c)
-    c["dnsv"], c["cn_t"], c["cn_n"] = AB_DNSV, time.time(), len(cn or AB_CN)
+    c["dnsv"] = AB_DNSV
+    c["cn_t"] = time.time() if cn is not None else time.time() - 7 * 86400 + 6 * 3600
+    c["cn_n"] = len(cn or AB_CN)
     return c
 
 
 def ab_dns_due(c):
-    return c.get("dnsv") != AB_DNSV or time.time() - float(c.get("cn_t") or 0) > 7 * 86400
+    return (c.get("dnsv") != AB_DNSV or not os.path.isfile(AB_UPFILE)
+            or time.time() - float(c.get("cn_t") or 0) > 7 * 86400)
 
 
 # 擋廣告清單：AdGuard Home 官方整理的清單庫裡挑的（預設那份「AdGuard DNS filter」原本就有）
+# HaGeZi 威脅情報（44）已涵蓋 URLhaus（11）、Phishing Army（18）、PhishTank/OpenPhish（30），升級時移除重複清單省記憶體，補上低誤殺綜合清單 OISD（27）
 AB_LIST_URL = "https://adguardteam.github.io/HostlistsRegistry/assets/filter_{}.txt"
-AB_LISTS = (("中文廣告（anti-AD）", 21), ("惡意網站（URLhaus）", 11), ("釣魚網站（Phishing Army）", 18),
-            ("釣魚網站（PhishTank、OpenPhish）", 30), ("詐騙網站（DurableNapkin）", 10),
-            ("威脅情報（HaGeZi）", 44), ("惡意網站（Dandelion Sprout）", 12))
-AB_LISTV = 2
+AB_LISTS = (("中文廣告（anti-AD）", 21), ("綜合廣告與追蹤（OISD）", 27), ("威脅情報（HaGeZi）", 44),
+            ("惡意網站（Dandelion Sprout）", 12), ("詐騙網站（DurableNapkin）", 10))
+AB_LISTS_OLD = (11, 18, 30)
+AB_LISTV = 3
+
+
+def _ab_short_name(name):
+    """把清單名稱縮短成適合列表顯示的標籤（優先取括號裡的名稱，例如「中文廣告（anti-AD）」→「anti-AD」）"""
+    s = str(name or "").strip()
+    m = re.search(r"[（(]([^）)]+)[）)]", s)
+    return (m.group(1) if m else s)[:24]
+
+
+def _ab_cache_filters(filters):
+    fl = {}
+    for f in filters or []:
+        if isinstance(f, dict) and f.get("id") is not None and f.get("name"):
+            fl[int(f["id"])] = _ab_short_name(f["name"])
+    if fl:
+        AB["flist"] = fl
 
 
 def ab_lists():
-    """把上面那幾份清單加進去（已經有的不重複加，在管理頁刪掉的下次改版本才會再加）"""
+    """把上面那幾份清單加進去、移除舊版重複清單（已經有的不重複加，在管理頁刪掉的下次改版本才會再加）"""
     code, out = ab_req("/control/filtering/status", timeout=10)
     try:
-        have = {str(f.get("url")) for f in (json.loads(out).get("filters") or []) if isinstance(f, dict)} if code == 200 else None
+        fl = json.loads(out).get("filters") if code == 200 else None
+        have = {str(f.get("url")) for f in (fl or []) if isinstance(f, dict)} if fl is not None else None
     except (ValueError, AttributeError):
-        have = None
+        fl, have = None, None
     if have is None:
         return False
+    _ab_cache_filters(fl)
     ok = ab_req("/control/filtering/config", {"enabled": True, "interval": 12}, timeout=10)[0] == 200    # 清單每 12 小時更新
+    for n in AB_LISTS_OLD:
+        u = AB_LIST_URL.format(n)
+        if u in have:
+            ab_req("/control/filtering/remove_url", {"url": u, "whitelist": False}, timeout=30)
     for name, n in AB_LISTS:
         u = AB_LIST_URL.format(n)
         if u not in have:
@@ -370,7 +406,10 @@ def ab_lists():
 def ab_rules():
     code, out = ab_req("/control/filtering/status", timeout=10)
     try:
-        r = json.loads(out).get("user_rules") if code == 200 else None
+        d = json.loads(out) if code == 200 else None
+        r = d.get("user_rules") if isinstance(d, dict) else None
+        if isinstance(d, dict):
+            _ab_cache_filters(d.get("filters"))
     except (ValueError, AttributeError):
         r = None
     return [str(x) for x in r] if isinstance(r, list) else None
@@ -394,6 +433,38 @@ def ab_allow(dom, on):
         return False, "設定失敗"
     AB["st_t"] = 0
     return True, f"已放行 {dom}" if on else f"{dom} 照常擋"
+
+
+def ab_pause_sync(d):
+    """從 /control/status 同步目前的暫停過濾狀態"""
+    if not isinstance(d, dict) or "protection_enabled" not in d:
+        return
+    if d.get("protection_enabled"):
+        AB["pause_until"] = 0
+        return
+    dur = int(d.get("protection_disabled_duration") or 0)
+    if dur > 0:
+        AB["pause_until"] = time.time() + dur / 1000.0
+        return
+    until = str(d.get("protection_disabled_until") or "")
+    if until:
+        try:
+            t = re.sub(r"(\.\d{6})\d+", r"\1", until).replace("Z", "+00:00")
+            AB["pause_until"] = datetime.fromisoformat(t).timestamp()
+            return
+        except ValueError:
+            pass
+    AB["pause_until"] = time.time() + 3600
+
+
+def ab_pause(mins):
+    """暫停擋廣告過濾（照常解析 DNS，不會斷網）；mins=0 立即恢復"""
+    mins = max(0, min(60, int(mins or 0)))
+    body = {"enabled": False, "duration": mins * 60000} if mins else {"enabled": True}
+    if ab_req("/control/protection", body, timeout=10)[0] != 200:
+        return False, "設定失敗"
+    AB["pause_until"] = time.time() + mins * 60 if mins else 0
+    return True, f"已暫停過濾 {mins} 分鐘" if mins else "已恢復過濾"
 
 
 def ab_tls(cert):
@@ -558,6 +629,13 @@ def ab_install():
             except OSError:
                 pass
             first = True
+        if not first and not os.path.isfile(AB_UPFILE):
+            try:
+                os.makedirs(AB_DIR, mode=0o700, exist_ok=True)
+                with open(AB_UPFILE, "w", encoding="utf-8") as f:
+                    f.write("\n".join(ab_upstreams(None)) + "\n")
+            except OSError:
+                pass
         if not AB_FAKE:
             ab_unit()
             ab_sh(["systemctl", "enable", AB_UNIT])
@@ -598,7 +676,7 @@ def ab_install():
         ab_fw(True)
         c["on"] = True
         ab_save(c)
-        AB["err"], AB["down"], AB["st_t"] = "" if doh else "iPhone 用的連線沒通，Android 照樣能用", 0, 0
+        AB["err"], AB["down"], AB["st_t"], AB["pause_until"] = "" if doh else "iPhone 用的連線沒通，Android 照樣能用", 0, 0, 0
         log("AdGuard Home：打開了")
     except Exception as e:          # noqa: BLE001  背景工作：任何錯都要停下服務、讓網頁看得到
         AB["err"] = str(e) or "失敗了"
@@ -616,7 +694,7 @@ def ab_off():
     ab_fw(False)
     c["on"] = False
     ab_save(c)
-    AB["stats"] = None
+    AB["stats"], AB["pause_until"] = None, 0
     log("AdGuard Home：關掉了")
 
 
@@ -647,12 +725,13 @@ def ab_stats(fresh=False):
 
 
 def ab_recent(n=15):
-    """最近擋掉的網址（同一個只留最新那次）：[[網址, 時間]]"""
+    """最近擋掉的網址（同一個只留最新那次）：[[網址, 時間]] 或 [[網址, 時間, 來源清單]]"""
     code, out = ab_req("/control/querylog?limit=200&response_status=blocked", timeout=8)
     try:
         rows = json.loads(out).get("data") if code == 200 else None
     except (ValueError, AttributeError):
         rows = None
+    fl = AB["flist"]
     res, seen = [], set()
     for r in rows or []:
         try:
@@ -663,10 +742,18 @@ def ab_recent(n=15):
             continue
         if d and d not in seen:
             seen.add(d)
-            res.append([d, ts])
+            fid = r.get("filterId")
+            if fid is None and isinstance(r.get("rules"), list) and r["rules"] and isinstance(r["rules"][0], dict):
+                fid = r["rules"][0].get("filter_list_id")
+            src = fl.get(int(fid), "") if isinstance(fid, int) and fid else ""
+            res.append([d, ts, src] if src else [d, ts])
         if len(res) >= n:
             break
     return res
+
+
+def ab_paused():
+    return max(0, int(AB["pause_until"] - time.time())) if AB["pause_until"] else 0
 
 
 def ab_brief():
@@ -676,7 +763,8 @@ def ab_brief():
         return None
     s = AB["stats"] if c.get("on") else None
     err = bool(c.get("on") and (AB["down"] >= 2 or AB["pub"] or AB["ext"]))
-    return {"on": bool(c.get("on")), "pct": s["pct"] if s else None, "job": bool(AB["job"]), "err": err}
+    return {"on": bool(c.get("on")), "pct": s["pct"] if s else None, "job": bool(AB["job"]), "err": err,
+            "paused": ab_paused() if c.get("on") else 0}
 
 
 def ab_info():
@@ -689,6 +777,7 @@ def ab_info():
         out["pub"] = AB["pub"]
         out["ext"], out["ext_by"] = AB["ext"], AB["ext_by"]
         out["allow"] = ab_allowed() or []
+        out["paused"] = ab_paused()
     return out
 
 
@@ -707,6 +796,11 @@ def ab_act(d):
             if not ab_conf().get("on"):
                 return False, "還沒打開", {}
             ok, msg = ab_allow(d.get("domain"), act == "allow")
+            return ok, msg, {}
+        if act in ("pause", "resume"):
+            if not ab_conf().get("on"):
+                return False, "還沒打開", {}
+            ok, msg = ab_pause(int(d.get("mins") or 10) if act == "pause" else 0)
             return ok, msg, {}
         if act == "off":
             if not ab_conf().get("on"):
@@ -729,8 +823,8 @@ def ab_profile(url, name):
     # iPhone 也走 853 的 DNS-over-TLS（跟 Android 一樣）：DoH 網址裡的 9443 會被 iPhone 忽略，直接敲 443（常被別的程式佔著）
     dns = {"DNSProtocol": "TLS", "ServerName": u.hostname}
     try:                                    # 附上主機的位址：iPhone 不用先查網域就連得到（少一個卡住的地方）
-        ips = sorted({a[4][0] for a in socket.getaddrinfo(u.hostname, None, proto=socket.IPPROTO_TCP)
-                      if not ipaddress.ip_address(a[4][0]).is_private and not ipaddress.ip_address(a[4][0]).is_loopback})
+        ips = sorted({a[4][0].split("%")[0] for a in socket.getaddrinfo(u.hostname, None, proto=socket.IPPROTO_TCP)
+                      if _ab_ip_global(a[4][0])})
         if ips:
             dns["ServerAddresses"] = ips[:4]
     except (OSError, ValueError):
@@ -943,16 +1037,24 @@ def ab_loop():
                     with AB_LOCK:
                         AB["job"] = "準備中"
                     ab_install()
-                code, _ = ab_req("/control/status", timeout=5)
+                code, st_out = ab_req("/control/status", timeout=5)
                 AB["down"] = 0 if code == 200 else AB["down"] + 1
+                if code != 200 and AB["down"] == 2 and not AB_FAKE and AB["err"] != "一般 DNS 關不掉，已停下來":
+                    ab_sh(["systemctl", "start", AB_UNIT])
                 if code == 200:
+                    try:
+                        ab_pause_sync(json.loads(st_out))
+                    except ValueError:
+                        pass
                     cert = ab_cert()
                     if cert and cert[2] != c.get("crt") and ab_tls(cert)[0]:
                         c = dict(c)
                         c["crt"] = cert[2]
                         ab_save(c)
                     if ab_plain_dns_open():                          # 保險：一般 DNS 絕對不能開著
-                        ab_tls(cert) if cert else None
+                        if cert:
+                            ab_tls(cert)
+                            time.sleep(0.5)
                         if ab_plain_dns_open():
                             ab_sh(["systemctl", "stop", AB_UNIT])
                             AB["err"] = "一般 DNS 關不掉，已停下來"

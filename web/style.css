@@ -1049,6 +1049,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .dld{max-width:540px}
 .dlnew{display:flex;gap:8px;align-items:center}
 .dlnew .field{flex:1;min-width:0;height:44px;font-size:var(--fs-m)}
+.dlopt{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 4px;font-size:var(--fs-s);color:var(--tx2);cursor:pointer}
 .dlbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px;font-size:var(--fs-xs);color:var(--tx3)}
 .dlbar[hidden]{display:none}
 .dllist{display:flex;flex-direction:column;gap:0;max-height:320px;overflow-y:auto;border-radius:var(--r-lg);overflow-x:hidden}
@@ -1506,13 +1507,19 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .abtop{display:flex;flex-direction:column;border-radius:var(--r-md);background:var(--s2);max-height:240px;overflow-y:auto}
 .abtop>div{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;font-size:var(--fs-s);border-bottom:1px solid var(--line)}
 .abtop>div:last-child{border-bottom:0}
-.abtop>div.alok span{color:var(--ok)}
-.abtop span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tx)}
+.abtop>div.alok .abdm>span{color:var(--ok)}
+.abtop .abdm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.abtop .abdm>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tx)}
+.abtop .absrc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tx3);font-size:var(--fs-xs)}
 .abtop b{font-weight:500;color:var(--tx2);font-variant-numeric:tabular-nums}
 .abtop .ubtn{flex:none;min-width:5.2em;justify-content:center}
 .abtop .ubtn.ghost{background:var(--s1)}
 @media (hover:hover){.abtop .ubtn.ghost:hover{background:var(--s3)}}
 .abtop small{flex:none;color:var(--tx3);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
+.abpban{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 12px;border-radius:var(--r-sm);background:var(--warnc);color:var(--on-warnc);font-size:var(--fs-s);line-height:1.45}
+.abpban svg{width:16px;height:16px;flex:none;color:var(--warn)}
+.abpban span{flex:1;min-width:0}
+.abpban .ubtn{flex:none}
 .abconn{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-xs);font-weight:500;color:var(--tx3)}
 .abconn svg{width:14px;height:14px}
 .abconn.ok{color:var(--ok)}.abconn.bad{color:var(--bad)}

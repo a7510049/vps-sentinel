@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.x"
       - name: 程式語法
-        run: python3 -m py_compile sentinel.py pair.py download.py backup.py guard.py notes.py adblock.py photo.py album.py fly.py tools/style_check.py tools/check_motion.py tools/run_tests.py tools/place_audit.py tools/aerodromes.py tools/poi_tw.py tests/*.py
+        run: python3 -m py_compile sentinel.py pair.py download.py backup.py guard.py notes.py adblock.py photo.py album.py fly.py tools/style_check.py tools/check_motion.py tools/run_tests.py tools/place_audit.py tools/aerodromes.py tools/poi_tw.py tools/landmarks.py tests/*.py
       - name: 樣式規則
         run: python3 tools/style_check.py
       - name: 動態效果（Motion Guard 檢查器，例外之外的新寫法）

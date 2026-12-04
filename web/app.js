@@ -1770,7 +1770,7 @@ function albumModal(node, name){
   });
 }
 /* 擋廣告 DNS（AdGuard Home）：手機的 DNS 設成這台，只開加密的 DoH／DoT */
-const abSt = a => a.job ? ["設定中", "act"] : a.err ? ["有狀況", "bad"] : a.on ? ["", ""] : ["未開啟", ""];   // 開著就不放膠囊（擋掉多少寫在說明、下面那條）
+const abSt = a => a.job ? ["設定中", "act"] : a.err ? ["有狀況", "bad"] : a.on ? (a.paused ? ["暫停中", "act"] : ["", ""]) : ["未開啟", ""];   // 開著就不放膠囊（擋掉多少寫在說明、下面那條）；暫停過濾是要知道的
 /* AdGuard Home 自己的管理頁：跟雲端硬碟一樣先驗證是你，再用一次性登入票進去（不用記它的帳號密碼） */
 async function openAgh(node, name){
   const has = await pkCall("/api/passkey-login", {action:"has"}).catch(() => ({}));
@@ -1844,20 +1844,20 @@ function abModal(node, name){
     <div class="form"><div class="ntb">${tLoad()}</div><div class="msg"></div></div></div>`;
   const body = v.querySelector(".ntb"), msg = v.querySelector(".msg"), bdg = v.querySelector(".abbdg");
   const num = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "K" : String(n);
-  const alRow = (d, n, t) => { const ok = (D.allow || []).includes(d);
-    return `<div${ok ? ' class="alok"' : ""}><span>${esc(d)}</span>${n == null ? "" : `<b>${num(n)}</b>`}${t ? `<small>${t}</small>` : ""}<button type="button" class="ubtn sm ghost" data-abal="${esc(d)}" data-on="${ok ? 0 : 1}">${ok ? "恢復擋" : "放行"}</button></div>`; };
+  const alRow = (d, n, t, src) => { const ok = (D.allow || []).includes(d);
+    return `<div${ok ? ' class="alok"' : ""}><span class="abdm"><span>${esc(d)}</span>${src ? `<small class="absrc">${esc(src)}</small>` : ""}</span>${n == null ? "" : `<b>${num(n)}</b>`}${t ? `<small>${t}</small>` : ""}<button type="button" class="ubtn sm ghost" data-abal="${esc(d)}" data-on="${ok ? 0 : 1}">${ok ? "恢復擋" : "放行"}</button></div>`; };
   const abls = (x, k) => {
     if (k === "allow") {
       const al = D.allow || [];
       return `<div class="abadd"><input class="field" data-abdom type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="要放行的網址（例如 shop.example.tw）"><button type="button" class="ubtn sm" data-abadd>放行</button></div>
         ${al.length ? `<div class="abtop">${al.map(d => alRow(d)).join("")}</div>` : tNone("還沒有放行的網址")}`;
     }
-    const r = k === "top" ? (x.top || []).map(([d, n]) => alRow(d, n)) : (x.recent || []).map(([d, t]) => alRow(d, null, ago(t)));
+    const r = k === "top" ? (x.top || []).map(([d, n]) => alRow(d, n)) : (x.recent || []).map(([d, t, src]) => alRow(d, null, ago(t), src));
     return r.length ? `<div class="abtop">${r.join("")}</div>` : tNone("還沒有紀錄");
   };
   const barsHTML = x => {
     const hrs = x.hrs || [], mx = Math.max(1, ...(hrs.length ? hrs : [0]));
-    return hrs.length ? `<div class="tcardh"><span>最近 24 小時攔截</span><small class="num">最高 ${num(mx)}／時</small></div>
+    return hrs.length ? `<div class="tcardh"><span>最近 24 小時攔截</span><small class="num">${x.ms != null ? `平均 ${x.ms} 毫秒・` : ""}最高 ${num(mx)}／時</small></div>
       <div class="abh">${hrs.map((n, i) => { const back = hrs.length - 1 - i; const lbl = back ? `${back} 小時前` : "這一小時";
         return `<i style="--h:${Math.max(5, Math.round(n * 100 / mx))}%" title="${lbl}：攔截 ${n} 次"></i>`; }).join("")}</div>
       <div class="abhaxis"><span>24 小時前</span><span>12 小時前</span><span>現在</span></div>` : "";
@@ -1882,14 +1882,17 @@ function abModal(node, name){
       <div class="seg abos" data-slide><button type="button" class="${os === "ios" ? "on" : ""}" data-abos="ios">iPhone / iPad</button><button type="button" class="${os === "and" ? "on" : ""}" data-abos="and">Android</button></div>
       <div class="abst swgrid">${["ios", "and"].map(k => `<div class="swpane${os === k ? "" : " off"}" data-sw="${k}"${os === k ? "" : ' aria-hidden="true"'}>${steps(k)}</div>`).join("")}</div>
       ${D.ext === "" || D.ext ? "" : tNone(`手機連不上的話，到主機商的防火牆打開 TCP ${D.port}`)}
+      ${tNone("飯店或公共 Wi-Fi 跳不出登入頁時，先暫時關掉私人 DNS")}
     </div>`;
+  const pMin = () => Math.max(1, Math.ceil((D.paused || 0) / 60));
   const alertOf = () => D.down ? `<div class="bkerr">${I("warn")}<span>服務停了，正在自動重新啟動</span></div>`
     : D.pub ? `<div class="bkerr">${I("warn")}<span>手機連不上：${esc(D.pub)}</span></div>`
-    : D.ext ? `<div class="bkerr">${I("warn")}<span>從「${esc(D.ext_by)}」連不到：請到主機商防火牆打開 TCP ${D.port}</span></div>` : "";
+    : D.ext ? `<div class="bkerr">${I("warn")}<span>從「${esc(D.ext_by)}」連不到：請到主機商防火牆打開 TCP ${D.port}</span></div>`
+    : D.paused ? `<div class="abpban">${I("warn")}<span>已暫停擋廣告（約剩 ${pMin()} 分鐘，DNS 仍正常解析）</span><button type="button" class="ubtn sm ghost" data-ab="resume">立即恢復</button></div>` : "";
   const view = () => {
     const err = D.on && (D.down || D.pub || D.ext);
-    bdg.textContent = D.job ? "設定中" : err ? "有狀況" : D.on ? "" : "未開啟";   // 正常不放膠囊（DESIGN 10-1）
-    bdg.className = "tbadge abbdg" + (D.job ? " act" : err ? " bad" : "");
+    bdg.textContent = D.job ? "設定中" : err ? "有狀況" : D.on ? (D.paused ? "暫停中" : "") : "未開啟";   // 正常不放膠囊（DESIGN 10-1）
+    bdg.className = "tbadge abbdg" + (D.job || (D.on && D.paused) ? " act" : err ? " bad" : "");
     const sw = tSwitch("noad", "擋廣告", D.job ? `${esc(D.job)}…` : D.on ? "關掉後設好的手機會查不到網址" : D.cert ? "幫手機擋廣告、惡意和追蹤網址" : "這台還沒有網域憑證，開不了", "data-abtog", D.on || !!D.job, !!D.job || (!D.on && !D.cert));   // 開關固定在最上面
     if (D.job) return sw;
     if (!D.on) return sw + `<div class="tcard ntonb"><ul class="ntpts"><li>${I("shield")}<span>自動套用中文和惡意網址的過濾清單</span></li><li>${I("lock")}<span>只開加密的 DNS，不開一般的</span></li><li>${I("devices")}<span>iPhone、安卓都能設定</span></li></ul></div>`;
@@ -1899,7 +1902,7 @@ function abModal(node, name){
         <div class="swpane${mt === "stat" ? "" : " off"}" data-sw="stat"${mt === "stat" ? "" : ' aria-hidden="true"'}>${stats(D.stats)}</div>
         <div class="swpane${mt === "setup" ? "" : " off"}" data-sw="setup"${mt === "setup" ? "" : ' aria-hidden="true"'}>${setupTab()}</div>
       </div>
-      <div class="tfootbar"><button type="button" class="ubtn sm ghost" data-abweb>打開管理頁${EXT}</button></div>`;
+      <div class="tfootbar"><button type="button" class="ubtn sm ghost" data-abweb>打開管理頁${EXT}</button><button type="button" class="ubtn sm ghost" data-ab="${D.paused ? "resume" : "pause"}">${D.paused ? "恢復過濾" : "暫停 10 分"}</button></div>`;
   };
   const draw = init => {
     const al = alertOf(), h = view();
@@ -1997,6 +2000,9 @@ function abModal(node, name){
       }
       const al = t.closest("[data-abal]");
       if (al) { const x = await run({action: al.dataset.on === "1" ? "allow" : "unallow", domain: al.dataset.abal}); if (x && x.message) toast(x.message); return; }
+      const b = t.closest("[data-ab]"); if (!b) return;   // 暫停 10 分／恢復過濾（開和關是上面的開關）
+      const x = await run({action: b.dataset.ab});
+      if (x && x.message) toast(x.message);
     });
     v.addEventListener("change", async e => {   // 擋廣告的開關：關掉要確認（橘色，DESIGN 10-1）
       const t = e.target; if (!t.matches("[data-abtog]")) return;
@@ -3439,17 +3445,20 @@ function rebootModal(node, name){
 /* 遠端下載：貼上連結，主機直接下載到它的雲端硬碟「下載」資料夾；開著時每秒更新進度（只改有變的地方，不整塊重畫） */
 /* 遠端下載清單：照副檔名放圖示（影片、音樂、圖片、壓縮檔、文件、其他） */
 const DLK = {video:ICONS["file-video"], audio:ICONS.music, image:ICONS.photo, zip:ICONS["file-zip"], doc:ICONS["file-doc"], file:ICONS.file};   // 遠端下載清單的檔案種類（共用圖示系統）
-const dlKind = n => { const e = ((String(n).split(/[?#]/)[0].match(/\.([a-z0-9]{1,5})$/i) || [])[1] || "").toLowerCase();
-  return /^(mp4|mkv|webm|mov|avi|m4v|ts|flv)$/.test(e) || /youtu|bilibili|xiaohongshu|xhslink|douyin|tiktok/i.test(n) ? "video" : /^(mp3|m4a|flac|wav|aac|ogg|opus)$/.test(e) ? "audio"
-    : /^(jpe?g|png|gif|webp|heic|avif|bmp)$/.test(e) ? "image" : /^(zip|rar|7z|gz|tgz|xz|bz2|tar|iso|dmg|apk|deb)$/.test(e) ? "zip" : /^(pdf|docx?|xlsx?|pptx?|txt|epub|csv)$/.test(e) ? "doc" : "file"; };
+const dlKind = (n, a) => { const e = ((String(n).split(/[?#]/)[0].match(/\.([a-z0-9]{1,5})$/i) || [])[1] || "").toLowerCase();
+  return a || /^(mp3|m4a|flac|wav|aac|ogg|opus)$/.test(e) || /soundcloud/i.test(n) ? "audio"
+    : /^(mp4|mkv|webm|mov|avi|m4v|ts|flv)$/.test(e) || /youtu|bilibili|xiaohongshu|xhslink|douyin|tiktok|instagram|threads|kuaishou|weibo/i.test(n) ? "video"
+    : /^(jpe?g|png|gif|webp|heic|avif|bmp)$/.test(e) || /pinterest|pin\.it/i.test(n) ? "image"
+    : /^(zip|rar|7z|gz|tgz|xz|bz2|tar|iso|dmg|apk|deb)$/.test(e) ? "zip" : /^(pdf|docx?|xlsx?|pptx?|txt|epub|csv)$/.test(e) ? "doc" : "file"; };
 function dlModal(node, name){
   const v = document.createElement("div"); v.className = "veil";
   v.innerHTML = `<div class="dialog tdlg dld"><div class="thead">${IC("dl", "")}<div class="thead-t"><h3>遠端下載</h3><p>${esc(name)}・存到雲端硬碟「下載」<span class="dlroom"></span></p></div><span class="tbadge dlbdg"></span></div>
     <div class="form"><div class="dlnew"><input class="field" data-k="url" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上檔案網址或影音分享文字"><button class="ubtn sm" data-go>下載</button></div>
+      <label class="dlopt"><span>只抓聲音（MP3）</span><input type="checkbox" class="tog" data-dlaud aria-label="只抓聲音"></label>
       <div class="msg"></div>
       <div class="dlbar" hidden><span class="dlsum"></span><button type="button" class="linkish" data-dlclean hidden>清除已完成</button></div>
       <div class="dllist"></div>
-      <div class="dlnone" hidden>${tNone("還沒有下載；檔案網址或 YouTube、B 站、小紅書、抖音的分享文字都可以貼")}</div>
+      <div class="dlnone" hidden>${tNone("還沒有下載；檔案網址或 YouTube、B 站、小紅書、抖音、IG、TikTok 的分享文字都可以貼")}</div>
       <div class="tcard dlyt" hidden><button type="button" class="dlyth" data-yt>${I("key")}<span class="dlytl"><b>影音網站登入資料</b><small class="dlyts"></small></span>${CHEV}</button>
         <div class="dlck" hidden><textarea class="field pfield" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 cookies.txt 的內容"></textarea>
           <small>被網站擋住時才會用到；建議使用備用帳號；不同網站可分開貼上</small>
@@ -3457,12 +3466,15 @@ function dlModal(node, name){
     </div>`;
   /* 資料很快讀到就一次帶著內容開出來（不先開空視窗再一塊一塊冒出來，那樣會彈一下）；讀得慢（250 毫秒）才先開 */
   const mount = () => { if (v.isConnected || v._d) return; $("#layer").appendChild(v); if (!matchMedia("(hover:none)").matches) setTimeout(() => inp.focus(), 60); };   // 手機不自動跳出鍵盤
-  const inp = v.querySelector("input"), msg = v.querySelector(".msg"), go = v.querySelector("[data-go]"), list = v.querySelector(".dllist"), room = v.querySelector(".dlroom"), bdg = v.querySelector(".dlbdg");
+  const inp = v.querySelector("input[data-k=url]"), aud = v.querySelector("[data-dlaud]"), msg = v.querySelector(".msg"), go = v.querySelector("[data-go]"), list = v.querySelector(".dllist"), room = v.querySelector(".dlroom"), bdg = v.querySelector(".dlbdg");
   const bar = v.querySelector(".dlbar"), sum = v.querySelector(".dlsum"), clean = v.querySelector("[data-dlclean]"), empty = v.querySelector(".dlnone");
   const call = body => pkCall("/api/download" + (node ? "?node=" + encodeURIComponent(node) : ""), body, 1).catch(err => ({message:err.message}));
   const say = (t, bad) => { msg.className = "msg" + (bad ? " bad" : ""); sayTo(msg, t); };
   const left = s => s < 60 ? `${Math.max(1, Math.round(s))} 秒` : s < 3600 ? `${Math.round(s / 60)} 分鐘` : `${(s / 3600).toFixed(1)} 小時`;
-  const stOf = j => j.st === "wait" ? j.err || "排隊中" : j.st === "ok" ? `下載完成・${size(j.total)}` : j.st === "bad" ? j.err || "沒有成功"
+  const stOf = j => j.st === "wait" ? j.err || "排隊中"
+    : j.st === "ok" ? (j.n_all ? `下載完成・共 ${j.n_all} 個・${size(j.total)}` : `下載完成・${size(j.total)}`)
+    : j.st === "bad" ? j.err || "沒有成功"
+    : j.n_all ? `${j.n_ok || 0}/${j.n_all} 張${j.bps ? `・${rate(j.bps)}` : ""}`
     : j.total ? `${Math.floor(j.done / j.total * 100)}%${j.bps ? `・${rate(j.bps)}・剩 ${left((j.total - j.done) / j.bps)}` : `・共 ${size(j.total)}`}`
     : `${size(j.done)}${j.bps ? `・${rate(j.bps)}` : ""}`;
   let timer = 0, busy = false, lastList = [];
@@ -3474,8 +3486,8 @@ function dlModal(node, name){
     if (!d.cloud) { inp.disabled = go.disabled = true; say("這台沒有雲端硬碟", 1); }
     room.textContent = d.cloud ? `・可用 ${size(d.room)}` : "";   // 可用空間寫在標題第二行；右邊膠囊只放進行中、失敗（DESIGN 10-1）
     const yt = d.yt || {}, ys = v.querySelector(".dlyt");
-    reveal(ys, !!yt.tool);
-    ys.querySelector(".dlyts").textContent = `${yt.cookies ? "已設定" : "未設定"}${yt.warp ? "・WARP 已開" : ""}`;
+    reveal(ys, !!(yt.tool || yt.parser));
+    ys.querySelector(".dlyts").textContent = `${yt.cookies ? "已設定" : "未設定"}${yt.parser ? "・解析器已開" : ""}${yt.warp ? "・WARP 已開" : ""}`;
     const nRun = d.list.filter(j => j.st === "run" || j.st === "wait").length;
     const nOk = d.list.filter(j => j.st === "ok").length;
     const nBad = d.list.filter(j => j.st === "bad").length;
@@ -3502,15 +3514,18 @@ function dlModal(node, name){
       r._new = 0;
       const set = (el, t) => { if (el.textContent !== t) el.textContent = t; };
       set(r.querySelector("b"), j.name || j.label || "檔案");
-      const fk = dlKind(j.name || j.url || ""), ki = r.querySelector(".dlk");
+      const fk = j.n_all ? "image" : dlKind(j.name || j.url || "", j.audio), ki = r.querySelector(".dlk");
       if (ki.dataset.k !== fk) { ki.dataset.k = fk; ki.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DLK[fk]}</svg>`; }
       r.querySelector("b").title = j.url || "";
       set(r.querySelector("small"), stOf(j));
       r.className = "dlrow " + j.st;
-      const tr = r.querySelector(".track"), run = j.st === "run" || j.st === "wait", indet = run && (j.st === "wait" || !j.total);
+      const tr = r.querySelector(".track"), run = j.st === "run" || j.st === "wait", indet = run && (j.st === "wait" || (!j.total && !j.n_all));
       tr.classList.toggle("indet", indet);
       reveal(tr, run);
-      if (run) r.querySelector(".fill").style.width = indet ? "35%" : Math.max(2, j.done / j.total * 100) + "%";
+      if (run) {
+        const pct = j.n_all ? Math.max(2, (j.n_ok || 0) / j.n_all * 100) : j.total ? Math.max(2, j.done / j.total * 100) : 35;
+        r.querySelector(".fill").style.width = (indet ? 35 : pct) + "%";
+      }
       const rb = r.querySelector("[data-retry]");
       rb.hidden = j.st !== "bad";
       r.querySelector("[data-del]").title = run ? "取消下載" : "從清單拿掉（檔案不會刪）";
@@ -3528,7 +3543,7 @@ function dlModal(node, name){
       const url = inp.value.trim();
       if (!url) return inp.focus();
       busy = true; go.disabled = true; say("");
-      const d = await call({action:"add", url});
+      const d = await call({action:"add", url, audio: !!aud.checked});
       busy = false; go.disabled = false;
       if (d.ok) { inp.value = ""; } else say(d.message || "沒有成功", 1);
       draw(d);

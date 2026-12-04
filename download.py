@@ -160,9 +160,20 @@ def dl_err(e):
     return "連不上"
 
 
-def dl_open(url, start=0, end=None, ua=None, stop=None):
+def dl_redact(url):
+    """記進紀錄前去掉網址裡的帳密、參數、錨點，避免把登入權杖寫進日誌"""
+    try:
+        u = urllib.parse.urlsplit(str(url or ""))
+        if not u.scheme or not u.hostname:
+            return str(url or "")[:80]
+        return f"{u.scheme}://{u.hostname}{u.path}"[:100]
+    except ValueError:
+        return ""
+
+
+def dl_open(url, start=0, end=None, ua=None, stop=None, extra_headers=None, allow_origin=None):
     """打開下載連結（自己處理轉址，每一次轉址都重新檢查位址）；start＞0 時從那裡接著下載，end＝只要到哪裡（分段下載用）"""
-    for _ in range(8):
+    for hop in range(8):
         u = urllib.parse.urlsplit(url)
         if u.scheme not in ("http", "https") or not u.hostname:
             raise DlErr("只能下載 http 或 https 開頭的連結")
@@ -170,13 +181,20 @@ def dl_open(url, start=0, end=None, ua=None, stop=None):
             port = u.port or (443 if u.scheme == "https" else 80)
         except ValueError:
             raise DlErr("網址的連接埠不對") from None
-        addrs = dl_addrs(u.hostname, port)
+        if hop == 0 and allow_origin and (u.scheme, u.hostname.lower(), port) == allow_origin:
+            addrs = [u.hostname]                   # 僅允許本機解析器自己的通道位址，轉址後一律重查公開 IP
+        else:
+            addrs = dl_addrs(u.hostname, port)
         if stop and stop(url):                     # 確認是合法公開網址後才停止轉址，不打開最後的網頁
             return None, None, url
         path = urllib.parse.quote(u.path or "/", safe="/%:@!$&'()*+,;=-._~")
         if u.query:
             path += "?" + urllib.parse.quote(u.query, safe="/%:@!$&'()*+,;=-._~?")
         head = {"User-Agent": ua or "Mozilla/5.0 (Outpost)", "Accept": "*/*", "Accept-Encoding": "identity"}
+        if extra_headers:
+            for k, v in extra_headers.items():
+                if v:
+                    head[k] = v
         if u.username:
             head["Authorization"] = "Basic " + base64.b64encode(
                 f"{urllib.parse.unquote(u.username)}:{urllib.parse.unquote(u.password or '')}".encode()).decode()
@@ -250,7 +268,7 @@ def dl_unique(d, n, me):
 def dl_save():
     """清單存檔（不存進度數字，只存要接著下載需要的）"""
     with DL_LOCK:
-        keep = [{k: j.get(k) for k in ("id", "url", "name", "st", "done", "total", "err", "t", "t_end", "segs", "kind")} for j in DL]
+        keep = [{k: j.get(k) for k in ("id", "url", "name", "st", "done", "total", "err", "t", "t_end", "segs", "kind", "audio", "n_ok", "n_all")} for j in DL]
     try:
         sec_dump(DL_FILE, keep)
     except OSError:
@@ -395,23 +413,374 @@ def dl_multi(j, d, part, first=None):
         os.close(fd)
 
 
-# 影片網站（YouTube、Bilibili、X…）：主機上有裝開源的 yt-dlp 就交給它下載（哨兵不會自己下載或安裝程式，要在主機上裝好）。
-# 有 ffmpeg 就下載最好畫質（影像、聲音分開下載再合併），沒有就下載單一檔案的最好畫質。用雲端硬碟的使用者（1000）身分執行。
-YT_SITES = ("youtube.com", "youtu.be", "bilibili.com", "b23.tv", "twitter.com", "x.com", "instagram.com", "tiktok.com",
-            "vimeo.com", "facebook.com", "fb.watch", "twitch.tv", "dailymotion.com", "nicovideo.jp", "threads.net", "reddit.com",
-            "douyin.com", "iesdouyin.com", "xiaohongshu.com", "xhslink.com", "kuaishou.com", "weibo.com")
+# 影片與社群網站（YouTube、B 站、小紅書、抖音、IG、TikTok、Threads…）：
+# 優先交給主機本機的開源解析器（parse-video 負責中文社群與圖文、Cobalt 負責國際平台），沒裝或失敗才退回 yt-dlp
+# （有 ffmpeg 才合併最好畫質，或轉 MP3 音訊）；純圖片貼文找不到影片時，主機有 gallery-dl 也會自動接手。
+# 哨兵不會自己下載或安裝外部程式，也不會把登入資料傳給解析器；解析出來的檔案網址一律重查公開 IP，避免內網探測。
+YT_SITES = ("youtube.com", "youtu.be", "bilibili.com", "b23.tv", "bili2233.cn", "twitter.com", "x.com", "instagram.com",
+            "tiktok.com", "vimeo.com", "facebook.com", "fb.watch", "twitch.tv", "dailymotion.com", "nicovideo.jp",
+            "threads.net", "threads.com", "reddit.com", "pinterest.com", "pin.it", "bsky.app", "soundcloud.com",
+            "douyin.com", "iesdouyin.com", "xiaohongshu.com", "xhslink.com", "xhslink.cn", "kuaishou.com",
+            "weibo.com", "weibo.cn", "ixigua.com", "pipix.com")
+PV_SITES = ("xiaohongshu.com", "xhslink.com", "xhslink.cn", "douyin.com", "iesdouyin.com", "kuaishou.com",
+            "weibo.com", "weibo.cn", "ixigua.com", "pipix.com")
+CB_SITES = ("youtube.com", "youtu.be", "instagram.com", "tiktok.com", "twitter.com", "x.com", "threads.net", "threads.com",
+            "reddit.com", "facebook.com", "fb.watch", "vimeo.com", "twitch.tv", "dailymotion.com", "pinterest.com", "pin.it",
+            "bsky.app", "soundcloud.com", "bilibili.com", "b23.tv", "bili2233.cn")
+DL_PARSER_PORT = 8080                             # 本機 parse-video 預設連接埠
+DL_COBALT_PORT = 9000                             # 本機 Cobalt 預設連接埠
+DL_PARSE_BYTES = 2 * 1024 * 1024                  # 解析器回傳上限（2 MB）
+DL_GALLERY_MAX = 50                               # 單篇圖文最多下載幾個檔
+DL_MOB_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
+             "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1")
+DL_CT_EXT = {"video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov", "image/jpeg": ".jpg",
+             "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif", "image/heic": ".heic",
+             "image/avif": ".avif", "audio/mpeg": ".mp3", "audio/mp4": ".m4a", "audio/ogg": ".ogg",
+             "audio/flac": ".flac", "audio/wav": ".wav", "audio/aac": ".aac"}
+DL_PV_PX = {"t": 0, "v": ""}
+DL_CB_PX = {"t": 0, "v": ""}
+
+
+def _site_in(url, sites):
+    h = (urllib.parse.urlsplit(url).hostname or "").lower()
+    return any(h == s or h.endswith("." + s) for s in sites)
 
 
 def yt_site(url):
-    h = (urllib.parse.urlsplit(url).hostname or "").lower()
-    return any(h == s or h.endswith("." + s) for s in YT_SITES)
+    return _site_in(url, YT_SITES)
 
 
 def yt_bin():
     return os.environ.get("SENTINEL_YTDLP") or shutil.which("yt-dlp")
 
 
-YT_COOKIES = os.path.join(DATA_DIR, "yt-cookies.txt")   # YouTube 登入資料（cookies.txt），YouTube 擋機房主機時用
+def gdl_bin():
+    return os.environ.get("SENTINEL_GALLERYDL") or shutil.which("gallery-dl")
+
+
+def _dl_probe(port, cache):
+    if time.time() - cache["t"] > 30:
+        try:
+            socket.create_connection(("127.0.0.1", port), .3).close()
+            cache["v"] = f"http://127.0.0.1:{port}"
+        except OSError:
+            cache["v"] = ""
+        cache["t"] = time.time()
+    return cache["v"]
+
+
+def dl_parser_url():
+    """本機 parse-video 位址：環境變數（測試用）＞設定檔 DL_PARSER＞自動偵測 127.0.0.1:8080"""
+    v = (os.environ.get("SENTINEL_DL_PARSER") or C.get("DL_PARSER") or "").strip().rstrip("/")
+    return v if v else _dl_probe(DL_PARSER_PORT, DL_PV_PX)
+
+
+def dl_cobalt_url():
+    """本機 Cobalt 位址：環境變數（測試用）＞設定檔 DL_COBALT＞自動偵測 127.0.0.1:9000"""
+    v = (os.environ.get("SENTINEL_DL_COBALT") or C.get("DL_COBALT") or "").strip().rstrip("/")
+    return v if v else _dl_probe(DL_COBALT_PORT, DL_CB_PX)
+
+
+def _origin_of(url):
+    u = urllib.parse.urlsplit(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        return None
+    try:
+        return (u.scheme, u.hostname.lower(), u.port or (443 if u.scheme == "https" else 80))
+    except ValueError:
+        return None
+
+
+def dl_http_json(url, method="GET", body=None, headers=None):
+    """呼叫本機（或設定檔指定）解析器並讀回 JSON；限制大小與逾時，絕不回傳原始網址或錯誤內容"""
+    u = urllib.parse.urlsplit(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise DlErr("解析服務位址不對")
+    try:
+        port = u.port or (443 if u.scheme == "https" else 80)
+    except ValueError:
+        raise DlErr("解析服務位址不對") from None
+    path = (u.path or "/") + (f"?{u.query}" if u.query else "")
+    head = {"User-Agent": "Outpost", "Accept": "application/json"}
+    if headers:
+        head.update(headers)
+    if u.username:
+        head["Authorization"] = "Basic " + base64.b64encode(
+            f"{urllib.parse.unquote(u.username)}:{urllib.parse.unquote(u.password or '')}".encode()).decode()
+    raw_body = None
+    if body is not None:
+        raw_body = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        head["Content-Type"] = "application/json"
+    c = (http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection)(u.hostname, port, timeout=30)
+    try:
+        c.request(method, path, body=raw_body, headers=head)
+        r = c.getresponse()
+        data = r.read(DL_PARSE_BYTES + 1)
+        if r.status >= 400 or len(data) > DL_PARSE_BYTES:
+            raise DlErr("這個連結暫時無法解析")
+        return json.loads(data.decode("utf-8", "replace"))
+    except DlErr:
+        raise
+    except (OSError, http.client.HTTPException, ValueError):
+        raise DlErr("這個連結暫時無法解析") from None
+    finally:
+        c.close()
+
+
+def dl_referer_for(url):
+    """依來源平台補上防盜鏈標頭（只給網域根路徑，不帶原貼文參數）"""
+    h = yt_host(url)
+    for k, ref in (("douyin.com", "https://www.douyin.com/"), ("iesdouyin.com", "https://www.douyin.com/"),
+                   ("xiaohongshu.com", "https://www.xiaohongshu.com/"), ("xhslink.com", "https://www.xiaohongshu.com/"),
+                   ("xhslink.cn", "https://www.xiaohongshu.com/"), ("weibo.com", "https://weibo.com/"),
+                   ("weibo.cn", "https://m.weibo.cn/"), ("kuaishou.com", "https://www.kuaishou.com/"),
+                   ("bilibili.com", "https://www.bilibili.com/"), ("b23.tv", "https://www.bilibili.com/")):
+        if h == k or h.endswith("." + k):
+            return {"Referer": ref}
+    return None
+
+
+def dl_mkdir_safe(d, name):
+    """在下載資料夾裡安全建立子資料夾（不跟隨目錄捷徑），回傳完整路徑"""
+    dfd = os.open(d, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.mkdir(name, 0o755, dir_fd=dfd)
+        sfd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dfd)
+        try:
+            if d != os.environ.get("SENTINEL_DL_DIR"):
+                try:
+                    os.fchown(sfd, 1000, 1000)
+                except OSError:
+                    pass
+        finally:
+            os.close(sfd)
+    finally:
+        os.close(dfd)
+    return os.path.join(d, name)
+
+
+def dl_ext_from(r, url, fallback=""):
+    ct = (r.getheader("Content-Type") or "").split(";", 1)[0].strip().lower()
+    if ct in DL_CT_EXT:
+        return DL_CT_EXT[ct]
+    m = re.search(r"(\.[a-z0-9]{2,5})$", urllib.parse.urlsplit(url).path, re.I)
+    return m.group(1).lower() if m else fallback
+
+
+def dl_fetch_item(j, target_dir, stem, url, headers=None, allow_origin=None, base_done=0, multi=False, fallback_ext=""):
+    """把解析出來的單一媒體網址安全抓進 target_dir（一律重查公開 IP，檢查空間與取消）"""
+    r, c, final = dl_open(url, ua=DL_MOB_UA, extra_headers=headers, allow_origin=allow_origin)
+    part_name = None
+    try:
+        try:
+            rest = int(r.getheader("Content-Length") or 0)
+        except ValueError:
+            rest = 0
+        room = dl_room(target_dir)
+        if rest and rest > room:
+            raise DlErr(f"空間不夠（要 {dl_size(rest)}，只剩 {dl_size(room)}）")
+        if not multi:
+            j["total"] = rest
+        base_name = dl_safe(stem)
+        if not os.path.splitext(base_name)[1]:
+            ext = dl_ext_from(r, final, fallback_ext)
+            if ext:
+                base_name = dl_safe(base_name + ext)
+        final_name = dl_unique(target_dir, base_name, j)
+        if not multi:
+            j["name"] = final_name
+        part_name = final_name + DL_PART
+        fd = dl_at(target_dir, part_name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+        got = 0
+        with os.fdopen(fd, "wb") as f:
+            if target_dir != os.environ.get("SENTINEL_DL_DIR"):
+                try:
+                    os.fchown(f.fileno(), 1000, 1000)
+                except OSError:
+                    pass
+            t0, d0, checked = time.monotonic(), 0, 0
+            while True:
+                if j["stop"]:
+                    raise DlErr("已取消")
+                buf = r.read1(1 << 20) if hasattr(r, "read1") else r.read(1 << 16)
+                if not buf:
+                    break
+                f.write(buf)
+                got += len(buf)
+                j["done"] = base_done + got
+                now = time.monotonic()
+                if now - t0 >= 1:
+                    v = (got - d0) / (now - t0)
+                    j["bps"] = v if not j.get("bps") else j["bps"] * .6 + v * .4
+                    t0, d0 = now, got
+                if got - checked > 64 * 1024 * 1024:
+                    checked = got
+                    if dl_room(target_dir) <= 0:
+                        raise DlErr("空間不夠，先停下來了")
+        if rest and got < rest:
+            raise DlErr("連線中斷了")
+        dl_move(target_dir, part_name, final_name)
+        part_name = None
+        return final_name, got
+    finally:
+        c.close()
+        if part_name:
+            dl_unlink(target_dir, part_name)
+
+
+def dl_gallery(j, d, title, items, headers=None, allow_origin=None):
+    """多圖貼文／實況照片：在「下載」資料夾裡建一個以標題命名的子資料夾，依序下載全部原圖與動圖"""
+    items = [x for x in items if isinstance(x, tuple) and x[0]][:DL_GALLERY_MAX]
+    if not items:
+        raise DlErr("這個連結暫時無法解析")
+    folder = dl_unique(d, dl_safe(title or dl_label(j)), j)
+    sub = dl_mkdir_safe(d, folder)
+    j["name"] = folder
+    j["n_all"] = len(items)
+    j["n_ok"] = 0
+    j["done"] = 0
+    j["total"] = 0
+    done_bytes = 0
+    ok_count = 0
+    for idx, (murl, suffix, fb_ext) in enumerate(items, 1):
+        if j["stop"]:
+            raise DlErr("已取消")
+        if dl_room(d) <= 0:
+            raise DlErr("空間不夠，先停下來了")
+        stem = f"{idx:02d}{suffix}"
+        try:
+            _, got = dl_fetch_item(j, sub, stem, murl, headers=headers, allow_origin=allow_origin,
+                                   base_done=done_bytes, multi=True, fallback_ext=fb_ext)
+            done_bytes += got
+            ok_count += 1
+            j["n_ok"] = ok_count
+            j["done"] = done_bytes
+        except DlErr as e:
+            if j["stop"] or str(e).startswith("空間不夠"):
+                raise
+    if not ok_count:
+        try:
+            os.rmdir(sub)
+        except OSError:
+            pass
+        raise DlErr("圖文下載失敗")
+    j["n_all"] = ok_count
+    j["done"] = j["total"] = done_bytes
+
+
+def dl_parse_video(j, d, base):
+    """呼叫本機 parse-video 解析小紅書、抖音、快手、微博等（免登入，支援影片、圖集、實況照片）"""
+    api = f"{base}/video/share/url/parse?url={urllib.parse.quote(j['url'], safe='')}"
+    res = dl_http_json(api)
+    if not isinstance(res, dict) or res.get("code") != 200 or not isinstance(res.get("data"), dict):
+        raise DlErr("這個連結暫時無法解析")
+    data = res["data"]
+    title = dl_safe((data.get("title") or "").strip()[:80] or dl_label(j))
+    hdrs = dl_referer_for(j["url"])
+    if j.get("audio") and isinstance(data.get("music_url"), str) and data["music_url"].startswith(("http://", "https://")):
+        fn, got = dl_fetch_item(j, d, title, data["music_url"], headers=hdrs, fallback_ext=".mp3")
+        j["name"], j["done"], j["total"] = fn, got, got
+        return
+    imgs = data.get("images") or []
+    if isinstance(imgs, list) and imgs:
+        items = []
+        for it in imgs:
+            if isinstance(it, str) and it.startswith(("http://", "https://")):
+                items.append((it, "", ".jpg"))
+            elif isinstance(it, dict):
+                u = it.get("url")
+                if isinstance(u, str) and u.startswith(("http://", "https://")):
+                    items.append((u, "", ".jpg"))
+                lp = it.get("live_photo_url")
+                if isinstance(lp, str) and lp.startswith(("http://", "https://")):
+                    items.append((lp, "_live", ".mp4"))
+        if items:
+            dl_gallery(j, d, title, items, headers=hdrs)
+            return
+    vurl = data.get("video_url")
+    if isinstance(vurl, str) and vurl.startswith(("http://", "https://")):
+        fn, got = dl_fetch_item(j, d, title, vurl, headers=hdrs, fallback_ext=".mp4")
+        j["name"], j["done"], j["total"] = fn, got, got
+        return
+    raise DlErr("這個連結暫時無法解析")
+
+
+def dl_cobalt(j, d, base):
+    """呼叫本機 Cobalt 解析國際社群網站（IG、TikTok、Threads、YouTube、X、Reddit、Facebook…）"""
+    hdrs = {}
+    key = (os.environ.get("SENTINEL_DL_COBALT_KEY") or C.get("DL_COBALT_KEY") or "").strip()
+    if key:
+        hdrs["Authorization"] = f"Api-Key {key}"
+    payload = {"url": j["url"], "downloadMode": "audio" if j.get("audio") else "auto", "audioFormat": "mp3"}
+    res = dl_http_json(f"{base}/", method="POST", body=payload, headers=hdrs)
+    if not isinstance(res, dict):
+        raise DlErr("這個連結暫時無法解析")
+    st = res.get("status")
+    cb_orig = _origin_of(base)
+    if st in ("tunnel", "redirect") and isinstance(res.get("url"), str):
+        murl = res["url"]
+        allow = cb_orig if st == "tunnel" else None
+        stem = (res.get("filename") or "").strip() or dl_label(j)
+        fb = ".mp3" if j.get("audio") else ".mp4"
+        fn, got = dl_fetch_item(j, d, stem, murl, allow_origin=allow, fallback_ext=fb)
+        j["name"], j["done"], j["total"] = fn, got, got
+        return
+    if st == "picker" and isinstance(res.get("picker"), list) and res["picker"]:
+        items = []
+        for it in res["picker"]:
+            if isinstance(it, dict) and isinstance(it.get("url"), str) and it["url"].startswith(("http://", "https://")):
+                ext = ".mp4" if it.get("type") == "video" else ".jpg"
+                items.append((it["url"], "", ext))
+        if items:
+            dl_gallery(j, d, dl_label(j), items, allow_origin=cb_orig)
+            return
+    raise DlErr("這個連結暫時無法解析")
+
+
+def gdl_run(j, d):
+    """純圖片貼文備援（IG、X、Pinterest、Pixiv…）：主機有裝 gallery-dl 時自動接手抓原圖"""
+    b = gdl_bin()
+    if not b:
+        raise DlErr("這個網址不是檔案，也找不到影片")
+    folder = dl_unique(d, dl_safe(dl_label(j)), j)
+    sub = dl_mkdir_safe(d, folder)
+    cmd = [b, "--no-mtime", "--range", f"1-{DL_GALLERY_MAX}", "-D", sub]
+    px = yt_proxy()
+    if px:
+        cmd += ["--proxy", px]
+    cmd += ["--", j["url"]]
+    kw = {}
+    if os.geteuid() == 0 and d != os.environ.get("SENTINEL_DL_DIR"):
+        kw = {"user": 1000, "group": 1000, "extra_groups": []}
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=sub,
+                         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": "/tmp", "LANG": "C.UTF-8"}, **kw)
+    why = []
+
+    def watch():
+        while p.poll() is None:
+            if j["stop"] or dl_room(d) <= 0:
+                why.append("已取消" if j["stop"] else "空間不夠，先停下來了")
+                p.kill()
+                return
+            time.sleep(1)
+    threading.Thread(target=watch, daemon=True).start()
+    for _ in p.stdout:
+        pass
+    p.wait()
+    files = [fn for fn in os.listdir(sub) if not fn.startswith(".") and os.path.isfile(os.path.join(sub, fn))]
+    if why or p.returncode or not files:
+        if not files:
+            try:
+                os.rmdir(sub)
+            except OSError:
+                pass
+        raise DlErr(why[0] if why else "這個網址不是檔案，也找不到圖片")
+    j["name"] = folder
+    j["n_all"] = j["n_ok"] = len(files)
+    j["done"] = j["total"] = sum(os.path.getsize(os.path.join(sub, fn)) for fn in files)
+
+
+YT_COOKIES = os.path.join(DATA_DIR, "yt-cookies.txt")   # 網站登入資料（cookies.txt），被擋時用（雙層加密存檔）
 YT_WARP = 40000                                   # 主機上的 Cloudflare WARP（代理模式）用的連接埠；有開就讓影片經過它下載
 YT_PX = {"t": 0, "v": ""}
 
@@ -487,21 +856,49 @@ def yt_err(lines):
                     return "要登入才能下載，請貼上那個網站的登入資料"   # 被轉到登入頁：跟被擋一樣，有登入資料就再試
                 return v + (f"（{m.group(1)[:80]}）" if m else "")
             return v
-    last = next((x for x in reversed(lines) if x.startswith("ERROR:")), "")
-    return "影片下載失敗" + (f"（{last[6:].strip()[:120]}）" if last else "")   # 看不懂的錯誤附原文，方便查
+    return "影片下載失敗"                          # 不把外部工具原始錯誤吐到畫面，減少資訊揭露
 
 
 def dl_video(j, d):
-    """先不用登入資料下載（有 WARP 就經過它）；被擋了、又有登入資料，再用登入資料試一次"""
+    """三層自動接力：1. 本機解析器（parse-video／Cobalt，免登入）→ 2. yt-dlp（免登入→登入資料）→ 3. gallery-dl（純圖片備援）"""
+    pv = dl_parser_url() if _site_in(j["url"], PV_SITES) else ""
+    if pv:
+        try:
+            dl_parse_video(j, d, pv)
+            return
+        except DlErr as e:
+            if j["stop"] or str(e).startswith("空間不夠"):
+                raise
+            log(f"解析器未成功，改用備援：{dl_redact(j['url'])}")
+    cb = dl_cobalt_url() if _site_in(j["url"], CB_SITES) else ""
+    if cb:
+        try:
+            dl_cobalt(j, d, cb)
+            return
+        except DlErr as e:
+            if j["stop"] or str(e).startswith("空間不夠"):
+                raise
+            log(f"國際解析器未成功，改用備援：{dl_redact(j['url'])}")
+    if not yt_bin():
+        if not j.get("audio") and gdl_bin():
+            gdl_run(j, d)
+            return
+        raise DlErr("這個連結暫時無法下載" if (pv or cb) else "要先在主機上裝 yt-dlp 或解析服務才能下載")
     try:
         yt_run(j, d, False)
     except DlErr as e:
-        if not (str(e).startswith(("YouTube 擋了", "抖音擋了", "網站擋了", "要登入")) and os.path.isfile(YT_COOKIES)):
-            raise
-        yt_run(j, d, True)
+        msg = str(e)
+        if msg.startswith(("YouTube 擋了", "抖音擋了", "網站擋了", "要登入")) and os.path.isfile(YT_COOKIES):
+            yt_run(j, d, True)
+            return
+        if msg.startswith("這個網址不是檔案，也找不到影片") and not j.get("audio") and gdl_bin():
+            gdl_run(j, d)
+            return
+        raise
 
 
-YT_SHORT = ("xhslink.com", "b23.tv", "v.douyin.com", "bili2233.cn")
+YT_SHORT = ("xhslink.com", "xhslink.cn", "b23.tv", "v.douyin.com", "bili2233.cn",
+            "v.kuaishou.com", "vm.tiktok.com", "vt.tiktok.com", "pin.it")
 
 
 def yt_host(url):
@@ -510,13 +907,11 @@ def yt_host(url):
 
 
 def yt_fix(url):
-    """短網址（小紅書、B 站、抖音）先自己轉址，再換成 yt-dlp 認得的標準網址（短網址常常擋 yt-dlp，或 yt-dlp 認不得）"""
+    """短網址（小紅書、B 站、抖音、快手、TikTok、Pinterest）先自己轉址，再換成 yt-dlp 認得的標準網址"""
     final = url
     if yt_host(url) in YT_SHORT:
         try:
-            r, c, final = dl_open(url, ua="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
-                                          "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
-                                  stop=lambda u: yt_host(u) not in YT_SHORT)
+            r, c, final = dl_open(url, ua=DL_MOB_UA, stop=lambda u: yt_host(u) not in YT_SHORT)
             if c:
                 c.close()
         except DlErr:
@@ -542,13 +937,17 @@ def yt_fix(url):
 
 
 def yt_run(j, d, cookies):
-    """用 yt-dlp 下載影片，邊下載邊讀進度"""
+    """用 yt-dlp 下載影片（或只抓音訊），邊下載邊讀進度"""
     b = yt_bin()
     if not b:
         raise DlErr("要先在主機上裝 yt-dlp 才能下載影片")
     ff = bool(shutil.which("ffmpeg"))
+    if j.get("audio"):
+        fmt = ["-f", "ba/b", "-x", "--audio-format", "mp3"] if ff else ["-f", "ba[ext=m4a]/ba/b"]
+    else:
+        fmt = ["-f", "bv*+ba/b" if ff else "b", *(["--merge-output-format", "mp4"] if ff else [])]
     cmd = [b, "--no-playlist", "--newline", "--progress", "--no-simulate", "--no-cache-dir", "--no-mtime", "--no-colors",
-           "-N", str(DL_SEGS), "-f", "bv*+ba/b" if ff else "b", *(["--merge-output-format", "mp4"] if ff else []),
+           "-N", str(DL_SEGS), *fmt,
            "--progress-template", "download:VSP %(progress.downloaded_bytes)s %(progress.total_bytes)s "
                                   "%(progress.total_bytes_estimate)s %(progress.speed)s",
            "--print", "video:VSN %(id)s %(title)s", "--print", "after_move:VSF %(filepath)s",
@@ -557,7 +956,7 @@ def yt_run(j, d, cookies):
     if px:
         cmd += ["--proxy", px]
     try:
-        if cookies:                                    # 登入資料只給 YouTube 用；複製一份給 yt-dlp（它會改寫）
+        if cookies:                                    # 複製一份給 yt-dlp（它會改寫），用完立刻刪
             fd, ck = tempfile.mkstemp(prefix="vs-yt-", suffix=".txt")
             with os.fdopen(fd, "wb") as f:             # 解開的那份只在 yt-dlp 跑的時候存在，用完就刪
                 f.write(sec_read(YT_COOKIES))
@@ -631,7 +1030,7 @@ def yt_run(j, d, cookies):
 
 
 def dl_file(j, d):
-    """一般檔案：下載到「檔名.下載中」，回傳 (這個檔案, 連線)；是網頁而且主機有 yt-dlp 就改當影片"""
+    """一般檔案：下載到「檔名.下載中」，回傳 (這個檔案, 連線)；是網頁而且主機有解析器或 yt-dlp 就改當影片"""
     part, c = None, None
     old = os.path.join(d, j["name"] + DL_PART) if j.get("name") else None
     if j.get("segs") and old and os.path.isfile(old) and os.path.getsize(old) == j.get("total"):
@@ -644,8 +1043,8 @@ def dl_file(j, d):
         start = os.path.getsize(old) if old and os.path.isfile(old) else 0   # 上次下載到一半：接著下載
         r, c, final = dl_open(j["url"], start)
         page = not start and (r.getheader("Content-Type") or "").lower().startswith("text/html")
-        if page and yt_bin() and (yt_site(final) or DL_LOCAL):   # 支援的影音網站網頁：交給 yt-dlp（不對未知網頁觸發 generic 避免 SSRF）
-            c.close()
+        if page and (yt_bin() or dl_parser_url() or dl_cobalt_url()) and (yt_site(final) or DL_LOCAL):
+            c.close()                              # 支援的影音網站網頁：交給解析器／yt-dlp（不對未知網頁觸發 generic 避免 SSRF）
             j["kind"] = "video"
             return None, None
         if start and r.status != 206:           # 對方不支援接續：從頭來（舊的半個檔案刪掉，不然會一直佔著空間）
@@ -703,7 +1102,7 @@ def dl_run(j):
             j["tries"] = j.get("tries", 0) + 1     # 網路不穩：等一下自己再接著下載（最多 3 次）
             j.update(st="wait", err=f"{msg}，等一下會自己再試", bps=0, after=time.time() + DL_AGAIN_WAIT * j["tries"])
             threading.Timer(DL_AGAIN_WAIT * j["tries"] + .1, dl_kick).start()
-            log(f"下載中斷，稍後再試：{j['url'][:100]}：{e!r}")
+            log(f"下載中斷，稍後再試：{dl_redact(j['url'])}")
             return
         j.update(st="bad", err=msg, t_end=time.time())
         if not part and d and j.get("name") and j.get("kind") != "video":
@@ -713,7 +1112,7 @@ def dl_run(j):
             j["segs"] = None
         if not j["stop"]:
             COL.add_event("bad", f"下載失敗：{dl_label(j)}，{msg}")
-            log(f"下載失敗：{j['url'][:100]}：{e!r}")
+            log(f"下載失敗：{dl_redact(j['url'])}：{msg}")
     finally:
         if c:
             c.close()
@@ -765,8 +1164,8 @@ def dl_label(j):
 
 
 def dl_public(j):
-    return {**{k: j.get(k) for k in ("id", "url", "name", "st", "done", "total", "bps", "err", "t", "t_end")},
-            "label": dl_label(j)}
+    return {**{k: j.get(k) for k in ("id", "url", "name", "st", "done", "total", "bps", "err", "t", "t_end", "n_ok", "n_all")},
+            "audio": bool(j.get("audio")), "label": dl_label(j)}
 
 
 def dl_status():
@@ -778,7 +1177,8 @@ def dl_status():
     with DL_LOCK:
         items = [dl_public(j) for j in reversed(DL)]
     return {"ok": True, "list": items, "cloud": bool(d), "room": dl_room(d) if d else 0, "folder": DL_SUB,
-            "yt": {"tool": bool(yt_bin()), "cookies": os.path.isfile(YT_COOKIES), "warp": bool(yt_proxy())}}
+            "yt": {"tool": bool(yt_bin()), "cookies": os.path.isfile(YT_COOKIES), "warp": bool(yt_proxy()),
+                   "parser": bool(dl_parser_url() or dl_cobalt_url())}}
 
 
 def dl_brief():
@@ -800,7 +1200,7 @@ def dl_pick(text):
     return m.group(0).rstrip(".,;:!?)]}'\"") if m else str(text or "").strip()
 
 
-def dl_add(url):
+def dl_add(url, audio=False):
     url = dl_pick(url)
     if not re.match(r"(?i)https?://", url):
         return False, "只能下載 http 或 https 開頭的連結"
@@ -808,8 +1208,8 @@ def dl_add(url):
         return False, "這個連結不對"
     try:
         d = dl_dir()
-    except OSError as e:
-        return False, f"沒辦法建立下載資料夾：{e}"
+    except OSError:
+        return False, "沒辦法建立下載資料夾"
     if not d:
         return False, "這台沒有雲端硬碟"
     try:
@@ -819,10 +1219,10 @@ def dl_add(url):
     with DL_LOCK:
         if sum(j["st"] in ("wait", "run") for j in DL) >= DL_LIST_MAX:
             return False, "排隊的太多了，等一下再加"
-        if any(j["url"] == url and j["st"] in ("wait", "run") for j in DL):
+        if any(j["url"] == url and bool(j.get("audio")) == bool(audio) and j["st"] in ("wait", "run") for j in DL):
             return False, "這個連結已經在下載了"
         DL.append({"id": secrets.token_hex(6), "url": url, "name": "", "st": "wait", "done": 0, "total": 0,
-                   "bps": 0, "err": "", "t": time.time(), "t_end": 0, "stop": False})
+                   "bps": 0, "err": "", "t": time.time(), "t_end": 0, "stop": False, "audio": bool(audio)})
         while len(DL) > DL_LIST_MAX:              # 太多了：拿掉最舊的已結束的
             old = next((x for x in DL if x["st"] in ("ok", "bad")), None)
             if not old:
