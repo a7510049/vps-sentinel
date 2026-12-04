@@ -176,7 +176,7 @@ def dl_open(url, start=0, end=None, ua=None, stop=None):
         path = urllib.parse.quote(u.path or "/", safe="/%:@!$&'()*+,;=-._~")
         if u.query:
             path += "?" + urllib.parse.quote(u.query, safe="/%:@!$&'()*+,;=-._~?")
-        head = {"User-Agent": ua or f"Mozilla/5.0 (Outpost {VERSION})", "Accept": "*/*", "Accept-Encoding": "identity"}
+        head = {"User-Agent": ua or "Mozilla/5.0 (Outpost)", "Accept": "*/*", "Accept-Encoding": "identity"}
         if u.username:
             head["Authorization"] = "Basic " + base64.b64encode(
                 f"{urllib.parse.unquote(u.username)}:{urllib.parse.unquote(u.password or '')}".encode()).decode()

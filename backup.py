@@ -451,7 +451,7 @@ def _bk_tar(dst, td):
         info = tarfile.TarInfo(f"還原說明-{bk_safe(NAME)}.txt")
         info.size, info.mtime, info.mode = len(text), int(time.time()), 0o644
         tar.addfile(info, io.BytesIO(text))
-        man = json.dumps({"name": NAME, "when": f"{bk_time(time.time()):%Y-%m-%d %H:%M}", "items": labels, "version": VERSION,
+        man = json.dumps({"name": NAME, "when": f"{bk_time(time.time()):%Y-%m-%d %H:%M}", "items": labels, "rev": REV.get("h", ""),
                           "conf": CONF_PATH, "xui_version": xui_version(),
                           "containers": cs if "n8n" in labels else []}, ensure_ascii=False, indent=1).encode()
         info = tarfile.TarInfo(RS_MANIFEST)                # 還原時用的資料：n8n 容器怎麼建、3x-ui 是哪一版…

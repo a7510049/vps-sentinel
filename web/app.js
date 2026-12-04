@@ -231,6 +231,10 @@ function itemsOf(s){
 }
 /* 版本、更新數量：小標籤（打勾＝已經是最新） */
 const VOK = t => `<span class="vbs"><span class="vbd ok">${I("chk")}${t}</span></span>`;
+/* 程式跟 GitHub 同步到哪一次（沒有版本號了，2026-12-04 使用者要求）：寫那次提交的日期時間；舊版主機還有版本號就照寫；short：側欄只寫日期 */
+const revTxt = (x, short) => { const r = x && x.rev;
+  if (r && r.t) { const d = new Date(r.t * 1000), md = `${d.getMonth() + 1}/${d.getDate()}`; return short ? `${md} 同步` : `同步到 ${md} ${hm(r.t)}`; }
+  return x && x.version ? `版本 ${x.version}` : ""; };
 function updateInfo(s){
   const n = s.updates ? s.updates.total : 0, u = s.update;
   if (u && u.running) return n ? `正在安裝 ${n} 個更新…` : `正在檢查更新…`;
@@ -767,7 +771,7 @@ function sideBar(list, cur){
   return `<nav class="sbar" data-key="sbar" aria-label="分頁"><div class="sbh"><span class="cav brand">${BRAND}</span><span class="sbt"><small>SENTINEL</small><b>哨站</b></span></div>`
     + `<div class="sbl" data-slide data-key="sbl">${NAVS.map(it).join("")}</div>`
     + `<div class="sbf" data-key="sbf"><button class="sbi" data-qtheme data-key="sb:th" title="${dark ? "淺色模式" : "深色模式"}">${I(dark ? "sun" : "moon")}<span>${dark ? "淺色模式" : "深色模式"}</span></button>`
-    + `<button class="sbi" data-refresh data-key="sb:rf" title="重新整理">${I("upd")}<span>重新整理</span></button>${me && me.version ? `<small class="sbv">版本 ${esc(me.version)}</small>` : ""}</div></nav>`;
+    + `<button class="sbi" data-refresh data-key="sb:rf" title="重新整理">${I("upd")}<span>重新整理</span></button>${revTxt(me, 1) ? `<small class="sbv" title="${esc(revTxt(me))}">${esc(revTxt(me, 1))}</small>` : ""}</div></nav>`;
 }
 /* 每一層上面的標題列：Android（ActionBar）：← 、頭像、標題靠左、右邊圖示；電腦（tdesktop）：跟 Android 一樣靠左，沒有返回 */
 /* 返回鈕：手機每一層都有；夠寬時只有中間推進來的設定頁（col p）、右邊推進來的主機資訊（col d）有，按了只退那一欄 */
@@ -1104,7 +1108,7 @@ function setScreen(list, id = "set"){
       <button class="li" data-shows>${IC("trend", "")}<span class="lab">要顯示的內容<small class="showst">${showSum()}</small></span>${CHEV}</button></div>
       <div class="lbl" data-key="lrst"></div><div class="group" data-key="g-rst"><button class="li" data-reset><span class="ico info">${I("reset")}</span><span class="lab">恢復預設值</span></button></div></div>`;
   }
-  const prof = `<div class="prof" data-key="prof"><span class="cav big brand">${BRAND}</span><b class="pn">哨站</b><small class="ps">${me && me.version ? `版本 ${esc(me.version)}・` : ""}${list.length} 台主機</small></div>`;
+  const prof = `<div class="prof" data-key="prof"><span class="cav big brand">${BRAND}</span><b class="pn">哨站</b><small class="ps">${revTxt(me) ? `${esc(revTxt(me))}・` : ""}${list.length} 台主機</small></div>`;
   const tgOff = list.some(x => !x.node && x.tg_off);
   const cat = (k, small, badge = "") => `<button class="li" data-go="set:${k}" data-key="c:${k}">${IC(SETP[k][1], "")}<span class="lab">${SETP[k][0]}<small>${small}</small></span>${badge}${CHEV}</button>`;
   const THN = {light:"淺色", dark:"深色"};
@@ -2495,7 +2499,7 @@ function selfRowHtml(h){
   const est = c && c.enc && c.enc.on ? ` <span class="vlk" title="已加密">${I("lock")}</span>` : "";   // 整顆加密：小鎖頭
   const crow = c ? `<div class="cl2">${IC("cloud", "")}<span>雲端硬碟<small>${cst === "ok" ? (c.version ? VOK(esc(c.version)) : VOK("最新")) : (c.version ? `<span class="vbs"><span class="vbd">${esc(c.version)}</span></span> ` : "") + cst}${est}</small></span>
     ${c.has && !c.running ? `<button class="ubtn sm" data-cloudup="${node}">更新</button>` : ""}</div>` : "";
-  const srow = `<div class="cl2 first"><span class="ico theme">${I("upd")}</span><span>哨站<small title="${esc(d.build || "")}">${st ? (d.version ? `<span class="vbs"><span class="vbd">${esc(d.version)}</span></span> ` : "") + st : d.version ? VOK(esc(d.version)) : ""}</small>${ch}</span>
+  const srow = `<div class="cl2 first"><span class="ico theme">${I("upd")}</span><span>哨站<small title="${esc(d.build || "")}">${st ? (revTxt(d) ? `<span class="vbs"><span class="vbd">${esc(revTxt(d))}</span></span> ` : "") + st : revTxt(d) ? VOK(esc(revTxt(d))) : ""}</small>${ch}</span>
     ${d.has && !d.running ? `<button class="ubtn sm" data-selfup="${node}">更新</button>` : ""}</div>`;
   return `<div class="selfrow">${srow}${crow}</div>`;
 }
@@ -2598,7 +2602,7 @@ function upwRun(){
 }
 async function upwStep(){
   const nodes = [...new Set(UPW.jobs.map(j => j.node))], done = [];
-  let mine = "";                                                        // 這台的哨兵換好的新版本號
+  let mine = false;                                                     // 這台的哨兵換好了
   await Promise.all(nodes.map(async node => {
     let d; try { d = await selfCall(node, "status"); }
     catch(e) {                                                          // 正在重新啟動，連不上是正常的
@@ -2616,8 +2620,8 @@ async function upwStep(){
         const v = c.version || "";
         done.push([j, c.err && !v ? `「${j.name}」的雲端硬碟更新失敗：${c.err}` : v && v !== j.from ? `「${j.name}」的雲端硬碟已更新到 ${v} ✨` : `「${j.name}」的雲端硬碟更新完成 ✨`, !(c.err && !v)]);
       } else if (j.from && d.build && d.build !== j.from) {
-        if (!node) { mine = d.version; done.push([j, "", true]); continue; }   // 這台：等一下換上新畫面
-        done.push([j, `「${j.name}」的哨站已更新到 ${d.version} ✨`, true]);
+        if (!node) { mine = true; done.push([j, "", true]); continue; }   // 這台：等一下換上新畫面
+        done.push([j, `「${j.name}」的哨站已更新 ✨`, true]);
       } else if (!d.running && age > 15000) {
         const bad = d.last && d.last.ok === false;
         done.push([j, bad ? `「${j.name}」的哨站${d.last.rolled ? "新版打不開，已換回原本的版本" : "更新失敗，已保留原本的版本"}` : `「${j.name}」的哨站${j.from ? "已經是最新版" : "更新完成"} ✨`, !bad,
@@ -2627,7 +2631,7 @@ async function upwStep(){
   }));
   if (window._reloading) return;
   const mark = () => done.forEach(([j, m, ok, why]) => upvSet(j, ok ? "done" : "fail", ok ? "" : why || m.replace(/^「[^」]*」(的哨站|的雲端硬碟)?/, "")));
-  if (mine) { mark(); UPW.jobs = UPW.jobs.filter(j => !done.some(x => x[0] === j)); UPW.held.push(...done.filter(x => x[1]).map(x => [x[1], x[2]])); return upwReload(`哨站已更新到 ${mine} ✨`); }
+  if (mine) { mark(); UPW.jobs = UPW.jobs.filter(j => !done.some(x => x[0] === j)); UPW.held.push(...done.filter(x => x[1]).map(x => [x[1], x[2]])); return upwReload("哨站已更新 ✨"); }
   for (const j of UPW.jobs) if (Date.now() - j.t0 > 15 * 60000 && !done.some(x => x[0] === j)) done.push([j, `「${j.name}」${j.kind === "cloud" ? "的雲端硬碟" : "的哨站"}更新太久沒回應，請到主機上看看`, false]);
   if (done.length) {
     UPW.jobs = UPW.jobs.filter(j => !done.some(x => x[0] === j)); mark();
@@ -4441,7 +4445,7 @@ async function tick(){
           if (!UPW.jobs.length && !UPW.wait.length) { UPW.show = false; UPW.rows = []; }
           upwSave();
         }
-      } else if (me.build !== window._build) upwReload(`哨站已更新到 ${me.version} ✨`);   // 這台的哨兵剛更新好：重新載入換上新畫面
+      } else if (me.build !== window._build) upwReload("哨站已更新 ✨");   // 這台的哨兵剛更新好：重新載入換上新畫面
     }
     if (!BOOTED) {
       splashMsg("準備畫面…");

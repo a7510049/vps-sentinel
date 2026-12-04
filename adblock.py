@@ -148,7 +148,7 @@ def ab_pick(t):
 def _ab_verify_sha256(base_url, fname, path):
     """下載官方 checksums.txt 並核對壓縮檔的 SHA-256 指紋，防下載途中遭掉包"""
     chk_url = base_url.rsplit("/", 1)[0] + "/checksums.txt"
-    with urllib.request.urlopen(urllib.request.Request(chk_url, headers={"User-Agent": f"vps-sentinel/{VERSION}"}), timeout=30) as r:
+    with urllib.request.urlopen(urllib.request.Request(chk_url, headers={"User-Agent": "vps-sentinel"}), timeout=30) as r:
         txt = r.read(256 << 10).decode("utf-8", "replace")
     want = ""
     for line in txt.splitlines():
@@ -180,7 +180,7 @@ def ab_download():
             fname = os.path.basename(urllib.parse.urlsplit(url).path)
             with tempfile.TemporaryDirectory() as tmp:
                 tgz = os.path.join(tmp, "a.tgz")
-                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": f"vps-sentinel/{VERSION}"}), timeout=120) as r, open(tgz, "wb") as f:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "vps-sentinel"}), timeout=120) as r, open(tgz, "wb") as f:
                     shutil.copyfileobj(r, f, 1 << 20)
                 _ab_verify_sha256(url, fname, tgz)
                 with tarfile.open(tgz) as t:
@@ -287,7 +287,7 @@ AB_DOMRE = re.compile(r"(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*(?
 def ab_cn_fetch():
     """下載完整的大陸網站清單；壞掉或太少就回 None"""
     try:
-        req = urllib.request.Request(AB_CNLIST, headers={"User-Agent": f"vps-sentinel/{VERSION}"})
+        req = urllib.request.Request(AB_CNLIST, headers={"User-Agent": "vps-sentinel"})
         with urllib.request.urlopen(req, timeout=60) as r:
             txt = r.read(30 << 20).decode("utf-8", "replace")
     except (OSError, ValueError):

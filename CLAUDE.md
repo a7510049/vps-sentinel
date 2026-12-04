@@ -237,5 +237,5 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 ## 提交
 
 - 提交訊息用中文，寫「使用者會看到什麼改變」。
-- 版本號在 `sentinel.py` 的 `VERSION`；改動比較大時才往上加。
+- 沒有版本號（2026-12-04 使用者要求，以同步 GitHub 為主）：安裝時 install.sh 把 GitHub 的提交代碼和時間寫在 `.rev`，網頁寫「同步到幾月幾號幾點」（`REV`／`rev_read`、網頁 `revTxt`）；有沒有新版看 GitHub 上的檔案（`BUILD`），不要再加版本號。
 - 使用者在主機上的更新方式：網頁設定裡的「軟體更新」，或手動執行 `cd ~/vps-sentinel && git pull && bash install.sh`。

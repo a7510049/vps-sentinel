@@ -627,7 +627,7 @@ def fly_photo(reg, hx=""):
     out = {}
     try:
         d = json.loads(fly_get(FLY_PHOTO_URL.replace("{by}", "reg" if reg else "hex").replace("{key}", urllib.parse.quote(reg or hx)),
-                               ua=f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)", timeout=8))   # 要寫清楚是誰在問，假裝瀏覽器會被擋（403）
+                               ua="vps-sentinel (+https://github.com/a7510049/vps-sentinel)", timeout=8))   # 要寫清楚是誰在問，假裝瀏覽器會被擋（403）
         ph = (d.get("photos") or [None])[0] if isinstance(d, dict) else None
         if isinstance(ph, dict):
             src = str((ph.get("thumbnail") or {}).get("src") or "")
@@ -686,7 +686,7 @@ def fly_owner(reg, hx=""):
     out = {}
     try:
         d = json.loads(fly_get(FLY_OWNER_URL.replace("{key}", urllib.parse.quote(reg or hx)),
-                               ua=f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)", timeout=8))
+                               ua="vps-sentinel (+https://github.com/a7510049/vps-sentinel)", timeout=8))
         a = (d.get("response") or {}).get("aircraft") if isinstance(d, dict) and isinstance(d.get("response"), dict) else None
         if isinstance(a, dict):
             op = str(a.get("registered_owner_operator_flag_code") or "").upper()
@@ -1921,7 +1921,7 @@ def fly_board(code, bg=False):
             p["model"] = fly_cargo_model(p.get("t"), p.get("model"))
     fly_logo_new(arr + dep + gnd + over + rest)
     out = {"ok": True, "t": time.time(), "ap": fly_ap(ap), "src": src or (srcs[0][0] if srcs else ""), "home": home, "srcs": srcs,
-           "rdir": (FLY["rdir"].get(ap[0]) or (None, 0))[0] if time.time() - (FLY["rdir"].get(ap[0]) or (None, 0))[1] < 1800 else None, "fids": fids is not None, "arr": arr, "dep": dep, "gnd": gnd, "over": over, "rest": rest, "als": sorted(FLY_LGOK), "lgv": VERSION,
+           "rdir": (FLY["rdir"].get(ap[0]) or (None, 0))[0] if time.time() - (FLY["rdir"].get(ap[0]) or (None, 0))[1] < 1800 else None, "fids": fids is not None, "arr": arr, "dep": dep, "gnd": gnd, "over": over, "rest": rest, "als": sorted(FLY_LGOK), "lgv": REV.get("h") or BUILD[:8],
            "skyout": FLY_SKYS["out"] if FLY_SKYS["out"] > time.time() and fly_sky_need(ap, fids, ac) else 0}   # OpenSky 今天的次數用完了：網頁寫幾點恢復
     out["cargo"] = sorted([p for p in cargo if p["ph"] != "over"], key=lambda p: ({"arr": 0, "gnd": 1}.get(p["ph"], 2), p["eta"] if p["eta"] is not None else 999, p["d"]))   # 「貨機」分頁：要降落、在地面、剛起飛的貨機
     out["ccs"] = {x["code"]: db[x["code"]][5] for p in arr + dep + gnd + over + rest for x in (p.get("org"), p.get("dst"))
