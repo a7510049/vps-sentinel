@@ -257,6 +257,9 @@ class Pick(unittest.TestCase):
         try:
             S.ALB_PL["d"], S.ALB_WXF["wd"] = {"qQ703871": "戰爭遺跡博物館"}, 0
             self.assertEqual(S.alb_wikidata_zh("Q703871", "VN"), "戰爭遺跡博物館")
+            S.ALB_PL["d"]["qQ10800886"] = "聖斐理伯宗徒堂 (胡志明市)"                 # 區分同名的括號拿掉（2026-12-04 使用者回報）
+            self.assertEqual(S.alb_wikidata_zh("Q10800886", "VN"), "聖斐理伯宗徒堂")
+            self.assertEqual(S.alb_wd_trim("（某某）"), "（某某）")                     # 整個名字就是括號的不動
             S.ALB_WXF["wd"] = time.time()
             self.assertIsNone(S.alb_wikidata_zh("Q1", "VN"))                       # 剛被擋過：不連網，直接說沒回應
         finally:

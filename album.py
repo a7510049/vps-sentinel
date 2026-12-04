@@ -3772,6 +3772,12 @@ def alb_geo_ask(lat, lon, zoom):
         return None
 
 
+def alb_wd_trim(v):
+    """維基數據名稱後面區分同名用的括號拿掉（「聖斐理伯宗徒堂 (胡志明市)」→「聖斐理伯宗徒堂」）；整個名字就是括號的不動"""
+    t = re.sub(r"\s*[（(][^（）()]*[）)]\s*$", "", v)
+    return t if t.strip() else v
+
+
 def alb_wikidata_zh(qid, cc=""):
     """透過免費 Wikidata API 依 zh-tw → zh-hant → zh-hk → zh 優先順序取繁體中文地名。
     沒有中文名回 ""；維基數據沒回應（太多人問會回「太頻繁」）回 None，讓地名一小時後再問，不要把「沒中文名」記成答案
@@ -3782,7 +3788,7 @@ def alb_wikidata_zh(qid, cc=""):
         return ""
     d = alb_places()
     if isinstance(d.get("q" + qid), str):            # 記的是原文，每個地區照自己的寫法轉
-        return alb_zh(d["q" + qid], cc)[:40]
+        return alb_zh(alb_wd_trim(d["q" + qid]), cc)[:40]
     if time.time() - ALB_WXF.get("wd", 0) < 60:     # 剛被擋過：一分鐘內不再問
         return None
     q = urllib.parse.urlencode({"action": "wbgetentities", "ids": qid, "props": "labels", "languages": "zh-tw|zh-hant|zh-hk|zh|zh-cn", "format": "json"})
@@ -3797,7 +3803,7 @@ def alb_wikidata_zh(qid, cc=""):
     v = next((str((lbs.get(lang) or {}).get("value") or "").strip() for lang in ("zh-tw", "zh-hant", "zh-hk", "zh", "zh-cn")
               if ALB_HAS_ZH.search(str((lbs.get(lang) or {}).get("value") or ""))), "")
     d["q" + qid] = v[:60]
-    return alb_zh(v, cc)[:40]
+    return alb_zh(alb_wd_trim(v), cc)[:40]
 
 
 def alb_bdc_zh(lat, lon, cc=""):
