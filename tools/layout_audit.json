@@ -1,6 +1,8 @@
 {
   "說明": "tools/layout_audit.js 的設定：哪些平台和寬度、哪些頁、每一頁要對齊的欄位。新增同一種列（清單、設定列、工具…）時把它加進來；改了欄位的 class 要跟著改，不能為了通過刪掉群組或放寬容差。",
   "tolerance_css_px": 1,
+  "tap": {"說明": "手指點的範圍（2026-12-04 使用者同意）：有觸控的寬度，能點的東西至少 min_px × min_px（看不到的擴大範圍也算）。不能關、數字只能變大", "min_px": 44},
+  "iron": {"說明": "對齊鐵律（2026-12-03 使用者要求）：整頁自己找差一點沒對齊的；差超過 1px、不到 near_px 算橫的沒對齊，不到 v_near_px 算直的沒對齊。不能關、數字只能變大", "near_px": 8, "v_near_px": 6},
   "profiles": [
     {"name": "android-wk-320", "engine": "webkit", "width": 320, "height": 640, "touch": true, "prefs": {}},
     {"name": "android-wk-390", "engine": "webkit", "width": 390, "height": 844, "touch": true, "prefs": {}},

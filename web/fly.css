@@ -26,7 +26,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .fap{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;background:var(--card);box-shadow:var(--cs)}
 .fap svg{width:17px;height:17px}
 .fexp{font-size:var(--fs-s);padding-left:4px}
-.sgone{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px}
+.sgone{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px}
 .sgone .ico{width:64px;height:64px}.sgone .ico svg{width:30px;height:30px}
 .sgone b{font-size:var(--fs-xl);font-weight:500}
 /* 一格翻牌：上下兩半分開畫，中間一條縫 */

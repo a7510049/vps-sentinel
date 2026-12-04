@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /* 版面量測（開發用，要 Node＋Playwright；來自 Sentinel Layout Review v1.0 的 layout_audit.py，改成這個專案能直接跑的版本）
-   做什麼：照 tools/layout_audit.json 打開每個平台（Android／電腦）、每一頁，量同一組列裡每個欄位（圖示、名字、狀態、箭頭…）
+   做什麼：照 tools/layout_audit.json 打開每個寬度（手機、平板、電腦）、每一頁，量同一組列裡每個欄位（圖示、名字、狀態、箭頭…）
    相對於那一列的位置，差超過容差（預設 1 px）就列出來；也查整頁有沒有左右多出來、主控台有沒有錯誤，每一頁存一張截圖。
    只量幾何位置：看起來好不好、手指好不好點、真機的表現，還是要人看截圖、跑 ui_e2e.js、拿真的手機試。
    找不到的列、只有一筆的群組不算通過，會寫「沒量到」。
+   另外每一頁都跑「對齊鐵律」（iron，下面有說明）：整頁找差一點沒對齊的地方，不用設定。
 
    用法：node tools/layout_audit.js [設定檔] [輸出資料夾]
         沒給網址（SENTINEL_URL）時自己在暫存資料夾開三台測試主機（跟 ui_e2e.js 同一套），量完關掉
@@ -15,6 +16,8 @@ const cfgPath = process.argv[2] || path.join(__dirname, "layout_audit.json");
 const out = process.argv[3] || fs.mkdtempSync(path.join(os.tmpdir(), "vs-layout-"));
 const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
 const tol = +(cfg.tolerance_css_px ?? 1), TOKEN = process.env.SENTINEL_TOKEN || cfg.token || "e2e-token-123";
+const TAP = {on: true, min_px: 44, ...(cfg.tap || {})};   // 手指點的範圍：關不掉、只能變大（tests/test_layout_baseline.py 會查）
+const IRON = {on: true, near_px: 8, v_near_px: 6, ...(cfg.iron || {})};   // 對齊鐵律：關不掉、範圍只能變大（tests/test_layout_baseline.py 會查）
 const wait = ms => new Promise(r => setTimeout(r, ms));
 fs.mkdirSync(out, {recursive: true});
 
@@ -75,6 +78,101 @@ function measure({groups, rails, tol}){
   return {issues, ms, viewport: [innerWidth, innerHeight]};
 }
 
+/* 對齊鐵律（2026-12-03 使用者要求：橫的、直的都不能看起來突出或差一點沒對齊）：不用另外設定，整頁自己找，每一欄（手機整個畫面；電腦側欄、左欄、右欄各自）分開量。
+   ① 行首：卡片的左邊、每一行最左邊的字或圖示，起點要嘛一樣、要嘛差很多；差超過容差（1px）又不到 near（8px）就是「差一點沒對齊」；
+   ② 右邊：卡片的右邊、每一行最右邊的東西（時間、數字、箭頭）同理；
+   ③ 直的：同一行的圖示和旁邊的字垂直中線要對齊；並排的卡片、格子上緣和下緣要齊（一高一低就是突出）；
+   ④ 卡片外面的段落標題，字要跟下面那張卡片裡的東西同一條線。
+   置中的東西、圖表裡一根一根的柱子、左右捲出畫面的不算行首。 */
+function iron({tol, near, vnear, dump}){
+  const R = e => e.getBoundingClientRect();
+  const vis = e => e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden" && R(e).width > 0 && +getComputedStyle(e).opacity > 0 && !e.closest(".gone,.under,.sr,[hidden]");
+  const bgOf = e => { const c = getComputedStyle(e); return c.backgroundColor !== "rgba(0, 0, 0, 0)" && c.backgroundColor !== "transparent" || c.backgroundImage !== "none" || parseFloat(c.borderTopWidth) > 0 && c.borderTopStyle !== "none" && parseFloat(c.borderLeftWidth) > 0 || c.boxShadow !== "none"; };
+  const name = e => (e.className && typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : e.tagName.toLowerCase()) + (e.textContent.trim() ? "「" + e.textContent.trim().slice(0, 6) + "」" : "");
+  const issues = [], seen = new Set(), say = t => { if (!seen.has(t)) { seen.add(t); issues.push(t); } };
+  const inX = r => r.right > 0 && r.left < innerWidth;   // 上下捲出畫面的也量（整頁都要齊），左右捲出去的不算
+  const col = e => e.closest(".dcol,.pcol,.sbar") || document.body;
+  const isIcon = e => e.tagName === "svg" || e.tagName === "IMG" || e.matches(".ico,.svi,.cav,.flag") || !e.children.length && !e.textContent.trim() && R(e).width <= 24 && R(e).height <= 24 && bgOf(e);
+  const series = e => e.parentElement && e.parentElement.children.length >= 8 && [...e.parentElement.children].every(x => x.tagName === e.tagName);   // 圖表的柱子、刻度
+  const centered = e => { for (let x = e; x && x !== document.body; x = x.parentElement) { const c = getComputedStyle(x), p = x.parentElement && getComputedStyle(x.parentElement);
+      if (/center|right|end/.test(c.textAlign) && !x.children.length) return true;
+      if (p && /flex|grid/.test(p.display) && (p.justifyContent === "center" || p.justifyItems === "center" || p.placeItems === "center") && p.flexDirection !== "column") return true;
+      if (p && /flex/.test(p.display) && p.flexDirection === "column" && p.alignItems === "center") return true;
+      if (bgOf(x) && x !== e) return false; }
+    return false; };
+  /* 靠右放的：自己靠右對齊、或被前面撐開的東西擠到最右邊（左邊排過來剛好停在那裡的不算） */
+  const trailing = (g, h) => { for (let x = g; x && x !== h; x = x.parentElement) { const p = x.parentElement; if (!p) return false; const pc = getComputedStyle(p), xc = getComputedStyle(x);
+      if (/auto|scroll/.test(pc.overflowX) && p.scrollWidth > p.clientWidth + 1) return false;   // 左右捲的一排（篩選膠囊）
+      if (!x.children.length && /right|end/.test(xc.textAlign)) return true;
+      if (/grid/.test(pc.display) && /end|right/.test(xc.justifySelf)) return true;
+      if (/flex/.test(pc.display) && pc.flexDirection.startsWith("row")) { const kids = [...p.children].filter(k => vis(k) && getComputedStyle(k).position !== "absolute"); if (kids[kids.length - 1] !== x) return false;
+        if (/space-between|flex-end|end|right/.test(pc.justifyContent) || kids.slice(0, -1).some(k => +getComputedStyle(k).flexGrow > 0) || parseFloat(xc.marginLeft) > 16) return true; }
+      if (/grid/.test(pc.display) && x === p.lastElementChild && /right|end/.test(xc.textAlign)) return true; }
+    return false; };
+  const app = document.querySelector("#app") || document.body;
+  const all = [...app.querySelectorAll("*")].filter(e => (!e.closest("svg") || e.tagName === "svg") && vis(e) && inX(R(e)) && !e.closest(".tabbar,.toast,.ovl,.menu,.lmenu,.modal"));
+  /* 卡片：有底色或框、佔那一欄寬度六成以上（但不是整欄的底） */
+  const cards = all.filter(e => { if (!bgOf(e)) return false; const r = R(e), cr = R(col(e)); return r.height >= 24 && r.width >= cr.width * 0.6 && r.width < cr.width - 2 && !e.matches(".tbar,.tbar *,.sbar *,.ebb"); });   // 紀錄的聊天泡泡寬度跟著字走，不算卡片
+  const top = cards.filter(c => !cards.some(o => o !== c && o.contains(c)));
+  const near1 = (vals, what) => { const xs = [...new Set(vals.map(v => Math.round(v.x * 2) / 2))].sort((a, b) => a - b); for (let i = 1; i < xs.length; i++) { const d = xs[i] - xs[i - 1]; if (d > tol && d < near) { const a = vals.find(v => Math.abs(v.x - xs[i - 1]) < .5), b = vals.find(v => Math.abs(v.x - xs[i]) < .5); say(`對齊鐵律：${what}差 ${d.toFixed(1)}px（${a.n} 在 ${xs[i - 1]}、${b.n} 在 ${xs[i]}）`); } } };
+  const per = new Map(), put = (e, k, v) => { const c = col(e); const m = per.get(c) || per.set(c, {L: [], Rt: []}).get(c); m[k].push(v); };
+  for (const c of top) { put(c, "L", {x: R(c).left, n: "卡片" + name(c)}); put(c, "Rt", {x: R(c).right, n: "卡片" + name(c)}); }
+  /* 每一行最左邊的東西：字、圖示、有底色的小方塊（按鈕、膠囊、格子） */
+  const items = all.filter(e => { const r = R(e); if (r.width < 2 || r.height < 2 || series(e) || top.includes(e)) return false;
+    if (isIcon(e)) return !e.parentElement.closest(".ico,.svi,.cav");
+    if (e.closest(".ico,.svi,.cav,svg")) return false;
+    return bgOf(e) && r.height >= 16 || [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()); });
+  const boxOf = e => { for (let x = e.parentElement; x && x !== document.body; x = x.parentElement) if (bgOf(x) && R(x).height >= 24 || top.includes(x)) return x; return col(e); };
+  const lines = new Map();
+  for (const e of items) { const h = boxOf(e), r = R(e);
+    const L = lines.get(h) || lines.set(h, []).get(h); let ln = L.find(l => r.top < l.b - 2 && r.bottom > l.t + 2); if (!ln) L.push(ln = {t: r.top, b: r.bottom, its: []}); ln.its.push(e); ln.t = Math.min(ln.t, r.top); ln.b = Math.max(ln.b, r.bottom); }
+  for (const [h, L] of lines) for (const ln of L) {
+    const f = ln.its.reduce((a, b) => R(a).left <= R(b).left ? a : b);
+    const wideBox = h === col(h) || top.includes(h) || R(h).width >= R(col(h)).width * 0.5;   // 小按鈕、膠囊裡面的字不算（它們自己的左右邊算在外面那一行）
+    if (!centered(f) && wideBox) put(h, "L", {x: R(f).left, n: name(f)});
+    const g = ln.its.reduce((a, b) => R(a).right >= R(b).right ? a : b);
+    if (wideBox && g !== f && !centered(g) && trailing(g, h)) put(h, "Rt", {x: R(g).right, n: name(g)});   // 每一行靠右放的東西（時間、數字、箭頭）右邊也要齊
+    /* 同一行：圖示和緊接在右邊的字，垂直中線要一樣 */
+    for (const i of ln.its.filter(isIcon)) { const ir = R(i), m = (ir.top + ir.bottom) / 2;
+      const t = ln.its.filter(x => !isIcon(x) && !x.contains(i) && R(x).left >= ir.right - 1 && R(x).left - ir.right < 24 && R(x).height < ir.height * 1.6).sort((a, b) => R(a).left - R(b).left)[0];
+      if (t) { const tr = R(t), d = Math.abs((tr.top + tr.bottom) / 2 - m); if (d > tol + 1 && d < vnear) say(`對齊鐵律：圖示和字沒有置中對齊，差 ${d.toFixed(1)}px（${name(i)} 和 ${name(t)}）`); } } }
+  for (const [c, m] of per) { near1(m.L, "行首"); near1(m.Rt, "右邊"); }
+  /* 段落標題（卡片外面的小標題）：字要跟緊接在下面那張卡片裡的東西同一條線 */
+  for (const h of all.filter(e => e.matches(".hsec>h2,.lbl") && !e.closest(".form,.modal,.ovl"))) { const hr = R(h);
+    const tx = [...h.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()); if (!tx) continue; const rg = document.createRange(); rg.selectNodeContents(tx); const x = rg.getBoundingClientRect().left;
+    const c = top.filter(c => col(c) === col(h) && R(c).top >= hr.bottom - 1 && R(c).top - hr.bottom < 40).sort((a, b) => R(a).top - R(b).top)[0]; if (!c) continue;
+    const inn = items.filter(e => c.contains(e) && e !== c && !centered(e) && R(e).width < R(c).width * 0.9).map(e => R(e).left); if (!inn.length) continue; const x0 = Math.min(...inn);
+    if (Math.abs(x - x0) > tol) say(`對齊鐵律：段落標題「${h.textContent.trim().slice(0, 8)}」在 ${x.toFixed(1)}，下面卡片裡的東西從 ${x0.toFixed(1)} 開始`); }
+  /* 並排的卡片、格子（同一個上層、左右排在一起）：上緣、下緣都要齊 */
+  const tiles = all.filter(e => bgOf(e) && R(e).height >= 32 && R(e).width >= 48 && !isIcon(e));
+  const sib = new Map(); for (const t of tiles) { const p = t.parentElement; (sib.get(p) || sib.set(p, []).get(p)).push(t); }
+  for (const [p, ts] of sib) { if (ts.length < 2) continue; const used = new Set();
+    for (const a of ts) { if (used.has(a)) continue; const ra = R(a), row = ts.filter(b => b !== a && Math.abs(R(b).top - ra.top) < near && (R(b).left >= ra.right - 1 || R(b).right <= ra.left + 1)); if (!row.length) continue; row.push(a); row.forEach(x => used.add(x));
+      const tp = row.map(x => R(x).top), bt = row.map(x => R(x).bottom), dt = Math.max(...tp) - Math.min(...tp), db = Math.max(...bt) - Math.min(...bt);
+      if (dt > tol) say(`對齊鐵律：並排的 ${name(a)} 上緣差 ${dt.toFixed(1)}px`);
+      if (db > tol) say(`對齊鐵律：並排的 ${name(a)} 下緣差 ${db.toFixed(1)}px（一高一低）`); } }
+  if (dump) return {issues, starts: [...per.entries()].map(([c, m]) => [name(c).slice(0, 24), [...new Set(m.L.map(x => x.x + " " + x.n))].sort((a, b) => parseFloat(a) - parseFloat(b))])};
+  return issues;
+}
+
+/* 手指點的範圍（2026-12-04 使用者同意：手機上能點的東西至少 44×44）：只在有觸控的寬度量。
+   看得到、點得到的按鈕、連結、開關、有 data-go 的列；外框不夠大但用 ::before／::after 往外擴的也算數（量擴出去的範圍）。 */
+function taps({min}){
+  const R = e => e.getBoundingClientRect();
+  const vis = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden" && R(e).width > 0 && +getComputedStyle(e).opacity > 0 && getComputedStyle(e).pointerEvents !== "none" && !e.closest(".gone,.under,[hidden],[inert]");
+  const ext = e => { const r = R(e); let w = r.width, h = r.height;
+    for (const ps of ["::before", "::after"]) { const c = getComputedStyle(e, ps); if (c.content === "none" || c.position !== "absolute") continue;
+      const t = parseFloat(c.top), b = parseFloat(c.bottom), l = parseFloat(c.left), rr = parseFloat(c.right);
+      if ([t, b, l, rr].every(Number.isFinite)) { w = Math.max(w, r.width - l - rr); h = Math.max(h, r.height - t - b); } }
+    return {w, h}; };
+  const name = e => (e.className && typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : e.tagName.toLowerCase()) + (e.textContent.trim() ? "「" + e.textContent.trim().slice(0, 6) + "」" : e.getAttribute("aria-label") ? "「" + e.getAttribute("aria-label").slice(0, 6) + "」" : "");
+  const els = [...document.querySelectorAll("#app :is(button,a[href],[data-go],input:not([type=hidden]),select,label:has(input),[role=button],[role=tab])")]
+    .filter(e => vis(e) && !e.disabled && !e.parentElement.closest("button,a[href],[data-go],label,[role=button]") && R(e).right > 0 && R(e).left < innerWidth);
+  const bad = new Map();
+  for (const e of els) { if (e.matches("input") && e.closest("label")) continue; const {w, h} = ext(e); if (w < min - .5 || h < min - .5) { const k = name(e); if (!bad.has(k)) bad.set(k, `${k} ${Math.round(w)}×${Math.round(h)}`); } }
+  return [...bad.values()].map(x => `手指點的範圍不到 ${min}：${x}`);
+}
+
 (async () => {
   const fx = await fixture(), res = [];
   const onlyP = process.env.PROFILES ? process.env.PROFILES.split(",") : null, onlyR = process.env.ONLY ? process.env.ONLY.split(",") : null;
@@ -107,6 +205,8 @@ function measure({groups, rails, tol}){
           const shot = `${prof.name}-${route.name}.png`.replace(/[^\w.-]/g, "_");
           await p.screenshot({path: path.join(out, shot)});
           Object.assign(rec, await p.evaluate(measure, {groups: route.groups || [], rails: route.rails || [], tol}), {shot});
+          if (prof.touch && TAP.on) rec.issues.push(...await p.evaluate(taps, {min: TAP.min_px}));
+          if (IRON.on) { const r = await p.evaluate(iron, {tol, near: IRON.near_px, vnear: IRON.v_near_px, dump: !!process.env.IRON_DUMP}); if (Array.isArray(r)) rec.issues.push(...r); else { rec.issues.push(...r.issues); rec.starts = r.starts; } }
           rec.issues.push(...errs.map(e => "主控台：" + e));
           rec.status = rec.issues.length ? "要看" : "對齊";
         } catch(e) { rec.issues.push(e.message.split("\n")[0]); }
