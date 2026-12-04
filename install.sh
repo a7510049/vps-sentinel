@@ -111,6 +111,7 @@ install_dl_tools() {
     esac
     if [ -n "$dzip" ] && command -v unzip >/dev/null; then
       tmpd="$(mktemp -d)"
+      # shellcheck disable=SC2016  # 單引號是故意的：$1、$2 要留給 bash -c 自己展開（網址、暫存資料夾）
       if spin "安裝 deno（YouTube 解碼用）" bash -c 'curl -fsSL "$1" -o "$2/d.zip" && unzip -qo "$2/d.zip" deno -d /usr/local/bin && chmod 755 /usr/local/bin/deno' _ \
         "https://github.com/denoland/deno/releases/latest/download/$dzip" "$tmpd"; then
         :
