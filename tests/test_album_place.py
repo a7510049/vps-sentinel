@@ -186,9 +186,31 @@ class Pick(unittest.TestCase):
         finally:
             S.alb_wikidata_zh = keep
 
+    def test_tw_name(self):
+        """台灣叫法表（data/poi_tw.tsv）：照維基數據編號換（金邊的「皇宮」→「金邊王宮」），同名的別的地方不換（2026-12-04 使用者選的叫法）"""
+        keep = S.ALB.get("poi_tw")
+        try:
+            S.ALB["poi_tw"] = {"Q420618": "金邊王宮"}
+            palace = way({"historic": "palace", "tourism": "attraction", "wikidata": "Q420618", "name": "皇宫"}, self.LA, self.LO, 0.001)
+            self.assertEqual(self.pick([palace, SEP], "KH"), "金邊王宮")
+            other = way({"historic": "palace", "tourism": "attraction", "wikidata": "Q1", "name": "皇宫"}, self.LA, self.LO, 0.001)
+            self.assertEqual(self.pick([other, SEP], "KH"), "皇宮")
+        finally:
+            S.ALB["poi_tw"] = keep
+
+    def test_mall_en(self):
+        """站在沒中文名的商場裡：寫英文名，越南文那段拿掉；附近的商場不算（2026-12-04 胡志明 Vincom Megamall 裡的照片寫成 150 公尺外的安富站，使用者同意用英文）"""
+        mall = way({"shop": "mall", "name": "Vincom Megamall Thảo Điền"}, self.LA, self.LO, 0.001)
+        station = node({"railway": "station", "wikidata": "Q60314166", "name": "An Phú", "name:zh": "安富站"}, self.LA, self.LO + 0.0014)
+        self.assertEqual(self.pick([mall, SEP, station], "VN"), "Vincom Megamall")
+        self.assertEqual(self.pick([SEP, station, way({"shop": "mall", "name": "Vincom Megamall Thảo Điền"}, self.LA, self.LO + 0.004, 0.0005)], "VN"), "安富站")
+        self.assertEqual(self.pick([way({"shop": "mall", "name": "เซ็นทรัล"}, self.LA, self.LO, 0.001), SEP, station], "TH"), "安富站")   # 只有泰文：不用
+        self.assertEqual(self.pick([way({"shop": "mall", "name": "暹羅百麗宮", "name:en": "Siam Paragon"}, self.LA, self.LO, 0.001), SEP], "TH"), "暹羅百麗宮")   # 有中文名照舊用中文
+
     def test_wikidata_down(self):
         """維基數據沒回應（太頻繁被擋）：不能跳過博物館挑旁邊的公園，要當作伺服器沒回應、一小時後再問（2026-12-04 胡志明戰爭遺跡博物館）"""
-        keep = S.alb_wikidata_zh
+        keep, tw = S.alb_wikidata_zh, S.ALB.get("poi_tw")
+        S.ALB["poi_tw"] = {}                                                     # 不靠台灣叫法表（博物館已經在表裡）
         try:
             museum = way({"tourism": "museum", "wikidata": "Q703871", "name": "Bảo tàng Chứng tích Chiến tranh"}, self.LA, self.LO, 0.0004)
             park = way({"leisure": "park", "name": "Công viên 30 Tháng 4", "name:zh": "4月30日公园"}, self.LA, self.LO + 0.002, 0.0004)
@@ -197,7 +219,7 @@ class Pick(unittest.TestCase):
             S.alb_wikidata_zh = lambda q, cc="": "戰爭遺跡博物館"
             self.assertEqual(self.pick([museum, park, SEP], "VN"), "戰爭遺跡博物館")
         finally:
-            S.alb_wikidata_zh = keep
+            S.alb_wikidata_zh, S.ALB["poi_tw"] = keep, tw
 
     def test_wikidata_cache(self):
         """問到的維基數據中文名記在地名檔，同一個景點不重問；被擋過一分鐘內不再問"""

@@ -3382,6 +3382,23 @@ def alb_aerodromes():
     return rows
 
 
+def alb_poi_tw():
+    """亞洲景點的台灣叫法（data/poi_tw.tsv，tools/poi_tw.py 產生）：{維基數據編號: 台灣叫法}；只照編號換，同名的別的地方不會被換錯"""
+    m = ALB.get("poi_tw")
+    if m is None:
+        m = {}
+        try:
+            with open(os.path.join(HERE, "data", "poi_tw.tsv"), encoding="utf-8") as f:
+                for line in f:
+                    x = line.rstrip("\n").split("\t")
+                    if not line.startswith("#") and len(x) >= 3 and re.fullmatch(r"Q\d+", x[0]) and x[2]:
+                        m[x[0]] = x[2]
+        except OSError:
+            pass
+        ALB["poi_tw"] = m
+    return m
+
+
 def alb_airport_row(lat, lon):
     """照片在哪個機場範圍裡：回傳 alb_aerodromes() 的那一列，不在機場裡回 None"""
     for row in alb_aerodromes():
@@ -3497,7 +3514,7 @@ def alb_city_rank():
     return rank
 
 
-ALB_PLV = 11                                  # 地名格式版本：8 起每個點都查站在哪個景點裡、300 公尺內的景點，亞洲地址由大到小；9 機場寫整個機場、越南不用喃字的坊社、台灣不用里村當標題；10 內建機場範圍（data/aerodromes.tsv）；11 維基數據沒回應時一小時後再問（舊的被擋過的景點重查）
+ALB_PLV = 12                                  # 地名格式版本：8 起每個點都查站在哪個景點裡、300 公尺內的景點，亞洲地址由大到小；9 機場寫整個機場、越南不用喃字的坊社、台灣不用里村當標題；10 內建機場範圍（data/aerodromes.tsv）；11 維基數據沒回應時一小時後再問（舊的被擋過的景點重查）；12 台灣叫法表（data/poi_tw.tsv）
 _ALB_S2T_PAIRS = (
     '区區县縣广廣东東门門龙龍汉漢湾灣庆慶阳陽宁寧苏蘇无無锡錫连連乌烏鲁魯齐齊尔爾滨濱长長兰蘭银銀贵貴厦廈闽閩头頭余餘鸡雞济濟郑鄭开開岛島烟煙潍濰临臨扬揚镇鎮绍紹兴興温溫华華义義丽麗黄黃冈岡荆荊张張凤鳳贺賀钦欽琼瓊亚亞萨薩内內辽遼绥綏郸鄲庄莊沧滄云雲丰豐历歷乡鄉号號园園场場馆館楼樓桥橋庙廟宫宮观觀车車机機厅廳厂廠铺鋪业業体體学學医醫处處关關际際国國环環贸貿万萬达達荟薈汇匯滩灘闸閘宝寶静靜闵閔杨楊贤賢浔潯吴吳盘盤栖棲邺鄴罗羅岗崗盐鹽坝壩从從萝蘿顺順禅禪鹤鶴庐廬岭嶺坛壇纪紀层層阁閣湿濕风風点點级級线線铁鐵轨軌运運动動栋棟单單邮郵电電视視农農渔漁码碼仓倉储儲疗療养養卫衛艺藝术術剧劇戏戲书書图圖档檔饭飯宾賓证證险險网網络絡讯訊软軟产產经經试試验驗们們个個这這进進过過还還时時间間乐樂浑渾邓鄧谭譚陆陸陈陳刘劉孙孫赵趙许許韩韓冯馮郓鄆枣棗滦灤岚嵐兖兗泸瀘绵綿凉涼毕畢铜銅钟鐘随隨荡蕩娄婁怀懷浏瀏帅帥钢鋼铝鋁'
     '旧舊圣聖奥奧莱萊麦麥卢盧库庫顿頓爱愛飞飛马馬维維诺諾伦倫矶磯约約峡峽泽澤纽紐'
@@ -3870,17 +3887,35 @@ def alb_line_dist(geom, lat, lon):
     return best
 
 
+def alb_mall_en(tg):
+    """亞洲沒有中文名的商場：英文名（國際上查得到，2026-12-04 使用者同意）。只留英文字母那幾個字，越南文、泰文的地名拿掉
+    （「Vincom Megamall Thảo Điền」→「Vincom Megamall」）；剩不到 3 個字母不用"""
+    if str(tg.get("shop") or "") not in ("mall", "department_store"):
+        return ""
+    for k in ("name:en", "name"):
+        ws = [w for w in str(tg.get(k) or "").split() if re.fullmatch(r"[A-Za-z0-9&'.+\-]+", w)]
+        while ws and not re.search(r"[A-Za-z0-9]", ws[-1]):
+            ws.pop()
+        nm = " ".join(ws)
+        if len(re.findall(r"[A-Za-z]", nm)) >= 3:
+            return nm[:40]
+    return ""
+
+
 def alb_poi_pick(els, lat, lon, cc=""):
     """從 Overpass 的結果挑地點。els 用 {"type": "sep"} 分成兩段：前段是站在它範圍裡面的、後段是 300 公尺內的。
     站在機場裡最優先；再來是站在地標裡面（同時在「清水寺」和寺裡的「本堂」裡面時挑大的）；再來是附近的景點（車站、公園要更近才贏過景點）；最後才是國家公園這種大範圍"""
     c = math.cos(math.radians(lat))
     cut = next((i for i, el in enumerate(els or ()) if el.get("type") == "sep"), -1)
-    inside, near, dense = [], [], 0
+    inside, near, dense, en_ok = [], [], 0, set()
     for i, el in enumerate(els or ()):
         tg = el.get("tags") or {}
         kd = alb_poi_kind(tg)
         nm = alb_poi_name(tg, cc) if kd else ""
-        if not nm or (cc in ALB_ZH_ONLY and not ALB_CJK.search(nm) and not tg.get("wikidata")):   # 亞洲沒有中文名的小東西（「Koi Fish Pond」、泰文的小廟）不用
+        en = alb_mall_en(tg) if kd and cc in ALB_ZH_ONLY and not ALB_CJK.search(nm) else ""
+        if en:                                      # 沒中文名的商場：站在裡面才寫英文名（胡志明 Vincom Megamall 裡的照片以前寫成 150 公尺外的「安富站」）
+            nm = en
+        elif not nm or (cc in ALB_ZH_ONLY and not ALB_CJK.search(nm) and not tg.get("wikidata")):   # 亞洲沒有中文名的小東西（「Koi Fish Pond」、泰文的小廟）不用
             continue
         rank, w = kd
         b = el.get("bounds") or {}
@@ -3896,8 +3931,10 @@ def alb_poi_pick(els, lat, lon, cc=""):
             if tg.get("aeroway") == "aerodrome":        # 在機場裡：整個機場的名字，不寫航廈、登機廊廳（機場範圍好幾公里也一樣）
                 rank, size = 0, 1e9
             inside.append((rank if rank == 0 or size <= 3000 else 3, size, nm, tg.get("wikidata")))
+            if en:
+                en_ok.add(nm)
             continue
-        if not w:
+        if not w or en:                             # 英文名的商場只在站在裡面時用，附近的不算
             continue
         if el.get("geometry"):                      # 步道、沒站在裡面的景點範圍：量到線（範圍的邊）上最近的點
             d = alb_line_dist(el["geometry"], lat, lon)
@@ -3927,8 +3964,10 @@ def alb_poi_pick(els, lat, lon, cc=""):
         return [x[2:] for x in sorted((x for x in inside if x[0] == rank), key=lambda x: -x[1] if big else x[1])]
     close = [x for x in near if x[3] < 50 and x[0] < 100]   # 站在商圈、公園裡面：旁邊的景點要 50 公尺內才蓋過它（西門町裡 61 公尺外的天后宮不算）
     seq = rk(0, True) + rk(1, True) + [x[1:3] for x in close] + rk(2, False) + [x[1:3] for x in near if x not in close] + rk(3, False)
-    asked, kana = 0, ""
+    asked, kana, tw = 0, "", alb_poi_tw()
     for nm, qid in seq:                             # 照順序挑第一個有中文名的；沒中文的問維基數據（最多三次），亞洲問不到就換下一個
+        if qid in tw:                               # 台灣叫法表裡有（照維基數據編號）：直接用（「皇宮」→「金邊王宮」）
+            return tw[qid]
         if ALB_CJK.search(nm) and not ALB_KANA.search(nm):
             return ALB_POI_ALIAS.get(nm, nm)
         if qid and asked < 3:
@@ -3941,7 +3980,7 @@ def alb_poi_pick(els, lat, lon, cc=""):
         if ALB_KANA.search(nm):                     # 日文假名（「東京タワー」）：中文名問不到才用，先看下一個
             kana = kana or nm
             continue
-        if cc not in ALB_ZH_ONLY:
+        if cc not in ALB_ZH_ONLY or nm in en_ok:   # 沒中文名的商場：維基數據也沒中文才用英文名
             return nm
     return kana
 
@@ -4039,6 +4078,9 @@ def alb_place(lat, lon, wait=False):
             pn = ap[0] if ap else alb_poi_near(lat, lon, res["cc"])        # 每個點都問：站在哪個景點裡面、300 公尺內有什麼景點（Nominatim 只給最近的一個小東西）
             poi_fail = pn is None
             res = {**alb_place_fmt(j, pn or "", cn or ""), "c": res["c"], **({"ap": 1} if ap else {})}   # 地址補上查到的城市；ap：在機場裡（網頁寫「飛到」）
+            tq = (j.get("extratags") or {}).get("wikidata")
+            if not pn and tq in alb_poi_tw():            # 景點伺服器沒回應（或附近沒景點）、地址伺服器找到的就是台灣叫法表裡的景點
+                res["n"] = alb_poi_tw()[tq]
             if not pn and res["n"] and not ALB_HAS_ZH.search(res["n"]):   # 地點名稱本身沒中文：補查 Wikidata 景點／城鎮繁中名
                 wn = alb_wikidata_zh((j.get("extratags") or {}).get("wikidata"), res["cc"])
                 if not wn:
