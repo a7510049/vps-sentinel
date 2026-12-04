@@ -1,0 +1,234 @@
+# 維基數據編號	國家	台灣叫法	英文名（亞洲景點的台灣叫法；tools/poi_tw.py 從 tools/poi_tw_src.txt 查維基數據產生，CC0；相簿照維基數據編號換景點名稱）
+Q865312	CN	上海迪士尼樂園	Shanghai Disneyland
+Q244877	CN	北京水立方	Beijing National Aquatics Center
+Q18233530	CN	北京環球影城	Universal Studios Beijing
+Q133525	CN	北京鳥巢	Beijing National Stadium
+Q1632027	CN	哈爾濱聖索菲亞教堂	Saint Sophia Cathedral, Harbin
+Q1723644	CN	喀納斯湖	Kanas Lake
+Q168400	CN	廣州塔	Canton Tower
+Q1067861	CN	成都大熊貓基地	Chengdu Research Base of Giant Panda Breeding
+Q80290	CN	故宮	Forbidden City
+Q223207	CN	東方明珠塔	Oriental Pearl Tower
+Q205131	CN	樂山大佛	Leshan Giant Buddha
+Q47672	CN	西安兵馬俑	Terracotta Army
+Q1334336	CN	西安城牆	Fortifications of Xi'an
+Q11095941	CN	重慶李子壩站	Liziba Station
+Q32171478	CN	重慶洪崖洞	Hongyadong
+Q5090739	CN	陳家祠	Chen Clan Ancestral Hall
+Q10851500	HK	M+博物館	M+
+Q859404	HK	中環半山手扶梯	Central–Mid-Levels Escalator
+Q842535	HK	凌霄閣	The Peak Tower
+Q10871919	HK	大館	Tai Kwun
+Q528079	HK	天壇大佛	Tian Tan Buddha
+Q17541	HK	太平山	Victoria Peak
+Q10942710	HK	女人街	Ladies' Market
+Q1652985	HK	山頂纜車	Peak Tram
+Q155643	HK	維多利亞港	Victoria Harbour
+Q7599773	HK	赤柱市集	Stanley Market
+Q28121712	HK	香港故宮	Hong Kong Palace Museum
+Q597725	HK	香港會展中心	Hong Kong Convention and Exhibition Centre
+Q605959	HK	香港迪士尼樂園	Hong Kong Disneyland
+Q1116359	HK	黃大仙廟	Wong Tai Sin Temple
+Q548489	ID	伊真火山	Ijen
+Q685790	ID	印尼縮影公園	Taman Mini Indonesia Indah
+Q679590	ID	婆羅摩火山	Mount Bromo
+Q42798	ID	婆羅浮屠	Borobudur
+Q136101419	ID	德哥拉朗梯田	Tegallalang Rice Terrace
+Q47721	ID	普蘭巴南神廟	Prambanan
+Q515253	ID	海神廟	Tanah Lot
+Q136101591	ID	烏布傳統市場	Ubud Art Market
+Q19646466	ID	烏布皇宮	Ubud Palace
+Q1381933	ID	烏魯瓦圖神廟	Uluwatu Temple
+Q123511515	ID	破碎海灘	Broken Beach
+Q4520	ID	科莫多國家公園	Komodo National Park
+Q116688420	ID	精靈沙灘	Kelingking Beach
+Q7809287	ID	聖泉寺	Tirta Empul
+Q26239085	ID	莫納斯國家紀念塔	Monas
+Q7809285	ID	蒂爾塔岡加水宮	Tirta Gangga
+Q116266189	ID	賈蒂盧維梯田	Jatiluwih Rice Terraces
+Q51910893	ID	雅加達老城區	Kota Tua Jakarta
+Q746216	JP	上野公園	Ueno Park
+Q714828	JP	伏見稻荷大社	Fushimi Inari Taisha
+Q1050353	JP	博多運河城	Canal City Hakata
+Q947907	JP	吉卜力美術館	Ghibli Museum
+Q29168099	JP	名古屋樂高樂園	LEGOLAND Japan
+Q321242	JP	大阪城	Osaka Castle
+Q48765500	JP	小樽音樂盒堂	Otaru Music Box Museum
+Q1375103	JP	日本環球影城	Universal Studios Japan
+Q1140619	JP	札幌時計台	Sapporo Clock Tower
+Q57965	JP	東京晴空塔	Tokyo Skytree
+Q843997	JP	東京迪士尼樂園	Tokyo Disneyland
+Q1202341	JP	東京迪士尼海洋	Tokyo DisneySea
+Q183536	JP	東京鐵塔	Tokyo Tower
+Q1151808	JP	梅田藍天大廈	Umeda Sky Building
+Q21083961	JP	澀谷十字路口	Shibuya Scramble Crossing
+Q11648024	JP	由布院金鱗湖	Lake Kinrin
+Q1445750	JP	美麗海水族館	Okinawa Churaumi Aquarium
+Q270983	JP	金閣寺	Kinkaku-ji
+Q257473	JP	銀閣寺	Ginkaku-ji
+Q16318627	JP	阿倍野HARUKAS	Abeno Harukas
+Q1208749	JP	黑部水壩	Kurobe Dam
+Q850268	KH	吐斯廉屠殺博物館	Tuol Sleng Genocide Museum
+Q43473	KH	吳哥窟	Angkor Wat
+Q1818101	KH	塔山寺	Wat Phnom
+Q592846	KH	塔普倫寺	Ta Prohm
+Q223665	KH	大吳哥城	Angkor Thom
+Q790099	KH	女皇宮	Banteay Srei
+Q944217	KH	寶劍寺	Preah Khan
+Q817162	KH	崩密列	Beng Mealea
+Q790118	KH	巴本宮	Baphuon
+Q307181	KH	東美蓬寺	East Mebon
+Q1066013	KH	涅槃宮	Neak Pean
+Q616520	KH	癲王台	Terrace of the Leper King
+Q1075826	KH	變身塔	Pre Rup
+Q420618	KH	金邊王宮	Royal Palace, Phnom Penh
+Q767080	KH	鬥象台	Terrace of the Elephants
+Q490981	KR	北村韓屋村	Bukchon Hanok Village
+Q69134	KR	南山首爾塔	N Seoul Tower
+Q487536	KR	南怡島	Nami Island
+Q490572	KR	太宗台	Taejongdae
+Q495370	KR	廣安里海水浴場	Gwangalli Beach
+Q494673	KR	愛寶樂園	Everland
+Q71829204	KR	星空圖書館	Starfield Library, COEX
+Q490809	KR	札嘎其市場	Jagalchi Market
+Q5295847	KR	東大門設計廣場	Dongdaemun Design Plaza
+Q496454	KR	東宮與月池	Donggung Palace and Wolji Pond
+Q494895	KR	樂天世界塔	Lotte World Tower
+Q491203	KR	海雲台海水浴場	Haeundae Beach
+Q18641306	KR	甘川文化村	Gamcheon Culture Village
+Q55643086	KR	白淺灘文化村	Huinnyeoul Culture Village
+Q655853	LA	佛像公園	Buddha Park
+Q2671098	LA	坦丁洞	Pak Ou Caves
+Q15040939	LA	坦普坎洞	Tham Phu Kham
+Q1059720	LA	塔鑾寺	Pha That Luang
+Q38161	LA	孔恩瀑布	Khone Phapheng Falls
+Q1442518	LA	永珍凱旋門	Patuxai
+Q1442509	LA	永珍玉佛寺	Haw Phra Kaew
+Q579860	LA	瓦普寺	Vat Phou
+Q870258	LA	石缸平原	Plain of Jars
+Q1442048	LA	西薩格寺	Wat Si Saket
+Q2584261	LA	關西瀑布	Kuang Si Falls
+Q2671118	LA	香通寺	Wat Xieng Thong
+Q2093752	MM	他冰瑜寺	Thatbyinnyu Temple
+Q464535	MM	仰光大金寺	Shwedagon Pagoda
+Q20683398	MM	喬達基臥佛寺	Chaukhtatgyi Buddha Temple
+Q949750	MM	固都陶佛塔	Kuthodaw Pagoda
+Q1192804	MM	大金石	Kyaiktiyo Pagoda
+Q2655670	MM	曼德勒皇宮	Mandalay Palace
+Q1150764	MM	波巴山	Mount Popa
+Q4948533	MM	波特濤佛塔	Botataung Pagoda
+Q2157246	MM	烏本橋	U Bein Bridge
+Q2747222	MM	瑞喜宮佛塔	Shwezigon Pagoda
+Q385991	MM	皇家湖	Kandawgyi Lake
+Q1043461	MM	茵萊湖	Inle Lake
+Q1750928	MM	蘇拉瑪尼寺	Sulamani Temple
+Q1209410	MM	蘇雷佛塔	Sule Pagoda
+Q1207545	MM	達瑪揚基寺	Dhammayangyi Temple
+Q116761438	MM	邦都奧佛塔	Phaung Daw Oo Pagoda
+Q3320246	MM	金色宮殿僧院	Shwenandaw Monastery
+Q485727	MM	阿難陀寺	Ananda Temple
+Q946518	MM	馬哈穆尼佛塔	Mahamuni Buddha Temple
+Q1551411	MO	大三巴	Ruins of St. Paul's
+Q10936658	MO	大砲台	Mount Fortress
+Q2149114	MO	媽閣廟	A-Ma Temple
+Q7375637	MO	官也街	Rua do Cunha
+Q3181816	MO	市政署大樓	Leal Senado Building
+Q3313058	MO	東望洋燈塔	Guia Lighthouse
+Q7416895	MO	澳門倫敦人	The Londoner Macao
+Q1156708	MO	澳門威尼斯人	The Venetian Macao
+Q18207985	MO	澳門巴黎人	The Parisian Macao
+Q1568304	MO	澳門旅遊塔	Macau Tower
+Q4130614	MO	玫瑰堂	St. Dominic's Church
+Q837935	MO	議事亭前地	Senado Square
+Q15216026	MO	龍環葡韻	Taipa Houses
+Q877363	MY	丹絨亞路海灘	Tanjung Aru Beach
+Q745016	MY	吉隆坡塔	Kuala Lumpur Tower
+Q7155871	MY	柏威年廣場	Pavilion Kuala Lumpur
+Q1094967	MY	檳城升旗山	Penang Hill
+Q125397920	MY	檳城姓氏橋	Clan Jetties
+Q3397006	MY	沙巴水上清真寺	Kota Kinabalu City Mosque
+Q834893	MY	神山國家公園	Kinabalu Park
+Q2344561	MY	粉紅清真寺	Putra Mosque
+Q1955098	MY	聖地牙哥古城門	Porta de Santiago
+Q3239125	MY	茨廠街	Petaling Street
+Q1954873	MY	荷蘭紅屋	Stadthuys
+Q308510	MY	藍色清真寺	Sultan Salahuddin Abdul Aziz Mosque
+Q1164611	MY	蘭卡威天空之橋	Langkawi Sky Bridge
+Q83063	MY	雙子星塔	Petronas Twin Towers
+Q3229105	MY	馬來西亞樂高樂園	LEGOLAND Malaysia
+Q687629	MY	黑風洞	Batu Caves
+Q1435577	PH	亞洲購物中心	SM Mall of Asia
+Q125206346	PH	凱央根湖	Kayangan Lake
+Q4830868	PH	宿霧阿亞拉購物中心	Ayala Center Cebu
+Q977422	PH	巧克力山	Chocolate Hills
+Q18216785	PH	巴卡容教堂	Baclayon Church
+Q11983227	PH	拉普拉普紀念碑	Lapu-Lapu Monument
+Q478181	PH	聖地牙哥古堡	Fort Santiago
+Q666552	PH	聖嬰大教堂	Basilica Minore del Santo Niño
+Q1472845	PH	聖彼得古堡	Fort San Pedro
+Q141580856	PH	莉亞神殿	Temple of Leah
+Q126278102	PH	長灘島聖母礁岩	Willy's Rock
+Q17485759	PH	阿羅娜海灘	Alona Beach
+Q773443	PH	馬尼拉大教堂	Manila Cathedral
+Q772211	PH	馬尼拉王城	Intramuros
+Q772656	PH	麥哲倫十字架	Magellan's Cross
+Q2306339	PH	黎剎公園	Rizal Park
+Q1095828	SG	克拉碼頭	Clarke Quay
+Q5639900	SG	哈芝巷	Haji Lane
+Q2234723	SG	新加坡夜間動物園	Night Safari
+Q752407	SG	新加坡摩天輪	Singapore Flyer
+Q1186714	SG	新加坡環球影城	Universal Studios Singapore
+Q28419359	SG	星耀樟宜	Jewel Changi Airport
+Q630135	SG	濱海灣花園	Gardens by the Bay
+Q548679	SG	濱海灣金沙	Marina Bay Sands
+Q559113	SG	濱海藝術中心	Esplanade – Theatres on the Bay
+Q1318670	SG	牛車水	Chinatown
+Q7697795	SG	老巴剎	Lau Pa Sat
+Q125792614	SG	花穹	Flower Dome
+Q2681107	SG	螺旋橋	Helix Bridge
+Q49324767	SG	西樂索海灘	Siloso Beach
+Q1072593	SG	讚美廣場	CHIJMES
+Q120450702	SG	超級樹	Supertree Grove
+Q125792587	SG	雲霧林	Cloud Forest
+Q6819812	SG	魚尾獅公園	Merlion Park
+Q13014948	TH	丹嫩莎朵水上市場	Damnoen Saduak Floating Market
+Q1235886	TH	四面佛	Erawan Shrine
+Q13016585	TH	塔佩門	Tha Phae Gate
+Q660585	TH	大城瑪哈泰寺	Wat Mahathat, Ayutthaya
+Q16304613	TH	安帕瓦水上市場	Amphawa Floating Market
+Q1657130	TH	帕邢寺	Wat Phra Singh
+Q1068311	TH	恰圖恰市集	Chatuchak Weekend Market
+Q20585880	TH	暹羅天地	ICONSIAM
+Q972334	TH	暹羅百麗宮	Siam Paragon
+Q873769	TH	曼谷大皇宮	Grand Palace, Bangkok
+Q648038	TH	水門市場	Pratunam Market
+Q13026076	TH	河濱夜市	Asiatique The Riverfront
+Q1454288	TH	清邁大佛塔寺	Wat Chedi Luang
+Q1517698	TH	清邁雙龍寺	Wat Phra That Doi Suthep
+Q1045876	TH	玉佛寺	Wat Phra Kaew
+Q13024284	TH	瑪雅灣	Maya Bay
+Q496543	TH	白廟	Wat Rong Khun
+Q262459	TH	真理寺	Sanctuary of Truth
+Q112117516	TH	美功鐵道市場	Maeklong Railway Market
+Q1203550	TH	考山路	Khao San Road
+Q1059910	TH	臥佛寺	Wat Pho
+Q630024	TH	芭東海灘	Patong Beach
+Q81648240	TH	藍廟	Wat Rong Suea Ten
+Q724970	TH	鄭王廟	Wat Arun
+Q638512	VN	Bitexco金融塔	Bitexco Financial Tower
+Q192721	VN	古芝地道	Cu Chi Tunnels
+Q10800905	VN	峴港粉紅教堂	Da Nang Cathedral
+Q5004763	VN	巴拿山	Ba Na Hills
+Q703871	VN	戰爭遺跡博物館	War Remnants Museum
+Q5965459	VN	會安古鎮	Hoi An Ancient Town
+Q1091054	VN	會安日本橋	Japanese Covered Bridge
+Q85788921	VN	河內火車街	Hanoi Train Street
+Q3232879	VN	濱城市場	Ben Thanh Market
+Q933384	VN	獨立宮	Independence Palace
+Q391406	VN	美山聖地	My Son Sanctuary
+Q10796763	VN	美溪沙灘	My Khe Beach
+Q2227270	VN	胡志明中央郵局	Saigon Central Post Office
+Q1949129	VN	胡志明歌劇院	Saigon Opera House
+Q7682043	VN	胡志明粉紅教堂	Tan Dinh Church
+Q3033670	VN	范五老街	Pham Ngu Lao Street
+Q55954790	VN	黃金佛手橋	Golden Bridge
