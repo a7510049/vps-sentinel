@@ -60,10 +60,13 @@ done
 
 install_dl_tools() {
   export DEBIAN_FRONTEND=noninteractive
-  TOTAL=2
-  printf '\n  %s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$C" "$N"
-  printf '    %s🛡  哨站%s  補齊下載工具與解析服務\n' "$B" "$N"
-  printf '  %s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$C" "$N"
+  local solo="${1:-}"
+  if [ "$solo" = standalone ]; then
+    TOTAL=2
+    printf '\n  %s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$C" "$N"
+    printf '    %s🛡  哨站%s  補齊下載工具與解析服務\n' "$B" "$N"
+    printf '  %s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$C" "$N"
+  fi
 
   step "檢查系統下載工具（缺的才裝）"
   local need_apt=()
@@ -139,12 +142,14 @@ install_dl_tools() {
     start_ctr cobalt -p 127.0.0.1:9000:9000 -e API_URL=http://127.0.0.1:9000 ghcr.io/imputnet/cobalt:latest
   fi
 
-  printf '\n  %s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$G" "$N"
-  printf '  %s✅ 下載工具已補齊，哨站會自動偵測生效（不用改設定檔）%s\n' "$B" "$N"
-  printf '  %s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n\n' "$G" "$N"
-  exit 0
+  if [ "$solo" = standalone ]; then
+    printf '\n  %s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$G" "$N"
+    printf '  %s✅ 下載工具已補齊，哨站會自動偵測生效（不用改設定檔）%s\n' "$B" "$N"
+    printf '  %s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n\n' "$G" "$N"
+    exit 0
+  fi
 }
-[ "$MODE" = dl ] && install_dl_tools
+[ "$MODE" = dl ] && install_dl_tools standalone
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/vps-sentinel-lite
@@ -178,6 +183,7 @@ if [ -n "$DOMAIN" ] && ! [[ "$DOMAIN" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0
   die "網域格式不對：$DOMAIN" "請輸入像 mon.example.com 這樣的網域（不要含 http:// 或路徑）"
 fi
 [ -n "$DOMAIN" ] && TOTAL=$((TOTAL + 1))
+[ ! -f "$CONF" ] && TOTAL=$((TOTAL + 2))
 [ -f /opt/vps-cloud/data/config.yaml ] && [ -f "$HERE/cloud.sh" ] && TOTAL=$((TOTAL + 1))
 
 set_conf() {   # set_conf 名稱 值（原子寫入且維持 0600，避免 sed 特殊字元注入）
@@ -609,6 +615,11 @@ rm -rf /opt/vps-cape-node-24   # 5.59～5.60 另外裝的 Node.js，已經不用
 if [ -f /opt/vps-cloud/data/config.yaml ] && [ -f "$HERE/cloud.sh" ]; then
   step "整理雲端硬碟"
   bash "$HERE/cloud.sh" 整理 || true
+fi
+
+# 第一次全新安裝：順便檢查並補齊下載工具與本機解析服務（平常更新不重跑，避免拖慢網頁一鍵更新）
+if [ -n "$NEWCONF" ]; then
+  install_dl_tools || true
 fi
 
 # 從備份還原：產生一組一次性代碼（只存雜湊），拿著它才能在網頁上傳備份檔還原
