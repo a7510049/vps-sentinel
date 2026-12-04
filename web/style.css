@@ -696,7 +696,7 @@ body:has(.dash.d) .fwrap{max-width:var(--pw)}
 .app2 .dcol{position:relative;flex:1;min-width:0;overflow:hidden}
 .dnone{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--tx3)}
 .dnone svg{width:40px;height:40px}
-/* 側欄：哨站圖示、首頁和設定，最下面是夜間模式、重新整理和版本。 */
+/* 側欄：哨站圖示、首頁和設定，最下面是深色模式、重新整理和版本。 */
 .sbar{position:relative;z-index:2;flex:none;width:var(--sbw);display:flex;flex-direction:column;gap:2px;padding:8px 12px 14px;background:var(--bg);box-shadow:1px 0 0 var(--line);overflow:hidden auto}
 .sbh{display:flex;align-items:center;gap:12px;padding:2px 8px 22px}
 .sbh .cav{width:40px;height:40px}
@@ -935,7 +935,7 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .rscroll>.selfsum{border-radius:0;box-shadow:none;padding:4px 16px 8px}
 .rscroll .li .lab .wv{display:block;margin-top:6px;max-width:220px}
 .rscroll>:last-child{margin-bottom:24px}
-/* 左上角選單：夜間模式那一列右邊一個開關；最下面寫版本 */
+/* 左上角選單：深色模式那一列右邊一個開關；最下面寫版本 */
 .msep{display:block;height:1px;margin:4px 0;background:var(--div)}
 
 /* ═════════ 對話框 ═════════ */

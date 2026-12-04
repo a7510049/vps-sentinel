@@ -712,7 +712,7 @@ def ab_act(d):
             if not ab_conf().get("on"):
                 return True, "", {}
             ab_off()
-            return True, "已關掉", {}
+            return True, "已關閉", {}
     return False, "不認得的動作", {}
 
 

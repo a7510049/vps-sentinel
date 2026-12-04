@@ -827,7 +827,7 @@ def _gcm(dec, key, iv, data, aad, cc=False):
         if dec:
             tb = ct.create_string_buffer(tag, 16)
             if lib.EVP_CIPHER_CTX_ctrl(ctx, 0x11, 16, tb) != 1 or fin(ctx, out, ct.byref(n)) != 1:
-                raise ValueError("鑰匙不對，或資料被改過")
+                raise ValueError("金鑰不對，或資料被改過")
             return got
         if fin(ctx, out, ct.byref(n)) != 1:
             raise ValueError("加密失敗")
@@ -849,7 +849,7 @@ def seal_key(make=False):
         if len(raw) == 32:
             SEAL["key"] = raw
             return raw
-        print("加密鑰匙檔格式不對：", SEAL_KEY_PATH, file=sys.stderr, flush=True)
+        print("加密金鑰檔格式不對：", SEAL_KEY_PATH, file=sys.stderr, flush=True)
         return None
     except FileNotFoundError:
         pass
