@@ -1273,6 +1273,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 /* ═════════ 毛玻璃（兩種，規則在 :root 的 --blur-bar／--blur-pop）═════════ */
 .fmini,.rbox .rfull,.frtop .icbtn,.frzm .icbtn,.frchips{-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}   /* 雷達上的按鈕：列 */
 .frcard,.frlist{-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop)}   /* 雷達上的卡片：浮層 */
+.dialog:focus{outline:none}   /* 視窗外框只是放焦點的地方（讀螢幕軟體從這裡開始唸），不是按鈕，不畫藍框；用 Tab 走到按鈕上照樣有框 */
 .dialog{background:var(--glass-bg);-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop)}   /* 所有對話框（確認、工具、進度視窗）：浮層 */
 /* 系統開了「減少透明度」：全部換實色、不模糊（只改共用設定，用到的地方自動跟著換） */
 @media (prefers-reduced-transparency:reduce){

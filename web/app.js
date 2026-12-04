@@ -2922,6 +2922,11 @@ addEventListener("keydown", e => { if (e.key === "Escape") { const v = [...docum
 const FINEP = matchMedia("(pointer:fine)");
 const FOCUSABLE = "button:not([disabled]),[href],input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex='-1'])";
 let DLGID = 0;
+/* 最後是不是用實體鍵盤在操作（Tab、Esc、方向鍵，或在按鈕上按 Enter／空白鍵）：手機鍵盤打字不算（2026-12-04：打過字再用返回關掉，
+   下一個視窗外框會冒出藍框、後面那一列也會）。手指、滑鼠一按下就不算。只有用鍵盤時才把焦點放進按鈕、關掉後放回原本那顆 */
+let KBD = false;
+addEventListener("keydown", e => { if (/^(Tab|Escape|Arrow)/.test(e.key) || /^(Enter| )$/.test(e.key) && !e.target.closest("input,textarea,select,[contenteditable]")) KBD = true; }, true);
+addEventListener("pointerdown", () => { KBD = false; }, true);
 function dlgIn(v){
   const d = v.querySelector(".dialog"); if (!d) return;
   v._ret = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -2935,14 +2940,14 @@ function dlgIn(v){
   if (!v.classList.contains("stay")) histMark(v);   // 一定要先做完的（例如換掉臨時 PIN 碼）不記，返回也關不掉
   requestAnimationFrame(() => {                   // 自己會把焦點放到輸入框的（例如改名字）不搶
     if (!v.isConnected || d.contains(document.activeElement)) return;
-    const f = d.querySelector("[data-autofocus]") || (d.querySelector(".ubtn.bad,.ubtn.warn") && d.querySelector("[data-r='0']")) || d;
+    const f = d.querySelector("[data-autofocus]") || (KBD && d.querySelector(".ubtn.bad,.ubtn.warn") && d.querySelector("[data-r='0']")) || d;
     try { f.focus({preventScroll:true}); } catch(e) {}
   });
 }
 function dlgOut(v){
   histDrop(v);
   const r = v._ret; v._ret = null;
-  if (r && r.isConnected && (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected || v.contains(document.activeElement)))
+  if (r && KBD && r.isConnected && (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected || v.contains(document.activeElement)))
     setTimeout(() => { if (r.isConnected && !document.querySelector("#layer .veil:not(.closing)")) try { r.focus({preventScroll:true}); } catch(e) {} }, 0);
 }
 new MutationObserver(ms => { for (const m of ms) {
