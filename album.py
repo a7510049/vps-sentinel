@@ -3514,7 +3514,7 @@ def alb_city_rank():
     return rank
 
 
-ALB_PLV = 14                                  # 地名格式版本：8 起每個點都查站在哪個景點裡、300 公尺內的景點，亞洲地址由大到小；9 機場寫整個機場、越南不用喃字的坊社、台灣不用里村當標題；10 內建機場範圍（data/aerodromes.tsv）；11 維基數據沒回應時一小時後再問（舊的被擋過的景點重查）；12 台灣叫法表（data/poi_tw.tsv）；13 寺廟範圍、大公園不再排最後，旁邊的橋不蓋過公園；14 商場大樓照商場算、關係外框不再量成 0 公尺、叫法表加西貢動植物園和耀華力路
+ALB_PLV = 14                                  # 地名格式版本：8 起每個點都查站在哪個景點裡、300 公尺內的景點，亞洲地址由大到小；9 機場寫整個機場、越南不用喃字的坊社、台灣不用里村當標題；10 內建機場範圍（data/aerodromes.tsv）；11 維基數據沒回應時一小時後再問（舊的被擋過的景點重查）；12 台灣叫法表（data/poi_tw.tsv）；13 寺廟範圍、大公園不再排最後，旁邊的橋不蓋過公園；14 商場大樓照商場算、關係外框不再量成 0 公尺、叫法表加西貢動植物園和耀華力路、超過 50 公尺寫「附近」、東南亞地址不寫路名
 _ALB_S2T_PAIRS = (
     '区區县縣广廣东東门門龙龍汉漢湾灣庆慶阳陽宁寧苏蘇无無锡錫连連乌烏鲁魯齐齊尔爾滨濱长長兰蘭银銀贵貴厦廈闽閩头頭余餘鸡雞济濟郑鄭开開岛島烟煙潍濰临臨扬揚镇鎮绍紹兴興温溫华華义義丽麗黄黃冈岡荆荊张張凤鳳贺賀钦欽琼瓊亚亞萨薩内內辽遼绥綏郸鄲庄莊沧滄云雲丰豐历歷乡鄉号號园園场場馆館楼樓桥橋庙廟宫宮观觀车車机機厅廳厂廠铺鋪业業体體学學医醫处處关關际際国國环環贸貿万萬达達荟薈汇匯滩灘闸閘宝寶静靜闵閔杨楊贤賢浔潯吴吳盘盤栖棲邺鄴罗羅岗崗盐鹽坝壩从從萝蘿顺順禅禪鹤鶴庐廬岭嶺坛壇纪紀层層阁閣湿濕风風点點级級线線铁鐵轨軌运運动動栋棟单單邮郵电電视視农農渔漁码碼仓倉储儲疗療养養卫衛艺藝术術剧劇戏戲书書图圖档檔饭飯宾賓证證险險网網络絡讯訊软軟产產经經试試验驗们們个個这這进進过過还還时時间間乐樂浑渾邓鄧谭譚陆陸陈陳刘劉孙孫赵趙许許韩韓冯馮郓鄆枣棗滦灤岚嵐兖兗泸瀘绵綿凉涼毕畢铜銅钟鐘随隨荡蕩娄婁怀懷浏瀏帅帥钢鋼铝鋁'
     '旧舊圣聖奥奧莱萊麦麥卢盧库庫顿頓爱愛飞飛马馬维維诺諾伦倫矶磯约約峡峽泽澤纽紐'
@@ -3677,7 +3677,8 @@ ALB_ASIA = ("TW", "HK", "MO", "CN", "JP", "KR")  # 地址由大到小、不加�
 ALB_ASIA_X = ("TH", "VN", "SG", "MY", "ID", "PH", "KH", "LA", "MM", "BN", "TL", "IN", "NP", "LK", "MV", "BD", "BT", "MN")   # 亞洲其他地方：也由大到小，但用「・」隔開（音譯的地名連在一起不好讀）
 ALB_ZH_ONLY = ALB_ASIA + ALB_ASIA_X           # 這些地方每一層只用有中文的（泰文、越南文、高棉文、英文不混進來）
 ALB_ADDR_KEYS = ("state", "province", "county", "city", "region", "town", "municipality", "borough", "city_district", "suburb", "quarter", "neighbourhood", "road")
-ALB_ADDR_KEYS_X = ("state", "region", "province", "county", "city", "town", "municipality", "borough", "city_district", "suburb", "quarter", "road")   # 「馬尼拉大都會」在「馬尼拉」前面
+ALB_ADDR_KEYS_X = ("state", "region", "province", "county", "city", "town", "municipality", "borough", "city_district", "suburb", "quarter")   # 「馬尼拉大都會」在「馬尼拉」前面；
+                                                # 路名不寫：越南、泰國的路就算有中文名台灣人也不認得（2026-12-04 使用者要求）
 ALB_ADDR_SKIP = {"TW": ("neighbourhood",), "JP": ("road", "region"),   # 台灣地址不寫「里」；日本地址不寫路名、不寫「北海道地方」這種大區
                  "VN": ("suburb", "quarter", "neighbourhood", "village")}   # 越南的坊、社：地圖上的「中文名」是越南喃字（「梂翁領」），台灣人看不懂
 ALB_JP_PREF = ("北海道 青森縣 岩手縣 宮城縣 秋田縣 山形縣 福島縣 茨城縣 栃木縣 群馬縣 埼玉縣 千葉縣 東京都 神奈川縣 新潟縣 富山縣 石川縣 福井縣 山梨縣 長野縣 岐阜縣 靜岡縣 愛知縣 "
@@ -3917,6 +3918,9 @@ def alb_mall_en(tg):
     return ""
 
 
+ALB_NEAR_M = 50                                 # 景點超過幾公尺（又沒站在裡面）就寫「某某附近」
+
+
 def alb_poi_pick(els, lat, lon, cc=""):
     """從 Overpass 的結果挑地點。els 用 {"type": "sep"} 分成兩段：前段是站在它範圍裡面的、後段是 300 公尺內的。
     站在機場裡最優先；再來是站在地標裡面（同時在「清水寺」和寺裡的「本堂」裡面時挑大的）；再來是附近的景點（車站、公園要更近才贏過景點）；最後才是國家公園這種大範圍"""
@@ -3982,7 +3986,7 @@ def alb_poi_pick(els, lat, lon, cc=""):
                 except (KeyError, TypeError, ValueError):
                     pass
             ext = math.hypot(box[2] - box[0], (box[3] - box[1]) * c) * 111195 if box else 0
-            near.append((d * w, nm, tg.get("wikidata"), d, strong, ext))
+            near.append((d * w, nm, tg.get("wikidata"), d, strong, ext, 0 if tg.get("place") else d))   # 街區（旺角）的點只是中心，離它遠不代表不在裡面
     lim = 150 if dense >= 8 else 300                # 大城市（300 公尺內景點很多）只看 150 公尺內；鄉下、觀光區看到 300 公尺
     near = sorted((x for x in near if x[0] <= lim), key=lambda x: x[0])
     if near:                                        # 差不到 10 公尺的分不出來（手機定位本來就會差）：有維基數據的、比較大的優先
@@ -3996,25 +4000,31 @@ def alb_poi_pick(els, lat, lon, cc=""):
     mid = rk(2, False)
     close = [x for x in near if (x[4] or not mid) and x[3] < 50 and x[0] < 100]   # 站在商圈、公園裡面：旁邊的地標要 50 公尺內才蓋過它（西門町裡 61 公尺外的天后宮不算）；
                                                     # 庭園、水池、街區、步道這種同等級的不算（奈良公園裡 24 公尺外的甍庭園）；沒站在公園裡就照距離（太平山頂 16 公尺的山頂，不輸 22 公尺的電台）
-    seq = rk(0, True) + rk(1, True) + [x[1:3] for x in close] + mid + [x[1:3] for x in near if x not in close] + rk(3, False)
+    def nb(x):                                      # (名稱, 維基數據, 實際距離)：站在範圍裡面算 0
+        return x[1], x[2], x[6]
+    seq = ([x + (0,) for x in rk(0, True) + rk(1, True)] + [nb(x) for x in close] + [x + (0,) for x in mid]
+           + [nb(x) for x in near if x not in close] + [x + (0,) for x in rk(3, False)])
+
+    def out(n, d):                                  # 沒站在裡面、又超過 50 公尺：寫「某某附近」，不要看起來像去過（2026-12-04 使用者同意）
+        return n + "附近" if d > ALB_NEAR_M and not n.endswith("附近") else n
     asked, kana, tw = 0, "", alb_poi_tw()
-    for nm, qid in seq:                             # 照順序挑第一個有中文名的；沒中文的問維基數據（最多三次），亞洲問不到就換下一個
+    for nm, qid, d in seq:                          # 照順序挑第一個有中文名的；沒中文的問維基數據（最多三次），亞洲問不到就換下一個
         if qid in tw:                               # 台灣叫法表裡有（照維基數據編號）：直接用（「皇宮」→「金邊王宮」）
-            return tw[qid]
+            return out(tw[qid], d)
         if ALB_CJK.search(nm) and not ALB_KANA.search(nm):
-            return ALB_POI_ALIAS.get(nm, nm)
+            return out(ALB_POI_ALIAS.get(nm, nm), d)
         if qid and asked < 3:
             asked += 1
             z = alb_wikidata_zh(qid, cc)
             if z is None:                           # 維基數據沒回應：這個景點可能就是答案，先別挑後面的（一小時後再問）
                 return None
             if z and not ALB_KANA.search(z):
-                return ALB_POI_ALIAS.get(z, z)
+                return out(ALB_POI_ALIAS.get(z, z), d)
         if ALB_KANA.search(nm):                     # 日文假名（「東京タワー」）：中文名問不到才用，先看下一個
-            kana = kana or nm
+            kana = kana or out(nm, d)
             continue
         if cc not in ALB_ZH_ONLY or nm in en_ok:   # 沒中文名的商場：維基數據也沒中文才用英文名
-            return nm
+            return out(nm, d)
     return kana
 
 
