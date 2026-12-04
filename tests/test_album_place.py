@@ -1,6 +1,7 @@
 """相簿地名：景點要抓得到、地址照亞洲習慣由大到小排。只用 Python 內建模組。
 
 地址資料是 2026-12-03 從 OpenStreetMap 的 Nominatim 實際抓回來的（只留地址那幾層）。"""
+import os
 import time
 import unittest
 
@@ -184,6 +185,34 @@ class Pick(unittest.TestCase):
             self.assertEqual(self.pick([tower, park, SEP]), "芝公園")                     # 有中文名的先用
         finally:
             S.alb_wikidata_zh = keep
+
+    def test_wikidata_down(self):
+        """維基數據沒回應（太頻繁被擋）：不能跳過博物館挑旁邊的公園，要當作伺服器沒回應、一小時後再問（2026-12-04 胡志明戰爭遺跡博物館）"""
+        keep = S.alb_wikidata_zh
+        try:
+            museum = way({"tourism": "museum", "wikidata": "Q703871", "name": "Bảo tàng Chứng tích Chiến tranh"}, self.LA, self.LO, 0.0004)
+            park = way({"leisure": "park", "name": "Công viên 30 Tháng 4", "name:zh": "4月30日公园"}, self.LA, self.LO + 0.002, 0.0004)
+            S.alb_wikidata_zh = lambda q, cc="": None
+            self.assertIsNone(self.pick([museum, park, SEP], "VN"))
+            S.alb_wikidata_zh = lambda q, cc="": "戰爭遺跡博物館"
+            self.assertEqual(self.pick([museum, park, SEP], "VN"), "戰爭遺跡博物館")
+        finally:
+            S.alb_wikidata_zh = keep
+
+    def test_wikidata_cache(self):
+        """問到的維基數據中文名記在地名檔，同一個景點不重問；被擋過一分鐘內不再問"""
+        keep = (S.ALB_PL["d"], dict(S.ALB_WXF), os.environ.pop("SENTINEL_ALB_GEO", None))
+        try:
+            S.ALB_PL["d"], S.ALB_WXF["wd"] = {"qQ703871": "戰爭遺跡博物館"}, 0
+            self.assertEqual(S.alb_wikidata_zh("Q703871", "VN"), "戰爭遺跡博物館")
+            S.ALB_WXF["wd"] = time.time()
+            self.assertIsNone(S.alb_wikidata_zh("Q1", "VN"))                       # 剛被擋過：不連網，直接說沒回應
+        finally:
+            S.ALB_PL["d"] = keep[0]
+            S.ALB_WXF.clear()
+            S.ALB_WXF.update(keep[1])
+            if keep[2] is not None:
+                os.environ["SENTINEL_ALB_GEO"] = keep[2]
 
     def test_alias(self):
         """台灣比較知道的叫法：「扯旗山」寫「太平山」、聖保祿教堂遺址寫「大三巴」（2026-12-04 使用者選的）"""
@@ -453,6 +482,10 @@ class CityName(unittest.TestCase):
         self.assertEqual(S.alb_place_zh({"n": "胡志明市", "a": "越南", "c": "胡志明", "cc": "VN"})["n"], "胡志明")
         self.assertEqual(S.alb_place_zh({"n": "濱城市場", "a": "", "c": "胡志明", "cc": "VN"})["n"], "濱城市場")
         self.assertEqual(S.alb_place_zh({"n": "台北市", "a": "", "c": "台北", "cc": "TW"})["n"], "台北市")   # 台灣照舊
+
+    def test_alias_any_source(self):
+        """景點伺服器沒回應、名字來自地名伺服器時，也換成台灣常講的叫法（2026-12-04 稽核：大三巴寫回「聖保祿學院天主之母教堂遺址」）"""
+        self.assertEqual(S.alb_place_zh({"n": "聖保祿學院天主之母教堂遺址", "a": "澳門花王堂區", "c": "澳門", "cc": "MO"})["n"], "大三巴")
 
     def test_no_repeat(self):
         """地址最後一段就是標題時拿掉（2026-12-03 使用者回報「差甲瓦區」下面又寫「曼谷・差甲瓦區」）"""
