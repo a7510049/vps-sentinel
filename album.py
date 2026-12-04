@@ -3957,7 +3957,8 @@ def alb_poi_pick(els, lat, lon, cc=""):
                 continue
             d = math.hypot(pla - lat, (plo - lon) * c) * 111195
             if el.get("type") != "node":            # 沒有線的範圍（關係）：小的量到外框；大的照中心算，寧可不算也不要算錯
-                if box and math.hypot(box[2] - box[0], (box[3] - box[1]) * c) * 111195 <= 1000:
+                inbox = box and box[0] <= lat <= box[2] and box[1] <= lon <= box[3]   # 在外框裡、伺服器卻沒算「站在裡面」：斜斜長長的公園，外框蓋到街上
+                if box and not inbox and math.hypot(box[2] - box[0], (box[3] - box[1]) * c) * 111195 <= 1000:   # （九月二十三日公園外面的麵包店以前量成 0 公尺）
                     d = math.hypot(max(box[0] - lat, 0, lat - box[2]), max(box[1] - lon, 0, lon - box[3]) * c) * 111195
             elif tg.get("historic") and not tg.get("tourism"):
                 w *= 3                              # 只是一個點的古蹟多半是石碑、「原址」牌子：要很近才算（明洞的「이재명의사의거터」）

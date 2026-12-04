@@ -368,6 +368,14 @@ class Pick(unittest.TestCase):
         tower101 = way({"building": "yes", "name": "台北101", "wikidata": "Q48467"}, self.LA, self.LO, 0.0004)   # 沒標商場的大樓照舊是地標
         self.assertEqual(self.pick([tower101, SEP, node({"tourism": "attraction", "name": "某觀景台"}, self.LA + 0.0001, self.LO)], "TW"), "台北101")
 
+    def test_relation_box_not_inside(self):
+        """斜斜長長的公園（關係，只有外框）：外框蓋到街上、伺服器沒算站在裡面，不能量成 0 公尺（九月二十三日公園外的麵包店，2026-12-04 使用者回報）"""
+        park = {"type": "relation", "tags": {"leisure": "park", "name": "9月23日公園", "wikidata": "Q10752046"},
+                "bounds": {"minlat": self.LA - 0.0035, "minlon": self.LO - 0.0022, "maxlat": self.LA + 0.0003, "maxlon": self.LO + 0.0055}}
+        self.assertEqual(self.pick([SEP, park], "VN"), "")
+        small = way({"leisure": "park", "name": "某小公園", "wikidata": "Q1"}, self.LA + 0.0006, self.LO, 0.0002, "relation")   # 外框外面 44 公尺：照舊量到外框
+        self.assertEqual(self.pick([SEP, small], "VN"), "某小公園")
+
     def test_gps_tie(self):
         """差不到 10 公尺的兩條街分不出來：寫比較長的（道頓堀 3 公尺、戎橋筋商店街 3 公尺，2026-12-04 實際資料）"""
         def street(nm, half, dla):
