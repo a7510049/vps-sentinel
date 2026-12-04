@@ -56,10 +56,10 @@ DIR=/opt/vps-sentinel-lite
 CONF=/etc/vps-sentinel-lite.conf
 UNIT=/etc/systemd/system/vps-sentinel-lite.service
 RSW_DIR=/var/lib/vps-sentinel-restore
-VER="$(grep -m1 -E '^VERSION = ' "$HERE/sentinel.py" | cut -d'"' -f2)"
+REV="$(git -c safe.directory="$HERE" -C "$HERE" log -1 --format='%h %ct' 2>/dev/null || true)"   # 沒有版本號了：記下是 GitHub 上哪一次（短代碼、提交時間）
 
 printf '\n  %s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$C" "$N"
-printf '    %s🛡  哨站%s  %s%s v%s%s\n' "$B" "$N" "$( [ -f "$CONF" ] && echo 更新 || echo 安裝 )" "$D" "$VER" "$N"
+printf '    %s🛡  哨站%s  %s%s %s%s\n' "$B" "$N" "$( [ -f "$CONF" ] && echo 更新 || echo 安裝 )" "$D" "${REV%% *}" "$N"
 printf '  %s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$C" "$N"
 
 # 第一次安裝：問要全新安裝還是從備份還原、要不要設網域（不是在終端機裡執行就不問）
@@ -205,6 +205,7 @@ rm -rf "$DIR.prev"
 [ -f "$DIR/sentinel.py" ] && cp -a "$DIR" "$DIR.prev"   # 留一份舊版：新版啟動失敗就換回來
 install -d "$DIR"
 install -m 755 "$HERE/sentinel.py" "$DIR/sentinel.py"
+if [ -n "$REV" ]; then printf '%s\n' "$REV" > "$DIR/.rev"; else rm -f "$DIR/.rev"; fi   # 網頁寫「同步到幾月幾號幾點」
 for f in pair.py download.py backup.py guard.py notes.py adblock.py photo.py album.py fly.py; do install -m 644 "$HERE/$f" "$DIR/$f"; done
 rm -rf -- "$DIR/cape" "$DIR/cape_deploy.py" "$DIR/install.sh"   # 5.59～5.60 的 Cape 網頁已經不用了
 install -d "$DIR/web"
@@ -494,7 +495,7 @@ done
 
 if [ -z "$UP" ]; then
   if [ -f "$DIR.prev/sentinel.py" ]; then          # 新版起不來：換回舊版，網頁至少還打得開
-    NEWV="$(grep -m1 -E '^VERSION' "$DIR/sentinel.py" | cut -d'"' -f2)"
+    NEWV="${REV%% *}"
     if ! grep -q 'SEAL_KEY_PATH' "$DIR.prev/sentinel.py"; then   # 舊版看不懂加密過的資料：先換回明碼
       systemctl stop vps-sentinel-lite 2>/dev/null || true
       SENTINEL_CONF="$CONF" python3 "$DIR/sentinel.py" --unseal >/dev/null 2>&1 || true

@@ -231,6 +231,10 @@ function itemsOf(s){
 }
 /* 版本、更新數量：小標籤（打勾＝已經是最新） */
 const VOK = t => `<span class="vbs"><span class="vbd ok">${I("chk")}${t}</span></span>`;
+/* 程式跟 GitHub 同步到哪一次（沒有版本號了，2026-12-04 使用者要求）：寫那次提交的日期時間；舊版主機還有版本號就照寫；short：側欄只寫日期 */
+const revTxt = (x, short) => { const r = x && x.rev;
+  if (r && r.t) { const d = new Date(r.t * 1000), md = `${d.getMonth() + 1}/${d.getDate()}`; return short ? `${md} 同步` : `同步到 ${md} ${hm(r.t)}`; }
+  return x && x.version ? `版本 ${x.version}` : ""; };
 function updateInfo(s){
   const n = s.updates ? s.updates.total : 0, u = s.update;
   if (u && u.running) return n ? `正在安裝 ${n} 個更新…` : `正在檢查更新…`;
@@ -536,7 +540,7 @@ const dayOf = t => { const d = new Date(t * 1000), n = new Date(), y = new Date(
 
 /* 連不上：最後連上的時間＋一條時間條（綠的是還連得上、紅斜線是斷掉之後；範圍照斷了多久換 30 分／6 小時／24 小時） */
 function offBox(s){
-  const d = s.last_seen ? Date.now()/1000 - s.last_seen : 1e9, span = d < 1800 ? [1800, "30 分前"] : d < 21600 ? [21600, "6 小時前"] : [86400, "24 小時前"];
+  const d = s.last_seen ? Date.now()/1000 - s.last_seen : 1e9, span = d < 1800 ? [1800, "30 分鐘前"] : d < 21600 ? [21600, "6 小時前"] : [86400, "24 小時前"];
   const g = Math.max(0, Math.min(1, 1 - d / span[0])).toFixed(3), err = s.error && s.error !== "連不上" ? `<div class="sub">${esc(s.error)}</div>` : "";
   return `<div class="offline" data-key="off">${I("off")}<div class="ofm"><b>${s.last_seen ? esc(ago(s.last_seen)) : "連不上"}</b>`
     + `<div class="otl" style="--g:${g}"><i></i></div><div class="otx"><span>${span[1]}</span><span>現在</span></div>${err}${peerBtn(s)}</div></div>`;
@@ -697,6 +701,9 @@ const SCRY = new Map();
 const scrBox = sc => sc && sc.querySelector(":scope>:is(.lscroll,.mscroll,.rscroll)");
 function scrKeep(sc){ const c = scrBox(sc); if (c && sc.dataset.key) SCRY.set(sc.dataset.key + "|" + (c.dataset.seg || ""), c.scrollTop); }
 function scrBack(sc){ const c = scrBox(sc), y = c && SCRY.get(sc.dataset.key + "|" + (c.dataset.seg || "")); if (y != null) { c.scrollTop = y; if (c._tl) tlAway(c); } }   // 0 也算（紀錄停在最上面時返回不能跳到最下面）
+/* 往右滑放手後，剩下的距離滑出去：手指甩得越快滑得越快（放手當下就開始，scrSwap 換上上一層時接著用同一個，不重來） */
+const swipeDur = (el, sx) => NAVVEL > 0 ? Math.round(Math.max(T.fast, Math.min(T.mid, (el.offsetWidth - sx) / NAVVEL))) : T.mid;
+function swipeOut(el, sx){ return el._out = el.animate([{transform:`translateX(${sx}px)`}, {transform:"translateX(100%)"}], {duration:swipeDur(el, sx), easing:DEC, fill:"forwards", id:"ui"}); }
 function scrSwap(a, b){
   scrKeep(a);
   const dir = NAVDIR, sx = dir < 0 ? NAVSWIPE : 0; NAVSWIPE = 0; clearTimeout(NAVSWT);
@@ -705,13 +712,18 @@ function scrSwap(a, b){
   if (st) st.querySelectorAll(":scope>.scr.under,:scope>.scr.returning").forEach(u => u.remove());   // 移除手勢預覽和還沒退完的舊畫面
   /* 換頁、換分頁、推進一層都直接換（2026-12-03 使用者同意拿掉換頁動畫）；只有手指往右滑回去的，從手指放開的位置把剩下的距離滑完 */
   if (!canAnim() || !a.isConnected || !(dir < 0 && sx > 0)) return a.replaceWith(b);
+  if (a._out && a._out.playState !== "idle") {   // 放手時已經開始滑出去：不把它拿下來再放回去（會從頭滑），上一層放在它底下，滑完再拿掉
+    st.insertBefore(b, a); a.classList.add("returning", "gone"); a._leaving = 1; a.style.pointerEvents = "none";
+    const out = a._out, bye = () => { if (a.isConnected) a.remove(); };
+    if (out.playState === "finished") bye(); else { out.onfinish = bye; out.oncancel = bye; setTimeout(bye, T.mid + 400); }
+    return;
+  }
   a.replaceWith(b);
   if (st.classList.contains("stage")) a.classList.add("returning");   // 手機返回：滑出的畫面留在上一頁上方
   a._leaving = 1; a.style.pointerEvents = "none"; a.classList.add("gone");
   b.parentNode.insertBefore(a, b.nextSibling);
-  const o = {duration:T.mid, easing:DEC, id:"ui"};
-  if (NAVVEL > 0) o.duration = Math.round(Math.max(T.fast, Math.min(o.duration, (a.offsetWidth - sx) / NAVVEL)));   // 手指甩得越快，剩下的距離滑得越快
-  a.animate([{transform:`translateX(${sx}px)`}, {transform:"translateX(100%)"}], {...o, fill:"forwards"});
+  const o = {duration:swipeDur(a, sx), easing:DEC, id:"ui"};
+  swipeOut(a, sx);
   /* 留下來的那一層不能 fill（會一直蓋過手指拖曳時寫的 transform，往右滑就滑不動） */
   const ua = b.animate([uf || {transform:`translateX(-${UNDX()}%)`, opacity:UNDO()}, {transform:"none", opacity:1}], o);
   const bye = () => { if (a.isConnected) a.remove(); };
@@ -758,8 +770,8 @@ function sideBar(list, cur){
     return `<button class="sbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="sb:${id}" title="${l}" aria-label="${l}${b ? `，${n} 台主機有狀況` : ""}"${cur === id ? ' aria-current="page"' : ""}>${I(ic)}<span>${l}</span>${b}</button>`; };
   return `<nav class="sbar" data-key="sbar" aria-label="分頁"><div class="sbh"><span class="cav brand">${BRAND}</span><span class="sbt"><small>SENTINEL</small><b>哨站</b></span></div>`
     + `<div class="sbl" data-slide data-key="sbl">${NAVS.map(it).join("")}</div>`
-    + `<div class="sbf" data-key="sbf"><button class="sbi" data-qtheme data-key="sb:th" title="${dark ? "淺色模式" : "夜間模式"}">${I(dark ? "sun" : "moon")}<span>${dark ? "淺色模式" : "夜間模式"}</span></button>`
-    + `<button class="sbi" data-refresh data-key="sb:rf" title="重新整理">${I("upd")}<span>重新整理</span></button>${me && me.version ? `<small class="sbv">版本 ${esc(me.version)}</small>` : ""}</div></nav>`;
+    + `<div class="sbf" data-key="sbf"><button class="sbi" data-qtheme data-key="sb:th" title="${dark ? "淺色模式" : "深色模式"}">${I(dark ? "sun" : "moon")}<span>${dark ? "淺色模式" : "深色模式"}</span></button>`
+    + `<button class="sbi" data-refresh data-key="sb:rf" title="重新整理">${I("upd")}<span>重新整理</span></button>${revTxt(me, 1) ? `<small class="sbv" title="${esc(revTxt(me))}">${esc(revTxt(me, 1))}</small>` : ""}</div></nav>`;
 }
 /* 每一層上面的標題列：Android（ActionBar）：← 、頭像、標題靠左、右邊圖示；電腦（tdesktop）：跟 Android 一樣靠左，沒有返回 */
 /* 返回鈕：手機每一層都有；夠寬時只有中間推進來的設定頁（col p）、右邊推進來的主機資訊（col d）有，按了只退那一欄 */
@@ -810,7 +822,7 @@ function hostPanel(s){
   const k = esc(keyOf(s)), node = esc(s.node || ""), name = esc(s.name);
   const b = (attr, ic, l, cls = "") => `<button class="hxb${cls}" ${attr}>${I(ic)}<span>${l}</span></button>`;
   const acts = b(`data-go="i:${k}"`, "info", "主機資訊") + b(`data-logall="${k}"`, "log", "紀錄")
-    + (s.online ? b(`data-rename="${node}" data-name="${name}"`, "edit", "編輯") + b(`data-reboot="${node}" data-name="${name}"`, "power", "重開機", " warn") : "");
+    + (s.online ? b(`data-rename="${node}" data-name="${name}"`, "edit", "編輯") + b(`data-reboot="${node}" data-name="${name}"`, "power", "重新開機", " warn") : "");
   return `<div class="hxa" data-key="hxa">${acts}</div>` + (s.online ? alerts(s, 1) + tiles(s) + hostMain(s) : offBox(s));
 }
 function hostCard(s, list){
@@ -860,61 +872,38 @@ function homeCard(list){
     + (hi.quote ? `<p class="ovq" data-key="ovq" data-x>${esc(hi.quote)}</p>` : "") + `</section>`;
 }
 const tgBan = list => list.some(x => !x.node && x.tg_off) ? `<button class="lban" data-tg data-key="ban:tg">${I("bell")}<span><b>Telegram 通知還沒設定</b><small>出事不會通知你</small></span>${CHEV}</button>` : "";
-/* ── 工具（服務）：這台主機的雲端硬碟、遠端下載、每日備份、加密筆記、AdGuard、相簿分享，再加上機場起降
-   每一項的按鈕跟以前一樣（data-dl、data-bk…），工具分頁的「常用工具」和「所有工具」都用這一份 ── */
+/* ── 工具（服務）：選到那台主機的雲端硬碟、遠端下載、每日備份、AdGuard、加密筆記、相簿分享，再加上機場起降
+   工具分頁兩欄大方塊（2026-12-04 使用者要求：大格子直接看到正在運作的內容，不要常用工具）：
+   上面圖示＋狀態膠囊（st＝［字, 顏色］；每日備份 st 是 null，問完主機才填）、中間名字＋一句現況、最下面一條即時資訊（容量條、下載進度、最近 7 天備份） ── */
 function svcs(me){
-  const out = [], it = (id, ic, cls, t, attrs, sub, end = "", tag = "button") => out.push({id, ic, cls, t, attrs, sub, end, tag});
+  const out = [], it = (id, ic, t, attrs, desc, st, foot = "", tag = "button") => out.push({id, ic:ic.split(":")[0], cls:ic.split(":").pop(), t, attrs, desc, st, foot, tag});   // ic：「圖示:顏色」（顏色只寫一個就跟圖示同名）
+  const hint = t => `<span class="thint" data-x>${t}</span>`;
   if (me && me.online) {
     const node = esc(me.node || ""), name = esc(me.name), c = me.cloud && safeUrl(cloudHref(me.cloud)) ? me.cloud : null;
     if (c) {
-      it("cloud", "cloud", "cloud", "雲端硬碟", `href="${esc(cloudHref(c))}"${ssoAttr(me)} target="_blank" rel="noopener noreferrer"`, c.total ? `${size(c.used)} / ${size(c.total)}` : "加密儲存空間", c.total ? `${Math.round(c.pct)}%` : "", "a");
-      const dl = dlTileState(me);
-      it("dl", "dl", "dl", "遠端下載", `data-dl="${node}" data-name="${name}"`, dl.sub, (me.dl && (me.dl.run || me.dl.wait)) ? `${(me.dl.run || 0) + (me.dl.wait || 0)} 個進行中` : "");
+      const pct = c.total ? Math.round(c.pct) : null;
+      it("cloud", "cloud", "雲端硬碟", `href="${esc(cloudHref(c))}"${ssoAttr(me)} target="_blank" rel="noopener noreferrer"`, c.total ? `${size(c.used)} / ${size(c.total)}` : "加密儲存空間",
+        pct == null ? ["", ""] : [`${pct}%`, pct >= 90 ? "bad" : pct >= 75 ? "warn" : ""], pct == null ? "" : wave(pct), "a");
+      const d = me.dl || {}, cur = d.cur, dl = dlTileState(me);
+      it("dl", "dl", "遠端下載", `data-dl="${node}" data-name="${name}"`, cur ? esc(cur.n) : dl.sub, dl.st,
+        cur ? (cur.pct != null ? wave(cur.pct, "") : hint(rate(cur.bps || 0))) : hint(d.wait ? `排隊 ${d.wait} 個` : dl.foot));   // 正在下載：檔名、進度條（不知道多大就寫速度）
     }
-    it("bk", "archive", "archive", "每日備份", `data-bk="${node}" data-label="${name}"`, `<span class="cst bkst" data-n="${node}" data-keep data-ld>讀取中…</span>`);
-    if (me.adblock) { const a = me.adblock, [bt] = abSt(a); it("ab", "noad", "dnsf", "AdGuard Home", `data-ab="${node}" data-name="${name}"`, a.err ? "點進檢查連線與防火牆" : "加密 DNS 擋廣告", bt); }
-    it("nt", "note", "note", "加密筆記", `data-notes="${node}" data-name="${name}"`, me.notes ? "Joplin 同步已開啟" : "Joplin 端對端加密同步");
+    it("bk", "archive", "每日備份", `data-bk="${node}" data-label="${name}"`, `<span class="tdesc bkst" data-n="${node}" data-keep data-ld>讀取中…</span>`, null,
+      `<span class="bkdots" data-keep>${"<i></i>".repeat(7)}</span>${hint("最近 7 天")}`);
+    if (me.adblock) { const a = me.adblock;
+      it("ab", "noad:dnsf", "AdGuard Home", `data-ab="${node}" data-name="${name}"`, a.err ? "點進檢查連線與防火牆" : a.on ? "加密 DNS 擋廣告" : "啟用專屬擋廣告 DNS", abSt(a),
+        a.on && a.pct != null ? wave(a.pct, "") : hint(a.on ? "DoT / DoH 加密連線" : "一鍵安裝設定")); }
+    it("nt", "note", "加密筆記", `data-notes="${node}" data-name="${name}"`, me.notes ? "Joplin 同步已開啟" : "Joplin 端對端加密同步", me.notes ? ["已開啟", "ok"] : ["未開啟", ""]);
     if (c) { const pend = me.albums_pend || 0, n = me.albums || 0;
-      it("alm", "album", "album", "相簿分享", `data-album="${node}" data-name="${name}"`, pend ? `朋友放了 ${pend} 張等你確認` : n ? `${n} 本分享中` : "加密照片牆與影片分享", pend ? `${pend} 張待確認` : ""); }
+      it("alm", "album", "相簿分享", `data-album="${node}" data-name="${name}"`, pend ? `朋友放了 ${pend} 張等你確認` : n ? `${n} 本分享中` : "加密照片牆與影片分享",
+        pend ? [`${pend} 張待確認`, "act"] : n ? [`${n} 本`, ""] : ["未分享", ""]); }
   }
-  it("fly", "plane", "fly", "機場起降", "data-fly", FLYS.name ? `${esc(FLYS.name)}・看板與雷達` : "即時看板與塔台雷達");
+  it("fly", "plane:fly", "機場起降", "data-fly", FLYS.name ? `${esc(FLYS.name)}・看板與雷達` : "即時看板與塔台雷達", ["", ""]);
   return out;
 }
-const svcRow = x => `<${x.tag} class="crow svr" ${x.attrs} data-key="r:s:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="cbd"><span class="ct1"><b>${x.t}</b>${x.end ? `<span class="cmt" data-x>${x.end}</span>` : ""}</span>`
-  + `<span class="ct2">${/^<span/.test(x.sub) ? x.sub : `<span class="cst" data-x>${x.sub}</span>`}</span></span>${x.tag === "a" ? EXT : CHEV}</${x.tag}>`;
-/* 常用工具：最多 4 個，記在這台裝置（vs-pins）；放進常用的就不再列在下面（同一個工具只有一個入口），搜尋時照樣全部找 */
-const PINMAX = 4;
-let PINS = (() => { try { const v = JSON.parse(store("vs-pins") || "null"); return Array.isArray(v) ? v.map(String).slice(0, PINMAX) : null; } catch(e) { return null; } })();
-let PINED = false;                                   // 正在編輯常用工具
-const pinsOf = sv => (PINS || ["cloud", "dl", "bk", "ab", "nt", "alm", "fly"].filter(id => sv.some(x => x.id === id))).filter(id => sv.some(x => x.id === id)).slice(0, PINMAX);
-function pinSet(id, on){
-  const sv = svcs(LIST.find(x => !x.node)), cur = pinsOf(sv);
-  if (on && !cur.includes(id)) { if (cur.length >= PINMAX) return toast(`常用工具最多 ${PINMAX} 個`, "bad"); cur.push(id); }
-  if (!on) cur.splice(cur.indexOf(id), 1);
-  PINS = cur; store("vs-pins", JSON.stringify(cur)); render(LIST);
-}
-function pinUp(id){
-  const cur = pinsOf(svcs(LIST.find(x => !x.node))), i = cur.indexOf(id);
-  if (i > 0) { [cur[i - 1], cur[i]] = [cur[i], cur[i - 1]]; PINS = cur; store("vs-pins", JSON.stringify(cur)); render(LIST); }
-}
-function pinSec(sv){
-  const head = `<div class="hsec" data-key="hs:pin"><h2>常用工具</h2><button class="hsb" data-pinedit aria-pressed="${PINED}">${PINED ? "完成" : "編輯"}</button></div>`;
-  return head + `<div class="pinbody" data-key="pinbody" data-keyed>${pinBody(sv)}</div>`;   // 圖示格子和編輯清單包在同一塊：按「編輯」「完成」時整塊換內容
-}
-function pinBody(sv){
-  const pins = pinsOf(sv), get = id => sv.find(x => x.id === id);
-  if (PINED) {
-    const full = pins.length >= PINMAX;
-    const row = x => { const i = pins.indexOf(x.id), on = i >= 0;
-      return `<div class="pinr" data-key="pe:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><label class="lab" for="pin-${x.id}">${x.t}${on ? `<small>第 ${i + 1} 個</small>` : ""}</label>`
-        + (on && i > 0 ? `<button class="iconbtn" data-pinup="${x.id}" title="往前移" aria-label="${x.t} 往前移">${I("up")}</button>` : "")
-        + `<input type="checkbox" class="tog" id="pin-${x.id}" data-pinsv="${x.id}" aria-label="把 ${x.t} 放進常用工具"${on ? " checked" : full ? " disabled" : ""}></div>`; };
-    return `<div class="pinl" data-key="pinl" data-keyed>${[...pins.map(get), ...sv.filter(x => !pins.includes(x.id))].map(row).join("")}</div>`
-      + `<p class="hnote" data-key="pinn">${full ? `已放滿 ${PINMAX} 個，先關掉一個再換` : `最多 ${PINMAX} 個`}</p>`;
-  }
-  const q = x => `<${x.tag} class="qk" ${x.attrs} data-key="q:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="qkn">${x.t}</span></${x.tag}>`;
-  return (pins.length ? `<div class="qgrid" data-key="qg" data-keyed>${pins.map(get).map(q).join("")}</div>` : `<p class="hnote" data-key="pinn">按「編輯」把常用的工具放這裡</p>`);
-}
+const svBadge = x => !x.st ? `<span class="tbadge bkbdg" data-n="${x.attrs.match(/data-bk="([^"]*)"/)[1]}" data-keep data-ld></span>` : tBadge(x.st[0], x.st[1]);
+const svTile = x => `<${x.tag} class="tbx" ${x.attrs} data-key="tb:${x.id}"><span class="ttop"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="trgt">${svBadge(x)}<span class="tgo${x.tag === "a" ? "" : " nx"}">${x.tag === "a" ? EXT : CHEV}</span></span></span>`
+  + `<span class="tmeta"><b>${x.t}</b>${/^<span/.test(x.desc) ? x.desc : `<small class="tdesc" data-x>${x.desc}</small>`}</span><span class="tfoot">${x.foot}</span></${x.tag}>`;
 /* ── 主機分頁（2026-12-03 方案一：首頁和主機合成一個分頁）：總覽卡（問候、天氣、連線、重點數字、心情小語）、Telegram 橫幅，
    手機下面接全部主機（點了原地展開）；電腦寬度主機卡在右邊那欄，這裡改放近期紀錄、近 30 天上線 ── */
 function homeScreen(list, desk = false){
@@ -930,14 +919,14 @@ function hostsPane(list){
     + `<div class="mscroll host-monitor hosts-pane" data-key="ms"><div class="mwrap" data-key="mw">${hostCards(list)}</div></div>`;
 }
 /* ── 工具分頁：常用工具（最多 4 個）、其他工具 ── */
+/* 工具分頁看哪一台（TOOLH，記在這台瀏覽器 vs-toolh；那台移除了就回主要主機） */
+const toolHost = list => list.find(x => keyOf(x) === TOOLH) || list.find(x => !x.node);
 function toolsScreen(list){
-  const me = list.find(x => !x.node), sv = svcs(me);
-  const head = topbar({lead:"", title:"工具", cls:"lhd pagebar"});
-  const sec = (k, t, btn = "") => `<div class="hsec" data-key="hs:${k}"><h2>${t}</h2>${btn}</div>`;
-  const pins = pinsOf(sv);                          // 已經在常用工具的不再列一次
-  const sf = sv.filter(x => !pins.includes(x.id));
-  const ssec = sf.length ? sec("s", pins.length ? "其他工具" : "所有工具", `<span class="hsn num">${sf.length} 項</span>`) + `<div class="clist slist" data-key="sl" data-keyed>${sf.map(svcRow).join("")}</div>` : "";
-  return head + `<div class="lscroll" data-key="ls">${pinSec(sv)}<div class="othw" data-key="othw"${PINED ? " hidden" : ""}>${ssec}</div></div>`;   // 編輯常用工具時，上面已經列出全部工具：下面的「其他工具」收起來（同一個工具不要兩個入口）
+  const me = toolHost(list), sv = svcs(me);
+  const chips = list.length > 1 ? `<div class="fchipbar" data-key="tch">${byOrder(list).map(x => `<button class="lfc${x === me ? " on" : ""}" data-toolh="${esc(keyOf(x))}" data-key="th:${esc(keyOf(x))}" aria-pressed="${x === me}">${esc(x.name)}${x.online ? "" : `<small>連不上</small>`}</button>`).join("")}</div>` : "";   // 選哪一台的工具（主機資訊裡不再列一次）
+  const head = topbar({lead:"", title:"工具", cls:"lhd pagebar"}) + chips;
+  const off = me && !me.online ? `<p class="hnote" data-key="toff">${esc(me.name)} 連不上，只剩機場起降</p>` : "";
+  return head + `<div class="lscroll" data-key="ls:${esc(me ? keyOf(me) : "")}">${off}<div class="tgrid" data-key="tg" data-keyed>${sv.map(svTile).join("")}</div></div>`;   // 換一台整塊換（每日備份的狀態是問完主機才填的，不能留著上一台的）
 }
 /* 電腦寬度的主機分頁：最近 5 則紀錄、每台近 30 天上線 */
 function deskRecent(list){
@@ -1066,20 +1055,18 @@ function infoScreen(s){
   const head = topbar({lead:backBtn("d"), title:"主機資訊"});
   const st = !s.online ? `連不上${s.last_seen ? `・${esc(ago(s.last_seen))}` : ""}` : lvOf(s) === "ok" && !issueN(s) ? "" : `${issueN(s)} 件事要留意`;   // 沒事不寫字
   const c = s.online && s.cloud && safeUrl(cloudHref(s.cloud)) ? s.cloud : null;
-  const qa = [`<button class="qa" data-logall="${k}">${I("log")}<span>紀錄</span></button>`,   // 雲端硬碟、下載在下面「工具」裡，這排不重複
+  const qa = [`<button class="qa" data-logall="${k}">${I("log")}<span>紀錄</span></button>`,   // 工具都在工具分頁（上面選這台），這裡不重複
     s.online ? `<button class="qa" data-rename="${node}" data-name="${name}">${I("edit")}<span>編輯</span></button>` : "",
-    s.online ? `<button class="qa warn" data-reboot="${node}" data-name="${name}">${I("power")}<span>重開機</span></button>` : ""].join("");
+    s.online ? `<button class="qa warn" data-reboot="${node}" data-name="${name}">${I("power")}<span>重新開機</span></button>` : ""].join("");
   const pl = place(s), fl = PREF.show.flag && s.geo ? flag(s.geo.cc) : "";
   const prof = `<div class="prof" data-key="prof">${cav(s, true)}<b class="pn">${name}</b>${pl ? `<span class="pl">${fl}${esc(pl)}</span>` : ""}<small class="ps ${s.online ? lvOf(s) : "bad"}" data-x>${st}</small>${qa ? `<div class="qas">${qa}</div>` : ""}</div>`;
   if (!s.online) return head + `<div class="rscroll host-info" data-key="rs">${prof}${s.node ? `<div class="group" data-key="g-x">${peerRow(s)}${rmRow(s)}</div>` : ""}</div>`;
   const sec = (key, title, body, btn = "") => body ? `<div class="lbl" data-key="l${key}">${title}${btn}</div>${body}` : "";
-  const tools = toolRows(s, node, name);
   const L = linksOf(s).filter(x => !x.fixed);
   const maint = `<div class="group" data-key="g-h" data-keyed><div class="selfbox" data-key="self" data-n="${node}"${SELFST[keyOf(s)] ? "" : " data-ld"}>${selfRowHtml(s)}</div>${sysRow(s)}${secRow(s)}<button class="li" data-key="pw" data-newtok="${node}" data-label="${name}">${IC("key", "")}<span class="lab">換一組新密碼<small>舊密碼會立刻失效</small></span>${CHEV}</button>`
     + (s.keep ? `<label class="li" data-key="keep">${IC("keep", "")}<span class="lab">Oracle 防回收${keepLine(s.keep)}</span><input type="checkbox" class="tog" data-keepalive="${node}" aria-label="Oracle 防回收" ${s.keep.on ? "checked" : ""}></label>` : "")
     + (s.node ? "" : setRow(`data-key="pair" data-pair`, "link", "配對暗號", "pairst")) + `</div>`;
   return head + `<div class="rscroll host-info" data-key="rs">${prof}`
-    + (tools ? sec("t", !DESK.matches && !s.node ? "" : "工具", `<div class="group" data-key="g-t">${tools}</div>`) : "")
     + specCard(s) + itemsCard(s) + topCard(s)
     + sec("m", "維護", `<div class="selfsum" data-key="selfsum" data-keep data-ld>${selfSumHtml()}</div>` + maint, `<button data-selfcheck>檢查新版</button>`)
     + sec("k", "常用連結", L.length ? `<div class="group" data-key="g-lk">${L.map(x => linkRow(x, esc(linkSt(x)))).join("")}</div>` : "", `<button type="button" data-rename="${node}" data-name="${name}">編輯</button>`)
@@ -1087,26 +1074,6 @@ function infoScreen(s){
 }
 const rmRow = s => `<button class="li danger" data-rmhost="${esc(s.node)}" data-name="${esc(s.name)}"><span class="ico bad">${I("trash")}</span><span class="lab">移除主機</span></button>`;
 const peerRow = s => `<button class="li" data-peeredit="${esc(s.node)}">${IC("link", "")}<span class="lab">更改連線網址<small>${esc(s.error && s.error !== "連不上" ? s.error : "對方的網址或連接埠換了")}</small></span>${CHEV}</button>`;
-/* 工具：一列一個（雲端硬碟、下載在上面的快捷鍵） */
-function toolRows(s, node, name){
-  const home = !s.node;   // 主要主機的工具已經在工具分頁（svcs），這裡只留那邊沒有的（每月流量）
-  const row = (a, ic, t, sub, r = "") => `<button class="li" ${a}>${IC(ic, "")}<span class="lab">${t}<small data-x>${sub}</small></span>${r}${CHEV}</button>`;
-  const c = s.cloud && safeUrl(cloudHref(s.cloud)) ? s.cloud : null, out = [];
-  if (home) return s.traffic ? row(`data-key="tf" data-traffic="${node}" data-label="${name}"`, "month", "每月流量", s.traffic.limit ? `上限 ${size(s.traffic.limit)}・每月 ${s.traffic.reset_day} 號重置` : "設定上限與重置日") : "";
-  if (c) {
-    const pct = c.total ? Math.round(c.pct) : null;
-    out.push(`<a class="li" data-key="cl" href="${esc(cloudHref(c))}"${ssoAttr(s)} target="_blank" rel="noopener noreferrer">${IC("cloud", "")}<span class="lab">雲端硬碟<small data-x>${c.total ? `${size(c.used)} / ${size(c.total)}` : "加密儲存空間"}</small>${c.total ? wave(c.pct) : ""}</span>${pct != null ? tBadge(`${pct}%`, pct >= 90 ? "bad" : pct >= 75 ? "warn" : "") : ""}${EXT}</a>`);
-    const dl = dlTileState(s);
-    out.push(row(`data-key="dl" data-dl="${node}" data-name="${name}"`, "dl", "遠端下載", dl.sub, dl.b));
-  }
-  out.push(`<button class="li" data-key="bk" data-bk="${node}" data-label="${name}">${IC("archive", "")}<span class="lab">每日備份<small class="bkst" data-n="${node}" data-keep data-ld>讀取中…</small></span><span class="tbadge bkbdg" data-n="${node}" data-keep></span>${CHEV}</button>`);
-  out.push(row(`data-key="nt" data-notes="${node}" data-name="${name}"`, "note", "加密筆記", s.notes ? "Joplin 同步已開啟" : "Joplin 端對端加密同步", tBadge(s.notes ? "已開啟" : "", "ok")));
-  if (s.adblock) { const a = s.adblock, [bt, bc] = abSt(a); out.push(row(`data-key="ab" data-ab="${node}" data-name="${name}"`, "dnsf", "AdGuard Home", a.err ? "點進檢查連線與防火牆" : a.on ? "加密 DNS 擋廣告" : "啟用專屬擋廣告 DNS", tBadge(bt, bc))); }
-  if (c) { const pend = s.albums_pend || 0, n = s.albums || 0;
-    out.push(row(`data-key="alm" data-album="${node}" data-name="${name}"`, "album", "相簿分享", pend ? `朋友放了 ${pend} 張等你確認` : n ? `${n} 本分享中` : "加密照片牆與影片分享", pend ? tBadge(`${pend}`, "act") : "")); }
-  if (s.traffic) out.push(row(`data-key="tf" data-traffic="${node}" data-label="${name}"`, "month", "每月流量", s.traffic.limit ? `上限 ${size(s.traffic.limit)}・每月 ${s.traffic.reset_day} 號重置` : "設定上限與重置日"));
-  return out.join("");
-}
 /* 設定列：右邊是勾或數字（設好了），沒設好寫字 */
 const setRow = (attr, ic, l, st) => {
   const c = STCACHE[st], v = c ? (!c.b ? "" : c.b === true ? "✓" : String(c.b)) : "", bh = c && c.b === true ? I("check") : v;
@@ -1141,7 +1108,7 @@ function setScreen(list, id = "set"){
       <button class="li" data-shows>${IC("trend", "")}<span class="lab">要顯示的內容<small class="showst">${showSum()}</small></span>${CHEV}</button></div>
       <div class="lbl" data-key="lrst"></div><div class="group" data-key="g-rst"><button class="li" data-reset><span class="ico info">${I("reset")}</span><span class="lab">恢復預設值</span></button></div></div>`;
   }
-  const prof = `<div class="prof" data-key="prof"><span class="cav big brand">${BRAND}</span><b class="pn">哨站</b><small class="ps">${me && me.version ? `版本 ${esc(me.version)}・` : ""}${list.length} 台主機</small></div>`;
+  const prof = `<div class="prof" data-key="prof"><span class="cav big brand">${BRAND}</span><b class="pn">哨站</b><small class="ps">${revTxt(me) ? `${esc(revTxt(me))}・` : ""}${list.length} 台主機</small></div>`;
   const tgOff = list.some(x => !x.node && x.tg_off);
   const cat = (k, small, badge = "") => `<button class="li" data-go="set:${k}" data-key="c:${k}">${IC(SETP[k][1], "")}<span class="lab">${SETP[k][0]}<small>${small}</small></span>${badge}${CHEV}</button>`;
   const THN = {light:"淺色", dark:"深色"};
@@ -1157,7 +1124,7 @@ let NAVVEL = 0;                                     // 往右滑放開時手指�
    手指按下時什麼都不做；確定是往右滑才把上一層畫在底下（以前每點一下都偷偷多畫一整層、而且沒拿掉，
    越點越多，往右滑時拖到的是看不見的那層，iPhone 上像是手勢沒反應、安卓一直重畫） */
 (function(){
-  let x0 = 0, y0 = 0, t0 = 0, top = null, under = null, lock = 0, on = false;
+  let x0 = 0, y0 = 0, t0 = 0, top = null, under = null, lock = 0, on = false, pts = [];   // pts：最近幾下手指的位置和時間（放開時算「最後那一下」多快，不是整段平均）
   /* iPhone、iPad：按下去那一刻才掛的 touchmove 擋不住捲動（Safari 在按下時就決定了），往右滑時底下會跟著上下捲；所以一開始就掛在 #app 上 */
   const IOSW = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const off = () => { if (!IOSW) removeEventListener("touchmove", mv); removeEventListener("touchend", end); removeEventListener("touchcancel", end); on = false; };
@@ -1175,17 +1142,25 @@ let NAVVEL = 0;                                     // 往右滑放開時手指�
       top.getAnimations().forEach(a => a.cancel());   // 剛推進來的動畫還在：讓手指接手
     }
     if (e.cancelable) e.preventDefault();
-    const w = top.offsetWidth, x = Math.max(0, dx);
+    const w = top.offsetWidth, x = Math.max(0, dx), now = performance.now();
+    pts.push([now, dx]); while (pts.length > 2 && now - pts[0][0] > 100) pts.shift();
     top.style.transform = `translateX(${x}px)`;
     under.style.transform = `translateX(${(x / w - 1) * UNDX()}%)`; under.style.opacity = UNDO() + (1 - UNDO()) * x / w;
   };
   const end = e => {
     off(); if (!top || !lock) return drop();
-    const t = e.changedTouches && e.changedTouches[0], dx = t ? Math.max(0, (t.clientX - x0) / ZM()) : 0, v = dx / Math.max(1, performance.now() - t0), w = top.offsetWidth, el = top;
-    if (e.type === "touchend" && (dx > w * .3 || v > .5)) {
+    const t = e.changedTouches && e.changedTouches[0], now = performance.now(), dx = t ? Math.max(0, (t.clientX - x0) / ZM()) : 0, w = top.offsetWidth, el = top;
+    /* 放手前最後 0.1 秒滑多快（px／毫秒）：慢慢拖再一甩也算；拖過三成又往回拉，就不退 */
+    const L = pts[pts.length - 1], p0 = L && pts.find(q => L[0] - q[0] <= 100);   // 最後一次移動之前 0.1 秒內的第一筆；放手前停住超過 0.08 秒就當作沒在甩
+    const v = !L ? dx / Math.max(1, now - t0) : now - L[0] > 80 ? 0 : L[0] - p0[0] > 8 ? (L[1] - p0[1]) / (L[0] - p0[0]) : dx / Math.max(1, now - t0);
+    pts = [];
+    if (e.type === "touchend" && (v > .5 || dx > w * .3 && v > -.2)) {
       top = null; under = null; lock = 0;   // 底下那層留著，等真的上一層換上來（scrSwap 會拿掉），中間不會閃一下空白
-      NAVSWIPE = dx; NAVVEL = v; navBack();
-      clearTimeout(NAVSWT); NAVSWT = setTimeout(() => { if (el.isConnected && !el.classList.contains("gone")) { el.style.transform = ""; NAVSWIPE = 0; document.querySelectorAll(".stage>.scr.under").forEach(u => u.remove()); } }, T.long * 2);   // 保險：真的沒退成功才放回原位（scrSwap 換上時會取消）
+      NAVSWIPE = dx; NAVVEL = Math.max(v, 0);
+      /* 放手就接著滑出去，不等瀏覽器的返回（iPhone 上要等一下，這段時間畫面停在手指放開的地方，像卡住） */
+      if (canAnim()) swipeOut(el, dx);
+      navBack();
+      clearTimeout(NAVSWT); NAVSWT = setTimeout(() => { if (el.isConnected && !el.classList.contains("gone")) { if (el._out) { el._out.cancel(); el._out = null; } el.style.transform = ""; NAVSWIPE = 0; document.querySelectorAll(".stage>.scr.under").forEach(u => u.remove()); } }, T.long * 2);   // 保險：真的沒退成功才放回原位（scrSwap 換上時會取消）
       return;
     }
     const u = under; top = null; under = null; lock = 0;
@@ -1201,7 +1176,7 @@ let NAVVEL = 0;                                     // 往右滑放開時手指�
     if (t.clientX < 16 || e.target.closest("input,textarea,canvas,[data-noswipe],.hpick,.sw")) return;
     const st = $("#app .stage"), cur = st && st.querySelector(":scope>.scr:not(.gone,.under)"); if (!cur) return;
     if (under) under.remove();
-    x0 = t.clientX; y0 = t.clientY; t0 = performance.now(); lock = 0; top = cur; under = null;
+    x0 = t.clientX; y0 = t.clientY; t0 = performance.now(); lock = 0; top = cur; under = null; pts = [];
     if (!on) { on = true; if (!IOSW) addEventListener("touchmove", mv, {passive:false}); addEventListener("touchend", end, {passive:true}); addEventListener("touchcancel", end, {passive:true}); }
   }, {passive:true});
   if (IOSW) { const app = $("#app"); if (app) app.addEventListener("touchmove", e => { if (on) mv(e); }, {passive:false}); }
@@ -1214,15 +1189,14 @@ const cardMode = () => false;
 const upAvg = a => { const v = (a || []).filter(x => x != null); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
 const upPct = v => v == null ? "—" : v >= 99.995 ? "100%" : (Math.floor(v * 100) / 100).toFixed(2) + "%";
 
-/* 工具：雲端硬碟、遠端下載、每日備份、加密筆記、擋廣告 DNS、相簿分享、常用連結、機場起降 */
-let TOOLH = store("vs-toolh"), ORDER = [];
+let TOOLH = store("vs-toolh") || "", ORDER = [];   // TOOLH：工具分頁看哪一台
 const tBadge = (text, cls = "") => text ? `<span class="tbadge${cls ? " " + cls : ""}" data-x>${text}</span>` : "";
 function dlTileState(s){
   const d = s.dl || {};
   const run = (d.run || 0) + (d.wait || 0), bad = d.bad || 0;
-  if (run) return {b: tBadge(`進行中 ${run}`, "act"), sub: bad ? `另有 ${bad} 筆失敗` : "正在存到雲端硬碟", foot: "點進查看進度與佇列"};
-  if (bad) return {b: tBadge(`失敗 ${bad}`, "bad"), sub: "有下載沒成功", foot: "點進重試或清除"};
-  return {b: tBadge("待命"), sub: "檔案直連・影音網站", foot: "存到雲端硬碟「下載」"};
+  if (run) return {st: [`進行中 ${run}`, "act"], sub: bad ? `另有 ${bad} 筆失敗` : "正在存到雲端硬碟", foot: "查看進度與佇列"};
+  if (bad) return {st: [`失敗 ${bad}`, "bad"], sub: "有下載沒成功", foot: "重試或清除"};
+  return {st: ["待命", ""], sub: "檔案直連・影音網站", foot: "存到雲端硬碟「下載」"};
 }
 
 /* 單選的指示器滑過去（data-slide）：只剩機場起降裡的分頁、時段、遠近（主畫面 2026-12-03 改成直接換）
@@ -1563,7 +1537,7 @@ function albumModal(node, name){
       <div class="tfootbar almfoot"><button type="button" class="ubtn sm ghost bad ntwipe" data-alm="del">${I("trash")}收回分享連結</button></div>`; },
     photos: () => { const n = PK.photos.filter(p => !p.hid).length;
       if (!PK.photos.length) return `<div class="tcard dlempty">${I("album")}<b>資料夾裡目前沒有照片</b><small>把照片放進雲端硬碟資料夾就會出現在這裡</small></div>`;
-      return `<div class="almpkh"><b>已選 <span class="num">${n}</span>／${PK.photos.length} 張</b><button type="button" class="ubtn sm ghost" data-alm="pkall">${n === PK.photos.length ? "全部不選" : "全選"}</button></div>
+      return `<div class="almpkh"><b>已選 <span class="num">${n}</span>／${PK.photos.length} 張</b><button type="button" class="ubtn sm ghost" data-alm="pkall">${n === PK.photos.length ? "取消全選" : "全選"}</button></div>
       <div class="almpk">${PK.photos.map(p => `<button type="button" class="${p.hid ? "off" : ""}" data-almp="${esc(p.i)}" aria-pressed="${!p.hid}">${qurl(p.q) ? `<img class="lq" alt="" src="${qurl(p.q)}">` : ""}<img alt="" loading="lazy" src="${esc(thumbUrl(PK, p.i, p.v))}"><i>${I("ok")}</i>${p.vd ? `<em class="num">${Math.floor(p.vd / 60)}:${String(Math.round(p.vd % 60)).padStart(2, "0")}</em>` : ""}</button>`).join("")}</div>
       <button type="button" class="ubtn" data-alm="pksave"${n ? "" : " disabled"}>${n ? "儲存挑選結果" : "至少留一張"}</button>`; },
     devs: () => `${DV.devs.length || DV.dev ? `<div class="almpkh"><b>${DV.dev ? `限 ${DV.dev} 台・已用 ${DV.devs.length} 台` : `${DV.devs.length} 台設備看過`}</b></div>` : ""}
@@ -1572,7 +1546,7 @@ function albumModal(node, name){
   };
   const pkImg = p => `${qurl(p.q) ? `<img class="lq" alt="" src="${qurl(p.q)}">` : ""}<img alt="" loading="lazy" src="${esc(thumbUrl(PK, p.i, p.v))}"><i>${I("ok")}</i>`;
   pane.pend = () => { const L = PK.pend, n = L.filter(p => p.sel).length, np = L.filter(p => p.sel && p.pend).length, who = [...new Set(L.map(p => p.u))];
-    return `<div class="almpkh"><b>已選 <span class="num">${n}</span>／${L.length}</b><button type="button" class="ubtn sm ghost" data-alm="pdall">${n === L.length ? "全部不選" : "全選"}</button></div>
+    return `<div class="almpkh"><b>已選 <span class="num">${n}</span>／${L.length}</b><button type="button" class="ubtn sm ghost" data-alm="pdall">${n === L.length ? "取消全選" : "全選"}</button></div>
       <div class="almups">${who.map(w => { const G = L.filter(p => p.u === w), k = G.filter(p => p.sel).length;
         return `<div class="almwho"><div class="almpkh"><b>${esc(w)}<small class="num">${G.length}</small></b><button type="button" class="ubtn sm ghost" data-almw="${esc(w)}">${k === G.length ? "不選" : "選這個人全部"}</button></div>
         <div class="almpk">${G.map(p => `<button type="button" class="${p.sel ? "" : "off"}" data-almq="${p.i}" aria-pressed="${!!p.sel}">${pkImg(p)}${p.pend ? `<em class="ub">等你確認</em>` : ""}</button>`).join("")}</div></div>`; }).join("")}</div>
@@ -1676,7 +1650,7 @@ function albumModal(node, name){
       if (pp) { const p = PK.photos.find(x => x.i === pp.dataset.almp); p.hid = !p.hid; pp.classList.toggle("off", p.hid); pp.setAttribute("aria-pressed", String(!p.hid));
         const n = PK.photos.filter(x => !x.hid).length, h = v.querySelector(".almpkh .num"); if (h) h.textContent = n;
         const sv = v.querySelector('[data-alm="pksave"]'); if (sv) { sv.disabled = !n; sv.textContent = n ? "儲存挑選結果" : "至少留一張"; }
-        const al = v.querySelector('[data-alm="pkall"]'); if (al) al.textContent = n === PK.photos.length ? "全部不選" : "全選";
+        const al = v.querySelector('[data-alm="pkall"]'); if (al) al.textContent = n === PK.photos.length ? "取消全選" : "全選";
         return; }
       const pq = t.closest("[data-almq]");
       if (pq) { const p = PK.pend.find(x => x.i === pq.dataset.almq); p.sel = !p.sel; pq.classList.toggle("off", !p.sel); pq.setAttribute("aria-pressed", String(p.sel));
@@ -1689,7 +1663,7 @@ function albumModal(node, name){
         const L = PK.pend, n = L.filter(x => x.sel).length, h = v.querySelector(".almpkh .num"); if (h) h.textContent = n;
         const ok = v.querySelector('[data-alm="okup"]'); if (ok) ok.disabled = !L.some(x => x.sel && x.pend);
         const no = v.querySelector('[data-alm="noup"]'); if (no) no.disabled = !n;
-        const al = v.querySelector('[data-alm="pdall"]'); if (al) al.textContent = n === L.length ? "全部不選" : "全選";
+        const al = v.querySelector('[data-alm="pdall"]'); if (al) al.textContent = n === L.length ? "取消全選" : "全選";
         v.querySelectorAll("[data-almw]").forEach(b => { const G = L.filter(x => x.u === b.dataset.almw); b.textContent = G.every(x => x.sel) ? "不選" : "選這個人全部"; });
       }
       const tk = t.closest("[data-almtk]");
@@ -1751,7 +1725,7 @@ function albumModal(node, name){
         v.querySelectorAll("[data-almp]").forEach(btn => { btn.classList.toggle("off", all); btn.setAttribute("aria-pressed", String(!all)); });
         const n = all ? 0 : PK.photos.length, h = v.querySelector(".almpkh .num"); if (h) h.textContent = n;
         const sv = v.querySelector('[data-alm="pksave"]'); if (sv) { sv.disabled = !n; sv.textContent = n ? "儲存挑選結果" : "至少留一張"; }
-        b.textContent = all ? "全選" : "全部不選";
+        b.textContent = all ? "全選" : "取消全選";
         return;
       }
       if (act === "pksave") { if (await run({action:"edit", id:cur, hide:PK.photos.filter(p => p.hid).map(p => p.i)})) { toast("存好了"); view = "one"; draw(); } return; }
@@ -1781,15 +1755,7 @@ function albumModal(node, name){
   });
 }
 /* 擋廣告 DNS（AdGuard Home）：手機的 DNS 設成這台，只開加密的 DoH／DoT */
-const abSt = a => a.job ? ["設定中", "act"] : a.err ? ["有狀況", "bad"] : a.on ? [a.pct != null ? `擋掉 ${a.pct}%` : "運作中", "ok"] : ["未開啟", ""];
-const abTile = (s, node, name) => {
-  if (!s.adblock) return "";
-  const a = s.adblock, [bt, bc] = abSt(a);
-  return `<button class="tbx" data-key="ab" data-ab="${node}" data-name="${name}">
-    <span class="ttop">${IC("dnsf", "")}<span class="trgt">${tBadge(bt, bc)}<span class="tgo nx">${CHEV}</span></span></span>
-    <span class="tmeta"><b>AdGuard Home</b><small class="tdesc" data-x>${a.err ? "點進檢查連線與防火牆" : a.on ? "加密 DNS 擋廣告" : "啟用專屬擋廣告 DNS"}</small></span>
-    <span class="tfoot">${a.on && a.pct != null ? wave(a.pct) : `<span class="thint">${a.on ? "DoT / DoH 加密連線" : "點進一鍵安裝設定"}</span>`}</span></button>`;
-};
+const abSt = a => a.job ? ["設定中", "act"] : a.err ? ["有狀況", "bad"] : a.on ? (a.paused ? ["暫停中", "act"] : [a.pct != null ? `擋掉 ${a.pct}%` : "運作中", "ok"]) : ["未開啟", ""];
 /* AdGuard Home 自己的管理頁：跟雲端硬碟一樣先驗證是你，再用一次性登入票進去（不用記它的帳號密碼） */
 async function openAgh(node, name){
   const has = await pkCall("/api/passkey-login", {action:"has"}).catch(() => ({}));
@@ -1863,20 +1829,20 @@ function abModal(node, name){
     <div class="form"><div class="ntb"><div class="abjob"><span class="spin"></span><span>讀取中…</span></div></div><div class="msg"></div></div></div>`;
   const body = v.querySelector(".ntb"), msg = v.querySelector(".msg"), bdg = v.querySelector(".abbdg");
   const num = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "K" : String(n);
-  const alRow = (d, n, t) => { const ok = (D.allow || []).includes(d);
-    return `<div${ok ? ' class="alok"' : ""}><span>${esc(d)}</span>${n == null ? "" : `<b>${num(n)}</b>`}${t ? `<small>${t}</small>` : ""}<button type="button" class="ubtn sm ghost" data-abal="${esc(d)}" data-on="${ok ? 0 : 1}">${ok ? "恢復擋" : "放行"}</button></div>`; };
+  const alRow = (d, n, t, src) => { const ok = (D.allow || []).includes(d);
+    return `<div${ok ? ' class="alok"' : ""}><span class="abdm"><span>${esc(d)}</span>${src ? `<small class="absrc">${esc(src)}</small>` : ""}</span>${n == null ? "" : `<b>${num(n)}</b>`}${t ? `<small>${t}</small>` : ""}<button type="button" class="ubtn sm ghost" data-abal="${esc(d)}" data-on="${ok ? 0 : 1}">${ok ? "恢復擋" : "放行"}</button></div>`; };
   const abls = (x, k) => {
     if (k === "allow") {
       const al = D.allow || [];
       return `<div class="abadd"><input class="field" data-abdom type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="手動輸入要放行的網域（例如 shop.example.tw）"><button type="button" class="ubtn sm" data-abadd>放行</button></div>
         ${al.length ? `<div class="abtop">${al.map(d => alRow(d)).join("")}</div>` : `<div class="ntst">${I("info")}<span>目前沒有手動放行的網域</span></div>`}`;
     }
-    const r = k === "top" ? (x.top || []).map(([d, n]) => alRow(d, n)) : (x.recent || []).map(([d, t]) => alRow(d, null, ago(t)));
+    const r = k === "top" ? (x.top || []).map(([d, n]) => alRow(d, n)) : (x.recent || []).map(([d, t, src]) => alRow(d, null, ago(t), src));
     return r.length ? `<div class="abtop">${r.join("")}</div>` : `<div class="ntst">${I("info")}<span>目前沒有紀錄</span></div>`;
   };
   const barsHTML = x => {
     const hrs = x.hrs || [], mx = Math.max(1, ...(hrs.length ? hrs : [0]));
-    return hrs.length ? `<div class="tcardh"><span>最近 24 小時攔截</span><small class="num">最高 ${num(mx)}／時</small></div>
+    return hrs.length ? `<div class="tcardh"><span>最近 24 小時攔截</span><small class="num">${x.ms != null ? `平均 ${x.ms} 毫秒・` : ""}最高 ${num(mx)}／時</small></div>
       <div class="abh">${hrs.map((n, i) => { const back = hrs.length - 1 - i; const lbl = back ? `${back} 小時前` : "這一小時";
         return `<i style="--h:${Math.max(5, Math.round(n * 100 / mx))}%" title="${lbl}：攔截 ${n} 次"></i>`; }).join("")}</div>
       <div class="abhaxis"><span>24 小時前</span><span>12 小時前</span><span>現在</span></div>` : "";
@@ -1901,14 +1867,17 @@ function abModal(node, name){
       <div class="seg abos" data-slide><button type="button" class="${os === "ios" ? "on" : ""}" data-abos="ios">iPhone / iPad</button><button type="button" class="${os === "and" ? "on" : ""}" data-abos="and">Android</button></div>
       <div class="abst swgrid">${["ios", "and"].map(k => `<div class="swpane${os === k ? "" : " off"}" data-sw="${k}"${os === k ? "" : ' aria-hidden="true"'}>${steps(k)}</div>`).join("")}</div>
       ${D.ext === "" || D.ext ? "" : `<div class="ntst">${I("info")}<span>若手機連不上，請到主機商防火牆打開 TCP ${D.port}</span></div>`}
+      <div class="ntst">${I("info")}<span>連飯店或公共 Wi-Fi 跳不出登入頁時，先暫時關掉私人 DNS</span></div>
     </div>`;
+  const pMin = () => Math.max(1, Math.ceil((D.paused || 0) / 60));
   const alertOf = () => D.down ? `<div class="bkerr">${I("warn")}<span>服務停了，正在自動重新啟動</span></div>`
     : D.pub ? `<div class="bkerr">${I("warn")}<span>手機連不上：${esc(D.pub)}</span></div>`
-    : D.ext ? `<div class="bkerr">${I("warn")}<span>從「${esc(D.ext_by)}」連不到：請到主機商防火牆打開 TCP ${D.port}</span></div>` : "";
+    : D.ext ? `<div class="bkerr">${I("warn")}<span>從「${esc(D.ext_by)}」連不到：請到主機商防火牆打開 TCP ${D.port}</span></div>`
+    : D.paused ? `<div class="abpban">${I("warn")}<span>已暫停擋廣告（約剩 ${pMin()} 分鐘，DNS 仍正常解析）</span><button type="button" class="ubtn sm ghost" data-ab="resume">立即恢復</button></div>` : "";
   const view = () => {
     const err = D.on && (D.down || D.pub || D.ext);
-    bdg.textContent = D.job ? "設定中" : err ? "有狀況" : D.on ? "運作中" : "未開啟";
-    bdg.className = "tbadge abbdg" + (D.job ? " act" : err ? " bad" : D.on ? " ok" : "");
+    bdg.textContent = D.job ? "設定中" : err ? "有狀況" : D.on ? (D.paused ? "暫停中" : "運作中") : "未開啟";
+    bdg.className = "tbadge abbdg" + (D.job || (D.on && D.paused) ? " act" : err ? " bad" : D.on ? " ok" : "");
     if (D.job) return `<div class="tcard abjob"><span class="spin"></span><span>${esc(D.job)}…</span></div>`;
     if (!D.on) return `<div class="tcard ntonb"><p class="ntx">幫手機直接攔截廣告、惡意與追蹤網址，只開加密 DNS（DoT／DoH），不對外開一般 DNS。</p>
       <ul class="ntpts"><li>${I("shield")}<span>自動套用中文與惡意網址過濾清單</span></li><li>${I("lock")}<span>國際與大陸網域分流，不繞路</span></li><li>${I("devices")}<span>支援 iPhone 描述檔與 Android 私人 DNS</span></li></ul></div>
@@ -1920,7 +1889,7 @@ function abModal(node, name){
         <div class="swpane${mt === "stat" ? "" : " off"}" data-sw="stat"${mt === "stat" ? "" : ' aria-hidden="true"'}>${stats(D.stats)}</div>
         <div class="swpane${mt === "setup" ? "" : " off"}" data-sw="setup"${mt === "setup" ? "" : ' aria-hidden="true"'}>${setupTab()}</div>
       </div>
-      <div class="tfootbar"><button type="button" class="ubtn sm ghost" data-abweb>打開管理頁${EXT}</button><button type="button" class="ubtn sm ghost bad ntwipe" data-ab="off">關閉服務</button></div>`;
+      <div class="tfootbar"><button type="button" class="ubtn sm ghost" data-abweb>打開管理頁${EXT}</button><button type="button" class="ubtn sm ghost" data-ab="${D.paused ? "resume" : "pause"}">${D.paused ? "恢復過濾" : "暫停 10 分"}</button><button type="button" class="ubtn sm ghost bad ntwipe" data-ab="off">關閉服務</button></div>`;
   };
   const draw = init => {
     const al = alertOf(), h = view();
@@ -2023,7 +1992,7 @@ function abModal(node, name){
       const act = b.dataset.ab;
       if (act === "off" && !await modal({icon:"noad", cls:"warn", title:"關閉 AdGuard Home？", text:"設好的手機會查不到網址，要先改回來。", ok:"關閉"})) return;
       const x = await run({action: act});
-      if (x && act === "off") toast("已關閉");
+      if (x && x.message) toast(x.message);
     });
   });
 }
@@ -2336,7 +2305,6 @@ function changed(k){
   if (k === "show.weather") { if (PREF.show.weather) store(WXK, JSON.stringify({...wxMem(), deny: 0})); wxRun(); }
 }
 document.addEventListener("change", e => {
-  if (e.target.dataset && e.target.dataset.pinsv) return pinSet(e.target.dataset.pinsv, e.target.checked);
   const t = e.target; if (!t.closest || t.closest("#layer")) return;
   if (t.dataset.keepalive !== undefined) return keepSet(t);
   if (t.classList.contains("tog") && t.dataset.pref) { setP(t.dataset.pref, t.checked); setTimeout(() => changed(t.dataset.pref), 180); }   // 等開關動畫跑完再重畫
@@ -2534,7 +2502,7 @@ function selfRowHtml(h){
   const est = c && c.enc && c.enc.on ? ` <span class="vlk" title="已加密">${I("lock")}</span>` : "";   // 整顆加密：小鎖頭
   const crow = c ? `<div class="cl2">${IC("cloud", "")}<span>雲端硬碟<small>${cst === "ok" ? (c.version ? VOK(esc(c.version)) : VOK("最新")) : (c.version ? `<span class="vbs"><span class="vbd">${esc(c.version)}</span></span> ` : "") + cst}${est}</small></span>
     ${c.has && !c.running ? `<button class="ubtn sm" data-cloudup="${node}">更新</button>` : ""}</div>` : "";
-  const srow = `<div class="cl2 first"><span class="ico theme">${I("upd")}</span><span>哨站<small title="${esc(d.build || "")}">${st ? (d.version ? `<span class="vbs"><span class="vbd">${esc(d.version)}</span></span> ` : "") + st : d.version ? VOK(esc(d.version)) : ""}</small>${ch}</span>
+  const srow = `<div class="cl2 first"><span class="ico theme">${I("upd")}</span><span>哨站<small title="${esc(d.build || "")}">${st ? (revTxt(d) ? `<span class="vbs"><span class="vbd">${esc(revTxt(d))}</span></span> ` : "") + st : revTxt(d) ? VOK(esc(revTxt(d))) : ""}</small>${ch}</span>
     ${d.has && !d.running ? `<button class="ubtn sm" data-selfup="${node}">更新</button>` : ""}</div>`;
   return `<div class="selfrow">${srow}${crow}</div>`;
 }
@@ -2637,7 +2605,7 @@ function upwRun(){
 }
 async function upwStep(){
   const nodes = [...new Set(UPW.jobs.map(j => j.node))], done = [];
-  let mine = "";                                                        // 這台的哨兵換好的新版本號
+  let mine = false;                                                     // 這台的哨兵換好了
   await Promise.all(nodes.map(async node => {
     let d; try { d = await selfCall(node, "status"); }
     catch(e) {                                                          // 正在重新啟動，連不上是正常的
@@ -2655,8 +2623,8 @@ async function upwStep(){
         const v = c.version || "";
         done.push([j, c.err && !v ? `「${j.name}」的雲端硬碟更新失敗：${c.err}` : v && v !== j.from ? `「${j.name}」的雲端硬碟已更新到 ${v} ✨` : `「${j.name}」的雲端硬碟更新完成 ✨`, !(c.err && !v)]);
       } else if (j.from && d.build && d.build !== j.from) {
-        if (!node) { mine = d.version; done.push([j, "", true]); continue; }   // 這台：等一下換上新畫面
-        done.push([j, `「${j.name}」的哨站已更新到 ${d.version} ✨`, true]);
+        if (!node) { mine = true; done.push([j, "", true]); continue; }   // 這台：等一下換上新畫面
+        done.push([j, `「${j.name}」的哨站已更新 ✨`, true]);
       } else if (!d.running && age > 15000) {
         const bad = d.last && d.last.ok === false;
         done.push([j, bad ? `「${j.name}」的哨站${d.last.rolled ? "新版打不開，已換回原本的版本" : "更新失敗，已保留原本的版本"}` : `「${j.name}」的哨站${j.from ? "已經是最新版" : "更新完成"} ✨`, !bad,
@@ -2666,7 +2634,7 @@ async function upwStep(){
   }));
   if (window._reloading) return;
   const mark = () => done.forEach(([j, m, ok, why]) => upvSet(j, ok ? "done" : "fail", ok ? "" : why || m.replace(/^「[^」]*」(的哨站|的雲端硬碟)?/, "")));
-  if (mine) { mark(); UPW.jobs = UPW.jobs.filter(j => !done.some(x => x[0] === j)); UPW.held.push(...done.filter(x => x[1]).map(x => [x[1], x[2]])); return upwReload(`哨站已更新到 ${mine} ✨`); }
+  if (mine) { mark(); UPW.jobs = UPW.jobs.filter(j => !done.some(x => x[0] === j)); UPW.held.push(...done.filter(x => x[1]).map(x => [x[1], x[2]])); return upwReload("哨站已更新 ✨"); }
   for (const j of UPW.jobs) if (Date.now() - j.t0 > 15 * 60000 && !done.some(x => x[0] === j)) done.push([j, `「${j.name}」${j.kind === "cloud" ? "的雲端硬碟" : "的哨站"}更新太久沒回應，請到主機上看看`, false]);
   if (done.length) {
     UPW.jobs = UPW.jobs.filter(j => !done.some(x => x[0] === j)); mark();
@@ -2731,7 +2699,7 @@ function upvPaint(){
   const fails = rows.filter(r => r.st === "fail").length;
   const mode = live ? "run" : fails ? "bad" : "ok";
   if (!dlg.classList.contains(mode)) { dlg.classList.remove("run", "ok", "bad"); dlg.classList.add(mode); }
-  txt(v.querySelector("h3"), {run:"更新中", ok:"更新好了", bad: fails < rows.length ? "有些沒更新成功" : "更新失敗"}[mode]);
+  txt(v.querySelector("h3"), {run:"更新中", ok:"更新完成", bad: fails < rows.length ? "有些沒更新成功" : "更新失敗"}[mode]);
   const p = v.querySelector(".ups"), say = window._reloading ? "換上新版中…" : "";
   if (p.textContent !== say) sayTo(p, say);
   const btn = v.querySelector("[data-r]");
@@ -3654,22 +3622,24 @@ function bkLine(d){
     : L.ok ? [`上次備份：${ago(L.t)}（${bkSize(L.size)}）`, "on"] : [`上次備份有問題（${ago(L.t)}）`, "bad"];
 }
 async function bkStatus(root){
-  await Promise.all([...root.querySelectorAll(".bkst")].map(async el => {
-    const box = el.closest(".tbx,.li") || el.parentNode;   // 工具方塊或主機資訊裡的一列
-    const bdg = box && box.querySelector(".bkbdg");
-    try {
-      const d = await bkGet(el.dataset.n), [t, c] = bkLine(d);
-      txt(el, el.closest(".tbx") ? t.replace(/^上次備份：/, "").replace(/（.*）$/, "") : t);
-      el.className = (el.closest(".tbx") ? "tdesc " : "") + (el.closest(".crow") ? "cst " : "") + "bkst " + c;
-      if (bdg) {
-        const [bt, bc] = !d.on ? ["已關閉", ""] : d.running ? ["備份中", "act"] : d.last && !d.last.ok ? ["有問題", "bad"] : ["自動", "ok"];
-        txt(bdg, bt); bdg.className = "tbadge bkbdg" + (bc ? " " + bc : "");
-      }
-      bkDots(box.querySelector(".bkdots"), d);
-    } catch(e) {
-      txt(el, e.message); el.className = (el.closest(".tbx") ? "tdesc " : "") + "bkst";
-      if (bdg) { txt(bdg, ""); bdg.className = "tbadge bkbdg"; }
-    }
+  const ns = new Set([...root.querySelectorAll(".bkst,.bkbdg")].map(e => e.dataset.n || ""));   // 同一台只問一次：清單那一列、常用工具的格子一起填
+  await Promise.all([...ns].map(async n => {
+    let d = null, err = null;
+    try { d = await bkGet(n); } catch(e) { err = e; }
+    const at = sel => [...root.querySelectorAll(sel)].filter(e => (e.dataset.n || "") === n);
+    at(".bkst").forEach(el => {
+      const tb = el.closest(".tbx"), cr = el.closest(".crow") ? "cst " : "";
+      if (err) { txt(el, err.message); el.className = (tb ? "tdesc " : "") + cr + "bkst"; return; }
+      const [t, c] = bkLine(d);
+      txt(el, tb ? t.replace(/^上次備份：/, "").replace(/（.*）$/, "") : t);
+      el.className = (tb ? "tdesc " : "") + cr + "bkst " + c;
+      bkDots((el.closest(".tbx,.li,.crow") || el.parentNode).querySelector(".bkdots"), d);
+    });
+    at(".bkbdg").forEach(bdg => {
+      const L = d && d.last;
+      const [bt, bc] = err ? ["", ""] : !d.on ? ["已關閉", ""] : d.running ? ["備份中", "act"] : L && !L.ok ? ["有問題", "bad"] : ["自動", "ok"];
+      txt(bdg, bt); bdg.className = "tbadge bkbdg" + (bc ? " " + bc : "");
+    });
   }));
 }
 /* 最近 7 天每天一個點：有備份綠色、最後一次失敗紅色、沒有灰色（最右邊是今天） */
@@ -4183,18 +4153,6 @@ async function pageClick(e){
   if (tb) { if ($("#fly") && !tb.closest("#fly")) flyClose(); return ROOTS.includes(tb.dataset.tab) ? tabGo(tb.dataset.tab) : setTab(tb.dataset.tab); }   // iOS、Android 的分頁列（機場起降開著時先關掉）
   if (t.closest("[data-settings]")) return navGo("set");
   if (t.closest("[data-back],[data-navback]")) { const nb = t.closest("[data-navback]"); return navBack(nb && nb.dataset.navback); }
-  const pinEd = t.closest("[data-pinedit]");
-  if (pinEd) {
-    PINED = !PINED;
-    const w = $('#app [data-key="pinbody"]'), me = LIST.find(x => !x.node);
-    if (!w || !me || !canAnim()) return render(LIST);
-    pinEd.setAttribute("aria-pressed", PINED); txt(pinEd, PINED ? "完成" : "編輯");   // 不整頁重畫：只換這一塊
-    swapHTML(w, pinBody(svcs(me))); fbMark(w);
-    reveal($('#app [data-key="othw"]'), !PINED);   // 「其他工具」跟著收起來、展開
-    return;
-  }
-  const pu = t.closest("[data-pinup]");
-  if (pu) return pinUp(pu.dataset.pinup);
   if (t.closest("[data-logmenu]")) { const b = t.closest("[data-logmenu]"); if (window._menu && window._menu._by === b) return closeMenu(); return logMenu(b); }
   if (t.closest("[data-logclear]")) { LOGH = ""; return render(LIST); }   // 主機的小標籤：只拿掉「哪一台」，種類留著（種類用上面那排切換）
   const la = t.closest("[data-logall]");
@@ -4490,7 +4448,7 @@ async function tick(){
           if (!UPW.jobs.length && !UPW.wait.length) { UPW.show = false; UPW.rows = []; }
           upwSave();
         }
-      } else if (me.build !== window._build) upwReload(`哨站已更新到 ${me.version} ✨`);   // 這台的哨兵剛更新好：重新載入換上新畫面
+      } else if (me.build !== window._build) upwReload("哨站已更新 ✨");   // 這台的哨兵剛更新好：重新載入換上新畫面
     }
     if (!BOOTED) {
       splashMsg("準備畫面…");

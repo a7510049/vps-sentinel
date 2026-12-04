@@ -336,3 +336,28 @@ class Download(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Brief(unittest.TestCase):
+    """工具頁的下載方塊：正在下載哪個檔案、下載到幾 %（2026-12-04 使用者要在工具頁看到正在運作的內容）"""
+
+    @classmethod
+    def setUpClass(cls):
+        from test_passkey import load_sentinel
+        cls.S = load_sentinel()
+
+    def test_cur(self):
+        S = self.S
+        keep = S.DL[:]
+        try:
+            S.DL[:] = [{"id": "a", "url": "https://example.com/a.iso", "name": "a.iso", "st": "run", "done": 250, "total": 1000, "bps": 5000},
+                       {"id": "b", "url": "https://example.com/b.zip", "name": "b.zip", "st": "wait"}]
+            b = S.dl_brief()
+            self.assertEqual((b["run"], b["wait"], b["bad"]), (1, 1, 0))
+            self.assertEqual(b["cur"], {"n": "a.iso", "pct": 25, "bps": 5000})
+            S.DL[0]["total"] = None                       # 不知道多大：只給名字和速度
+            self.assertIsNone(S.dl_brief()["cur"]["pct"])
+            S.DL[:] = []
+            self.assertIsNone(S.dl_brief()["cur"])
+        finally:
+            S.DL[:] = keep

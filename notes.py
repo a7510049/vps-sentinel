@@ -123,7 +123,7 @@ def note_act(d):
             c.pop("pw", None)
             note_save(c)
             log("加密筆記：關掉了")
-            return True, "已關掉，筆記還留著", {}
+            return True, "已關閉，筆記還留著", {}
     return False, "不認得的動作", {}
 
 

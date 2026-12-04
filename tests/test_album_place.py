@@ -458,7 +458,8 @@ class Place(unittest.TestCase):
 SQ = lambda lo0, la0, lo1, la1: [[(lo0, la0), (lo1, la0), (lo1, la1), (lo0, la1), (lo0, la0)]]
 AERO = [(25.06, 121.19, 25.10, 121.25, "TPE", "TW", "臺灣桃園國際機場", SQ(121.19, 25.06, 121.25, 25.10)),
         (25.06, 121.53, 25.08, 121.57, "TSA", "TW", "", SQ(121.53, 25.06, 121.57, 25.08)),
-        (35.75, 140.37, 35.80, 140.40, "NRT", "JP", "成田国際空港", SQ(140.37, 35.75, 140.40, 35.80))]
+        (35.75, 140.37, 35.80, 140.40, "NRT", "JP", "成田国際空港", SQ(140.37, 35.75, 140.40, 35.80)),
+        (43.88, 87.45, 43.93, 87.52, "URC", "CN", "ウルムチ天山国際空港", SQ(87.45, 43.88, 87.52, 43.93))]
 
 
 class Airport(unittest.TestCase):
@@ -476,6 +477,15 @@ class Airport(unittest.TestCase):
         self.assertEqual(S.alb_airport_at(35.77, 140.38), ("成田國際機場", "JP"))        # 日文名：「空港」寫成「機場」
         self.assertIsNone(S.alb_airport_at(25.0550, 121.5640))                           # 松山機場範圍外面一點點不算
         self.assertIsNone(S.alb_airport_at(25.0336, 121.5648))
+
+    def test_kana(self):
+        """機場表的名字是日文片假名（「ウルムチ天山国際空港」）：不用，改寫城市加「機場」；舊的記錄讀出來也換（2026-12-04 檢查時發現 37 個）"""
+        n = S.alb_airport_at(43.9071, 87.4742)
+        self.assertIsNotNone(n)
+        self.assertNotRegex(n[0], r"[\u3040-\u30ff]")
+        self.assertEqual(n, ("烏魯木齊機場", "CN"))
+        r = S.alb_place_out({"n": "ウルムチ天山国際空港", "a": "", "c": "烏魯木齊", "cc": "CN", "ap": 1, "v": S.ALB_PLV}, 43.9071, 87.4742)
+        self.assertEqual(r["n"], "烏魯木齊機場")
 
     def test_no_name(self):
         """沒有中文名：用機場城市加「機場」，城市也沒有就不寫"""

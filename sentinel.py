@@ -46,8 +46,6 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "5.74"
-
 # ───────────────────────── 哨兵備份檔（.vsbk）─────────────────────────
 # 哨兵專用的備份格式：外面是自己的檔案格式，裡面用的是成熟、標準的加密方法（不自己發明加密）：
 #   - 密碼 → 金鑰：scrypt（Python 內建；故意算得很慢又吃記憶體，就算密碼被拿去猜也猜很久）
@@ -827,7 +825,7 @@ def _gcm(dec, key, iv, data, aad, cc=False):
         if dec:
             tb = ct.create_string_buffer(tag, 16)
             if lib.EVP_CIPHER_CTX_ctrl(ctx, 0x11, 16, tb) != 1 or fin(ctx, out, ct.byref(n)) != 1:
-                raise ValueError("鑰匙不對，或資料被改過")
+                raise ValueError("金鑰不對，或資料被改過")
             return got
         if fin(ctx, out, ct.byref(n)) != 1:
             raise ValueError("加密失敗")
@@ -849,7 +847,7 @@ def seal_key(make=False):
         if len(raw) == 32:
             SEAL["key"] = raw
             return raw
-        print("加密鑰匙檔格式不對：", SEAL_KEY_PATH, file=sys.stderr, flush=True)
+        print("加密金鑰檔格式不對：", SEAL_KEY_PATH, file=sys.stderr, flush=True)
         return None
     except FileNotFoundError:
         pass
@@ -1729,6 +1727,28 @@ def apt_updates():
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def rev_read(d=None):
+    """這份程式是 GitHub 上哪一次的提交（沒有版本號了，2026-12-04 使用者要求以同步 GitHub 為主）：
+    安裝時 install.sh 寫在 .rev（短代碼、提交時間）；直接從 git 目錄跑的就問 git；都沒有回 {}"""
+    d = d or HERE
+    try:
+        with open(os.path.join(d, ".rev"), encoding="utf-8") as f:
+            h, t = f.read().split()[:2]
+        return {"h": h[:12], "t": int(t)}
+    except (OSError, ValueError):
+        pass
+    if os.path.isdir(os.path.join(d, ".git")) and shutil.which("git"):
+        try:
+            out = subprocess.run(["git", "-C", d, "log", "-1", "--format=%h %ct"], capture_output=True, text=True, timeout=5).stdout.split()
+            return {"h": out[0][:12], "t": int(out[1])}
+        except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+            pass
+    return {}
+
+
+REV = rev_read()
+
+
 def include(name):
     """把同資料夾的另一個檔案載入到這裡，跟這個檔案共用同一組變數（出錯時會顯示是那個檔案的第幾行）"""
     path = os.path.join(HERE, name)
@@ -1925,7 +1945,7 @@ def self_check(force=False):
     d = src_dir()
     last, stage = self_last()
     run_ = self_running()
-    base = {"build": BUILD, "version": VERSION, "running": run_, "last": last, "stage": stage if run_ else ""}
+    base = {"build": BUILD, "rev": REV, "running": run_, "last": last, "stage": stage if run_ else ""}
     if not d:
         return {**base, "supported": False, "err": UPDATE_SOURCE_ERR}
     if not shutil.which("git") or not shutil.which("systemd-run"):
@@ -3484,10 +3504,8 @@ class Collector:
         flag = os.path.join(HERE, ".rolled-back")      # 安裝程式留的：新版起不來，已經換回這一版
         if os.path.isfile(flag):
             try:
-                with open(flag, encoding="utf-8") as f:
-                    v = f.read().strip()[:20]
                 os.remove(flag)
-                self.add_event("bad", f"哨兵更新{f'到 {v} ' if v else ''}失敗，已退回 {VERSION}")
+                self.add_event("bad", "哨兵更新失敗，已退回原本的版本")
             except OSError:
                 pass
 
@@ -3930,7 +3948,7 @@ class Collector:
         problems += ab_problems()                  # 擋廣告 DNS 打開了卻停了
 
         return {
-            "name": NAME, "node": "", "online": True, "version": VERSION, "time": time.time(), "links": links_status(), "build": BUILD, "self_has": bool(SELF["has"] or (CLOUD_URL and CLOUDUP["has"])),
+            "name": NAME, "node": "", "online": True, "rev": REV, "time": time.time(), "links": links_status(), "build": BUILD, "self_has": bool(SELF["has"] or (CLOUD_URL and CLOUDUP["has"])),
             "os": os_name(), "kernel": os.uname().release,
             "uptime": float(read("/proc/uptime", "0").split()[0] or 0),
             "cores": os.cpu_count() or 1, "cpu": cpu, "load": [round(x, 2) for x in load],
@@ -6041,7 +6059,7 @@ def main():
     tls_pins_load()
     tls_self_load()
     srv = Server((BIND, PORT), Handler)
-    log(f"哨站 {VERSION} 已啟動：{'https' if TLS['ctx'] else 'http'}://{BIND}:{PORT}  名稱={NAME}  其他主機={len(PEERS)} 台  "
+    log(f"哨站已啟動（{REV.get('h') or '不是從 GitHub 裝的'}）：{'https' if TLS['ctx'] else 'http'}://{BIND}:{PORT}  名稱={NAME}  其他主機={len(PEERS)} 台  "
         f"Telegram={'開' if TG_BOT and TG_CHAT else '關'}")
     srv.serve_forever()
 

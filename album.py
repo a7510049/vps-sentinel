@@ -3430,13 +3430,16 @@ def alb_ap_city_map():
     return city
 
 
+ALB_KANA = re.compile(r"[\u3040-\u30ff]")
+
+
 def alb_airport_at(lat, lon):
     """照片在哪個機場範圍裡：回傳（機場中文名, 國家），不在機場裡回 None；只查內建資料，完全不連網（使用者要求座標不送到別的網站）"""
     row = alb_airport_row(lat, lon)
     if not row:
         return None
     code, cc, nm = row[4], row[5], row[6]
-    if nm:
+    if nm and not ALB_KANA.search(nm):                                  # 日文片假名的名字（「ウルムチ天山国際空港」）不用，改寫城市＋機場
         return alb_zh(nm, cc).replace("空港", "機場")[:40], cc     # 日文名「成田国際空港」→「成田國際機場」
     c = alb_zh(alb_ap_city_map().get(code, ""), cc)
     return (c + "機場", cc) if c else None
@@ -3756,7 +3759,7 @@ def alb_geo_ask(lat, lon, zoom):
     url = os.environ.get("SENTINEL_ALB_GEO") or "https://nominatim.openstreetmap.org/reverse"
     q = urllib.parse.urlencode({"format": "jsonv2", "lat": f"{lat:.5f}", "lon": f"{lon:.5f}", "zoom": zoom, "accept-language": "zh-TW,zh", "extratags": 1})
     try:
-        req = urllib.request.Request(url + "?" + q, headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
+        req = urllib.request.Request(url + "?" + q, headers={"User-Agent": "vps-sentinel (+https://github.com/a7510049/vps-sentinel)"})
         with urllib.request.urlopen(req, timeout=10) as r:
             j = json.loads(r.read(1 << 20))
         return j if isinstance(j, dict) and j.get("address") else None
@@ -3779,7 +3782,7 @@ def alb_wikidata_zh(qid, cc=""):
         return None
     q = urllib.parse.urlencode({"action": "wbgetentities", "ids": qid, "props": "labels", "languages": "zh-tw|zh-hant|zh-hk|zh|zh-cn", "format": "json"})
     try:
-        req = urllib.request.Request("https://www.wikidata.org/w/api.php?" + q, headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
+        req = urllib.request.Request("https://www.wikidata.org/w/api.php?" + q, headers={"User-Agent": "vps-sentinel (+https://github.com/a7510049/vps-sentinel)"})
         with urllib.request.urlopen(req, timeout=6) as r:  # noqa: S310
             j = json.loads(r.read(256 << 10))
     except Exception:  # noqa: BLE001
@@ -3798,7 +3801,7 @@ def alb_bdc_zh(lat, lon, cc=""):
         return "", ""
     q = urllib.parse.urlencode({"latitude": f"{lat:.4f}", "longitude": f"{lon:.4f}", "localityLanguage": "zh-Hant"})
     try:
-        req = urllib.request.Request("https://api.bigdatacloud.net/data/reverse-geocode-client?" + q, headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
+        req = urllib.request.Request("https://api.bigdatacloud.net/data/reverse-geocode-client?" + q, headers={"User-Agent": "vps-sentinel (+https://github.com/a7510049/vps-sentinel)"})
         with urllib.request.urlopen(req, timeout=6) as r:  # noqa: S310
             j = json.loads(r.read(256 << 10))
         loc = str(j.get("locality") or "").strip()
@@ -4013,7 +4016,7 @@ def alb_poi_near(lat, lon, cc=""):
     urls = [u for u in urls if now - ALB_WXF.get("ovp" + u, 0) >= 600] or urls[:1]   # 剛失敗的那台休息十分鐘，不要每張照片都等它
     for n, u in enumerate(urls):
         try:
-            req = urllib.request.Request(u, data=data, headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
+            req = urllib.request.Request(u, data=data, headers={"User-Agent": "vps-sentinel (+https://github.com/a7510049/vps-sentinel)"})
             with urllib.request.urlopen(req, timeout=60 if n == 0 else 40) as r:  # noqa: S310   伺服器忙時要排隊，25 秒常等不到（戰爭遺跡博物館實測 29 秒才回）
                 j = json.loads(r.read(4 << 20))
             if not isinstance(j, dict) or "error" in str(j.get("remark") or "").lower():   # 跑太久被伺服器中斷：結果不完整
@@ -4032,6 +4035,10 @@ def alb_place_out(ent, lat, lon):
         c = alb_airport_city(lat, lon)
         if c and c != r.get("c"):
             r = {**r, "c": c}
+        if ALB_KANA.search(r.get("n", "")):             # 以前存下來的日文機場名
+            ap = alb_airport_at(lat, lon)
+            if ap:
+                r = {**r, "n": ap[0]}
     return r
 
 
@@ -4164,7 +4171,7 @@ def alb_wx(lat, lon, day, wait=False):
         q = urllib.parse.urlencode({"latitude": f"{lat:.2f}", "longitude": f"{lon:.2f}", "start_date": ds, "end_date": ds,
                                     "daily": "weather_code,temperature_2m_max,temperature_2m_min", "timezone": "auto"})
         try:
-            req = urllib.request.Request(url + "?" + q, headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
+            req = urllib.request.Request(url + "?" + q, headers={"User-Agent": "vps-sentinel (+https://github.com/a7510049/vps-sentinel)"})
             with urllib.request.urlopen(req, timeout=10) as r:
                 j = (json.loads(r.read(1 << 18)) or {}).get("daily") or {}
             net_err = False
@@ -4249,7 +4256,7 @@ def alb_tile(z, x, y, dark=False, ref=False):
         for attempt in range(2):
             try:
                 with ALB_TILE_GATE:
-                    req = urllib.request.Request(url, headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
+                    req = urllib.request.Request(url, headers={"User-Agent": "vps-sentinel (+https://github.com/a7510049/vps-sentinel)"})
                     with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310
                         b = r.read(2 << 20)
                 if b and (b.startswith(b"\x89PNG") or b.startswith(b"\xff\xd8\xff")):

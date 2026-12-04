@@ -112,8 +112,12 @@ def area(r):
     return abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(r, r[1:]))) / 2
 
 
+KANA = re.compile(r"[\u3040-\u30ff]")
+
+
 def zh_name(tg):
-    return next((str(tg[k]).split(";")[0].strip() for k in ZH_KEYS if tg.get(k) and ZH.search(str(tg[k]))), "")
+    """中文名；日文片假名的（「ウルムチ天山国際空港」）不收，留給維基數據補"""
+    return next((str(tg[k]).split(";")[0].strip() for k in ZH_KEYS if tg.get(k) and ZH.search(str(tg[k])) and not KANA.search(str(tg[k]))), "")
 
 
 def wikidata(qids):

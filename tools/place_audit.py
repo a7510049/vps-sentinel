@@ -121,7 +121,7 @@ def ask(S, url, data=None):
     """問一次：回傳（連得到嗎, 說明）"""
     import json
     import urllib.request
-    ua = {"User-Agent": f"vps-sentinel/{S.VERSION} (+https://github.com/a7510049/vps-sentinel)"}
+    ua = {"User-Agent": "vps-sentinel (+https://github.com/a7510049/vps-sentinel)"}
     t = time.time()
     try:
         with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=ua), timeout=30) as r:

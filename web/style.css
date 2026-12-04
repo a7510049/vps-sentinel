@@ -595,13 +595,15 @@ button.li.prs,a.li.prs{background:var(--hov)}
 .lkp u{position:absolute;left:10%;width:46%;bottom:14%;height:20%;border-radius:var(--r-pill);background:var(--pc)}
 .lkz{display:grid;place-items:center;width:100%;font-style:normal;font-weight:500;color:var(--tx)}
 /* 工具頁：大方塊（圖示＋狀態膠囊、名稱＋一句說明、底部資訊條） */
-.tgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:16px}   /* 卡片左右留 16（對齊鐵律） */
 @media (max-width:599px){.tgrid>:last-child:nth-child(odd){grid-column:1/-1}}   /* 單數個時最後一塊撐滿，不留空 */
 @media (min-width:600px){.tgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tbx{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:10px;min-height:148px;padding:16px;border-radius:var(--r-xl);background:var(--card);box-shadow:var(--cs);color:var(--tx);text-align:left;text-decoration:none;overflow:hidden;
   transition:background-color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease)}
 .tbx .ttop{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%}
 .tbx .trgt{display:inline-flex;align-items:center;gap:6px;min-width:0;margin-left:auto}
+.tbx .ttop>.svi{flex:none}
+.tbx .trgt .tbadge{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}   /* 窄螢幕：狀態膠囊縮短，箭頭不會被擠出方塊 */
 .tbx .tgo{color:var(--tx3);flex:none}
 .tbx .tgo svg{width:18px;height:18px}
 .tbx .tgo.nx svg{transform:rotate(-90deg)}
@@ -696,7 +698,7 @@ body:has(.dash.d) .fwrap{max-width:var(--pw)}
 .app2 .dcol{position:relative;flex:1;min-width:0;overflow:hidden}
 .dnone{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--tx3)}
 .dnone svg{width:40px;height:40px}
-/* 側欄：哨站圖示、首頁和設定，最下面是夜間模式、重新整理和版本。 */
+/* 側欄：哨站圖示、首頁和設定，最下面是深色模式、重新整理和版本。 */
 .sbar{position:relative;z-index:2;flex:none;width:var(--sbw);display:flex;flex-direction:column;gap:2px;padding:8px 12px 14px;background:var(--bg);box-shadow:1px 0 0 var(--line);overflow:hidden auto}
 .sbh{display:flex;align-items:center;gap:12px;padding:2px 8px 22px}
 .sbh .cav{width:40px;height:40px}
@@ -935,7 +937,7 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .rscroll>.selfsum{border-radius:0;box-shadow:none;padding:4px 16px 8px}
 .rscroll .li .lab .wv{display:block;margin-top:6px;max-width:220px}
 .rscroll>:last-child{margin-bottom:24px}
-/* 左上角選單：夜間模式那一列右邊一個開關；最下面寫版本 */
+/* 左上角選單：深色模式那一列右邊一個開關；最下面寫版本 */
 .msep{display:block;height:1px;margin:4px 0;background:var(--div)}
 
 /* ═════════ 對話框 ═════════ */
@@ -1502,13 +1504,19 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .abtop{display:flex;flex-direction:column;border-radius:var(--r-md);background:var(--s2);max-height:240px;overflow-y:auto}
 .abtop>div{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;font-size:var(--fs-s);border-bottom:1px solid var(--line)}
 .abtop>div:last-child{border-bottom:0}
-.abtop>div.alok span{color:var(--ok)}
-.abtop span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tx)}
+.abtop>div.alok .abdm>span{color:var(--ok)}
+.abtop .abdm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.abtop .abdm>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tx)}
+.abtop .absrc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tx3);font-size:var(--fs-xs)}
 .abtop b{font-weight:500;color:var(--tx2);font-variant-numeric:tabular-nums}
 .abtop .ubtn{flex:none;min-width:5.2em;justify-content:center}
 .abtop .ubtn.ghost{background:var(--s1)}
 @media (hover:hover){.abtop .ubtn.ghost:hover{background:var(--s3)}}
 .abtop small{flex:none;color:var(--tx3);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
+.abpban{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 12px;border-radius:var(--r-sm);background:var(--warnc);color:var(--on-warnc);font-size:var(--fs-s);line-height:1.45}
+.abpban svg{width:16px;height:16px;flex:none;color:var(--warn)}
+.abpban span{flex:1;min-width:0}
+.abpban .ubtn{flex:none}
 .abconn{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-xs);font-weight:500;color:var(--tx3)}
 .abconn svg{width:14px;height:14px}
 .abconn.ok{color:var(--ok)}.abconn.bad{color:var(--bad)}
@@ -1799,32 +1807,13 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .crow.on .mbl,.crow.on .mbl .num{color:color-mix(in srgb,var(--on-p) 85%,transparent)}
 .crow.on .mbt{background:color-mix(in srgb,var(--on-p) 25%,transparent)}
 .crow.on .mbt>i{background:var(--on-p)}
-/* 工具列：圓角方塊圖示、名字、一行狀態；雲端硬碟是開新分頁的連結 */
-/* 清單列的欄位契約（同一頁的主機列、工具列共用）：起始欄固定 --lead 寬（頭像就是這麼大，工具的小圖示放在這一欄正中間），
+/* 清單列的欄位契約（主機列、設定列共用）：起始欄固定 --lead 寬（頭像就是這麼大，工具的小圖示放在這一欄正中間），
    所以名字、說明、分隔線在同一條線上；尾端是網速／數字小圓／箭頭，靠右對齊。--lead、--svi、--qki 在各平台那段設定 */
 :root{--lead:54px; --svi:40px; --qki:50px}
 .svi{flex:none;display:grid;place-items:center;width:var(--svi);height:var(--svi);border-radius:var(--r-md)}
-.crow.svr>.svi{margin-inline:0 calc(var(--lead) - var(--svi))}   /* 工具圖示靠起始欄左邊（跟段落標題同一條線），名字還是從起始欄後面開始 */
 .svi svg{width:22px;height:22px}
-.crow.svr{min-height:60px}
-.svr>:is(.chev,.ext){flex:none;width:18px;height:18px;color:var(--tx3)}
-.svr>.chev{transform:rotate(-90deg)}
-/* 常用工具：一排四格，大圖示＋名字 */
-.qgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px 8px 2px}
-.qk{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;min-height:84px;padding:10px 2px 8px;border-radius:var(--r-lg);color:var(--tx);text-decoration:none;transition:background-color var(--t-fast) var(--ease)}
-.qgrid .qk .svi{width:var(--qki);height:var(--qki);border-radius:var(--r-lg)}
-.qk .svi svg{width:24px;height:24px}
-.qkn{max-width:100%;font-size:var(--fs-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (hover:hover){.qk:hover{background:var(--hov)}}
-.qk:active,.qk.prs{background:var(--act)}
-.qk:focus-visible{outline:2px solid var(--p);outline-offset:-2px}
-/* 編輯常用工具：每一項一個開關，放進去的排前面、可以往前移 */
-.pinl{display:flex;flex-direction:column;padding:0 8px}
-.pinr{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 16px}
-.pinr .lab{flex:1;min-width:0;display:flex;flex-direction:column;font-size:var(--fs-m);cursor:pointer}
-.pinr .lab small{font-size:var(--fs-xs);color:var(--tx3)}
-.pinr .iconbtn{color:var(--p)}
-.pinr+.pinr{box-shadow:inset 0 1px 0 var(--div)}
+.fchipbar .lfc small{margin-left:6px;font-size:var(--fs-xs);color:var(--bad)}
+.fchipbar .lfc.on small{color:inherit}
 
 /* ── 主機卡、工具清單（Material：一張一張卡片、圓角大一點） ── */
 :root .hscr,:root .pcol>.scr:has(>.lscroll) .lscroll,:root .stage>.scr>.lscroll{background:var(--bg)}
@@ -1835,14 +1824,10 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 :root .clist .crow.hrw.on{background:var(--pc);color:var(--on-pc)}
 :root .hscr .clist,:root .lscroll>.clist{padding:0 16px}   /* 卡片左右一律留 16（跟設定、主機資訊一樣；對齊鐵律） */
 :root .stage .hscr>.hcl{padding-bottom:88px}   /* 手機留位置給右下的新增圓鈕，最後一張卡的按鈕不會被擋住（下面分頁列的高度捲動區自己留了） */
-:root .slist{margin:0 16px;padding:4px 0;border-radius:var(--r-xl);background:var(--s1);overflow:hidden}   /* 工具清單：卡片底下不留給分頁列的空白（捲動區自己留） */
 :root{--lead:54px; --svi:40px; --qki:50px}
-:root .crow.svr{padding-left:16px}   /* 跟主機卡片同樣 16 留白，起始欄從 32 開始 */
-:root .crow.svr+.crow::after{left:78px}
 :root .svi{border-radius:var(--r-lg)}
 :root .hlth{border-radius:var(--r-xl)}
 :root .ovc{border-radius:var(--r-xl);background:var(--s1);box-shadow:var(--cs)}:root .ovkk>div{background:var(--s2)}
-:root .pinl{margin:0 16px;border-radius:var(--r-xl);background:var(--s1);padding:4px 0}
 .hscr>.lban{width:calc(100% - 32px);margin:8px 16px 0;padding-inline:16px;border-radius:var(--r-lg)}   /* 鈴鐺從 32 開始、字跟總覽卡的字同一條線 */
 
 :root .hscr>.lban{border-radius:var(--r-xl)}

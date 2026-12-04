@@ -1442,7 +1442,7 @@ function flyRows(f, d, list, n, byHr, tz, anim){
     if (te.textContent !== tag || te.className !== tc) { const was = te.textContent; te.textContent = tag; te.className = tc;
       if (was && tag && canAnim() && !off) te.animate([{opacity:0, transform:"scale(.9)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:EASE}); }   // 換字（例如 12 分後 → 11 分後）：淡入
     put(r.querySelector(".fsh"), v.sh);
-    const rg = r.querySelector(".fk.reg"); if ((rg.dataset.bx || "") !== v.bx) rg.dataset.bx = v.bx;   // 手機：轉盤／櫃台接在登機門後面
+    const rg = r.querySelector(".fk.reg"); if ((rg.dataset.bx || "") !== v.bx) rg.dataset.bx = v.bx;   // 手機：轉盤／櫃檯接在登機門後面
   });
   const bd = f.querySelector(".board"); bd.classList.toggle("hasbx", hasBx); bd.classList.toggle("hastag", hasTag);
   const fr = [...fresh];
@@ -1720,12 +1720,12 @@ function flyInfo(id){
   const vr = p.vr > 0.5 ? `，上升 ${p.vr} 公尺/秒` : p.vr < -0.5 ? `，下降 ${-p.vr} 公尺/秒` : "";
   const keys = [                                           // 登機證下半：最常看的幾項，大字（改過的小字寫原本的）
     [arr ? "抵達登機門" : "登機門", gmap ? "" : p.gate, [p.term, p.gate0 && p.gate ? `原本 ${p.gate0}` : ""].filter(Boolean).join("・")],
-    [arr ? "行李轉盤" : "報到櫃台", (p.bx || "").replace(/^\S+ /, ""), ""],
+    [arr ? "行李轉盤" : "報到櫃檯", (p.bx || "").replace(/^\S+ /, ""), ""],
     ["機型", p.model || p.t, p.type0 && (p.model || p.t) ? `原本 ${p.type0}` : ""],   // 不再小字寫一次代碼（A350-900 下面的 A359）
     ["註冊號", p.reg, ""],
   ].filter(r => r[1]);
   const rows = [
-    ["共掛班號", p.share && p.share.length ? p.share.join("、") : ""],
+    ["共用班號", p.share && p.share.length ? p.share.join("、") : ""],
     ["高度", air && p.alt ? `${p.alt.toLocaleString()} 公尺${p.ph === "gnd" ? "" : vr}` : ""],   // 在地上：狀態已經寫了，不用再列「地面」「0 公里/時」
     ["速度", air && (p.alt || p.spd >= 5) ? `${p.spd} 公里/時` : ""],
     ["離機場", air ? `${p.d} 公里` : ""],

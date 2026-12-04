@@ -225,7 +225,7 @@ function shutter(et){
   return v >= 1 ? `${+v.toFixed(1)} 秒` : `1/${Math.round(et[1] / et[0])} 秒`;
 }
 const EP = ["", "手動", "自動", "光圈優先", "快門優先", "創意", "運動", "人像", "風景"];
-const MM = {1:"平均測光", 2:"中央重點", 3:"點測光", 4:"多點測光", 5:"評價測光", 6:"局部測光"};
+const MM = {1:"平均測光", 2:"中央重點測光", 3:"點測光", 4:"多點測光", 5:"評價測光", 6:"局部測光"};
 const SC = ["標準", "風景", "人像", "夜景"];
 const DIR8 = ["北", "東北", "東", "東南", "南", "西南", "西", "西北"];
 /* 高德：安卓直接叫高德 App（intent，dev=1 是 WGS84 座標由高德換算），沒裝 App 照樣開高德網頁；其他開網頁版（網頁會自己問要不要打開 App） */
@@ -3776,7 +3776,7 @@ function selBar(){
   b.classList.toggle("on", SEL.on);
   b.inert = !SEL.on;
   b.querySelector("b").textContent = n ? `已選 ${n} 個` : "點照片來選";
-  b.querySelector("[data-selall]").textContent = n && n === Math.min(ALBMAX, PH.length) ? "全不選" : "全選";
+  b.querySelector("[data-selall]").textContent = n && n === Math.min(ALBMAX, PH.length) ? "取消全選" : "全選";
   b.querySelector("[data-seldl]").disabled = !n;
 }
 

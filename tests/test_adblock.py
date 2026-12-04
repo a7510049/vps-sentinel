@@ -14,7 +14,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from test_smoke import TOKEN, Server
 
-GOT = {"configure": None, "tls": None, "auth": [], "dns": None, "login": 0, "filters": [], "rules": []}
+GOT = {"configure": None, "tls": None, "auth": [], "dns": None, "login": 0,
+       "filters": ["https://adguardteam.github.io/HostlistsRegistry/assets/filter_11.txt"], "removed": [], "rules": [], "prot": None}
 
 
 class FakeAGH(BaseHTTPRequestHandler):
@@ -46,9 +47,13 @@ class FakeAGH(BaseHTTPRequestHandler):
         if not self.authed():
             return self.reply(401, {})
         if self.path == "/control/status":
-            return self.reply(200, {"running": True, "version": "v0.107.99"})
+            st = {"running": True, "version": "v0.107.99", "protection_enabled": True}
+            if GOT["prot"] and not GOT["prot"].get("enabled"):
+                st["protection_enabled"] = False
+                st["protection_disabled_duration"] = GOT["prot"].get("duration") or 600000
+            return self.reply(200, st)
         if self.path == "/control/filtering/status":
-            return self.reply(200, {"filters": [{"url": u} for u in GOT["filters"]], "user_rules": GOT["rules"]})
+            return self.reply(200, {"filters": [{"id": i + 1, "name": f"清單（L{i + 1}）", "url": u} for i, u in enumerate(GOT["filters"])], "user_rules": GOT["rules"]})
         if self.path == "/control/proxied?x=1":
             return self.reply(200, {"cookie": self.headers.get("Cookie") or ""})
         if self.path == "/control/stats":
@@ -85,6 +90,14 @@ class FakeAGH(BaseHTTPRequestHandler):
             return self.reply(200, {})
         if self.path == "/control/filtering/add_url":
             GOT["filters"].append(d["url"])
+            return self.reply(200, {})
+        if self.path == "/control/filtering/remove_url":
+            GOT["removed"].append(d["url"])
+            if d["url"] in GOT["filters"]:
+                GOT["filters"].remove(d["url"])
+            return self.reply(200, {})
+        if self.path == "/control/protection":
+            GOT["prot"] = d
             return self.reply(200, {})
         if self.path == "/control/filtering/set_rules":
             GOT["rules"] = d["rules"]
@@ -188,17 +201,33 @@ class Adblock(Server):
         with self.assertRaises(urllib.error.HTTPError):
             urllib.request.urlopen(u, timeout=15)
 
-        # 大陸連進來拿當地的位址：查詢交給國際 DNS，帶上手機的網段
+        # 大陸連進來拿當地的位址：查詢交給支援 ECS 的國際 DNS，帶上手機的網段；Cloudflare 放備援
         self.assertEqual(GOT["dns"]["edns_cs_enabled"], True)
         self.assertTrue(GOT["dns"]["cache_optimistic"])                       # 快取過期先給舊答案
         self.assertTrue(GOT["dns"]["enable_dnssec"])
+        self.assertEqual(GOT["dns"]["cache_ttl_min"], 60)
+        self.assertNotIn("https://cloudflare-dns.com/dns-query", GOT["dns"]["upstream_dns"])
+        self.assertIn("https://cloudflare-dns.com/dns-query", GOT["dns"]["fallback_dns"])
         up = GOT["upfile"].splitlines()
         self.assertIn("https://dns.google/dns-query", up)
-        cn = [u for u in up if "alidns" in u or "doh.pub" in u or "360.cn" in u]
-        self.assertTrue(cn and all(u.startswith("[/") and "/qq.com/" in u for u in cn))   # 大陸 DNS 只給大陸網站
-        self.assertTrue(all("/example.cn/" in u and "/foo-china.com/" in u and "bad..x" not in u for u in cn))   # 下載的完整清單也加進去
+        cn = [u for u in up if "alidns" in u or "doh.pub" in u]
+        self.assertEqual(len(cn), 1)                                          # 單行多上游：阿里＋騰訊寫同一行
+        self.assertTrue(cn[0].startswith("[/") and "/qq.com/" in cn[0] and "doh.pub" in cn[0] and "360.cn" not in cn[0])
+        self.assertTrue("/example.cn/" in cn[0] and "/foo-china.com/" in cn[0] and "bad..x" not in cn[0])
         self.assertIn("https://adguardteam.github.io/HostlistsRegistry/assets/filter_21.txt", GOT["filters"])   # 中文廣告清單
+        self.assertIn("https://adguardteam.github.io/HostlistsRegistry/assets/filter_27.txt", GOT["filters"])   # OISD 綜合清單
         self.assertIn("https://adguardteam.github.io/HostlistsRegistry/assets/filter_44.txt", GOT["filters"])   # 威脅情報
+        self.assertIn("https://adguardteam.github.io/HostlistsRegistry/assets/filter_11.txt", GOT["removed"])   # 舊版重複清單自動移除
+
+        # 暫停過濾 10 分鐘／立即恢復（DNS 照常解析）
+        c, x = self.call("/api/adblock", {"action": "pause", "mins": 10})
+        self.assertEqual(c, 200, x)
+        self.assertGreater(x["paused"], 500)
+        self.assertEqual(GOT["prot"], {"enabled": False, "duration": 600000})
+        c, x = self.call("/api/adblock", {"action": "resume"})
+        self.assertEqual(c, 200, x)
+        self.assertEqual(x["paused"], 0)
+        self.assertEqual(GOT["prot"], {"enabled": True})
 
         # 擋錯了一鍵放行、恢復擋
         c, x = self.call("/api/adblock", {"action": "allow", "domain": "ads.example.com"})
@@ -247,7 +276,7 @@ class Adblock(Server):
 
 
 class Pick(unittest.TestCase):
-    """下載的壓縮檔：路徑前面有沒有「./」都要找得到程式"""
+    """下載的壓縮檔：路徑前面有沒有「./」都要找得到程式；清單抓不到不覆蓋舊檔、缺檔時會觸發重建"""
     def test_pick(self):
         import io
         import tarfile
@@ -264,6 +293,29 @@ class Pick(unittest.TestCase):
             with tarfile.open(fileobj=b) as t:
                 m = S.ab_pick(t)
                 self.assertEqual(t.extractfile(m).read(), b"bin")
+
+    def test_dns_resilience(self):
+        from test_passkey import load_sentinel
+        S = load_sentinel()
+        with tempfile.TemporaryDirectory() as d:
+            up = os.path.join(d, "upstream.txt")
+            old_dir, old_up, old_fetch = S.AB_DIR, S.AB_UPFILE, S.ab_cn_fetch
+            try:
+                S.AB_DIR, S.AB_UPFILE = d, up
+                # 還原後缺少 upstream.txt：即使 dnsv 和 cn_t 都新鮮也要觸發重建
+                self.assertTrue(S.ab_dns_due({"dnsv": S.AB_DNSV, "cn_t": time.time()}))
+                with open(up, "w", encoding="utf-8") as f:
+                    f.write("KEEP_EXISTING_LIST\n")
+                self.assertFalse(S.ab_dns_due({"dnsv": S.AB_DNSV, "cn_t": time.time()}))
+                # 每週更新抓不到清單時：保留舊檔不覆蓋，並排程 6 小時後重試
+                S.ab_cn_fetch = lambda: None
+                c2 = S.ab_dns({"dnsv": S.AB_DNSV, "cn_t": 0})
+                self.assertIsNotNone(c2)
+                with open(up, encoding="utf-8") as f:
+                    self.assertEqual(f.read(), "KEEP_EXISTING_LIST\n")
+                self.assertFalse(S.ab_dns_due(c2))
+            finally:
+                S.AB_DIR, S.AB_UPFILE, S.ab_cn_fetch = old_dir, old_up, old_fetch
 
 
 if __name__ == "__main__":
