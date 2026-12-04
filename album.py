@@ -3811,6 +3811,9 @@ def alb_bdc_zh(lat, lon, cc=""):
 
 
 ALB_OVP = os.environ.get("SENTINEL_ALB_OVP") or "https://overpass-api.de/api/interpreter"
+ALB_OVP_MORE = () if os.environ.get("SENTINEL_ALB_OVP") else (   # 第一台沒回應就換下一台（2026-12-04 使用者同意用其他網站查：只有 overpass-api.de 一台時，一半的照片查不到景點）
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter")
 _ALB_LM = (                                   # 景點種類 → (站在裡面的等級, 在附近時距離乘幾倍, 要不要有維基數據)；等級 1 地標、2 公園之類、3 國家公園之類很大的範圍
     ("leisure", r"park|garden", 2, 2.0, 0),   # 公園放最前面：「戰神廣場」這種公園也標了景點，不能跟鐵塔比大小
     ("leisure", r"nature_reserve", 3, 3.0, 0),
@@ -4004,16 +4007,22 @@ def alb_poi_near(lat, lon, cc=""):
     """站的地方是哪個景點：OpenStreetMap 的 Overpass 查「在哪個範圍裡面」和「300 公尺內」。查不到回 ""，伺服器失敗回 None（一小時後再問）"""
     if os.environ.get("SENTINEL_ALB_GEO") and not os.environ.get("SENTINEL_ALB_OVP"):   # 測試環境有自訂 geo 時不連外網
         return ""
-    try:
-        req = urllib.request.Request(ALB_OVP, data=urllib.parse.urlencode({"data": alb_poi_q(lat, lon)}).encode(),
-                                     headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
-        with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310   伺服器忙時要排隊，25 秒常等不到（戰爭遺跡博物館實測 29 秒才回）
-            j = json.loads(r.read(4 << 20))
-    except Exception:  # noqa: BLE001
-        return None
-    if not isinstance(j, dict) or "error" in str(j.get("remark") or "").lower():   # 跑太久被伺服器中斷：結果不完整
-        return None
-    return alb_poi_pick(j.get("elements") or [], lat, lon, cc)
+    data = urllib.parse.urlencode({"data": alb_poi_q(lat, lon)}).encode()
+    urls = list(dict.fromkeys((ALB_OVP,) + ALB_OVP_MORE))
+    now = time.time()
+    urls = [u for u in urls if now - ALB_WXF.get("ovp" + u, 0) >= 600] or urls[:1]   # 剛失敗的那台休息十分鐘，不要每張照片都等它
+    for n, u in enumerate(urls):
+        try:
+            req = urllib.request.Request(u, data=data, headers={"User-Agent": f"vps-sentinel/{VERSION} (+https://github.com/a7510049/vps-sentinel)"})
+            with urllib.request.urlopen(req, timeout=60 if n == 0 else 40) as r:  # noqa: S310   伺服器忙時要排隊，25 秒常等不到（戰爭遺跡博物館實測 29 秒才回）
+                j = json.loads(r.read(4 << 20))
+            if not isinstance(j, dict) or "error" in str(j.get("remark") or "").lower():   # 跑太久被伺服器中斷：結果不完整
+                raise ValueError("remark")
+        except Exception:  # noqa: BLE001
+            ALB_WXF["ovp" + u] = time.time()
+            continue
+        return alb_poi_pick(j.get("elements") or [], lat, lon, cc)
+    return None
 
 
 def alb_place_out(ent, lat, lon):

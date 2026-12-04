@@ -114,9 +114,7 @@ def check(p, want, addr, city):
     return out
 
 
-# 公開的景點伺服器（Overpass）：只拿來看 GitHub 連得到哪幾台；稽核先問程式設定的那台（album.py 的 ALB_OVP），連不到才改用 AUDIT_OVP
-OVP_OTHERS = ("https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
-              "https://maps.mail.ru/osm/tools/overpass/api/interpreter")
+# 景點伺服器（Overpass）：程式依序問 album.py 的 ALB_OVP、ALB_OVP_MORE，一台沒回應就換下一台（2026-12-04 使用者同意用其他網站查），稽核也一樣
 
 
 def ask(S, url, data=None):
@@ -133,29 +131,17 @@ def ask(S, url, data=None):
         return False, f"連不到（{time.time() - t:.1f} 秒，{str(e)[:120]}）"
 
 
-AUDIT_OVP = "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
-
-
 def probe(S):
-    """先問地名伺服器、景點伺服器連不連得到（GitHub 上跑不出結果時看這裡）。
-    程式用的景點伺服器試三次都不行：改用 AUDIT_OVP 稽核（2026-12-04 使用者同意：只有稽核這些公開景點會用它，主機上的照片照舊只問程式用的那台）；
-    兩台都不行回傳 False"""
+    """先問地名伺服器、每一台景點伺服器連不連得到（GitHub 上跑不出結果時看這裡）；景點伺服器全部連不到回傳 False"""
     q = b"data=%5Bout%3Ajson%5D%3Bnode%281%29%3Bout%3B"
     print("地名伺服器：" + ask(S, "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=25.0336&lon=121.5648&zoom=18")[1])
-    for u in OVP_OTHERS:
-        print(f"備用景點伺服器 {u.split('/')[2]}：" + ask(S, u, q)[1])
+    ok = False
     for n in range(3):
-        ok, msg = ask(S, S.ALB_OVP, q)
-        print(f"景點伺服器 {S.ALB_OVP.split('/')[2]}（程式用的）：{msg}")
+        for u in dict.fromkeys((S.ALB_OVP,) + S.ALB_OVP_MORE):
+            good, msg = ask(S, u, q)
+            print(f"景點伺服器 {u.split('/')[2]}：{msg}")
+            ok = ok or good
         if ok:
-            return True
-        if n < 2:
-            time.sleep(30)
-    for n in range(3):
-        ok, msg = ask(S, AUDIT_OVP, q)
-        print(f"改用 {AUDIT_OVP.split('/')[2]} 稽核：{msg}")
-        if ok:
-            S.ALB_OVP = AUDIT_OVP
             return True
         if n < 2:
             time.sleep(30)
@@ -183,7 +169,8 @@ def main():
         p, t = None, time.time()
         for n in range(3):                                  # 伺服器沒回應：等一下再問，最多三次
             S.ALB_PL["d"] = {}
-            S.ALB_WXF.clear()
+            for k in [k for k in S.ALB_WXF if not k.startswith("ovp")]:   # 剛失敗的景點伺服器照樣先跳過
+                S.ALB_WXF.pop(k)
             p = S.alb_place(lat, lon, wait=True)
             if p and not p.get("tmp"):
                 break

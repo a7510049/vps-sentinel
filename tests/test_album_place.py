@@ -207,6 +207,36 @@ class Pick(unittest.TestCase):
         self.assertEqual(self.pick([way({"shop": "mall", "name": "เซ็นทรัล"}, self.LA, self.LO, 0.001), SEP, station], "TH"), "安富站")   # 只有泰文：不用
         self.assertEqual(self.pick([way({"shop": "mall", "name": "暹羅百麗宮", "name:en": "Siam Paragon"}, self.LA, self.LO, 0.001), SEP], "TH"), "暹羅百麗宮")   # 有中文名照舊用中文
 
+    def test_ovp_failover(self):
+        """景點伺服器第一台沒回應就換下一台，失敗的那台十分鐘內先跳過（2026-12-04 使用者同意用其他網站查）"""
+        import io
+        import json as _j
+        import urllib.request as ur
+        asked, keep = [], (S.ALB_OVP, S.ALB_OVP_MORE, ur.urlopen, dict(S.ALB_WXF), os.environ.get("SENTINEL_ALB_OVP"))
+
+        def fake(req, timeout=0):
+            asked.append(req.full_url)
+            if "one" in req.full_url:
+                raise OSError("502")
+            return io.BytesIO(_j.dumps({"elements": [way({"tourism": "museum", "name": "故宫"}, self.LA, self.LO, 0.001), SEP]}).encode())
+        try:
+            S.ALB_OVP, S.ALB_OVP_MORE, ur.urlopen = "https://one/api", ("https://two/api",), fake
+            os.environ["SENTINEL_ALB_OVP"] = "test"
+            S.ALB_WXF.clear()
+            self.assertEqual(S.alb_poi_near(self.LA, self.LO, "CN"), "故宮")
+            self.assertEqual(asked, ["https://one/api", "https://two/api"])
+            asked.clear()
+            self.assertEqual(S.alb_poi_near(self.LA, self.LO, "CN"), "故宮")
+            self.assertEqual(asked, ["https://two/api"])                              # 剛失敗的那台先跳過
+        finally:
+            S.ALB_OVP, S.ALB_OVP_MORE, ur.urlopen = keep[:3]
+            S.ALB_WXF.clear()
+            S.ALB_WXF.update(keep[3])
+            if keep[4] is None:
+                os.environ.pop("SENTINEL_ALB_OVP", None)
+            else:
+                os.environ["SENTINEL_ALB_OVP"] = keep[4]
+
     def test_wikidata_down(self):
         """維基數據沒回應（太頻繁被擋）：不能跳過博物館挑旁邊的公園，要當作伺服器沒回應、一小時後再問（2026-12-04 胡志明戰爭遺跡博物館）"""
         keep, tw = S.alb_wikidata_zh, S.ALB.get("poi_tw")
