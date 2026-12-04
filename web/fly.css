@@ -201,7 +201,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .board[data-tab="gnd"] .fr .t .sf{visibility:hidden}                              /* 地面沒有時間：不放空格子 */
 .radar .rbox{position:relative;border-radius:var(--r-lg);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),var(--sh-1);background:radial-gradient(circle,var(--tw-bg2),var(--tw-bg) 72%);overflow:hidden}   /* 塔台螢幕 */
 .radar .rbox .rfull{top:10px;right:10px}
-.rbox .rfull{position:absolute;top:0;right:0;background:var(--menu-bg);box-shadow:var(--sh-1)}.rfull svg{width:18px;height:18px}
+.rbox .rfull{position:absolute;top:0;right:0;background:var(--glass-bg);box-shadow:var(--sh-1)}.rfull svg{width:18px;height:18px}
 .rsweep{position:absolute;left:50%;top:50%;width:calc(100% * 61 / 62);aspect-ratio:1;translate:-50% -50%;border-radius:50%;pointer-events:none;
   background:conic-gradient(transparent 0 70%,color-mix(in oklab,var(--tw-arr) 3%,transparent) 86%,color-mix(in oklab,var(--tw-arr) 13%,transparent) 99.6%,color-mix(in oklab,var(--tw-arr) 45%,transparent) 99.6%);animation:spin calc(var(--t-long) * 5) steps(90) infinite}   /* 雷達掃描：只轉動；每秒轉 20 下就夠順（每格都轉很耗電） */
 .rbox.off .rsweep{animation-play-state:paused}[data-motion="off"] .rsweep{display:none}@media (prefers-reduced-motion:reduce){.rsweep{display:none}}
@@ -217,18 +217,18 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .frmap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 .frsc{position:absolute;left:0;right:0;top:0;height:calc(env(safe-area-inset-top) + 150px);background:linear-gradient(var(--tw-bg) 40%,transparent);pointer-events:none}
 .frtop{position:absolute;top:calc(env(safe-area-inset-top) + 12px);left:12px;right:136px;display:flex;align-items:center;gap:10px;pointer-events:none}
-.frtop>*{pointer-events:auto}.frtop .icbtn{background:var(--menu-bg);box-shadow:var(--sh-float)}
+.frtop>*{pointer-events:auto}.frtop .icbtn{background:var(--glass-bg);box-shadow:var(--sh-float)}
 .frname{font-size:var(--fs-l);font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tw-txt);text-shadow:0 1px 8px var(--tw-bg)}
 .frbar{position:absolute;top:calc(env(safe-area-inset-top) + 64px);left:12px;right:12px;display:flex;justify-content:center;pointer-events:none}
-.frchips{pointer-events:auto;max-width:420px;width:100%;padding:4px;gap:2px;border-radius:var(--r-pill);background:var(--menu-bg);box-shadow:var(--sh-float)}
+.frchips{pointer-events:auto;max-width:420px;width:100%;padding:4px;gap:2px;border-radius:var(--r-pill);background:var(--glass-bg);box-shadow:var(--sh-float)}
 .frchips button,.frchips button:first-child,.frchips button:last-child,.frchips button.on{position:relative;z-index:1;height:36px;border-radius:var(--r-pill);background:transparent;box-shadow:none;color:var(--tx2);font-weight:500}
 .frchips button::before{background:var(--pill-bg);box-shadow:var(--pill-sh);transform:none}
 .frchips button.on{color:var(--on-pc);font-weight:500}
 @media (hover:hover){.frchips button:not(.on):hover{color:var(--tx)}}
 .frzm{position:absolute;right:12px;top:calc(env(safe-area-inset-top) + 12px);display:flex;gap:8px}
-.frzm .icbtn{background:var(--menu-bg);box-shadow:var(--sh-float);transition:background-color var(--t-fast) var(--ease),color var(--tsel)}
+.frzm .icbtn{background:var(--glass-bg);box-shadow:var(--sh-float);transition:background-color var(--t-fast) var(--ease),color var(--tsel)}
 .frzm .icbtn.on{color:var(--on-pc)}   /* 常走路線開著 */
-.frcard{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 76px);max-width:420px;margin:0 auto;background:var(--menu-bg);border-radius:var(--r-xl);padding:16px;box-shadow:var(--sh-float)}
+.frcard{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 76px);max-width:420px;margin:0 auto;background:var(--glass-bg);border-radius:var(--r-xl);padding:16px;box-shadow:var(--sh-float)}
 .frch{display:flex;align-items:center;gap:10px}.frch>div{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px}.frch>div>.sub{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* 「國泰航空・客機」不換行 */
 .frfn{font-size:var(--fs-xl);font-weight:500}.frch .fst{font-size:var(--fs-s);color:var(--p)}
 .frrt{display:flex;align-items:center;gap:12px;margin:10px 0}.frrt>div{display:flex;flex-direction:column}.frrt>div:last-child{align-items:flex-end;margin-left:auto}
@@ -239,7 +239,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .fph img{display:block;width:100%;height:100%;object-fit:cover;transition:opacity var(--t-mid) var(--ease)}
 .fph.old img{opacity:.35}
 .fph small{position:absolute;right:0;bottom:0;padding:14px 10px 6px 24px;font-size:var(--fs-xs);color:#fff;background:radial-gradient(farthest-side at 100% 100%,rgba(0,0,0,.5),rgba(0,0,0,0))}
-.frlist{position:absolute;left:0;right:0;bottom:0;background:var(--menu-bg);border-top:1px solid var(--glass-b);border-radius:var(--r-xl) var(--r-xl) 0 0;box-shadow:var(--sh-float);padding-bottom:env(safe-area-inset-bottom);
+.frlist{position:absolute;left:0;right:0;bottom:0;background:var(--glass-bg);border-top:1px solid var(--glass-b);border-radius:var(--r-xl) var(--r-xl) 0 0;box-shadow:var(--sh-float);padding-bottom:env(safe-area-inset-bottom);
   display:flex;flex-direction:column;max-height:56px;transition:max-height var(--t-mid) var(--ease);overflow:hidden}
 .frad.lopen .frlist{max-height:36vh}
 .frlh{display:flex;align-items:center;gap:8px;height:56px;padding:0 20px;flex:none;font-weight:500;color:var(--tx)}

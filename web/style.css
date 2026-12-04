@@ -18,11 +18,11 @@
   --z-bar:5; --z-det:20; --z-fade:45; --z-veil:50; --z-toast:60; --z-menu:70;
   --zoom:1;
   --ico-gray:oklch(.56 .012 var(--h)); --layer-bg:rgba(0,0,0,.5);   /* 設定裡灰色的實心圖示方塊（白圖案對比 4:1）；電腦設定那層、主選單後面的暗色（tdesktop layerBg） */
-  /* 毛玻璃只用在浮在內容上面的東西（選單、通知、捲動時的標題列），內容本身一律實色 */
+  /* 毛玻璃只有兩種（DESIGN.md 第 7 節）：列＝標題列、分頁列、雷達上的按鈕；浮層＝對話框、選單、通知、提示框、雷達上的卡片。內容本身一律實色。
+     底色一律 --glass-bg（貼著頁面底色的標題列用 --glass-bg0），不透明度照「後面全黑或全白字也要清楚」算（tests/test_glass.py） */
   --blur-bar:blur(12px) saturate(180%);
-  --blur-menu:blur(10px);
-  --blur-toast:blur(8px);
-  --blur-dialog:blur(20px) saturate(160%);
+  --blur-pop:blur(20px) saturate(160%);
+  --sh-glass:0 1px 6px rgba(0,0,0,.15),0 0 0 .5px var(--line);   /* 浮起來的膠囊和選單 */
   /* 陰影：island 0 1px 4px #0000000D、pane 0 1px 5px -1px rgba(0,0,0,.21)、選單 0 .25rem .5rem .125rem（telegram-tt） */
   --sh-1:0 1px 4px 0 rgba(0,0,0,.05);
   --sh-2:0 1px 5px -1px rgba(0,0,0,.21);
@@ -85,7 +85,7 @@
   --inv:rgba(0,0,0,.8); --on-inv:#fff; --inv-ok:oklch(.78 .17 150); --inv-bad:oklch(.72 .18 25);
   --in-b:var(--s4);
   --glass:var(--s1); --glass-card:var(--s1); --glass-modal:var(--s1); --glass-sub:var(--hov); --glass-b:transparent;
-  --menu-bg:color-mix(in oklab,var(--s1) 87%,transparent);
+  --glass-bg:color-mix(in oklab,var(--s1) 87%,transparent); --glass-bg0:color-mix(in oklab,var(--bg) 87%,transparent);
   --hl:0 0 0 0 transparent;
   --pill-bg:var(--pc); --pill-sh:0 0 0 0 transparent;
   --sh-card:0 0 0 0 transparent;
@@ -114,7 +114,7 @@
   --inv:rgba(32,32,32,.8); --on-inv:#fff; --inv-ok:oklch(.82 .15 150); --inv-bad:oklch(.78 .13 25);
   --in-b:var(--line);
   --glass:var(--s1); --glass-card:var(--s1); --glass-modal:var(--s1); --glass-sub:var(--hov); --glass-b:transparent;
-  --menu-bg:color-mix(in oklab,var(--s1) 73%,transparent);
+  --glass-bg:color-mix(in oklab,var(--s1) 94%,transparent); --glass-bg0:color-mix(in oklab,var(--bg) 94%,transparent);
   --hl:0 0 0 0 transparent;
   --pill-bg:var(--pc); --pill-sh:0 0 0 0 transparent;
   --sh-card:var(--sh-1);
@@ -598,6 +598,7 @@ button.li.prs,a.li.prs{background:var(--hov)}
 .tgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:16px}   /* 卡片左右留 16（對齊鐵律） */
 @media (max-width:599px){.tgrid>:last-child:nth-child(odd){grid-column:1/-1}}   /* 單數個時最後一塊撐滿，不留空 */
 @media (min-width:600px){.tgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:353px),(min-width:1024px) and (max-width:1179px){.tgrid{grid-template-columns:minmax(0,1fr)}}   /* 放工具的那欄不到 354 寬（很窄的手機、左欄只有 340 多的平板寬度）：一排一塊，狀態膠囊和箭頭才放得下 */
 .tbx{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:10px;min-height:148px;padding:16px;border-radius:var(--r-xl);background:var(--card);box-shadow:var(--cs);color:var(--tx);text-align:left;text-decoration:none;overflow:hidden;
   transition:background-color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease)}
 .tbx .ttop{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%}
@@ -609,11 +610,11 @@ button.li.prs,a.li.prs{background:var(--hov)}
 .tbx .tgo.nx svg{transform:rotate(-90deg)}
 .tmeta{display:flex;flex-direction:column;gap:3px;min-width:0}
 .tbx b{font-size:var(--fs-l);font-weight:500;line-height:1.3}
-.tbx .tdesc,.tbx small{font-size:var(--fs-s);color:var(--tx3);line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbx .tdesc,.tbx small{font-size:var(--fs-s);color:var(--tx3);line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}   /* 窄的方塊（平板、窄電腦的左欄）換第二行，不切掉 */
 .tbx small.bad{color:var(--bad)}
-.tfoot{display:flex;align-items:center;gap:8px;width:100%;margin-top:auto;padding-top:4px;min-height:18px}
+.tfoot{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;width:100%;margin-top:auto;padding-top:4px;min-height:18px}
 .tfoot .wv{width:100%;margin:0}
-.thint{font-size:var(--fs-xs);color:var(--tx3);opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thint{flex:none;max-width:100%;font-size:var(--fs-xs);color:var(--tx3);opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* 放不下就整句換到下一行，不切成「最…」 */
 .tbadge{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:var(--r-pill);background:var(--s2);color:var(--tx2);font-size:var(--fs-xs);font-weight:500;white-space:nowrap;flex:none}
 .tbadge:empty{display:none}
 .tbadge.ok{background:var(--okc);color:var(--on-okc)}
@@ -1034,6 +1035,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .tfootbar{display:flex;align-items:center;gap:8px;padding-top:12px;margin-top:4px;border-top:1px solid var(--div)}
 .tfootbar .ubtn{flex:1}
 .tfootbar .ubtn.ntwipe{flex:none;background:none;color:var(--bad);padding:0 12px}
+.tfootbar .ubtn.ghost.warn{background:var(--pc);color:var(--warn)}   /* 要小心的（換密碼）：字是橘色，跟它的確認視窗同一個等級（DESIGN 10-1） */
 .copybtn svg{width:14px;height:14px}
 .dlempty{align-items:center;text-align:center;padding:24px 16px;gap:6px}
 .dlempty>svg{width:28px;height:28px;color:var(--tx3);margin-bottom:2px}
@@ -1047,6 +1049,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .dld{max-width:540px}
 .dlnew{display:flex;gap:8px;align-items:center}
 .dlnew .field{flex:1;min-width:0;height:44px;font-size:var(--fs-m)}
+.dlopt,.form label.dlopt{display:flex;flex-direction:row;align-items:center;justify-content:space-between;min-height:44px;padding:0 4px;font-size:var(--fs-s);font-weight:400;color:var(--tx2);cursor:pointer}   /* .form label 是直排，這裡要跟開關同一行 */
 .dlbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px;font-size:var(--fs-xs);color:var(--tx3)}
 .dlbar[hidden]{display:none}
 .dllist{display:flex;flex-direction:column;gap:0;max-height:320px;overflow-y:auto;border-radius:var(--r-lg);overflow-x:hidden}
@@ -1196,7 +1199,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 
 /* ═════════ 選單 ═════════ */
 .lmenu{position:fixed;z-index:var(--z-menu);min-width:216px;max-width:290px;padding:4px 0;gap:0;border-radius:var(--r-lg);display:flex;flex-direction:column;
-  background:var(--menu-bg);-webkit-backdrop-filter:var(--blur-menu);backdrop-filter:var(--blur-menu);box-shadow:var(--sh-float)}
+  background:var(--glass-bg);-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop);box-shadow:var(--sh-float)}
 .hmenu button{position:relative;display:flex;align-items:center;gap:20px;min-height:36px;margin:2px 4px;padding:4px 12px 4px 12px;border-radius:var(--r-md);color:var(--tx);text-decoration:none;font-size:var(--fs-m);font-weight:500;text-align:left;overflow:hidden}
 @media (pointer:coarse){.hmenu button{min-height:44px}}
 @media (hover:hover){.hmenu button:hover{background:var(--hov)}}
@@ -1219,14 +1222,14 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 @media (min-width:1024px){.toasts{bottom:28px}}
 @media (max-width:599px){.toasts{left:16px;right:16px;width:auto;max-width:none;transform:none;align-items:stretch}}
 .toast{border-radius:var(--r-lg);padding:12px 16px 12px 14px;font-size:var(--fs-m);line-height:1.4;display:flex;align-items:center;gap:12px;
-  background:var(--inv);color:var(--on-inv);-webkit-backdrop-filter:var(--blur-toast);backdrop-filter:var(--blur-toast);animation:toastin var(--t-fast) var(--std) backwards}
+  background:var(--inv);color:var(--on-inv);-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop);animation:toastin var(--t-fast) var(--std) backwards}
 .toast.out{animation:toastOut var(--t-fast) var(--std) forwards}
 .toast svg{width:20px;height:20px;flex:none}
 .toast.ok svg{color:var(--inv-ok)}.toast.bad svg{color:var(--inv-bad)}
 @keyframes toastin{from{opacity:0;transform:translateY(8px)}}
 @keyframes toastOut{to{opacity:0}}
 #ctip{position:fixed;z-index:var(--z-toast);pointer-events:none;min-width:140px;padding:10px 12px;border-radius:var(--r-md);font-size:var(--fs-s);
-  background:var(--menu-bg);-webkit-backdrop-filter:var(--blur-menu);backdrop-filter:var(--blur-menu);box-shadow:var(--sh-float);opacity:0}
+  background:var(--glass-bg);-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop);box-shadow:var(--sh-float);opacity:0}
 #ctip .tt{color:var(--tx3);font-size:var(--fs-xs);margin-bottom:4px}
 #ctip .tr2{display:flex;align-items:center;gap:8px;line-height:1.7}
 #ctip .tr2 i{width:8px;height:8px;border-radius:50%;flex:none}
@@ -1278,18 +1281,14 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 /* ═════════ 機場起降：Apple Liquid Glass × 機械翻牌看板 ═════════ */
 /*@fly.css*/
 
-/* ═════════ 毛玻璃：只給浮在內容上面、會看到後面東西的地方（機場雷達上的按鈕、捲動時的機場標題列）；選單、通知、提示框在各自的規則裡 ═════════ */
-@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  .fmini,.rbox .rfull,.frtop .icbtn,.frzm .icbtn,.frchips{-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}
-  .dialog .frcard,.frcard,.frlist{-webkit-backdrop-filter:var(--blur-menu);backdrop-filter:var(--blur-menu)}
-}
-/* 彈出的對話框（所有 .dialog：確認視窗、工具視窗、進度視窗）：半透明加模糊，後面的畫面隱約透出來；底色跟選單同一個 --menu-bg（深淺模式各自調好） */
-@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  .dialog{background:var(--menu-bg);-webkit-backdrop-filter:var(--blur-dialog);backdrop-filter:var(--blur-dialog)}
-}
+/* ═════════ 毛玻璃（兩種，規則在 :root 的 --blur-bar／--blur-pop）═════════ */
+.fmini,.rbox .rfull,.frtop .icbtn,.frzm .icbtn,.frchips{-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}   /* 雷達上的按鈕：列 */
+.frcard,.frlist{-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop)}   /* 雷達上的卡片：浮層 */
+.dialog{background:var(--glass-bg);-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop)}   /* 所有對話框（確認、工具、進度視窗）：浮層 */
+/* 系統開了「減少透明度」：全部換實色、不模糊（只改共用設定，用到的地方自動跟著換） */
 @media (prefers-reduced-transparency:reduce){
-  [data-mode]{--menu-bg:var(--s1);--inv:var(--tx)}
-  .fmini,.rbox .rfull,.frtop .icbtn,.frzm .icbtn,.frchips,.frcard,.frlist,.lmenu,#ctip,.toast,.dialog{-webkit-backdrop-filter:none;backdrop-filter:none}
+  :root{--blur-bar:none;--blur-pop:none}
+  [data-mode]{--glass-bg:var(--s1);--glass-bg0:var(--bg);--inv:oklch(.3 0 0)}
 }
 /* PIN 碼數字鍵盤（web/pin.js）：每次打開數字位置都打亂；圓點顯示打了幾碼 */
 .ppad{display:flex;flex-direction:column;align-items:center;gap:22px;margin:14px auto 0;transition:opacity var(--t-fast) var(--ease)}
@@ -1589,7 +1588,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 :root .ct1 time,:root .cmt{font-size:var(--fs-s)}
 :root .cbg{min-width:24px;height:24px;font-size:var(--fs-xs);font-weight:500}
 /* 下面的分頁（MainTabsActivity、GlassTabView）：浮起來的膠囊 56 高、四周留 8，字 12 粗，選到的那一格一塊淡底 */
-:root .tabbar{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));height:56px;padding:4px;border-radius:var(--r-pill);background:color-mix(in srgb,var(--s1) 86%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar);box-shadow:0 1px 6px rgba(0,0,0,.15),0 0 0 .5px var(--line);--tbar-bg:var(--s1)}
+:root .tabbar{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));height:56px;padding:4px;border-radius:var(--r-pill);background:var(--glass-bg);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar);box-shadow:var(--sh-glass);--tbar-bg:var(--s1)}
 :root .tabbar{left:max(8px, calc(50% - 240px));right:max(8px, calc(50% - 240px))}   /* 平板直的、視窗拉窄：分頁列最寬 480 置中，不拉成一整條 */
 :root .pcol.tabs .tabbar{bottom:calc(8px + env(safe-area-inset-bottom))}
 :root .tbi{border-radius:var(--r-pill);color:var(--tx2);gap:0}
@@ -1615,6 +1614,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 :root .rscroll>.lbl+.group,:root .rscroll>.lbl+.cc{margin-top:0}
 :root .rscroll .group:not(.pane)>*+*::before{right:16px}
 :root .rscroll .li{min-height:50px;padding:6px 16px;gap:24px}   /* 圖示從 32 開始，跟段落標題、卡片裡的字同一條線（對齊鐵律） */
+:root .rscroll .li.col{padding:16px;gap:12px}   /* 外觀的「主題」「主題色」：小標題貼著自己下面的選項，跟上一段分開 */
 :root .rscroll .group:not(.pane)>*+*::before{left:var(--dx,16px)}
 :root .rscroll .group:not(.pane)>:has(>.ico)+*,:root .rscroll .group:not(.pane)>*+:has(>.ico){--dx:68px}
 :root .rscroll .li>.ico{width:28px;height:28px;border-radius:var(--r-box)}
@@ -1629,18 +1629,17 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 :root .rscroll .li .lab small{font-size:var(--fs-s)}
 :root .rscroll .li>.chev{display:none}
 /* 選單（ItemOptions）：圓角 28、每一項 48 高 16 字，圖示在左 */
-:root .lmenu{padding:8px 0;border-radius:var(--r-and);background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 1px 6px rgba(0,0,0,.15),0 0 0 .5px var(--line)}
+:root .lmenu{padding:8px 0;border-radius:var(--r-and);box-shadow:var(--sh-glass)}
 :root .hmenu button{min-height:48px;margin:0;padding:0 18px;gap:20px;border-radius:0;font-size:var(--fs-l);font-weight:400}
 :root .hmenu button:active,:root .hmenu button.prs{transform:none}
 :root .hmenu button svg{width:24px;height:24px}
 /* 確認視窗（AlertDialog）：靠左，標題 20、說明 16，按鈕是靠右的主題色文字 */
 :root .dialog.dlga{max-width:320px;padding:24px 24px 8px;border-radius:var(--r-xl);text-align:left}
-:root .dialog.dlga>.ico.big{margin:0 0 16px;width:48px;height:48px;border-radius:var(--r-sm)}
+:root .dialog.dlga>.ico.big{margin:0 0 16px}   /* 圖示大小跟其他視窗一樣（56） */
 :root .dialog.dlga p{font-size:var(--fs-l);color:var(--tx2)}
-:root .dialog.dlga .btns{margin:20px -16px 0 0}
-:root .dialog.dlga .btns .ubtn{flex:none;height:44px;padding:0 16px;background:none;color:var(--p);border-radius:var(--r-sm);font-size:var(--fs-l)}
-:root .dialog.dlga .btns .ubtn.bad{color:var(--bad)}:root .dialog.dlga .btns .ubtn.warn{color:var(--warn)}
-@media (max-width:599px){:root .dialog.dlga .btns>.ubtn:only-child{flex:1;margin-right:16px}}   /* 只剩一顆鈕：手機上撐滿整排（使用者要求） */
+:root .dialog.dlga .btns{margin:20px 0 16px}
+:root .dialog.dlga .btns .ubtn{flex:none;height:44px;padding:0 20px;font-size:var(--fs-l)}   /* 確定是實心膠囊、取消是字，跟重新開機、Telegram 那些視窗一樣分得出主次 */
+@media (max-width:599px){:root .dialog.dlga .btns>.ubtn:only-child{flex:1}}   /* 只剩一顆鈕：手機上撐滿整排（使用者要求） */
 
 /* 三欄首頁的主機總覽 */
 .dash.d.side .dcol{container:desktop-workspace / inline-size}
@@ -1676,7 +1675,8 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .desk-up-days .warn{background:var(--warn)}
 .desk-up-days .bad{background:var(--bad)}
 .desk-event{grid-template-columns:auto minmax(0,1fr) auto;padding:11px 0}
-.desk-event>span:nth-child(2){display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;overflow-wrap:anywhere}
+.desk-event>span:nth-child(2){display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}   /* 一律名字在上、事件在下：每列的字都從同一條線開始（對齊鐵律），左欄窄也不會擠成三行 */
+.desk-event>span:nth-child(2)>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .desk-event>span:nth-child(2) span,.desk-event time,.desk-empty{color:var(--tx3)}
 .desk-event time{white-space:nowrap}
 .desk-empty{padding:12px 0;font-size:var(--fs-m)}
@@ -1759,7 +1759,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .ovkk small{display:flex;align-items:center;gap:4px;font-size:var(--fs-xs);color:var(--tx3);white-space:nowrap}
 .ovkk small svg{flex:none;width:14px;height:14px}
 .ovkk b{font-size:var(--fs-xl);font-weight:600;line-height:1.2;white-space:nowrap}
-.ovkk em{font-style:normal;font-size:var(--fs-xs);color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ovkk em{font-style:normal;font-size:var(--fs-xs);color:var(--tx3)}   /* 窄的時候「上傳 132 KB/s」換行，不切掉 */
 .ovq{margin:0;padding-top:12px;border-top:1px solid var(--div);font-size:var(--fs-s);color:var(--tx3);text-align:center}
 /* 一段的標題（我的主機、常用工具、所有工具）：右邊「全部」「編輯」 */
 .hsec{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:14px 32px 2px}   /* 段落標題跟卡片裡的東西同一條線（32），卡片邊在 16（對齊鐵律） */
@@ -1821,6 +1821,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 :root .hbr b{font-size:var(--fs-3xl);font-weight:500}
 :root .clist .crow.hrw{margin:0 0 8px;border-radius:var(--r-xl);background:var(--s1);padding:14px 16px}
 :root .clist .crow.hrw::after{display:none}
+:root .clist .hbx.open>.crow.hrw{position:sticky;top:8px;z-index:1;box-shadow:0 0 0 8px var(--bg)}   /* 展開的那台往下捲時名字列停在上面，看圖表一直知道是哪一台；外圈一圈底色蓋住捲過去的內容 */
 :root .clist .crow.hrw.on{background:var(--pc);color:var(--on-pc)}
 :root .hscr .clist,:root .lscroll>.clist{padding:0 16px}   /* 卡片左右一律留 16（跟設定、主機資訊一樣；對齊鐵律） */
 :root .stage .hscr>.hcl{padding-bottom:88px}   /* 手機留位置給右下的新增圓鈕，最後一張卡的按鈕不會被擋住（下面分頁列的高度捲動區自己留了） */
@@ -1838,13 +1839,9 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
    標題浮在內容上面，內容捲過去時隱約透出來。標題列高度不寫死（文字大小、瀏覽器頂端安全距離都會變），
    由 app.js 的 tbhSync 量好放在 .scr 的 --tbh，內容的起點留出一樣高，所以列表的位置跟以前一樣 */
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar:not(.pagebar){position:absolute;top:0;left:0;right:0;background:color-mix(in srgb,var(--s1) 72%,transparent);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}
-  :root .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:color-mix(in srgb,var(--bg) 72%,transparent)}
+  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar:not(.pagebar){position:absolute;top:0;left:0;right:0;background:var(--glass-bg);-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}   /* 列 */
+  :root .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--glass-bg0)}   /* 首頁標題貼著頁面底色 */
   :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar:not(.pagebar)+:is(.lscroll,.mscroll,.rscroll){padding-top:var(--tbh,calc(var(--hh) + env(safe-area-inset-top) * var(--sa,1)))}
-}
-@media (prefers-reduced-transparency:reduce){
-  :is(.dash.m .scr,.pcol>.scr,.dcol .scr)>.tbar:not(.pagebar),:root .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
-  :root .app2 :is(.dash.m .scr,.pcol>.scr)>.tbar.hhd{background:var(--bg)}
 }
 
 /* 手指點的範圍（2026-12-04 使用者同意）：手機上能點的東西至少 44×44。看起來的大小不變，用一層看不到的 ::after 往外擴到 44（tools/layout_audit.js 會量） */

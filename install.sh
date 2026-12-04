@@ -6,6 +6,7 @@
 #   sudo bash install.sh 你的網域           加上加密連線（https://你的網域），會自動安裝 Caddy
 #   sudo bash install.sh --restore [網域]   從備份還原：裝好後打開網頁，上傳備份檔就會還原
 #   sudo bash install.sh --fresh [網域]     全新安裝（不問）
+#   sudo bash install.sh --dl              補齊缺少的下載工具與本機解析服務（只綁 127.0.0.1）
 #
 set -euo pipefail
 
@@ -40,6 +41,10 @@ spin() {   # spin 說明 指令…：比較久的步驟顯示轉圈圈，做完�
 [ "$(id -u)" = 0 ] || die "請用 sudo 執行" "sudo bash install.sh"
 command -v systemctl >/dev/null || die "這台主機沒有 systemd，無法自動安裝"
 command -v python3 >/dev/null || { apt-get update -qq && apt-get install -y -qq python3; }
+if ! command -v curl >/dev/null || ! command -v openssl >/dev/null || ! command -v git >/dev/null; then
+  DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl openssl git >/dev/null 2>&1 || true
+fi
 
 MODE=""
 DOMAIN=""
@@ -47,10 +52,105 @@ for a in "$@"; do
   case "$a" in
     --restore) MODE=restore ;;
     --fresh) MODE=fresh ;;
-    -*) die "看不懂的選項：$a" "用法：sudo bash install.sh [--fresh|--restore] [你的網域]" ;;
+    --dl) MODE=dl ;;
+    -*) die "看不懂的選項：$a" "用法：sudo bash install.sh [--fresh|--restore|--dl] [你的網域]" ;;
     *) DOMAIN="$a" ;;
   esac
 done
+
+install_dl_tools() {
+  export DEBIAN_FRONTEND=noninteractive
+  local solo="${1:-}"
+  if [ "$solo" = standalone ]; then
+    TOTAL=2
+    printf '\n  %s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$C" "$N"
+    printf '    %s🛡  哨站%s  補齊下載工具與解析服務\n' "$B" "$N"
+    printf '  %s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$C" "$N"
+  fi
+
+  step "檢查系統下載工具（缺的才裝）"
+  local need_apt=()
+  command -v curl >/dev/null || need_apt+=(curl)
+  command -v unzip >/dev/null || need_apt+=(unzip)
+  command -v ffmpeg >/dev/null || need_apt+=(ffmpeg)
+  command -v gallery-dl >/dev/null || need_apt+=(gallery-dl)
+  command -v docker >/dev/null || need_apt+=(docker.io)
+  if [ "${#need_apt[@]}" -gt 0 ]; then
+    spin "更新套件清單" apt-get update -qq || true
+    for pkg in "${need_apt[@]}"; do
+      spin "安裝 $pkg" apt-get install -y -qq "$pkg" || warn "$pkg 無法透過系統套件安裝，已略過"
+    done
+  else
+    ok "ffmpeg、gallery-dl、Docker 都已經裝好了"
+  fi
+  local arch
+  arch="$(uname -m)"
+  if command -v yt-dlp >/dev/null; then
+    ok "yt-dlp 已安裝"
+  else
+    local ybin
+    case "$arch" in
+      x86_64|amd64) ybin="yt-dlp_linux" ;;
+      aarch64|arm64) ybin="yt-dlp_linux_aarch64" ;;
+      *) ybin="yt-dlp" ;;
+    esac
+    if spin "安裝 yt-dlp" curl -fsSL "https://github.com/yt-dlp/yt-dlp/releases/latest/download/$ybin" -o /usr/local/bin/yt-dlp; then
+      chmod 755 /usr/local/bin/yt-dlp
+    else
+      warn "yt-dlp 下載失敗，請稍後再試"
+    fi
+  fi
+  if command -v deno >/dev/null; then
+    ok "deno 已安裝"
+  else
+    local dzip tmpd
+    case "$arch" in
+      x86_64|amd64) dzip="deno-x86_64-unknown-linux-gnu.zip" ;;
+      aarch64|arm64) dzip="deno-aarch64-unknown-linux-gnu.zip" ;;
+      *) dzip="" ;;
+    esac
+    if [ -n "$dzip" ] && command -v unzip >/dev/null; then
+      tmpd="$(mktemp -d)"
+      if spin "安裝 deno（YouTube 解碼用）" bash -c 'curl -fsSL "$1" -o "$2/d.zip" && unzip -qo "$2/d.zip" deno -d /usr/local/bin && chmod 755 /usr/local/bin/deno' _ \
+        "https://github.com/denoland/deno/releases/latest/download/$dzip" "$tmpd"; then
+        :
+      else
+        warn "deno 下載失敗，YouTube 若需解碼請稍後再試"
+      fi
+      rm -rf "$tmpd"
+    else
+      warn "無法自動安裝 deno（架構不支援或缺少 unzip）"
+    fi
+  fi
+
+  step "啟動本機解析服務（只綁 127.0.0.1，外面連不到）"
+  if ! command -v docker >/dev/null; then
+    warn "這台沒有 Docker，略過本機解析容器（yt-dlp 與 gallery-dl 仍可使用）"
+  else
+    systemctl enable --now docker >/dev/null 2>&1 || true
+    start_ctr() {
+      local name="$1"; shift
+      if docker ps --format '{{.Names}}' | grep -qx "$name"; then
+        ok "$name 已在執行"
+      elif docker ps -a --format '{{.Names}}' | grep -qx "$name"; then
+        spin "啟動 $name" docker start "$name" || warn "$name 啟動失敗"
+      else
+        spin "安裝並啟動 $name" docker run -d --name "$name" --restart unless-stopped "$@" || warn "$name 安裝失敗"
+      fi
+    }
+    start_ctr parse-video -p 127.0.0.1:8080:8080 wujunwei928/parse-video
+    start_ctr cobalt -p 127.0.0.1:9000:9000 -e API_URL=http://127.0.0.1:9000 ghcr.io/imputnet/cobalt:latest
+  fi
+
+  if [ "$solo" = standalone ]; then
+    printf '\n  %s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$G" "$N"
+    printf '  %s✅ 下載工具已補齊，哨站會自動偵測生效（不用改設定檔）%s\n' "$B" "$N"
+    printf '  %s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n\n' "$G" "$N"
+    exit 0
+  fi
+}
+[ "$MODE" = dl ] && install_dl_tools standalone
+
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/vps-sentinel-lite
 CONF=/etc/vps-sentinel-lite.conf
@@ -83,6 +183,7 @@ if [ -n "$DOMAIN" ] && ! [[ "$DOMAIN" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0
   die "網域格式不對：$DOMAIN" "請輸入像 mon.example.com 這樣的網域（不要含 http:// 或路徑）"
 fi
 [ -n "$DOMAIN" ] && TOTAL=$((TOTAL + 1))
+[ ! -f "$CONF" ] && TOTAL=$((TOTAL + 2))
 [ -f /opt/vps-cloud/data/config.yaml ] && [ -f "$HERE/cloud.sh" ] && TOTAL=$((TOTAL + 1))
 
 set_conf() {   # set_conf 名稱 值（原子寫入且維持 0600，避免 sed 特殊字元注入）
@@ -514,6 +615,11 @@ rm -rf /opt/vps-cape-node-24   # 5.59～5.60 另外裝的 Node.js，已經不用
 if [ -f /opt/vps-cloud/data/config.yaml ] && [ -f "$HERE/cloud.sh" ]; then
   step "整理雲端硬碟"
   bash "$HERE/cloud.sh" 整理 || true
+fi
+
+# 第一次全新安裝：順便檢查並補齊下載工具與本機解析服務（平常更新不重跑，避免拖慢網頁一鍵更新）
+if [ -n "$NEWCONF" ]; then
+  install_dl_tools || true
 fi
 
 # 從備份還原：產生一組一次性代碼（只存雜湊），拿著它才能在網頁上傳備份檔還原
