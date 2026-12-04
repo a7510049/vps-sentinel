@@ -1049,7 +1049,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .dld{max-width:540px}
 .dlnew{display:flex;gap:8px;align-items:center}
 .dlnew .field{flex:1;min-width:0;height:44px;font-size:var(--fs-m)}
-.dlopt{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 4px;font-size:var(--fs-s);color:var(--tx2);cursor:pointer}
+.dlopt,.form label.dlopt{display:flex;flex-direction:row;align-items:center;justify-content:space-between;min-height:44px;padding:0 4px;font-size:var(--fs-s);font-weight:400;color:var(--tx2);cursor:pointer}   /* .form label 是直排，這裡要跟開關同一行 */
 .dlbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px;font-size:var(--fs-xs);color:var(--tx3)}
 .dlbar[hidden]{display:none}
 .dllist{display:flex;flex-direction:column;gap:0;max-height:320px;overflow-y:auto;border-radius:var(--r-lg);overflow-x:hidden}
