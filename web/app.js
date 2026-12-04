@@ -868,41 +868,45 @@ function homeCard(list){
     + (hi.quote ? `<p class="ovq" data-key="ovq" data-x>${esc(hi.quote)}</p>` : "") + `</section>`;
 }
 const tgBan = list => list.some(x => !x.node && x.tg_off) ? `<button class="lban" data-tg data-key="ban:tg">${I("bell")}<span><b>Telegram 通知還沒設定</b><small>出事不會通知你</small></span>${CHEV}</button>` : "";
-/* ── 工具（服務）：這台主機的雲端硬碟、遠端下載、每日備份、加密筆記、AdGuard、相簿分享，再加上機場起降
-   每一項的按鈕跟以前一樣（data-dl、data-bk…），工具分頁的「常用工具」和「所有工具」都用這一份 ── */
+/* ── 工具（服務）：選到那台主機的雲端硬碟、遠端下載、每日備份、加密筆記、AdGuard、相簿分享，再加上機場起降
+   每一項的按鈕跟以前一樣（data-dl、data-bk…），工具分頁的「常用工具」和「其他工具」都用這一份；
+   st＝現在的狀態［字, 顏色］：常用工具寫在名字下面、清單寫在右邊（使用者要一眼看到工具有沒有在動，2026-12-04） ── */
 function svcs(me){
-  const out = [], it = (id, ic, cls, t, attrs, sub, end = "", tag = "button") => out.push({id, ic, cls, t, attrs, sub, end, tag});
+  const out = [], it = (id, ic, cls, t, attrs, sub, st = ["", ""], tag = "button") => out.push({id, ic, cls, t, attrs, sub, st, tag});
   if (me && me.online) {
     const node = esc(me.node || ""), name = esc(me.name), c = me.cloud && safeUrl(cloudHref(me.cloud)) ? me.cloud : null;
     if (c) {
-      it("cloud", "cloud", "cloud", "雲端硬碟", `href="${esc(cloudHref(c))}"${ssoAttr(me)} target="_blank" rel="noopener noreferrer"`, c.total ? `${size(c.used)} / ${size(c.total)}` : "加密儲存空間", c.total ? `${Math.round(c.pct)}%` : "", "a");
+      const pct = c.total ? Math.round(c.pct) : null;
+      it("cloud", "cloud", "cloud", "雲端硬碟", `href="${esc(cloudHref(c))}"${ssoAttr(me)} target="_blank" rel="noopener noreferrer"`, c.total ? `${size(c.used)} / ${size(c.total)}` : "加密儲存空間", pct == null ? ["", ""] : [`${pct}%`, pct >= 90 ? "bad" : pct >= 75 ? "warn" : ""], "a");
       const dl = dlTileState(me);
-      it("dl", "dl", "dl", "遠端下載", `data-dl="${node}" data-name="${name}"`, dl.sub, (me.dl && (me.dl.run || me.dl.wait)) ? `${(me.dl.run || 0) + (me.dl.wait || 0)} 個進行中` : "");
+      it("dl", "dl", "dl", "遠端下載", `data-dl="${node}" data-name="${name}"`, dl.sub, dl.st);
     }
-    it("bk", "archive", "archive", "每日備份", `data-bk="${node}" data-label="${name}"`, `<span class="cst bkst" data-n="${node}" data-keep data-ld>讀取中…</span>`);
-    if (me.adblock) { const a = me.adblock, [bt] = abSt(a); it("ab", "noad", "dnsf", "AdGuard Home", `data-ab="${node}" data-name="${name}"`, a.err ? "點進檢查連線與防火牆" : "加密 DNS 擋廣告", bt); }
-    it("nt", "note", "note", "加密筆記", `data-notes="${node}" data-name="${name}"`, me.notes ? "Joplin 同步已開啟" : "Joplin 端對端加密同步");
+    it("bk", "archive", "archive", "每日備份", `data-bk="${node}" data-label="${name}"`, `<span class="cst bkst" data-n="${node}" data-keep data-ld>讀取中…</span>`, null);   // 狀態要問主機：bkStatus 填進 .bkbdg
+    if (me.adblock) { const a = me.adblock; it("ab", "noad", "dnsf", "AdGuard Home", `data-ab="${node}" data-name="${name}"`, a.err ? "點進檢查連線與防火牆" : "加密 DNS 擋廣告", abSt(a)); }
+    it("nt", "note", "note", "加密筆記", `data-notes="${node}" data-name="${name}"`, me.notes ? "Joplin 同步已開啟" : "Joplin 端對端加密同步", me.notes ? ["已開啟", "ok"] : ["未開啟", ""]);
     if (c) { const pend = me.albums_pend || 0, n = me.albums || 0;
-      it("alm", "album", "album", "相簿分享", `data-album="${node}" data-name="${name}"`, pend ? `朋友放了 ${pend} 張等你確認` : n ? `${n} 本分享中` : "加密照片牆與影片分享", pend ? `${pend} 張待確認` : ""); }
+      it("alm", "album", "album", "相簿分享", `data-album="${node}" data-name="${name}"`, pend ? `朋友放了 ${pend} 張等你確認` : n ? `${n} 本分享中` : "加密照片牆與影片分享", pend ? [`${pend} 張待確認`, "act"] : n ? [`${n} 本分享中`, ""] : ["未分享", ""]); }
   }
   it("fly", "plane", "fly", "機場起降", "data-fly", FLYS.name ? `${esc(FLYS.name)}・看板與雷達` : "即時看板與塔台雷達");
   return out;
 }
-const svcRow = x => `<${x.tag} class="crow svr" ${x.attrs} data-key="r:s:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="cbd"><span class="ct1"><b>${x.t}</b>${x.end ? `<span class="cmt" data-x>${x.end}</span>` : ""}</span>`
-  + `<span class="ct2">${/^<span/.test(x.sub) ? x.sub : `<span class="cst" data-x>${x.sub}</span>`}</span></span>${x.tag === "a" ? EXT : CHEV}</${x.tag}>`;
+const svSt = (x, tile) => !x.st ? `<span class="${tile ? "qks " : ""}tbadge bkbdg" data-n="${x.attrs.match(/data-bk="([^"]*)"/)[1]}" data-keep data-ld></span>`   // 每日備份：問完主機再填
+  : tile ? `<span class="qks tbadge${x.st[1] ? " " + x.st[1] : ""}" data-x>${x.st[0]}</span>` : tBadge(x.st[0], x.st[1]);
+const svcRow = x => `<${x.tag} class="crow svr" ${x.attrs} data-key="r:s:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="cbd"><span class="ct1"><b>${x.t}</b></span>`
+  + `<span class="ct2">${/^<span/.test(x.sub) ? x.sub : `<span class="cst" data-x>${x.sub}</span>`}</span></span>${svSt(x)}${x.tag === "a" ? EXT : CHEV}</${x.tag}>`;
 /* 常用工具：最多 4 個，記在這台裝置（vs-pins）；放進常用的就不再列在下面（同一個工具只有一個入口），搜尋時照樣全部找 */
 const PINMAX = 4;
 let PINS = (() => { try { const v = JSON.parse(store("vs-pins") || "null"); return Array.isArray(v) ? v.map(String).slice(0, PINMAX) : null; } catch(e) { return null; } })();
 let PINED = false;                                   // 正在編輯常用工具
 const pinsOf = sv => (PINS || ["cloud", "dl", "bk", "ab", "nt", "alm", "fly"].filter(id => sv.some(x => x.id === id))).filter(id => sv.some(x => x.id === id)).slice(0, PINMAX);
 function pinSet(id, on){
-  const sv = svcs(LIST.find(x => !x.node)), cur = pinsOf(sv);
+  const sv = svcs(toolHost(LIST)), cur = pinsOf(sv);
   if (on && !cur.includes(id)) { if (cur.length >= PINMAX) return toast(`常用工具最多 ${PINMAX} 個`, "bad"); cur.push(id); }
   if (!on) cur.splice(cur.indexOf(id), 1);
   PINS = cur; store("vs-pins", JSON.stringify(cur)); render(LIST);
 }
 function pinUp(id){
-  const cur = pinsOf(svcs(LIST.find(x => !x.node))), i = cur.indexOf(id);
+  const cur = pinsOf(svcs(toolHost(LIST))), i = cur.indexOf(id);
   if (i > 0) { [cur[i - 1], cur[i]] = [cur[i], cur[i - 1]]; PINS = cur; store("vs-pins", JSON.stringify(cur)); render(LIST); }
 }
 function pinSec(sv){
@@ -920,7 +924,7 @@ function pinBody(sv){
     return `<div class="pinl" data-key="pinl" data-keyed>${[...pins.map(get), ...sv.filter(x => !pins.includes(x.id))].map(row).join("")}</div>`
       + `<p class="hnote" data-key="pinn">${full ? `已放滿 ${PINMAX} 個，先關掉一個再換` : `最多 ${PINMAX} 個`}</p>`;
   }
-  const q = x => `<${x.tag} class="qk" ${x.attrs} data-key="q:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="qkn">${x.t}</span></${x.tag}>`;
+  const q = x => `<${x.tag} class="qk" ${x.attrs} data-key="q:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="qkn">${x.t}</span>${svSt(x, true)}</${x.tag}>`;
   return (pins.length ? `<div class="qgrid" data-key="qg" data-keyed>${pins.map(get).map(q).join("")}</div>` : `<p class="hnote" data-key="pinn">按「編輯」把常用的工具放這裡</p>`);
 }
 /* ── 主機分頁（2026-12-03 方案一：首頁和主機合成一個分頁）：總覽卡（問候、天氣、連線、重點數字、心情小語）、Telegram 橫幅，
@@ -938,14 +942,18 @@ function hostsPane(list){
     + `<div class="mscroll host-monitor hosts-pane" data-key="ms"><div class="mwrap" data-key="mw">${hostCards(list)}</div></div>`;
 }
 /* ── 工具分頁：常用工具（最多 4 個）、其他工具 ── */
+/* 工具分頁看哪一台（TOOLH，記在這台瀏覽器 vs-toolh；那台移除了就回主要主機） */
+const toolHost = list => list.find(x => keyOf(x) === TOOLH) || list.find(x => !x.node);
 function toolsScreen(list){
-  const me = list.find(x => !x.node), sv = svcs(me);
-  const head = topbar({lead:"", title:"工具", cls:"lhd pagebar"});
+  const me = toolHost(list), sv = svcs(me);
+  const chips = list.length > 1 ? `<div class="fchipbar" data-key="tch">${byOrder(list).map(x => `<button class="lfc${x === me ? " on" : ""}" data-toolh="${esc(keyOf(x))}" data-key="th:${esc(keyOf(x))}" aria-pressed="${x === me}">${esc(x.name)}${x.online ? "" : `<small>連不上</small>`}</button>`).join("")}</div>` : "";   // 選哪一台的工具（主機資訊裡不再列一次）
+  const head = topbar({lead:"", title:"工具", cls:"lhd pagebar"}) + chips;
   const sec = (k, t, btn = "") => `<div class="hsec" data-key="hs:${k}"><h2>${t}</h2>${btn}</div>`;
   const pins = pinsOf(sv);                          // 已經在常用工具的不再列一次
   const sf = sv.filter(x => !pins.includes(x.id));
   const ssec = sf.length ? sec("s", pins.length ? "其他工具" : "所有工具", `<span class="hsn num">${sf.length} 項</span>`) + `<div class="clist slist" data-key="sl" data-keyed>${sf.map(svcRow).join("")}</div>` : "";
-  return head + `<div class="lscroll" data-key="ls">${pinSec(sv)}<div class="othw" data-key="othw"${PINED ? " hidden" : ""}>${ssec}</div></div>`;   // 編輯常用工具時，上面已經列出全部工具：下面的「其他工具」收起來（同一個工具不要兩個入口）
+  const off = me && !me.online ? `<p class="hnote" data-key="toff">${esc(me.name)} 連不上，只剩機場起降</p>` : "";
+  return head + `<div class="lscroll" data-key="ls:${esc(me ? keyOf(me) : "")}">${off}${pinSec(sv)}<div class="othw" data-key="othw"${PINED ? " hidden" : ""}>${ssec}</div></div>`;   // 編輯常用工具時，上面已經列出全部工具：下面的「其他工具」收起來（同一個工具不要兩個入口）
 }
 /* 電腦寬度的主機分頁：最近 5 則紀錄、每台近 30 天上線 */
 function deskRecent(list){
@@ -1074,20 +1082,18 @@ function infoScreen(s){
   const head = topbar({lead:backBtn("d"), title:"主機資訊"});
   const st = !s.online ? `連不上${s.last_seen ? `・${esc(ago(s.last_seen))}` : ""}` : lvOf(s) === "ok" && !issueN(s) ? "" : `${issueN(s)} 件事要留意`;   // 沒事不寫字
   const c = s.online && s.cloud && safeUrl(cloudHref(s.cloud)) ? s.cloud : null;
-  const qa = [`<button class="qa" data-logall="${k}">${I("log")}<span>紀錄</span></button>`,   // 雲端硬碟、下載在下面「工具」裡，這排不重複
+  const qa = [`<button class="qa" data-logall="${k}">${I("log")}<span>紀錄</span></button>`,   // 工具都在工具分頁（上面選這台），這裡不重複
     s.online ? `<button class="qa" data-rename="${node}" data-name="${name}">${I("edit")}<span>編輯</span></button>` : "",
     s.online ? `<button class="qa warn" data-reboot="${node}" data-name="${name}">${I("power")}<span>重新開機</span></button>` : ""].join("");
   const pl = place(s), fl = PREF.show.flag && s.geo ? flag(s.geo.cc) : "";
   const prof = `<div class="prof" data-key="prof">${cav(s, true)}<b class="pn">${name}</b>${pl ? `<span class="pl">${fl}${esc(pl)}</span>` : ""}<small class="ps ${s.online ? lvOf(s) : "bad"}" data-x>${st}</small>${qa ? `<div class="qas">${qa}</div>` : ""}</div>`;
   if (!s.online) return head + `<div class="rscroll host-info" data-key="rs">${prof}${s.node ? `<div class="group" data-key="g-x">${peerRow(s)}${rmRow(s)}</div>` : ""}</div>`;
   const sec = (key, title, body, btn = "") => body ? `<div class="lbl" data-key="l${key}">${title}${btn}</div>${body}` : "";
-  const tools = toolRows(s, node, name);
   const L = linksOf(s).filter(x => !x.fixed);
   const maint = `<div class="group" data-key="g-h" data-keyed><div class="selfbox" data-key="self" data-n="${node}"${SELFST[keyOf(s)] ? "" : " data-ld"}>${selfRowHtml(s)}</div>${sysRow(s)}${secRow(s)}<button class="li" data-key="pw" data-newtok="${node}" data-label="${name}">${IC("key", "")}<span class="lab">換一組新密碼<small>舊密碼會立刻失效</small></span>${CHEV}</button>`
     + (s.keep ? `<label class="li" data-key="keep">${IC("keep", "")}<span class="lab">Oracle 防回收${keepLine(s.keep)}</span><input type="checkbox" class="tog" data-keepalive="${node}" aria-label="Oracle 防回收" ${s.keep.on ? "checked" : ""}></label>` : "")
     + (s.node ? "" : setRow(`data-key="pair" data-pair`, "link", "配對暗號", "pairst")) + `</div>`;
   return head + `<div class="rscroll host-info" data-key="rs">${prof}`
-    + (tools ? sec("t", !DESK.matches && !s.node ? "" : "工具", `<div class="group" data-key="g-t">${tools}</div>`) : "")
     + specCard(s) + itemsCard(s) + topCard(s)
     + sec("m", "維護", `<div class="selfsum" data-key="selfsum" data-keep data-ld>${selfSumHtml()}</div>` + maint, `<button data-selfcheck>檢查新版</button>`)
     + sec("k", "常用連結", L.length ? `<div class="group" data-key="g-lk">${L.map(x => linkRow(x, esc(linkSt(x)))).join("")}</div>` : "", `<button type="button" data-rename="${node}" data-name="${name}">編輯</button>`)
@@ -1095,26 +1101,6 @@ function infoScreen(s){
 }
 const rmRow = s => `<button class="li danger" data-rmhost="${esc(s.node)}" data-name="${esc(s.name)}"><span class="ico bad">${I("trash")}</span><span class="lab">移除主機</span></button>`;
 const peerRow = s => `<button class="li" data-peeredit="${esc(s.node)}">${IC("link", "")}<span class="lab">更改連線網址<small>${esc(s.error && s.error !== "連不上" ? s.error : "對方的網址或連接埠換了")}</small></span>${CHEV}</button>`;
-/* 工具：一列一個（雲端硬碟、下載在上面的快捷鍵） */
-function toolRows(s, node, name){
-  const home = !s.node;   // 主要主機的工具已經在工具分頁（svcs），這裡只留那邊沒有的（每月流量）
-  const row = (a, ic, t, sub, r = "") => `<button class="li" ${a}>${IC(ic, "")}<span class="lab">${t}<small data-x>${sub}</small></span>${r}${CHEV}</button>`;
-  const c = s.cloud && safeUrl(cloudHref(s.cloud)) ? s.cloud : null, out = [];
-  if (home) return s.traffic ? row(`data-key="tf" data-traffic="${node}" data-label="${name}"`, "month", "每月流量", s.traffic.limit ? `上限 ${size(s.traffic.limit)}・每月 ${s.traffic.reset_day} 號重置` : "設定上限與重置日") : "";
-  if (c) {
-    const pct = c.total ? Math.round(c.pct) : null;
-    out.push(`<a class="li" data-key="cl" href="${esc(cloudHref(c))}"${ssoAttr(s)} target="_blank" rel="noopener noreferrer">${IC("cloud", "")}<span class="lab">雲端硬碟<small data-x>${c.total ? `${size(c.used)} / ${size(c.total)}` : "加密儲存空間"}</small>${c.total ? wave(c.pct) : ""}</span>${pct != null ? tBadge(`${pct}%`, pct >= 90 ? "bad" : pct >= 75 ? "warn" : "") : ""}${EXT}</a>`);
-    const dl = dlTileState(s);
-    out.push(row(`data-key="dl" data-dl="${node}" data-name="${name}"`, "dl", "遠端下載", dl.sub, dl.b));
-  }
-  out.push(`<button class="li" data-key="bk" data-bk="${node}" data-label="${name}">${IC("archive", "")}<span class="lab">每日備份<small class="bkst" data-n="${node}" data-keep data-ld>讀取中…</small></span><span class="tbadge bkbdg" data-n="${node}" data-keep></span>${CHEV}</button>`);
-  out.push(row(`data-key="nt" data-notes="${node}" data-name="${name}"`, "note", "加密筆記", s.notes ? "Joplin 同步已開啟" : "Joplin 端對端加密同步", tBadge(s.notes ? "已開啟" : "", "ok")));
-  if (s.adblock) { const a = s.adblock, [bt, bc] = abSt(a); out.push(row(`data-key="ab" data-ab="${node}" data-name="${name}"`, "dnsf", "AdGuard Home", a.err ? "點進檢查連線與防火牆" : a.on ? "加密 DNS 擋廣告" : "啟用專屬擋廣告 DNS", tBadge(bt, bc))); }
-  if (c) { const pend = s.albums_pend || 0, n = s.albums || 0;
-    out.push(row(`data-key="alm" data-album="${node}" data-name="${name}"`, "album", "相簿分享", pend ? `朋友放了 ${pend} 張等你確認` : n ? `${n} 本分享中` : "加密照片牆與影片分享", pend ? tBadge(`${pend}`, "act") : "")); }
-  if (s.traffic) out.push(row(`data-key="tf" data-traffic="${node}" data-label="${name}"`, "month", "每月流量", s.traffic.limit ? `上限 ${size(s.traffic.limit)}・每月 ${s.traffic.reset_day} 號重置` : "設定上限與重置日"));
-  return out.join("");
-}
 /* 設定列：右邊是勾或數字（設好了），沒設好寫字 */
 const setRow = (attr, ic, l, st) => {
   const c = STCACHE[st], v = c ? (!c.b ? "" : c.b === true ? "✓" : String(c.b)) : "", bh = c && c.b === true ? I("check") : v;
@@ -1230,15 +1216,14 @@ const cardMode = () => false;
 const upAvg = a => { const v = (a || []).filter(x => x != null); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
 const upPct = v => v == null ? "—" : v >= 99.995 ? "100%" : (Math.floor(v * 100) / 100).toFixed(2) + "%";
 
-/* 工具：雲端硬碟、遠端下載、每日備份、加密筆記、擋廣告 DNS、相簿分享、常用連結、機場起降 */
-let TOOLH = store("vs-toolh"), ORDER = [];
+let TOOLH = store("vs-toolh") || "", ORDER = [];   // TOOLH：工具分頁看哪一台
 const tBadge = (text, cls = "") => text ? `<span class="tbadge${cls ? " " + cls : ""}" data-x>${text}</span>` : "";
 function dlTileState(s){
   const d = s.dl || {};
   const run = (d.run || 0) + (d.wait || 0), bad = d.bad || 0;
-  if (run) return {b: tBadge(`進行中 ${run}`, "act"), sub: bad ? `另有 ${bad} 筆失敗` : "正在存到雲端硬碟", foot: "點進查看進度與佇列"};
-  if (bad) return {b: tBadge(`失敗 ${bad}`, "bad"), sub: "有下載沒成功", foot: "點進重試或清除"};
-  return {b: tBadge("待命"), sub: "檔案直連・影音網站", foot: "存到雲端硬碟「下載」"};
+  if (run) return {st: [`進行中 ${run}`, "act"], sub: bad ? `另有 ${bad} 筆失敗` : "正在存到雲端硬碟"};
+  if (bad) return {st: [`失敗 ${bad}`, "bad"], sub: "有下載沒成功"};
+  return {st: ["待命", ""], sub: "檔案直連・影音網站"};
 }
 
 /* 單選的指示器滑過去（data-slide）：只剩機場起降裡的分頁、時段、遠近（主畫面 2026-12-03 改成直接換）
@@ -3670,22 +3655,25 @@ function bkLine(d){
     : L.ok ? [`上次備份：${ago(L.t)}（${bkSize(L.size)}）`, "on"] : [`上次備份有問題（${ago(L.t)}）`, "bad"];
 }
 async function bkStatus(root){
-  await Promise.all([...root.querySelectorAll(".bkst")].map(async el => {
-    const box = el.closest(".tbx,.li") || el.parentNode;   // 工具方塊或主機資訊裡的一列
-    const bdg = box && box.querySelector(".bkbdg");
-    try {
-      const d = await bkGet(el.dataset.n), [t, c] = bkLine(d);
-      txt(el, el.closest(".tbx") ? t.replace(/^上次備份：/, "").replace(/（.*）$/, "") : t);
-      el.className = (el.closest(".tbx") ? "tdesc " : "") + (el.closest(".crow") ? "cst " : "") + "bkst " + c;
-      if (bdg) {
-        const [bt, bc] = !d.on ? ["已關閉", ""] : d.running ? ["備份中", "act"] : d.last && !d.last.ok ? ["有問題", "bad"] : ["自動", "ok"];
-        txt(bdg, bt); bdg.className = "tbadge bkbdg" + (bc ? " " + bc : "");
-      }
-      bkDots(box.querySelector(".bkdots"), d);
-    } catch(e) {
-      txt(el, e.message); el.className = (el.closest(".tbx") ? "tdesc " : "") + "bkst";
-      if (bdg) { txt(bdg, ""); bdg.className = "tbadge bkbdg"; }
-    }
+  const ns = new Set([...root.querySelectorAll(".bkst,.bkbdg")].map(e => e.dataset.n || ""));   // 同一台只問一次：清單那一列、常用工具的格子一起填
+  await Promise.all([...ns].map(async n => {
+    let d = null, err = null;
+    try { d = await bkGet(n); } catch(e) { err = e; }
+    const at = sel => [...root.querySelectorAll(sel)].filter(e => (e.dataset.n || "") === n);
+    at(".bkst").forEach(el => {
+      const tb = el.closest(".tbx"), cr = el.closest(".crow") ? "cst " : "";
+      if (err) { txt(el, err.message); el.className = (tb ? "tdesc " : "") + cr + "bkst"; return; }
+      const [t, c] = bkLine(d);
+      txt(el, tb ? t.replace(/^上次備份：/, "").replace(/（.*）$/, "") : t);
+      el.className = (tb ? "tdesc " : "") + cr + "bkst " + c;
+      bkDots((el.closest(".tbx,.li,.crow") || el.parentNode).querySelector(".bkdots"), d);
+    });
+    at(".bkbdg").forEach(bdg => {
+      const tile = bdg.classList.contains("qks"), L = d && d.last;
+      const [bt, bc] = err ? ["", ""] : !d.on ? ["已關閉", ""] : d.running ? ["備份中", "act"] : L && !L.ok ? ["有問題", "bad"]
+        : tile && L ? [tsShort(L.t), "ok"] : ["自動", "ok"];   // 常用工具的格子沒有第二行：直接寫上次幾點備份
+      txt(bdg, bt); bdg.className = (tile ? "qks " : "") + "tbadge bkbdg" + (bc ? " " + bc : "");
+    });
   }));
 }
 /* 最近 7 天每天一個點：有備份綠色、最後一次失敗紅色、沒有灰色（最右邊是今天） */
@@ -4202,7 +4190,7 @@ async function pageClick(e){
   const pinEd = t.closest("[data-pinedit]");
   if (pinEd) {
     PINED = !PINED;
-    const w = $('#app [data-key="pinbody"]'), me = LIST.find(x => !x.node);
+    const w = $('#app [data-key="pinbody"]'), me = toolHost(LIST);
     if (!w || !me || !canAnim()) return render(LIST);
     pinEd.setAttribute("aria-pressed", PINED); txt(pinEd, PINED ? "完成" : "編輯");   // 不整頁重畫：只換這一塊
     swapHTML(w, pinBody(svcs(me))); fbMark(w);

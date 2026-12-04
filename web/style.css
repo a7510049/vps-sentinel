@@ -1815,6 +1815,10 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .qgrid .qk .svi{width:var(--qki);height:var(--qki);border-radius:var(--r-lg)}
 .qk .svi svg{width:24px;height:24px}
 .qkn{max-width:100%;font-size:var(--fs-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qk .qks{height:18px;max-width:100%;padding:0 6px;margin-top:-3px;font-size:var(--fs-2xs);overflow:hidden;text-overflow:ellipsis}   /* 常用工具的狀態：名字下面一顆小膠囊（2026-12-04 使用者要在工具頁看到運作狀態） */
+.svr>.tbadge{margin-left:8px}
+.fchipbar .lfc small{margin-left:6px;font-size:var(--fs-xs);color:var(--bad)}
+.fchipbar .lfc.on small{color:inherit}
 @media (hover:hover){.qk:hover{background:var(--hov)}}
 .qk:active,.qk.prs{background:var(--act)}
 .qk:focus-visible{outline:2px solid var(--p);outline-offset:-2px}

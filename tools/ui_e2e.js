@@ -314,6 +314,15 @@ async function phoneFlow(o, engine, url){
     await tap(p, '[data-tab="tools"]', true); await settle(p); s = await look(p);
     const once = sel => p.locator(`.scr:not(.gone) :is(.svr,.qk)${sel}`).count();
     ok("U03", "工具分頁：每日備份、加密筆記、機場起降各出現一次、沒有主機", s.title === "工具" && await once("[data-bk]") === 1 && await once("[data-fly]") === 1 && await once("[data-notes]") === 1 && await p.locator(".scr:not(.gone) .hrw").count() === 0, JSON.stringify(s));
+    const chips = await p.locator(".scr:not(.gone) [data-toolh]").allTextContents();
+    ok("U03", "工具分頁上面可以選哪一台（每台一顆）", chips.length === 3, chips.join());
+    await tap(p, '.scr:not(.gone) [data-toolh]:has-text("首爾")', true); await settle(p);
+    ok("U03", "選另一台：換成那台的工具（每日備份是那台的）", await p.locator('.scr:not(.gone) [data-toolh].on:has-text("首爾")').count() === 1 && await p.locator('.scr:not(.gone) [data-bk]:not([data-bk=""])').count() === 1);
+    await tap(p, '.scr:not(.gone) [data-toolh]:has-text("東京")', true); await settle(p);
+    await tap(p, '[data-tab="home"]', true); await settle(p);
+    await openInfo(p, "東京", true);
+    ok("U03", "主機資訊裡不再列工具（工具都在工具分頁）", await p.locator(".scr:not(.gone) .host-info :is([data-bk],[data-dl],[data-notes],[data-album],[data-ab])").count() === 0);
+    await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p);
     await tap(p, '[data-tab="home"]', true); await settle(p);
   }
   if (want("P01")) {   // 常用工具（工具分頁）：最多 4 個、可以調順序、記在這台裝置；放進常用的就不再列在下面
