@@ -3563,11 +3563,15 @@ def alb_s2t():
     return _ALB_S2T
 
 
+_ALB_OLD = str.maketrans("淸敎眞硏靑晩卽槪", "清教真研青晚即概")   # 韓國漢字的舊字形（「淸雲孝子洞」），台灣寫「清」「教」「真」
+
+
 def alb_zh(s, cc):
     """地名轉成繁體（台灣用字）：台港澳只轉純簡體字；日本轉純簡體字（地圖資料常給「横滨市」）和日本新字體（「心斎橋」→「心齋橋」）；
-    其他照詞組（「沈阳」→「瀋陽」、「后面」→「後面」）再照單字"""
+    其他照詞組（「沈阳」→「瀋陽」、「后面」→「後面」）再照單字；韓國漢字的舊字形各地都換"""
     if not s or not ALB_HAS_ZH.search(s):
         return s
+    s = s.translate(_ALB_OLD)
     ch, safe, ph, mx = alb_s2t()
     if cc == "JP":
         return s.translate(_ALB_JP2T).replace("臺", "台")
@@ -3837,9 +3841,9 @@ _ALB_LM = (                                   # 景點種類 → (站在裡面�
     ("amenity", r"ferry_terminal", 1, 2.0, 0),
     ("tourism", r"yes", 1, 1.5, 1),           # 「伏見稲荷大社」這種只標 tourism=yes、但有維基數據的
     ("historic", r"yes", 1, 1.5, 1),
+    ("shop", r"mall|department_store", 2, 2.5, 0),   # 商場放大樓前面：有維基數據的商場大樓也照商場算（雙子星塔下面的陽光廣場，旁邊 2 公尺就是塔）
     ("building", r".+", 1, 2.0, 1),           # 有維基數據的大樓（台北101）
     ("amenity", r"university|theatre|arts_centre|concert_hall|exhibition_centre|planetarium|marketplace", 2, 2.0, 0),
-    ("shop", r"mall|department_store", 2, 2.5, 0),
     ("landuse", r"commercial|retail", 2, 2.0, 1),   # 有維基數據的商圈、夜市（西門町、士林夜市）
     ("place", r"quarter|neighbourhood", 2, 2.5, 1),   # 有維基數據的街區（旺角）
     ("place", r"square", 2, 2.0, 0),

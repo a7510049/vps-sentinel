@@ -38,7 +38,7 @@ class Address(unittest.TestCase):
         self.assertEqual(S.alb_place_fmt(SUNMOON, "向山遊客中心")["a"], "南投縣魚池鄉水社村中山路")
         self.assertEqual(S.alb_place_fmt(KIYOMIZU, "清水寺")["a"], "京都府京都市東山區清水一丁目")      # 日本不寫路名
         self.assertEqual(S.alb_place_fmt(BUND, "外灘")["a"], "上海市浦東新區陸家嘴街道東岸綠道")      # 「陸家嘴」已經在「陸家嘴街道」裡
-        self.assertEqual(S.alb_place_fmt(GBG, "景福宮")["a"], "首爾特別市鍾路區淸雲孝子洞昌成洞")     # 韓文的路名不混進來
+        self.assertEqual(S.alb_place_fmt(GBG, "景福宮")["a"], "首爾特別市鍾路區清雲孝子洞昌成洞")     # 韓文的路名不混進來；舊字形「淸」寫成台灣的「清」（2026-12-04 使用者要求）
         p = S.alb_place_fmt(TST)
         self.assertEqual((p["n"], p["a"], p["cc"]), ("九龍公眾碼頭", "香港九龍油尖旺區尖沙咀梳士巴利道", "HK"))
 
@@ -357,6 +357,16 @@ class Pick(unittest.TestCase):
         peak = node({"natural": "peak", "name": "扯旗山", "wikidata": "Q17541"}, self.LA + 0.000144, self.LO)
         radio = way({"building": "yes", "man_made": "tower", "name": "山頂無線電台"}, self.LA + 0.0003, self.LO, 0.0001)
         self.assertEqual(self.pick([SEP, peak, radio], "HK"), "太平山")
+
+    def test_mall_building(self):
+        """有維基數據的商場大樓照商場算：站在雙子星塔下面的陽光廣場、2 公尺外就是塔，寫塔（2026-12-04 稽核）；旁邊沒地標照舊寫商場"""
+        suria = way({"building": "yes", "shop": "mall", "name": "陽光廣場", "wikidata": "Q1306924"}, self.LA, self.LO, 0.0015)
+        towers = {"type": "way", "tags": {"building": "office", "tourism": "attraction", "name": "雙子星塔", "wikidata": "Q83063"},
+                  "geometry": [{"lat": self.LA + 0.00002, "lon": self.LO - 0.0005}, {"lat": self.LA + 0.00002, "lon": self.LO + 0.0005}]}
+        self.assertEqual(self.pick([suria, SEP, towers], "MY"), "雙子星塔")
+        self.assertEqual(self.pick([suria, SEP], "MY"), "陽光廣場")
+        tower101 = way({"building": "yes", "name": "台北101", "wikidata": "Q48467"}, self.LA, self.LO, 0.0004)   # 沒標商場的大樓照舊是地標
+        self.assertEqual(self.pick([tower101, SEP, node({"tourism": "attraction", "name": "某觀景台"}, self.LA + 0.0001, self.LO)], "TW"), "台北101")
 
     def test_gps_tie(self):
         """差不到 10 公尺的兩條街分不出來：寫比較長的（道頓堀 3 公尺、戎橋筋商店街 3 公尺，2026-12-04 實際資料）"""
