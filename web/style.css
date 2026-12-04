@@ -19,7 +19,7 @@
   --zoom:1;
   --ico-gray:oklch(.56 .012 var(--h)); --layer-bg:rgba(0,0,0,.5);   /* 設定裡灰色的實心圖示方塊（白圖案對比 4:1）；電腦設定那層、主選單後面的暗色（tdesktop layerBg） */
   /* 毛玻璃只有兩種（DESIGN.md 第 7 節）：列＝標題列、分頁列、雷達上的按鈕；浮層＝對話框、選單、通知、提示框、雷達上的卡片。內容本身一律實色。
-     底色一律 --glass-bg（貼著頁面底色的標題列用 --glass-bg0），不透明度照「後面全黑或全白字也要清楚」算（tests/test_glass.py） */
+     底色一律 --glass-bg（貼著頁面底色的標題列用 --glass-bg0），不透明度照「頁面上會滑到後面的顏色（底色、卡片、藍色按鈕、狀態色塊）字也要清楚」算（tests/test_glass.py） */
   --blur-bar:blur(12px) saturate(180%);
   --blur-pop:blur(20px) saturate(160%);
   --sh-glass:0 1px 6px rgba(0,0,0,.15),0 0 0 .5px var(--line);   /* 浮起來的膠囊和選單 */
@@ -85,7 +85,7 @@
   --inv:rgba(0,0,0,.8); --on-inv:#fff; --inv-ok:oklch(.78 .17 150); --inv-bad:oklch(.72 .18 25);
   --in-b:var(--s4);
   --glass:var(--s1); --glass-card:var(--s1); --glass-modal:var(--s1); --glass-sub:var(--hov); --glass-b:transparent;
-  --glass-bg:color-mix(in oklab,var(--s1) 87%,transparent); --glass-bg0:color-mix(in oklab,var(--bg) 87%,transparent);
+  --glass-bg:color-mix(in oklab,var(--s1) 62%,transparent); --glass-bg0:color-mix(in oklab,var(--bg) 62%,transparent);
   --hl:0 0 0 0 transparent;
   --pill-bg:var(--pc); --pill-sh:0 0 0 0 transparent;
   --sh-card:0 0 0 0 transparent;
@@ -114,7 +114,7 @@
   --inv:rgba(32,32,32,.8); --on-inv:#fff; --inv-ok:oklch(.82 .15 150); --inv-bad:oklch(.78 .13 25);
   --in-b:var(--line);
   --glass:var(--s1); --glass-card:var(--s1); --glass-modal:var(--s1); --glass-sub:var(--hov); --glass-b:transparent;
-  --glass-bg:color-mix(in oklab,var(--s1) 94%,transparent); --glass-bg0:color-mix(in oklab,var(--bg) 94%,transparent);
+  --glass-bg:color-mix(in oklab,var(--s1) 92%,transparent); --glass-bg0:color-mix(in oklab,var(--bg) 92%,transparent);
   --hl:0 0 0 0 transparent;
   --pill-bg:var(--pc); --pill-sh:0 0 0 0 transparent;
   --sh-card:var(--sh-1);
