@@ -965,6 +965,8 @@ RSW_LOCK = threading.Lock()
 
 def rsw_start(pw):
     """先確認密碼打得開，再在背景開始還原（兩個分頁同時按也只會開始一次）"""
+    if upall_busy():                                # 還原會重裝哨站，跟正在跑的更新撞在一起
+        return False, UPALL_BUSY
     if not RSW_LOCK.acquire(blocking=False):
         return False, "已經在開始還原了"
     try:

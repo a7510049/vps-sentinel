@@ -2443,8 +2443,8 @@ function menuIn(m){ if (canAnim()) m.animate([{opacity:0, transform:"scale(.85)"
 addEventListener("scroll", e => { if (!(window._menu && e.target instanceof Node && window._menu.contains(e.target))) closeMenu(); }, {passive:true, capture:true});   // 選單自己裡面捲動不關
 addEventListener("keydown", e => { if (e.key === "Escape") closeMenu(); });
 /* ═════════ 更新哨兵本身 ═════════ */
-async function selfCall(node, action){
-  const r = await api("/api/self?node=" + encodeURIComponent(node), {method:"POST", headers:{"X-Token":getTok(), "Content-Type":"application/json"}, body:JSON.stringify({action})});
+async function selfCall(node, action, more){
+  const r = await api("/api/self?node=" + encodeURIComponent(node), {method:"POST", headers:{"X-Token":getTok(), "Content-Type":"application/json"}, body:JSON.stringify({action, ...more})});
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.message || d.error || (r.status === 404 ? "這台還是舊版，請先手動更新一次" : "讀取失敗"));
   return d;
@@ -2558,7 +2558,8 @@ function prewarmSet(){
     skyCall({action:"status"}).then(d => { RAWCACHE.sky = d; STCACHE.skyst = {t: skyLine(d), b: false, on: !!d.on && !d.err}; }, () => {});
   }
 }
-/* jobs：[{node, kind:"self"|"cloud"}]；不給就是「全部更新」 */
+/* jobs：[{node, kind:"self"|"cloud"}]；不給就是「全部更新」。順序（先一台別的、確定好了再其他台、這台最後）由這台主機負責跑完，
+   網頁只顯示（upall_：網頁關掉、手機鎖屏也會繼續，全部有結果主機記一筆事件、傳一則 Telegram） */
 async function selfUpdate(root, jobs){
   if (!jobs) { jobs = [];
     for (const h of LIST.filter(x => x.online)) { const d = SELFST[keyOf(h)], node = h.node || ""; if (!d) continue;   // 只看現在連得上的主機
@@ -2569,112 +2570,69 @@ async function selfUpdate(root, jobs){
     text: onlyCloud ? "約 1 分鐘，期間暫時打不開，檔案都會保留。"
       : "約 1 分鐘，設定和檔案都會保留。", ok:"開始更新"});
   if (!ok) return;
-  jobs.sort((a, b) => (a.node === "" && a.kind === "self") - (b.node === "" && b.kind === "self"));   // 這台的哨兵最後更新（更新完畫面會重新載入）
-  /* 好幾台的哨兵一起更新：先更新一台別的主機，確定新版跑得起來再更新其他台 */
-  const selfs = jobs.filter(j => j.kind === "self"), first = selfs.length > 1 && selfs.find(j => j.node);
-  const later = first ? selfs.filter(j => j !== first) : [];
-  const fail = [], go = await upwStart(jobs.filter(j => !later.includes(j)), fail);
-  if (go.includes(first)) { UPW.wait = later; UPW.first = first.node; }
-  else if (later.length) go.push(...await upwStart(later, fail));     // 先試的那台根本沒開始（例如剛好斷線）：其他台照常更新
-  const all = go.length + (go.includes(first) ? later.length : 0);
-  if (UPW.wait.length) UPW.wait.forEach(j => upvSet(j, "wait"));
-  if (all) upvOpen();                                                   // 開始了：打開進度視窗（開不了的也列在裡面）
-  else if (fail.length) toast(fail.join("；"), "bad");
+  let d;
+  try { d = await selfCall("", "run", {jobs}); }
+  catch(e) { return toast(e.message, "bad"); }
+  UPW.id = d.run.id; UPW.rows = []; upwTake(d.run); upvOpen();
   setTimeout(() => selfStatus(root, "fresh"), 1500);
-  upwSave(); upwRun();
 }
-const jobName = j => ((LIST.find(x => (x.node || "") === j.node) || {}).name || "主機") + (j.kind === "cloud" ? " 的雲端硬碟" : "");
-/* 開始更新這幾項，回傳成功開始的；失敗的原因放進 fail */
-async function upwStart(jobs, fail){
-  const go = [];
-  for (const j of jobs) {
-    const h = LIST.find(x => (x.node || "") === j.node) || {}, d = SELFST[keyOf(h)] || {};
-    try { await selfCall(j.node, j.kind === "cloud" ? "cloud_update" : "update"); go.push(j);
-      UPW.jobs.push({node: j.node, kind: j.kind, name: h.name || "主機", from: j.kind === "cloud" ? (d.cloud || {}).version || "" : d.build || "", t0: Date.now()});
-      upvSet(j, "dl");
-    } catch(e) { fail.push(`${jobName(j)}：${e.message}`); upvSet(j, "fail", e.message); }
-  }
-  return go;
-}
-/* 更新完自動套用：盯著剛開始更新的項目，全部好了才跳一則通知、更新設定面板上的版本號；
-   這台的哨兵換新版時自動重新載入網頁。記在分頁裡，重新載入後會接著盯
-   wait：等第一台（first）確定沒問題才更新的；held：已經有結果、等全部好了一起說的 */
+/* 主機那邊的更新流程（run）：記下 id，畫在進度視窗；重新載入後接著盯 */
 const UPW = (() => { let o = {}; try { o = JSON.parse(sstore("vs-upw") || "{}"); } catch(e) {}
-  if (Array.isArray(o)) o = {jobs: o};
-  return {jobs: o.jobs || [], wait: o.wait || [], first: o.first || "", held: o.held || [], rows: o.rows || [], show: !!o.show, timer: 0}; })();
-function upwSave(){ const {jobs, wait, first, held, rows, show} = UPW;
-  sstore("vs-upw", jobs.length || wait.length || held.length || show ? JSON.stringify({jobs, wait, first, held, rows, show}) : ""); }
+  return {id: o.id || "", last: o.last || "", rows: Array.isArray(o.rows) ? o.rows : [], show: !!o.show, timer: 0}; })();
+function upwSave(){ const {id, last, rows, show} = UPW;   // last：剛結束、結果還開在視窗上的那次（換新版重新載入後照樣顯示）
+  sstore("vs-upw", id || rows.length || show ? JSON.stringify({id, last, rows, show}) : ""); }
 function upwPanel(){ const b = view(); if (b && b.querySelector(".selfbox")) selfStatus(b, "fresh"); }
-const upwSay = (list) => { const bad = list.filter(x => !x[1]), good = list.filter(x => x[1]);
-  return [good.length ? (good.length > 1 ? `${good.length} 個項目都更新好了 ✨` : good[0][0]) : "", ...bad.map(x => x[0])].filter(Boolean).join("；"); };
+function upwTake(run){
+  (run.jobs || []).forEach(j => { const r = UPW.rows.find(x => x.k === upk(j));
+    if (!r || r.st !== j.st || (r.msg || "") !== (j.msg || "")) upvSet(j, j.st, j.msg || ""); });
+}
+/* 全部有結果了：進度視窗開著就看視窗，關著跳一則 */
+function upwDone(run){
+  UPW.id = ""; UPW.last = run.id;
+  if (!UPV) { toast(run.said || "更新好了", run.jobs.some(j => j.st !== "done") ? "bad" : "ok"); UPW.rows = []; UPW.show = false; }
+  upwSave(); upwPanel(); tick();                                      // 設定面板的版本號、齒輪上的紅點馬上跟著變
+}
 function upwReload(msg){
   if (window._reloading) return; window._reloading = true;
   clearTimeout(UPW.timer); clearTimeout(timer);
-  UPW.jobs = UPW.jobs.filter(j => !(!j.node && j.kind === "self"));
-  if (!UPW.jobs.length && !UPW.wait.length) { msg = upwSay([...UPW.held, [msg, true]]); UPW.held = []; }
-  else UPW.held.push([msg, true]);
-  if (UPV) { UPW.rows.filter(r => r.k.startsWith("|") && r.kind === "self").forEach(r => upvSet(r, "done"));   // 視窗開著：先畫「好了」，整頁淡出再重新載入
-    if (!UPW.jobs.length && !UPW.wait.length) UPW.show = false;
-    upwSave(); if (msg) sstore("vs-upmsg", msg);
-    return setTimeout(() => location.reload(), T.long);
-  }
-  upwSave();
-  if (msg) sstore("vs-upmsg", msg);
+  UPW.rows.filter(r => r.k === "|self").forEach(r => upvSet(r, "done"));
+  upwSave(); if (msg) sstore("vs-upmsg", msg);
+  if (UPV) return setTimeout(() => location.reload(), T.long);       // 視窗開著：先畫「好了」，整頁淡出再重新載入
   toast("哨站已更新到新版，重新載入中…");
   setTimeout(() => location.reload(), 1400);
 }
 function upwRun(){
   clearTimeout(UPW.timer);
-  if (!UPW.jobs.length || window._reloading) return;
+  if (!UPW.id || window._reloading) return;
   UPW.timer = setTimeout(upwStep, UPV ? 1500 : 3000);                  // 進度視窗開著：問勤一點，步驟才跟得上
 }
 async function upwStep(){
-  const nodes = [...new Set(UPW.jobs.map(j => j.node))], done = [];
-  let mine = false;                                                     // 這台的哨兵換好了
-  await Promise.all(nodes.map(async node => {
-    let d; try { d = await selfCall(node, "status"); }
-    catch(e) {                                                          // 正在重新啟動，連不上是正常的
-      UPW.jobs.filter(x => x.node === node && x.kind === "self" && Date.now() - x.t0 > 4000).forEach(j => upvSet(j, "boot"));
-      return; }
-    for (const j of UPW.jobs.filter(x => x.node === node)) {
-      const age = Date.now() - j.t0;
-      if (j.kind === "self" && d.running && !(d.build && j.from && d.build !== j.from)) {
-        const r = UPW.rows.find(x => x.k === upk(j)), was = r ? UPST.indexOf(r.st) : 0, now = UPST.indexOf(d.stage || (age < 4000 ? "dl" : "inst"));
-        if (now > was) upvSet(j, UPST[now]);                            // 舊版主機沒有回報步驟：照時間猜；步驟只往前不往回
-      }
-      if (j.kind === "cloud") {
-        const c = d.cloud; if (!c || c.running) continue;
-        if (age < 4000) continue;                                       // 剛開始的那一下可能還沒跑起來
-        const v = c.version || "";
-        done.push([j, c.err && !v ? `「${j.name}」的雲端硬碟更新失敗：${c.err}` : v && v !== j.from ? `「${j.name}」的雲端硬碟已更新到 ${v} ✨` : `「${j.name}」的雲端硬碟更新完成 ✨`, !(c.err && !v)]);
-      } else if (j.from && d.build && d.build !== j.from) {
-        if (!node) { mine = true; done.push([j, "", true]); continue; }   // 這台：等一下換上新畫面
-        done.push([j, `「${j.name}」的哨站已更新 ✨`, true]);
-      } else if (!d.running && age > 15000) {
-        const bad = d.last && d.last.ok === false;
-        done.push([j, bad ? `「${j.name}」的哨站${d.last.rolled ? "新版打不開，已換回原本的版本" : "更新失敗，已保留原本的版本"}` : `「${j.name}」的哨站${j.from ? "已經是最新版" : "更新完成"} ✨`, !bad,
-          bad ? (d.last.rolled ? "新版打不開，已換回原本的版本" : "沒更新成功，還是原本的版本") : ""]);
-      }
-    }
-  }));
+  let d;
+  try { d = await selfCall("", "status"); }
+  catch(e) {                                                            // 這台正在重新啟動，連不上是正常的
+    UPW.rows.filter(r => r.k === "|self" && ["dl", "inst"].includes(r.st)).forEach(r => upvSet(r, "boot"));
+    return upwRun(); }
   if (window._reloading) return;
-  const mark = () => done.forEach(([j, m, ok, why]) => upvSet(j, ok ? "done" : "fail", ok ? "" : why || m.replace(/^「[^」]*」(的哨站|的雲端硬碟)?/, "")));
-  if (mine) { mark(); UPW.jobs = UPW.jobs.filter(j => !done.some(x => x[0] === j)); UPW.held.push(...done.filter(x => x[1]).map(x => [x[1], x[2]])); return upwReload("哨站已更新 ✨"); }
-  for (const j of UPW.jobs) if (Date.now() - j.t0 > 15 * 60000 && !done.some(x => x[0] === j)) done.push([j, `「${j.name}」${j.kind === "cloud" ? "的雲端硬碟" : "的哨站"}更新太久沒回應，請到主機上看看`, false]);
-  if (done.length) {
-    UPW.jobs = UPW.jobs.filter(j => !done.some(x => x[0] === j)); mark();
-    UPW.held.push(...done.map(x => [x[1], x[2]]));
-    const fx = UPW.wait.length && done.find(x => x[0].kind === "self" && x[0].node === UPW.first);
-    if (fx && fx[2]) { const fail = [], w = UPW.wait; UPW.wait = []; await upwStart(w, fail); fail.forEach(f => UPW.held.push([f, false])); }   // 第一台沒問題：換其他台
-    else if (fx) { UPW.held.push([`其他 ${UPW.wait.length} 台先不更新`, false]); UPW.wait.forEach(j => upvSet(j, "skip")); UPW.wait = []; }
-    if (!UPW.jobs.length && !UPW.wait.length) {                         // 全部都有結果了：合成一則（進度視窗開著就看視窗，不另外跳）
-      const bad = UPW.held.some(x => !x[1]);
-      if (!UPV) { toast(upwSay(UPW.held), bad ? "bad" : "ok"); UPW.rows = []; }
-      UPW.held = [];
-    }
-    upwSave(); upwPanel(); tick();                                      // 設定面板的版本號、齒輪上的紅點馬上跟著變
-  }
+  const run = d.run;
+  if (!run || run.id !== UPW.id) { UPW.id = ""; if (!UPV) UPW.rows = []; upwSave(); return; }
+  upwTake(run);
+  if (!run.active) return upwDone(run);
   upwRun();
+}
+/* 打開網頁時：主機那邊還在更新就把進度視窗打開（關掉網頁再打開會接著顯示）；這個分頁剛看著的更新結束了就顯示結果 */
+async function upwResume(){
+  let run = null;
+  try { run = (await selfCall("", "status")).run; } catch(e) {}
+  const mine = run && (run.id === UPW.id || run.id === UPW.last), um = sstore("vs-upmsg");
+  sstore("vs-upmsg", "");
+  if (run && (run.active || (mine && UPW.show))) {
+    UPW.id = run.id; upwTake(run); upvOpen();
+    if (!run.active) UPW.id = "";
+    upwSave(); return upwRun();
+  }
+  UPW.id = UPW.last = ""; UPW.rows = []; UPW.show = false; upwSave();
+  if (mine) toast(run.said || um || "更新好了", run.jobs.some(j => j.st !== "done") ? "bad" : "ok");   // 這個分頁看著的更新剛結束
+  else if (um) toast(um);                                                    // 剛重新載入：說一聲換好了
 }
 /* ═════════ 更新進度視窗：每一項一條波浪進度條，哨兵另外標出走到哪一步 ═════════ */
 const UPST = ["wait", "dl", "inst", "boot", "done"];
@@ -2692,7 +2650,7 @@ function upvPct(r){
 function upvSet(j, st, msg){
   const k = j.k || upk(j); let r = UPW.rows.find(x => x.k === k);
   if (!r) { const h = LIST.find(x => (x.node || "") === (j.node || "")) || {};
-    UPW.rows.push(r = {k, name: j.name || h.name || "主機", kind: j.kind, st: "", t: Date.now(), p0: 0}); }
+    UPW.rows.push(r = {k, name: (j.kind === "cloud" ? h.name : j.name) || h.name || "主機", kind: j.kind, st: "", t: Date.now(), p0: 0}); }
   if (r.st !== st) { r.p0 = r.st ? upvPct(r) : 0; if (st === "fail") r.prev = r.st; r.st = st; r.t = Date.now(); }
   if (msg !== undefined) r.msg = msg;
   upwSave(); upvPaint();
@@ -2714,18 +2672,18 @@ function upvOpen(){
 function upvClose(){
   const v = UPV; if (!v || window._reloading) return;
   UPV = null; clearInterval(v._t); v.classList.add("closing"); setTimeout(() => v.remove(), 360);
-  UPW.show = false; if (!UPW.jobs.length && !UPW.wait.length) UPW.rows = [];
+  UPW.show = false; if (!UPW.id) { UPW.rows = []; UPW.last = ""; }
   upwSave(); upwRun();
 }
 function upvPaint(){
   const v = UPV; if (!v) return;
   const dlg = v.querySelector(".dialog"), list = v.querySelector(".uplist"), rows = UPW.rows;
-  const live = UPW.jobs.length || UPW.wait.length || rows.some(r => !["done", "fail", "skip"].includes(r.st));
+  const live = rows.some(r => !["done", "fail", "skip"].includes(r.st));
   const fails = rows.filter(r => r.st === "fail").length;
   const mode = live ? "run" : fails ? "bad" : "ok";
   if (!dlg.classList.contains(mode)) { dlg.classList.remove("run", "ok", "bad"); dlg.classList.add(mode); }
   txt(v.querySelector("h3"), {run:"更新中", ok:"更新完成", bad: fails < rows.length ? "有些沒更新成功" : "更新失敗"}[mode]);
-  const p = v.querySelector(".ups"), say = window._reloading ? "換上新版中…" : "";
+  const p = v.querySelector(".ups"), say = window._reloading ? "換上新版中…" : live ? "可以關掉網頁，更新會繼續" : "";
   if (p.textContent !== say) sayTo(p, say);
   const btn = v.querySelector("[data-r]");
   txt(btn, live ? "在背景更新" : "好"); btn.disabled = !!window._reloading;
@@ -4475,13 +4433,6 @@ async function tick(){
     if (me && me.build) {
       if (!window._build) {
         window._build = me.build;
-        const stale = UPW.jobs.filter(j => !j.node && j.kind === "self" && j.from && j.from !== me.build);
-        if (stale.length) {
-          UPW.jobs = UPW.jobs.filter(j => !stale.includes(j));
-          UPW.rows.filter(r => r.k === "|self").forEach(r => { r.st = "done"; });
-          if (!UPW.jobs.length && !UPW.wait.length) { UPW.show = false; UPW.rows = []; }
-          upwSave();
-        }
       } else if (me.build !== window._build) upwReload("哨站已更新 ✨");   // 這台的哨兵剛更新好：重新載入換上新畫面
     }
     if (!BOOTED) {
@@ -4490,10 +4441,7 @@ async function tick(){
       await Promise.race([Promise.all([document.fonts ? document.fonts.ready : null, preloadFlags(data)]), sleep(1500)]);
       const wait = 700 - (performance.now() - T0); if (wait > 0) await sleep(wait);
       endSplash();
-      const um = sstore("vs-upmsg"); if (um) { sstore("vs-upmsg", ""); setTimeout(() => toast(um), 500); }   // 剛重新載入：說一聲換成哪一版
-      if (UPW.show && (UPW.jobs.length || UPW.wait.length)) setTimeout(upvOpen, 600);   // 還有別台在更新：進度視窗接著開
-      else if (UPW.rows.length) { UPW.rows = []; UPW.show = false; upwSave(); }
-      upwRun();
+      if ((me && me.upall) || UPW.id || UPW.rows.length || sstore("vs-upmsg")) setTimeout(upwResume, 600);   // 主機那邊還在更新：進度視窗接著開
       setTimeout(prewarmSet, 450);               // 背景預先抓好設定頁狀態，滑過去時整頁不跳一下
       setTimeout(wxRun, 1200);                   // 畫面出來後再問位置、抓天氣，不拖慢開啟
     }

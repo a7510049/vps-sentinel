@@ -1911,7 +1911,25 @@ def src_dir():
     return ""
 
 
+FAKE_UP = float(os.environ.get("SENTINEL_FAKE_UPDATE") or 0)   # 測試用（tools/ui_e2e.js）：假裝更新這麼多秒，不真的裝；SENTINEL_FAKE_UPDATE_FAIL=1 假裝新版打不開
+FAKEUP = {"run": False, "stage": "", "last": None, "done": False}
+
+
+def fake_update():
+    global BUILD
+    FAKEUP.update(run=True, stage="dl")
+    for stage in ("inst", "boot", ""):
+        time.sleep(FAKE_UP / 3)
+        FAKEUP["stage"] = stage
+    bad = os.environ.get("SENTINEL_FAKE_UPDATE_FAIL") == "1"
+    if not bad:
+        BUILD = BUILD[:-4] + "beef"
+    FAKEUP.update(run=False, done=not bad, last={"ok": not bad, "time": time.time(), "rolled": bad})
+
+
 def self_running():
+    if FAKE_UP:
+        return FAKEUP["run"]
     _, out = run(["systemctl", "is-active", SELF_UNIT], 5)
     return out.strip() in ("active", "activating")
 
@@ -1919,6 +1937,8 @@ def self_running():
 def self_last():
     """最後一次更新的結果（last：ok、time、rolled＝新版打不開已換回原本的）和還在跑時跑到哪（stage）：
     dl 下載新版、inst 安裝、boot 重新啟動"""
+    if FAKE_UP:
+        return FAKEUP["last"], FAKEUP["stage"]
     try:
         with open(SELF_LOG, encoding="utf-8", errors="replace") as f:
             lines = f.read().splitlines()[-400:]
@@ -1947,6 +1967,8 @@ def self_check(force=False):
     last, stage = self_last()
     run_ = self_running()
     base = {"build": BUILD, "rev": REV, "running": run_, "last": last, "stage": stage if run_ else ""}
+    if FAKE_UP:
+        return {**base, "supported": True, "has": not FAKEUP["done"], "changes": ["測試用的新版"], "err": "", "checked": time.time()}
     if not d:
         return {**base, "supported": False, "err": UPDATE_SOURCE_ERR}
     if not shutil.which("git") or not shutil.which("systemd-run"):
@@ -1969,6 +1991,11 @@ def self_check(force=False):
 
 
 def self_update():
+    if FAKE_UP:
+        if FAKEUP["run"]:
+            return False, "已經在更新中了"
+        threading.Thread(target=fake_update, daemon=True).start()
+        return True, "已開始更新"
     d = src_dir()
     if not d:
         return False, UPDATE_SOURCE_ERR
@@ -2094,6 +2121,245 @@ def cloud_update():
     CLOUDUP["checked"] = 0                     # 更新完下次再查一次
     log("開始更新雲端硬碟")
     return True, "已開始更新雲端硬碟"
+
+
+# ───────────────────────── 網頁按的更新：由這台主機負責跑完 ─────────────────────────
+# 網頁按「更新」／「全部更新」後，順序（先更新一台別的、確定新版跑得起來再更新其他台、這台最後）由這台記在 upall.json 自己跑，
+# 網頁只負責顯示；網頁關掉、手機鎖屏都不影響，這台自己重新啟動後也會接著跑完。全部有結果才記一筆事件（Telegram 只傳一則）。
+
+UPALL = {"lock": threading.Lock(), "thr": None, "st": None}
+UPALL_END = ("done", "fail", "skip")
+UPALL_STEP = ("wait", "dl", "inst", "boot", "done")
+UPALL_MAX = 15 * 60                              # 一項超過 15 分鐘沒結果就算失敗
+
+
+def upall_path():
+    return os.path.join(DATA_DIR, "upall.json")
+
+
+def upall_get():
+    """目前（或最近一次）的更新流程；第一次讀從檔案拿"""
+    if UPALL["st"] is None:
+        try:
+            st = sec_load(upall_path())
+            UPALL["st"] = st if isinstance(st, dict) and isinstance(st.get("jobs"), list) else {}
+        except (OSError, ValueError):
+            UPALL["st"] = {}
+    return UPALL["st"]
+
+
+def upall_save():
+    try:
+        sec_dump(upall_path(), UPALL["st"] or {}, separators=(",", ":"))
+    except OSError as e:
+        log("更新流程存檔失敗：", e)
+
+
+def upall_active():
+    st = upall_get()
+    return bool(st.get("jobs")) and any(j.get("st") not in UPALL_END for j in st["jobs"])
+
+
+def upall_busy():
+    """正在更新（網頁按的、或這台的哨站／雲端硬碟正在裝）：重新開機、還原這類會打斷更新的先不做"""
+    return upall_active() or self_running() or bool(CLOUD_URL and cloud_running())
+
+
+UPALL_BUSY = "正在更新，好了再試"
+
+
+def upall_name(node, kind=""):
+    n = NAME if not node else (PEER_NAME.get(node) or node)
+    return n + ("的雲端硬碟" if kind == "cloud" else "")
+
+
+def upall_peer(node, action, timeout=15):
+    p = next((x for x in PEERS if x["name"] == node), None)
+    if not p:
+        raise RuntimeError("找不到這台主機")
+    req = urllib.request.Request(p["url"] + "/api/self", data=json.dumps({"action": action}).encode(), method="POST",
+                                 headers={"X-Token": p["token"], "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            d = json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            d = json.loads(e.read() or b"{}")
+        except ValueError:
+            d = {}
+        raise RuntimeError(d.get("message") or ("這台還是舊版，請先手動更新一次" if e.code == 404 else f"主機回應錯誤（{e.code}）")) from None
+    except (OSError, ValueError) as e:
+        raise RuntimeError(peer_error(e, p["url"])) from None
+    return d if isinstance(d, dict) else {}
+
+
+def upall_status(node):
+    """這一台的更新狀態（跟網頁 /api/self 的 status 一樣的欄位）"""
+    if node:
+        return upall_peer(node, "status", 10)
+    last, stage = self_last()
+    run_ = self_running()
+    return {"build": BUILD, "running": run_, "stage": stage if run_ else "", "last": last, "cloud": cloud_check()}
+
+
+def upall_kick(j):
+    """開始更新這一項；開不了就標失敗"""
+    now = time.time()
+    try:
+        if j["node"]:
+            d = upall_peer(j["node"], "cloud_update" if j["kind"] == "cloud" else "update", 20)
+            ok, msg = bool(d.get("ok", True)), str(d.get("message") or "")
+        else:
+            ok, msg = cloud_update() if j["kind"] == "cloud" else self_update()
+    except RuntimeError as e:
+        ok, msg = False, str(e)
+    j.update(t0=now, ts=now, st="dl" if ok else "fail", msg="" if ok else msg)
+
+
+def upall_start(jobs):
+    """網頁按的更新：jobs＝[{node, kind}]。回傳 (成功與否, 訊息)"""
+    want = []
+    for x in jobs if isinstance(jobs, list) else []:
+        if not isinstance(x, dict):
+            continue
+        node, kind = str(x.get("node") or ""), x.get("kind")
+        if kind not in ("self", "cloud") or (node and not any(p["name"] == node for p in PEERS)):
+            return False, "要更新的主機不對"
+        if (node, kind) not in [(j["node"], j["kind"]) for j in want]:
+            want.append({"node": node, "kind": kind, "name": upall_name(node, kind), "st": "", "msg": "", "from": ""})
+    if not want:
+        return False, "沒有要更新的項目"
+    with UPALL["lock"]:
+        if upall_active():
+            return False, "已經在更新中了"
+        for j in want:                                   # 先記下現在的版本，之後才知道換好了沒
+            try:
+                d = upall_status(j["node"])
+                j["from"] = str((d.get("cloud") or {}).get("version") or "") if j["kind"] == "cloud" else str(d.get("build") or "")
+            except RuntimeError as e:
+                j.update(st="fail", msg=str(e))
+        want.sort(key=lambda j: j["node"] == "" and j["kind"] == "self")     # 這台的哨站最後（更新完會重新啟動）
+        selfs = [j for j in want if j["kind"] == "self" and not j["st"]]
+        first = next((j for j in selfs if j["node"]), None) if len(selfs) > 1 else None
+        for j in want:
+            if not j["st"]:
+                j["st"] = "wait" if first and j["kind"] == "self" and j is not first else ""
+        UPALL["st"] = {"id": secrets.token_hex(6), "t": time.time(), "first": first["node"] if first else None, "jobs": want, "end": 0, "said": ""}
+        for j in want:
+            if j["st"] == "":
+                upall_kick(j)
+        if first and first["st"] == "fail":            # 先試的那台根本沒開始（例如剛好斷線）：其他台照常更新
+            for j in want:
+                if j["st"] == "wait":
+                    upall_kick(j)
+        upall_save()
+        upall_finish()
+    upall_watch()
+    return True, ""
+
+
+def upall_judge(j, d, now):
+    """看這一項現在走到哪；d 是那台的狀態（連不上是 None）"""
+    age = now - j.get("t0", now)
+
+    def to(st, msg=""):
+        if st in UPALL_END or UPALL_STEP.index(st) > UPALL_STEP.index(j["st"]):   # 步驟只往前不往回
+            j.update(st=st, msg=msg, ts=now)
+    if d is None:                                        # 正在重新啟動，連不上是正常的
+        if j["kind"] == "self" and age > 4:
+            to("boot")
+    elif j["kind"] == "self":
+        new = j["from"] and d.get("build") and d["build"] != j["from"]
+        if new:
+            to("done")
+        elif d.get("running"):
+            stage = d.get("stage") or ("dl" if age < 4 else "inst")
+            to(stage if stage in UPALL_STEP[1:4] else "inst")
+        elif age > 15:
+            last = d.get("last") if isinstance(d.get("last"), dict) else None
+            if last and last.get("ok") is False and float(last.get("time") or 0) >= j.get("t0", 0) - 60:
+                to("fail", "新版打不開，已換回原本的版本" if last.get("rolled") else "沒更新成功，還是原本的版本")
+            else:
+                to("done", "" if last or not j["from"] else "已經是最新版")
+    else:
+        c = d.get("cloud")
+        if isinstance(c, dict) and not c.get("running") and age > 4:
+            if c.get("err") and not c.get("version"):
+                to("fail", str(c["err"]))
+            else:
+                to("done")
+    if j["st"] not in UPALL_END and age > UPALL_MAX:
+        to("fail", "太久沒回應，請到主機上看看")
+
+
+def upall_step():
+    """問一輪每一項走到哪；第一台好了換其他台；全部有結果就記一筆事件"""
+    st, now = upall_get(), time.time()
+    live = [j for j in st.get("jobs", []) if j["st"] not in UPALL_END and j["st"] != "wait"]
+    stat = {}
+    for node in dict.fromkeys(j["node"] for j in live):
+        try:
+            stat[node] = upall_status(node)
+        except RuntimeError:
+            stat[node] = None
+    with UPALL["lock"]:
+        for j in live:
+            upall_judge(j, stat[j["node"]], now)
+        first = next((j for j in st["jobs"] if j["kind"] == "self" and j["node"] == st.get("first")), None)
+        waits = [j for j in st["jobs"] if j["st"] == "wait"]
+        if waits and first and first["st"] == "done":
+            for j in waits:
+                upall_kick(j)
+        elif waits and (not first or first["st"] in ("fail", "skip")):
+            for j in waits:
+                j.update(st="skip", msg="先不更新", ts=now)
+        upall_save()
+        upall_finish()
+
+
+def upall_finish():
+    """全部有結果了：記一筆事件（網頁紀錄＋Telegram 一則）"""
+    st = UPALL["st"] or {}
+    if not st.get("jobs") or upall_active() or st.get("said"):
+        return
+    good = [j["name"] for j in st["jobs"] if j["st"] == "done"]
+    bad = [f"{j['name']}（{j['msg'] or '沒更新成功'}）" for j in st["jobs"] if j["st"] != "done"]
+    if not bad:
+        text = f"更新好了：{'、'.join(good)}"
+    else:
+        text = ("更新沒成功：" if not good else "更新沒全部成功：") + "、".join(bad) + (f"；好了：{'、'.join(good)}" if good else "")
+    st.update(end=time.time(), said=text)
+    COL.add_event("bad" if bad else "ok", text)
+    COL.save()
+    upall_save()
+
+
+def upall_loop():
+    while upall_active():
+        time.sleep(2)
+        try:
+            upall_step()
+        except Exception as e:  # noqa: BLE001  問不到這一輪就等下一輪
+            log("更新流程這一輪出錯：", e)
+
+
+def upall_watch():
+    """還有沒結果的就在背景盯著（啟動時也叫一次：這台自己更新完重新啟動後接著跑）"""
+    with UPALL["lock"]:
+        t = UPALL["thr"]
+        if upall_active() and not (t and t.is_alive()):
+            UPALL["thr"] = threading.Thread(target=upall_loop, daemon=True)
+            UPALL["thr"].start()
+        elif not upall_active():
+            upall_finish()
+
+
+def upall_view():
+    st = upall_get()
+    if not st.get("jobs"):
+        return None
+    return {"id": st.get("id", ""), "active": upall_active(), "end": st.get("end", 0), "said": st.get("said", ""),
+            "jobs": [{k: j.get(k, "") for k in ("node", "kind", "name", "st", "msg")} for j in st["jobs"]]}
 
 
 # ───────────────────────── 常用連結健康檢查 ─────────────────────────
@@ -3949,7 +4215,7 @@ class Collector:
         problems += ab_problems()                  # 擋廣告 DNS 打開了卻停了
 
         return {
-            "name": NAME, "node": "", "online": True, "rev": REV, "time": time.time(), "links": links_status(), "build": BUILD, "self_has": bool(SELF["has"] or (CLOUD_URL and CLOUDUP["has"])),
+            "name": NAME, "node": "", "online": True, "rev": REV, "time": time.time(), "links": links_status(), "build": BUILD, "self_has": bool(SELF["has"] or (CLOUD_URL and CLOUDUP["has"])), "upall": upall_active(),
             "os": os_name(), "kernel": os.uname().release,
             "uptime": float(read("/proc/uptime", "0").split()[0] or 0),
             "cores": os.cpu_count() or 1, "cpu": cpu, "load": [round(x, 2) for x in load],
@@ -4193,6 +4459,8 @@ def reboot_tg():
 
 def reboot_ask():
     """傳驗證碼到 Telegram。回傳 (成功與否, 結果)"""
+    if upall_busy():                                # 重新開機會讓更新斷在一半
+        return False, {"ok": False, "message": UPALL_BUSY}
     tg = reboot_tg()
     if not tg:
         return True, {"ok": True, "mode": "pw"}
@@ -4245,6 +4513,8 @@ def reboot_check(given, source=""):
 
 def reboot_go(given, source):
     """驗證通過就在幾秒後重新開機（先讓網頁收到回覆）"""
+    if upall_busy():
+        return False, UPALL_BUSY
     with REBOOT_LK:
         if REBOOT["going"]:
             return False, "已經在重新開機了"
@@ -4599,6 +4869,10 @@ def ev_line(e):
         return ""
     if t.startswith("哨兵更新") and "失敗" in t:
         return "❌ " + t
+    if t.startswith(("更新沒成功：", "更新沒全部成功：")):   # 網頁按的更新：全部有結果才一則
+        return "❌ " + t
+    if t.startswith("更新好了："):
+        return "✅ " + t
     if t == "重新開機失敗":
         return "❌ 重新開機失敗"
     if t.startswith("下載失敗："):
@@ -5961,9 +6235,16 @@ class Handler(BaseHTTPRequestHandler):
                 ok, msg = self_update()
             elif act == "cloud_update":
                 ok, msg = cloud_update()
+            elif act == "run":                       # 網頁按的更新：這台負責照順序跑完（網頁關掉也會繼續）
+                try:
+                    jobs = json.loads(body or b"{}").get("jobs")
+                except (ValueError, AttributeError):
+                    jobs = None
+                ok, msg = upall_start(jobs)
+                return self.send(200 if ok else 400, json.dumps({"ok": ok, "message": msg, "run": upall_view()}, ensure_ascii=False))
             else:
-                return self.send(200, json.dumps({"ok": True, **self_check(act == "check"), "cloud": cloud_check(act == "check")},
-                                                 ensure_ascii=False))
+                return self.send(200, json.dumps({"ok": True, **self_check(act == "check"), "cloud": cloud_check(act == "check"),
+                                                  "run": upall_view()}, ensure_ascii=False))
             return self.send(200 if ok else 400, json.dumps({"ok": ok, "message": msg}, ensure_ascii=False))
         if u.path == "/api/opensky":
             try:
@@ -6048,6 +6329,7 @@ def main():
     threading.Thread(target=keep_loop, daemon=True).start()       # 只有 Oracle 免費主機才會真的做事
     threading.Thread(target=yt_update_loop, daemon=True).start()  # 有裝 yt-dlp／deno 才會真的做事
     threading.Thread(target=alert_loop, daemon=True).start()      # 沒設定時也會跑，網頁上一設定好就開始通知
+    upall_watch()                                                 # 網頁按的更新還沒跑完（例如這台剛更新完重新啟動）：接著跑
     threading.Thread(target=guard_loop, daemon=True).start()      # SSH 錯太多次封鎖（要 root）
     threading.Thread(target=sec_watch_loop, daemon=True).start()  # 安全檢查哪一項變差就通知
     threading.Thread(target=ab_loop, daemon=True).start()         # 擋廣告 DNS：有打開才會真的做事
