@@ -2,9 +2,6 @@
 name: poi-tw
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/blissful-cerf-ytyydh]
-    paths: [tools/poi_tw.py, tools/poi_tw_src.txt]
 permissions:
   contents: write
 jobs:

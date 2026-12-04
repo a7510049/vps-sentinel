@@ -198,6 +198,15 @@ class Pick(unittest.TestCase):
         finally:
             S.ALB["poi_tw"] = keep
 
+    def test_mall_en(self):
+        """站在沒中文名的商場裡：寫英文名，越南文那段拿掉；附近的商場不算（2026-12-04 胡志明 Vincom Megamall 裡的照片寫成 150 公尺外的安富站，使用者同意用英文）"""
+        mall = way({"shop": "mall", "name": "Vincom Megamall Thảo Điền"}, self.LA, self.LO, 0.001)
+        station = node({"railway": "station", "wikidata": "Q60314166", "name": "An Phú", "name:zh": "安富站"}, self.LA, self.LO + 0.0014)
+        self.assertEqual(self.pick([mall, SEP, station], "VN"), "Vincom Megamall")
+        self.assertEqual(self.pick([SEP, station, way({"shop": "mall", "name": "Vincom Megamall Thảo Điền"}, self.LA, self.LO + 0.004, 0.0005)], "VN"), "安富站")
+        self.assertEqual(self.pick([way({"shop": "mall", "name": "เซ็นทรัล"}, self.LA, self.LO, 0.001), SEP, station], "TH"), "安富站")   # 只有泰文：不用
+        self.assertEqual(self.pick([way({"shop": "mall", "name": "暹羅百麗宮", "name:en": "Siam Paragon"}, self.LA, self.LO, 0.001), SEP], "TH"), "暹羅百麗宮")   # 有中文名照舊用中文
+
     def test_wikidata_down(self):
         """維基數據沒回應（太頻繁被擋）：不能跳過博物館挑旁邊的公園，要當作伺服器沒回應、一小時後再問（2026-12-04 胡志明戰爭遺跡博物館）"""
         keep, tw = S.alb_wikidata_zh, S.ALB.get("poi_tw")

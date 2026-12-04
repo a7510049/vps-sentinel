@@ -3884,17 +3884,35 @@ def alb_line_dist(geom, lat, lon):
     return best
 
 
+def alb_mall_en(tg):
+    """亞洲沒有中文名的商場：英文名（國際上查得到，2026-12-04 使用者同意）。只留英文字母那幾個字，越南文、泰文的地名拿掉
+    （「Vincom Megamall Thảo Điền」→「Vincom Megamall」）；剩不到 3 個字母不用"""
+    if str(tg.get("shop") or "") not in ("mall", "department_store"):
+        return ""
+    for k in ("name:en", "name"):
+        ws = [w for w in str(tg.get(k) or "").split() if re.fullmatch(r"[A-Za-z0-9&'.+\-]+", w)]
+        while ws and not re.search(r"[A-Za-z0-9]", ws[-1]):
+            ws.pop()
+        nm = " ".join(ws)
+        if len(re.findall(r"[A-Za-z]", nm)) >= 3:
+            return nm[:40]
+    return ""
+
+
 def alb_poi_pick(els, lat, lon, cc=""):
     """從 Overpass 的結果挑地點。els 用 {"type": "sep"} 分成兩段：前段是站在它範圍裡面的、後段是 300 公尺內的。
     站在機場裡最優先；再來是站在地標裡面（同時在「清水寺」和寺裡的「本堂」裡面時挑大的）；再來是附近的景點（車站、公園要更近才贏過景點）；最後才是國家公園這種大範圍"""
     c = math.cos(math.radians(lat))
     cut = next((i for i, el in enumerate(els or ()) if el.get("type") == "sep"), -1)
-    inside, near, dense = [], [], 0
+    inside, near, dense, en_ok = [], [], 0, set()
     for i, el in enumerate(els or ()):
         tg = el.get("tags") or {}
         kd = alb_poi_kind(tg)
         nm = alb_poi_name(tg, cc) if kd else ""
-        if not nm or (cc in ALB_ZH_ONLY and not ALB_CJK.search(nm) and not tg.get("wikidata")):   # 亞洲沒有中文名的小東西（「Koi Fish Pond」、泰文的小廟）不用
+        en = alb_mall_en(tg) if kd and cc in ALB_ZH_ONLY and not ALB_CJK.search(nm) else ""
+        if en:                                      # 沒中文名的商場：站在裡面才寫英文名（胡志明 Vincom Megamall 裡的照片以前寫成 150 公尺外的「安富站」）
+            nm = en
+        elif not nm or (cc in ALB_ZH_ONLY and not ALB_CJK.search(nm) and not tg.get("wikidata")):   # 亞洲沒有中文名的小東西（「Koi Fish Pond」、泰文的小廟）不用
             continue
         rank, w = kd
         b = el.get("bounds") or {}
@@ -3910,8 +3928,10 @@ def alb_poi_pick(els, lat, lon, cc=""):
             if tg.get("aeroway") == "aerodrome":        # 在機場裡：整個機場的名字，不寫航廈、登機廊廳（機場範圍好幾公里也一樣）
                 rank, size = 0, 1e9
             inside.append((rank if rank == 0 or size <= 3000 else 3, size, nm, tg.get("wikidata")))
+            if en:
+                en_ok.add(nm)
             continue
-        if not w:
+        if not w or en:                             # 英文名的商場只在站在裡面時用，附近的不算
             continue
         if el.get("geometry"):                      # 步道、沒站在裡面的景點範圍：量到線（範圍的邊）上最近的點
             d = alb_line_dist(el["geometry"], lat, lon)
@@ -3957,7 +3977,7 @@ def alb_poi_pick(els, lat, lon, cc=""):
         if ALB_KANA.search(nm):                     # 日文假名（「東京タワー」）：中文名問不到才用，先看下一個
             kana = kana or nm
             continue
-        if cc not in ALB_ZH_ONLY:
+        if cc not in ALB_ZH_ONLY or nm in en_ok:   # 沒中文名的商場：維基數據也沒中文才用英文名
             return nm
     return kana
 

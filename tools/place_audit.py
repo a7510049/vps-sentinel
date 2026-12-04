@@ -84,7 +84,7 @@ def text_problems(p, safe, asia):
         v = str(p.get(k) or "")
         if not v:
             continue
-        if asia and (FOREIGN.search(v) or not CJK.search(v)):
+        if asia and (FOREIGN.search(v) or not CJK.search(v)) and not (k == "n" and re.fullmatch(r"[A-Za-z0-9&'.+\- ]+", v)):   # 沒中文名的商場寫英文名（使用者同意）
             out.append(f"{label}混進外文：{v}")
         if v.translate(safe) != v:
             out.append(f"{label}還有簡體字：{v}")
