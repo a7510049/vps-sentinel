@@ -1,0 +1,32 @@
+# 相簿用的亞洲有名景點：從 OpenStreetMap 一國一國抓 data/landmarks.tsv 並提交回這個分支（伺服器常斷，沒抓完的國家下次接著抓；手動執行）
+name: landmarks
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/blissful-cerf-ytyydh]
+    paths: [tools/landmarks.py, .github/workflows/landmarks.yml]
+permissions:
+  contents: write
+concurrency: landmarks
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: lm-cache
+          key: landmarks-${{ github.run_id }}
+          restore-keys: landmarks-
+      - run: python3 -u tools/landmarks.py
+        env:
+          LM_CACHE: lm-cache
+          LM_MINUTES: "280"
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/landmarks.tsv
+          git diff --cached --quiet && exit 0
+          git commit -m "更新相簿用的亞洲有名景點（OpenStreetMap）"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 10; done
