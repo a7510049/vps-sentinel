@@ -1,0 +1,21 @@
+# 相簿用的亞洲景點台灣叫法：從維基數據查編號、重產 data/poi_tw.tsv 並提交回這個分支（手動執行）
+name: poi-tw
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/blissful-cerf-ytyydh]
+    paths: [tools/poi_tw.py, tools/poi_tw_src.txt]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -u tools/poi_tw.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/poi_tw.tsv
+          git diff --cached --quiet || { git commit -m "更新相簿景點的台灣叫法（維基數據）"; git push; }

@@ -1,0 +1,307 @@
+# 亞洲景點的台灣叫法（外部 AI 整理的候選，2026-12-04；使用者選：吳哥窟、獨立宮、紅教堂、故宮、金邊王宮）
+# 欄位：國家 | 台灣叫法 | 其他寫法（、隔開；括號是註記） | 英文或當地名 | 維基數據編號（空的由 tools/poi_tw.py 查） | 把握程度
+# 這份只是候選：tools/poi_tw.py 在 GitHub Actions 用英文名查維基數據，國家對、中文名對得上才寫進 data/poi_tw.tsv；程式只照維基數據編號換名字，不照名字換
+JP | 東京晴空塔 | 東京天空樹、東京天樹 | Tokyo Skytree |  | 高
+JP | 東京鐵塔 | 東京塔 | Tokyo Tower |  | 高
+JP | 東京迪士尼樂園 | 東京迪斯尼樂園 | Tokyo Disneyland |  | 高
+JP | 東京迪士尼海洋 | 東京迪斯尼海洋樂園、東京迪士尼海洋樂園（台灣亦常用） | Tokyo DisneySea |  | 高
+JP | 日本環球影城 | 大阪環球影城（台灣亦常用）、日本環球電影城 | Universal Studios Japan |  | 高
+JP | 伏見稻荷大社 | 伏見稻荷神社、伏見稻荷（台灣亦常用） | Fushimi Inari Taisha |  | 高
+JP | 金閣寺 | 鹿苑寺 | Kinkaku-ji |  | 高
+JP | 銀閣寺 | 慈照寺 | Ginkaku-ji |  | 高
+JP | 大阪城 | 大坂城 | Osaka Castle |  | 高
+JP | 梅田藍天大廈 | 梅田空中大廈、梅田天空大廈 | Umeda Sky Building |  | 高
+JP | 阿倍野HARUKAS | 阿倍野海闊天空大廈、阿倍野天際大廈 | Abeno Harukas |  | 中
+JP | 上野公園 | 上野恩賜公園 | Ueno Park |  | 高
+JP | 吉卜力美術館 | 三鷹之森吉卜力美術館（台灣亦常用）、三鷹之森吉卜力博物館 | Ghibli Museum |  | 高
+JP | 澀谷十字路口 | 澀谷全向十字路口、澀谷交叉路口 | Shibuya Scramble Crossing |  | 高
+JP | teamLab無界 | teamLab Borderless（台灣亦常用）、無邊界數位藝術美術館 | teamLab Borderless |  | 中
+JP | 札幌時計台 | 札幌鐘樓、舊札幌農學校演武場 | Sapporo Clock Tower |  | 高
+JP | 小樽音樂盒堂 | 小樽八音盒堂 | Otaru Music Box Museum |  | 高
+JP | 美麗海水族館 | 沖繩美之海水族館、沖繩美麗海水族館（台灣亦常用） | Okinawa Churaumi Aquarium |  | 高
+JP | 名古屋樂高樂園 | 日本樂高樂園（台灣亦常用）、日本樂高主題公園 | LEGOLAND Japan |  | 高
+JP | 黑部水壩 | 黑部大壩 | Kurobe Dam |  | 高
+JP | 白川鄉合掌村 | 白川鄉荻町合掌造聚落 | Ogimachi, Shirakawa-go |  | 中
+JP | 由布院金鱗湖 | 湯布院金鱗湖（台灣亦常用）、金鱗湖 | Lake Kinrin |  | 高
+JP | 博多運河城 | 福岡運河城、博多運河城市 | Canal City Hakata |  | 高
+KR | 南山首爾塔 | N首爾塔（台灣亦常用）、首爾塔、南山塔 | N Seoul Tower |  | 高
+KR | 北村韓屋村 | 北村韓屋區、北村韓屋街 | Bukchon Hanok Village |  | 高
+KR | 甘川文化村 | 甘川洞文化村（台灣亦常用） | Gamcheon Culture Village |  | 高
+KR | 札嘎其市場 | 扎嘎其市場、札嘎其海鮮市場（台灣亦常用） | Jagalchi Market |  | 高
+KR | 白淺灘文化村 | 白淺灘文化村落 | Huinnyeoul Culture Village |  | 中
+KR | 海雲台海水浴場 | 海雲臺海水浴場、海雲台海灘（台灣亦常用） | Haeundae Beach |  | 高
+KR | 廣安里海水浴場 | 廣安里海灘（台灣亦常用）、廣安裏海灘 | Gwangalli Beach |  | 高
+KR | 松島天空步道 | 松島雲端步道（台灣亦常用）、松島雲端散步路 | Songdo Cloud Trails |  | 中
+KR | 東大門設計廣場 | 東大門設計中心、DDP（台灣亦常用） | Dongdaemun Design Plaza |  | 高
+KR | 星空圖書館 | 星光圖書館、星庭圖書館、COEX星空圖書館（台灣亦常用） | Starfield Library, COEX |  | 高
+KR | 樂天世界塔 | 樂天世界大廈、第二樂天世界塔 | Lotte World Tower |  | 高
+KR | 樂天世界 | 樂天世界遊樂園、樂天世界冒險樂園 | Lotte World Adventure Seoul |  | 高
+KR | 愛寶樂園 | 愛寶主題樂園、艾寶樂園 | Everland |  | 高
+KR | 南怡島 | 南夷島、南伊島 | Nami Island |  | 高
+KR | 小法國村 | 小法蘭西村、法國文化村 | Petite France |  | 高
+KR | 東宮與月池 | 雁鴨池（舊名，台灣亦常用） | Donggung Palace and Wolji Pond |  | 高
+KR | 涉地可支 | 涉地岬 | Seopjikoji |  | 中
+KR | 史努比庭園 | 史努比花園（台灣亦常用） | Snoopy Garden |  | 中
+KR | 太宗台 | 太宗臺、太宗台遊園地 | Taejongdae |  | 高
+KR | 釜山海雲台藍線公園 | 海雲臺藍線公園、海雲台Blueline Park | Haeundae Blueline Park |  | 高
+HK | 太平山 | 扯旗山、太平山頂（台灣亦常用） | Victoria Peak |  | 高
+HK | 山頂纜車 | 太平山纜車（台灣亦常用）、登山纜車 | Peak Tram |  | 高
+HK | 凌霄閣 | 山頂凌霄閣、太平山頂凌霄閣 | The Peak Tower |  | 高
+HK | 黃大仙廟 | 嗇色園黃大仙祠、黃大仙祠（台灣亦常用） | Wong Tai Sin Temple |  | 高
+HK | 廟街夜市 | 廟街、廟街市集 | Temple Street Night Market |  | 高
+HK | 女人街 | 女人市集、女士市場 | Ladies' Market |  | 高
+HK | 香港迪士尼樂園 | 香港迪斯尼樂園、香港迪士尼 | Hong Kong Disneyland |  | 高
+HK | 天壇大佛 | 昂坪大佛、寶蓮寺大佛 | Tian Tan Buddha |  | 高
+HK | 大館 | 中區警署建築群、前中區警署建築群 | Tai Kwun |  | 高
+HK | 中環半山手扶梯 | 中環至半山自動扶梯、中環半山自動扶梯 | Central–Mid-Levels Escalator |  | 高
+HK | 維多利亞港 | 維港（台灣亦常用） | Victoria Harbour |  | 高
+HK | 香港會展中心 | 香港會議展覽中心、會展 | Hong Kong Convention and Exhibition Centre |  | 高
+HK | 香港故宮 | 香港故宮文化博物館（台灣亦常用） | Hong Kong Palace Museum |  | 高
+HK | 赤柱市集 | 赤柱市場 | Stanley Market |  | 高
+HK | 鰂魚涌怪獸大廈 | 怪獸大樓（台灣亦常用）、怪獸建築群 | Monster Building |  | 高
+HK | M+博物館 | M+視覺文化博物館、M+ | M+ |  | 高
+MO | 大三巴 | 大三巴牌坊（台灣亦常用）、聖保祿學院天主之母教堂遺址、聖保祿教堂遺址 | Ruins of St. Paul's |  | 高
+MO | 玫瑰堂 | 玫瑰聖母堂、聖母玫瑰堂、板樟堂 | St. Dominic's Church |  | 高
+MO | 澳門旅遊塔 | 澳門觀光塔（台灣亦常用）、澳門塔、澳門旅遊娛樂塔 | Macau Tower |  | 高
+MO | 議事亭前地 | 噴水池廣場、議事亭廣場 | Senado Square |  | 高
+MO | 市政署大樓 | 民政總署大樓（舊名） | Leal Senado Building |  | 高
+MO | 媽閣廟 | 媽閣寺、媽祖閣 | A-Ma Temple |  | 高
+MO | 大砲台 | 大炮台（台灣亦常用）、聖保祿炮台 | Mount Fortress |  | 高
+MO | 東望洋燈塔 | 松山燈塔、東望洋山燈塔 | Guia Lighthouse |  | 高
+MO | 龍環葡韻 | 龍環葡韻住宅式博物館、龍環葡韻博物館 | Taipa Houses |  | 高
+MO | 澳門威尼斯人 | 威尼斯人度假村酒店、澳門威尼斯人酒店 | The Venetian Macao |  | 高
+MO | 澳門巴黎人 | 巴黎人酒店、澳門巴黎人度假村 | The Parisian Macao |  | 高
+MO | 澳門倫敦人 | 倫敦人度假村、澳門倫敦人綜合度假村 | The Londoner Macao |  | 高
+MO | 新濠影匯 | 新濠影滙（品牌正式寫法） | Studio City Macau |  | 中
+MO | 影匯之星摩天輪 | 影滙之星、8字摩天輪（台灣亦常用） | Golden Reel |  | 高
+MO | 官也街 | 官也美食街、官也手信街 | Rua do Cunha |  | 高
+MO | 聖老楞佐教堂 | 風順堂、聖老楞佐堂 | St. Lawrence's Church |  | 中
+CN | 故宮 | 北京故宮、紫禁城、故宮博物院 | Forbidden City |  | 高
+CN | 八達嶺長城 | 八達嶺、八達嶺景區 | Badaling Great Wall |  | 高
+CN | 北京鳥巢 | 國家體育場、鳥巢 | Beijing National Stadium |  | 高
+CN | 北京水立方 | 國家游泳中心、水立方 | Beijing National Aquatics Center |  | 高
+CN | 北京環球影城 | 北京環球主題公園 | Universal Studios Beijing |  | 高
+CN | 上海迪士尼樂園 | 上海迪斯尼樂園、上海迪士尼 | Shanghai Disneyland |  | 高
+CN | 東方明珠塔 | 東方明珠廣播電視塔、東方明珠（台灣亦常用） | Oriental Pearl Tower |  | 高
+CN | 陳家祠 | 陳氏書院（正式名稱）、陳氏宗祠 | Chen Clan Ancestral Hall |  | 高
+CN | 廣州塔 | 小蠻腰（台灣亦常用）、廣州新電視塔 | Canton Tower |  | 高
+CN | 北京路步行街 | 北京路商業步行街 | Beijing Road Pedestrian Street |  | 高
+CN | 西安兵馬俑 | 秦始皇兵馬俑（台灣亦常用）、秦兵馬俑 | Terracotta Army |  | 高
+CN | 西安城牆 | 西安明城牆、西安城垣 | Fortifications of Xi'an |  | 高
+CN | 成都大熊貓基地 | 成都大熊貓繁育研究基地、成都熊貓基地（台灣亦常用） | Chengdu Research Base of Giant Panda Breeding |  | 高
+CN | 樂山大佛 | 凌雲大佛、嘉州凌雲寺大彌勒石像 | Leshan Giant Buddha |  | 高
+CN | 哈爾濱聖索菲亞教堂 | 聖索菲亞教堂 | Saint Sophia Cathedral, Harbin |  | 高
+CN | 重慶洪崖洞 | 洪崖洞民俗風貌區、洪崖洞 | Hongyadong |  | 高
+CN | 重慶李子壩站 | 李子壩輕軌站、李子壩軌道交通站 | Liziba Station |  | 高
+CN | 喀納斯湖 | 哈納斯湖 | Kanas Lake |  | 中
+CN | 南京夫子廟 | 夫子廟（台灣亦常用）、南京孔廟 | Confucius Temple, Nanjing |  | 高
+TH | 鄭王廟 | 黎明寺、黎明佛寺、鄭王寺、曉廟 | Wat Arun |  | 高
+TH | 曼谷大皇宮 | 大王宮、大皇宮 | Grand Palace, Bangkok |  | 高
+TH | 玉佛寺 | 玉佛廟、帕拉考寺 | Wat Phra Kaew |  | 高
+TH | 臥佛寺 | 菩提寺、波寺、臥佛廟 | Wat Pho |  | 高
+TH | 四面佛 | 四面神、梵天神壇、愛侶灣神壇 | Erawan Shrine |  | 高
+TH | 恰圖恰市集 | 乍都乍週末市場、扎都扎市場、恰圖恰週末市集（台灣亦常用） | Chatuchak Weekend Market |  | 高
+TH | 水門市場 | 普拉圖南市場、水門服裝批發市場 | Pratunam Market |  | 高
+TH | 丹嫩莎朵水上市場 | 丹能莎朵水上市場（台灣亦常用）、丹嫩沙多水上市場 | Damnoen Saduak Floating Market |  | 中
+TH | 安帕瓦水上市場 | 安帕哇水上市場、安帕瓦水上集市 | Amphawa Floating Market |  | 高
+TH | 美功鐵道市場 | 美功鐵路市場、美攻鐵道市場 | Maeklong Railway Market |  | 高
+TH | 考山路 | 高山路、拷山路 | Khao San Road |  | 高
+TH | 曼谷唐人街 | 耀華力路商圈、曼谷中國城（台灣亦常用） | Yaowarat Chinatown |  | 高
+TH | 河濱夜市 | 亞洲河濱夜市、河畔夜市、Asiatique河濱夜市（台灣亦常用） | Asiatique The Riverfront |  | 高
+TH | 暹羅天地 | ICONSIAM（台灣亦常用）、暹羅之天地 | ICONSIAM |  | 高
+TH | 暹羅百麗宮 | 暹羅典範購物中心、Siam Paragon（台灣亦常用） | Siam Paragon |  | 高
+TH | Terminal 21購物中心 | 航站樓21購物中心、航站21 | Terminal 21 Asok |  | 高
+TH | 清邁雙龍寺 | 素帖寺、素貼寺、帕塔素貼寺 | Wat Phra That Doi Suthep |  | 高
+TH | 清邁大佛塔寺 | 契迪龍寺、柴迪隆寺、柴迪隆佛塔 | Wat Chedi Luang |  | 高
+TH | 帕邢寺 | 帕辛寺（台灣亦常用）、帕辛佛寺 | Wat Phra Singh |  | 中
+TH | 塔佩門 | 塔佩城門、塔帕門 | Tha Phae Gate |  | 高
+TH | 清邁週日夜市 | 清邁星期日步行街、週日步行街 | Chiang Mai Sunday Walking Street |  | 高
+TH | 白廟 | 白龍寺、龍昆寺、靈光寺 | Wat Rong Khun |  | 高
+TH | 藍廟 | 藍龍寺、龍蘇町寺 | Wat Rong Suea Ten |  | 高
+TH | 黑屋博物館 | 黑廟（台灣亦常用）、黑色房屋博物館 | Baan Dam Museum |  | 高
+TH | 真理寺 | 真理聖殿、真理神殿 | Sanctuary of Truth |  | 高
+TH | 芭東海灘 | 巴東海灘、巴通海灘 | Patong Beach |  | 高
+TH | 瑪雅灣 | 瑪雅海灣 | Maya Bay |  | 高
+TH | 大城瑪哈泰寺 | 瑪哈泰寺、馬哈泰寺 | Wat Mahathat, Ayutthaya |  | 高
+TH | 北碧桂河大橋 | 桂河橋、桂河鐵路橋 | Bridge on the River Kwai |  | 高
+VN | 胡志明粉紅教堂 | 新定教堂、新定聖心堂、耶穌聖心堂 | Tan Dinh Church |  | 高
+VN | 紅教堂 | 西貢紅教堂、西貢聖母聖殿主教座堂、聖母大教堂、西貢聖母院、聖母教堂 | Notre-Dame Cathedral Basilica of Saigon |  | 高
+VN | 胡志明中央郵局 | 西貢中央郵政局、西貢中央郵局（台灣亦常用） | Saigon Central Post Office |  | 高
+VN | 濱城市場 | 濱城街市、本城市場 | Ben Thanh Market |  | 高
+VN | 獨立宮 | 統一宮、再統一宮、統一府 | Independence Palace |  | 高
+VN | 戰爭遺跡博物館 | 戰爭遺物博物館、戰爭罪行博物館（舊名） | War Remnants Museum |  | 高
+VN | 胡志明歌劇院 | 西貢歌劇院（台灣亦常用）、胡志明市大劇院 | Saigon Opera House |  | 高
+VN | Bitexco金融塔 | 金融塔、比特克斯科金融大廈 | Bitexco Financial Tower |  | 中
+VN | 范五老街 | 范伍老街、背包客街 | Pham Ngu Lao Street |  | 高
+VN | 裴援步行街 | 裴院街、碧文街 | Bui Vien Walking Street |  | 中
+VN | 古芝地道 | 古芝隧道、古芝地下通道 | Cu Chi Tunnels |  | 高
+VN | 巴拿山 | 巴納山、巴那山 | Ba Na Hills |  | 高
+VN | 黃金佛手橋 | 金橋、黃金橋、佛手橋（台灣亦常用） | Golden Bridge |  | 高
+VN | 美溪沙灘 | 美溪海灘（台灣亦常用）、米溪海灘 | My Khe Beach |  | 高
+VN | 峴港龍橋 | 龍橋、峴港市龍橋 | Dragon Bridge, Da Nang |  | 高
+VN | 峴港粉紅教堂 | 峴港大教堂、峴港主教座堂、雞教堂 | Da Nang Cathedral |  | 高
+VN | 會安古鎮 | 會安古城（台灣亦常用）、會安古街 | Hoi An Ancient Town |  | 高
+VN | 會安日本橋 | 來遠橋、日本廊橋 | Japanese Covered Bridge |  | 高
+VN | 美山聖地 | 美山寺廟群、美山遺址 | My Son Sanctuary |  | 高
+VN | 山茶半島靈應寺 | 山茶靈應寺、靈應觀音寺 | Linh Ung Pagoda, Son Tra |  | 高
+VN | 河內三十六古街 | 三十六行街（台灣亦常用）、河內老城區、河內舊城區 | Hanoi Old Quarter |  | 高
+VN | 河內大教堂 | 聖約瑟夫大教堂、河內聖若瑟主教座堂 | St. Joseph's Cathedral, Hanoi |  | 高
+VN | 河內火車街 | 鐵道街、火車咖啡街（台灣亦常用） | Hanoi Train Street |  | 高
+VN | 芽莊珍珠樂園 | 芽莊溫佩爾樂園、VinWonders芽莊 | VinWonders Nha Trang |  | 高
+VN | 婆那加占婆塔 | 波那加塔、婆那加塔、占婆神廟 | Po Nagar Cham Towers |  | 中
+VN | 富國島珍珠樂園 | 富國島溫佩爾樂園、VinWonders富國島 | VinWonders Phu Quoc |  | 高
+VN | 富國大世界 | 富國島大世界、富國島不夜城 | Grand World Phu Quoc |  | 高
+VN | 香島跨海纜車 | Hon Thom纜車、富國島跨海纜車 | Hon Thom Cable Car |  | 高
+VN | 峰牙－己榜國家公園 | 豐芽格邦國家公園、峰牙格邦國家公園 | Phong Nha–Ke Bang National Park |  | 中
+SG | 魚尾獅公園 | 魚尾獅廣場、魚尾獅塑像公園 | Merlion Park |  | 高
+SG | 濱海灣金沙 | 濱海灣金沙酒店、金沙綜合娛樂城 | Marina Bay Sands |  | 高
+SG | 濱海灣花園 | 濱海灣公園、海灣花園 | Gardens by the Bay |  | 高
+SG | 超級樹 | 擎天樹（台灣亦常用）、超級天空樹 | Supertree Grove |  | 高
+SG | 花穹 | 花卉穹頂、花卉圓頂 | Flower Dome |  | 高
+SG | 雲霧林 | 雲森林（台灣亦常用）、雲霧森林 | Cloud Forest |  | 高
+SG | 星耀樟宜 | 樟宜星耀、樟宜機場星耀 | Jewel Changi Airport |  | 高
+SG | 雨漩渦 | 雨旋渦、室內瀑布 | Rain Vortex |  | 高
+SG | 新加坡摩天輪 | 新加坡飛行者摩天輪、飛行者 | Singapore Flyer |  | 高
+SG | 克拉碼頭 | 克拉克碼頭、克拉克船埠 | Clarke Quay |  | 高
+SG | 牛車水 | 新加坡唐人街、新加坡中國城 | Chinatown |  | 高
+SG | 哈芝巷 | 哈吉巷、哈芝街 | Haji Lane |  | 高
+SG | 讚美廣場 | 贊美廣場 | CHIJMES |  | 高
+SG | 濱海藝術中心 | 濱海灣藝術中心、榴槤劇院 | Esplanade – Theatres on the Bay |  | 高
+SG | 螺旋橋 | 雙螺旋橋（台灣亦常用）、DNA橋 | Helix Bridge |  | 高
+SG | 老巴剎 | 老巴刹、直落亞逸巴剎 | Lau Pa Sat |  | 高
+SG | 新加坡環球影城 | 新加坡環球電影城 | Universal Studios Singapore |  | 高
+SG | 西樂索海灘 | 西羅索海灘、席洛索海灘 | Siloso Beach |  | 中
+SG | 新加坡夜間動物園 | 夜間野生動物園、夜間野生動物世界 | Night Safari |  | 高
+SG | 福康寧公園 | 福康寧山公園、福康寧堡公園 | Fort Canning Park |  | 高
+MY | 雙子星塔 | 雙峰塔、國油雙峰塔、國家石油雙塔、雙子塔（台灣亦常用） | Petronas Twin Towers |  | 高
+MY | 吉隆坡塔 | 吉隆坡電訊塔、吉隆坡電視塔 | Kuala Lumpur Tower |  | 高
+MY | 黑風洞 | 黑風洞印度廟、峇都洞穴 | Batu Caves |  | 高
+MY | 茨廠街 | 茨厂街、吉隆坡唐人街 | Petaling Street |  | 高
+MY | 亞羅街夜市 | 阿羅街、亞羅美食街 | Jalan Alor |  | 高
+MY | 柏威年廣場 | 柏威年購物中心、Pavilion購物中心 | Pavilion Kuala Lumpur |  | 高
+MY | 中央藝術坊 | 中央市場（台灣亦常用）、吉隆坡中央市場 | Central Market Kuala Lumpur |  | 高
+MY | 粉紅清真寺 | 布特拉清真寺、太子城清真寺 | Putra Mosque |  | 高
+MY | 藍色清真寺 | 蘇丹沙拉胡汀阿都阿茲沙清真寺 | Sultan Salahuddin Abdul Aziz Mosque |  | 高
+MY | 馬來西亞樂高樂園 | 馬來西亞樂高主題公園 | LEGOLAND Malaysia |  | 高
+MY | 荷蘭紅屋 | 荷蘭總督府、馬六甲紅屋 | Stadthuys |  | 高
+MY | 雞場街 | 雞場古董街、雞場街文化坊 | Jonker Street |  | 高
+MY | 聖地牙哥古城門 | 聖地亞哥城門、聖地亞哥古堡城門 | Porta de Santiago |  | 高
+MY | 檳城升旗山 | 檳城山、旗山 | Penang Hill |  | 高
+MY | 檳城姓氏橋 | 姓氏橋聚落、姓氏橋村 | Clan Jetties |  | 高
+MY | 極樂寺 | 檳城極樂禪寺 | Kek Lok Si Temple |  | 高
+MY | 蘭卡威天空之橋 | 浮羅交怡天空之橋、蘭卡威天橋 | Langkawi Sky Bridge |  | 高
+MY | 蘭卡威老鷹廣場 | 巨鷹廣場、鷹之廣場 | Dataran Lang |  | 高
+MY | 沙巴水上清真寺 | 亞庇市立清真寺、哥打基納巴盧市立清真寺 | Kota Kinabalu City Mosque |  | 高
+MY | 丹絨亞路海灘 | 丹容亞路海灘、丹絨亞魯海灘 | Tanjung Aru Beach |  | 高
+MY | 神山國家公園 | 京那巴魯公園、基納巴盧國家公園 | Kinabalu Park |  | 高
+KH | 金邊王宮 | 皇宮、柬埔寨王宮、金邊皇宮（台灣亦常用） | Royal Palace, Phnom Penh | Q420618 | 中
+KH | 銀閣寺 | 銀殿、銀塔、銀佛寺（台灣亦常用） | Silver Pagoda |  | 中
+KH | 塔山寺 | 塔仔山、金邊山寺、塔山佛塔 | Wat Phnom |  | 中
+KH | 金邊中央市場 | 中央商場、中央集市 | Phsar Thmei |  | 高
+KH | 俄羅斯市場 | 俄國市場、圖爾通蓬市場 | Russian Market |  | 高
+KH | 吐斯廉屠殺博物館 | 吐斯廉種族滅絕博物館、S21監獄 | Tuol Sleng Genocide Museum |  | 高
+KH | 鐘屋殺人場 | 瓊邑克滅絕中心、鐘屋紀念館 | Choeung Ek Genocidal Center |  | 中
+KH | 吳哥窟 | 小吳哥、吳哥寺 | Angkor Wat |  | 高
+KH | 大吳哥城 | 吳哥通王城、吳哥城 | Angkor Thom |  | 高
+KH | 巴戎寺 | 巴戎廟（台灣亦常用）、巴揚寺 | Bayon |  | 高
+KH | 塔普倫寺 | 塔布隆寺、塔普隆寺 | Ta Prohm |  | 高
+KH | 女皇宮 | 女王宮（台灣亦常用）、班蒂斯雷寺 | Banteay Srei |  | 高
+KH | 崩密列 | 崩密雷、崩密烈（台灣亦常用）、奔密列 | Beng Mealea |  | 高
+KH | 變身塔 | 比粒寺、比利寺 | Pre Rup |  | 高
+KH | 涅槃宮 | 涅槃寺、龍蟠水池、龍蟠宮 | Neak Pean |  | 高
+KH | 寶劍寺 | 聖劍寺、寶劍塔（台灣亦常用） | Preah Khan |  | 高
+KH | 東美蓬寺 | 東梅奔寺、東梅蓬寺（台灣亦常用） | East Mebon |  | 中
+KH | 鬥象台 | 戰象平台、大象台 | Terrace of the Elephants |  | 高
+KH | 癲王台 | 瘋王台（台灣亦常用）、麻風王平台 | Terrace of the Leper King |  | 高
+KH | 巴本宮 | 巴方寺、巴本寺 | Baphuon |  | 中
+KH | 暹粒酒吧街 | 酒吧一條街、酒吧街 | Pub Street, Siem Reap |  | 高
+KH | 洞里薩湖 | 洞里薩大湖 | Tonle Sap Lake |  | 高
+PH | 馬尼拉王城 | 馬尼拉城中城、西班牙王城、因特拉穆羅斯 | Intramuros |  | 高
+PH | 聖地牙哥古堡 | 聖地亞哥堡、聖地牙哥城堡 | Fort Santiago |  | 高
+PH | 黎剎公園 | 黎薩公園、里薩爾公園、黎刹公園 | Rizal Park |  | 高
+PH | 馬尼拉大教堂 | 馬尼拉主教座堂、聖母無原罪聖殿 | Manila Cathedral |  | 高
+PH | 亞洲購物中心 | SM亞洲商城、亞洲商場 | SM Mall of Asia |  | 高
+PH | 麥哲倫十字架 | 麥哲倫十字架亭 | Magellan's Cross |  | 高
+PH | 聖嬰大教堂 | 聖嬰聖殿、宿霧聖嬰教堂 | Basilica Minore del Santo Niño |  | 高
+PH | 聖彼得古堡 | 聖佩德羅堡、聖佩特羅堡 | Fort San Pedro |  | 高
+PH | 莉亞神殿 | 莉雅神殿、利亞神廟 | Temple of Leah |  | 中
+PH | 西勞花園 | 西勞花田、錫勞花園 | Sirao Garden |  | 中
+PH | 宿霧阿亞拉購物中心 | 宿霧阿亞拉商場、阿雅拉中心 | Ayala Center Cebu |  | 高
+PH | 拉普拉普紀念碑 | 拉布拉布紀念碑 | Lapu-Lapu Monument |  | 高
+PH | 巧克力山 | 巧克力丘陵 | Chocolate Hills |  | 高
+PH | 羅伯河 | 洛博克河、羅博河 | Loboc River |  | 中
+PH | 薄荷島眼鏡猴保護區 | 塔西爾猴保護區、菲律賓眼鏡猴保護區 | Philippine Tarsier Sanctuary, Corella |  | 高
+PH | 巴卡容教堂 | 巴克拉揚教堂、巴克萊恩教堂 | Baclayon Church |  | 中
+PH | 阿羅娜海灘 | 阿羅納海灘、阿洛娜海灘 | Alona Beach |  | 高
+PH | 長灘島白沙灘 | 白色海灘、白海灘 | White Beach, Boracay |  | 高
+PH | 長灘島聖母礁岩 | 威利岩、威利石 | Willy's Rock |  | 高
+PH | 普卡海灘 | 貝殼沙灘、普卡貝殼海灘 | Puka Shell Beach |  | 高
+PH | 大潟湖 | 大瀉湖、大礁湖 | Big Lagoon, El Nido |  | 高
+PH | 公主港地下河 | 普林塞薩港地下河、聖保羅地下河 | Puerto Princesa Underground River |  | 高
+PH | 凱央根湖 | 凱央根山湖、凱楊根湖 | Kayangan Lake |  | 中
+ID | 海神廟 | 塔納洛特寺、塔那羅特神廟 | Tanah Lot |  | 高
+ID | 聖泉寺 | 聖泉廟（台灣亦常用）、蒂爾塔恩普爾寺 | Tirta Empul |  | 高
+ID | 布拉坦水神廟 | 水神廟、烏倫達努布拉坦寺 | Ulun Danu Beratan Temple |  | 高
+ID | 烏布皇宮 | 烏布王宮（台灣亦常用）、普里薩倫宮 | Ubud Palace |  | 高
+ID | 烏布傳統市場 | 烏布藝術市場、烏布市集 | Ubud Art Market |  | 中
+ID | 聖猴森林公園 | 猴子森林、神聖猴林保護區 | Sacred Monkey Forest Sanctuary |  | 高
+ID | 德哥拉朗梯田 | 德格拉朗梯田、德戈拉朗梯田 | Tegallalang Rice Terrace |  | 中
+ID | 賈蒂盧維梯田 | 賈提路維梯田、加蒂盧維梯田 | Jatiluwih Rice Terraces |  | 中
+ID | 烏魯瓦圖斷崖 | 情人崖、烏魯瓦圖懸崖 | Uluwatu Cliff |  | 高
+ID | 烏魯瓦圖神廟 | 烏魯瓦圖寺、烏魯瓦圖情人廟 | Uluwatu Temple |  | 高
+ID | 天堂之門 | 天空之門（台灣亦常用）、連普揚寺天堂之門 | Gates of Heaven, Lempuyang Temple |  | 高
+ID | 蒂爾塔岡加水宮 | 水上皇宮、提爾塔岡加水宮 | Tirta Gangga |  | 中
+ID | 百沙基母廟 | 貝薩基寺、布撒基寺、百沙基寺 | Besakih Temple |  | 中
+ID | 金巴蘭海灘 | 金巴蘭沙灘、金巴蘭灣海灘 | Jimbaran Beach |  | 高
+ID | 庫塔海灘 | 庫達海灘、庫塔沙灘 | Kuta Beach |  | 高
+ID | 精靈沙灘 | 恐龍灣、克林金海灘 | Kelingking Beach |  | 高
+ID | 天使浴池 | 天使比拉邦、天使浴場 | Angel's Billabong |  | 高
+ID | 破碎海灘 | 破碎灣、斷裂海灘 | Broken Beach |  | 高
+ID | 婆羅浮屠 | 婆羅浮圖（台灣亦常用）、波羅浮屠 | Borobudur |  | 高
+ID | 普蘭巴南神廟 | 普蘭巴南寺、普南巴南印度廟 | Prambanan |  | 高
+ID | 婆羅摩火山 | 布羅莫火山（台灣亦常用）、布拉莫火山 | Mount Bromo |  | 高
+ID | 伊真火山 | 宜珍火山 | Ijen |  | 中
+ID | 莫納斯國家紀念塔 | 獨立紀念碑、印尼國家紀念碑 | Monas |  | 中
+ID | 雅加達老城區 | 哥打老城、巴達維亞舊城 | Kota Tua Jakarta |  | 高
+ID | 印尼縮影公園 | 印尼微縮公園、印度尼西亞縮影公園 | Taman Mini Indonesia Indah |  | 高
+ID | 科莫多國家公園 | 科摩多國家公園 | Komodo National Park |  | 高
+LA | 永珍凱旋門 | 萬象凱旋門、巴杜塞凱旋門 | Patuxai |  | 高
+LA | 塔鑾寺 | 塔鑾、塔鑾佛塔、大佛塔 | Pha That Luang |  | 高
+LA | 西薩格寺 | 施沙格寺（台灣亦常用）、西薩科特寺 | Wat Si Saket |  | 中
+LA | 永珍玉佛寺 | 萬象玉佛寺、玉佛博物館 | Haw Phra Kaew |  | 高
+LA | 佛像公園 | 香昆寺、佛陀公園、佛陀雕塑公園 | Buddha Park |  | 高
+LA | 永珍夜市 | 萬象夜市、湄公河夜市 | Vientiane Night Market |  | 高
+LA | 香通寺 | 相通寺（台灣亦常用）、香通佛寺 | Wat Xieng Thong |  | 高
+LA | 龍坡邦王宮博物館 | 琅勃拉邦皇宮、龍坡邦皇宮博物館、皇家博物館 | Royal Palace Museum, Luang Prabang |  | 高
+LA | 普西山 | 普席山、浦西山 | Mount Phousi |  | 高
+LA | 關西瀑布 | 光西瀑布（台灣亦常用）、廣西瀑布 | Kuang Si Falls |  | 高
+LA | 坦丁洞 | 帕烏石窟、巴烏洞穴、千佛洞 | Pak Ou Caves |  | 中
+LA | 龍坡邦夜市 | 琅勃拉邦夜市 | Luang Prabang Night Market |  | 高
+LA | 藍色潟湖一號 | 藍色瀉湖、藍湖一號 | Blue Lagoon 1, Vang Vieng |  | 高
+LA | 坦普坎洞 | 普坎洞穴、普坎溶洞 | Tham Phu Kham |  | 中
+LA | 坦昌洞 | 張洞、坦江洞、坦章洞 | Tham Chang |  | 低
+LA | 石缸平原 | 石罐平原、石缸陣 | Plain of Jars |  | 高
+LA | 瓦普寺 | 瓦普廟、占巴塞石廟 | Vat Phou |  | 高
+LA | 孔恩瀑布 | 孔瀑布、孔恩帕彭瀑布 | Khone Phapheng Falls |  | 中
+MM | 仰光大金寺 | 瑞光大金塔、瑞大光佛塔、仰光大金塔（台灣亦常用） | Shwedagon Pagoda |  | 高
+MM | 蘇雷佛塔 | 蘇雷金塔、蘇萊佛塔 | Sule Pagoda |  | 中
+MM | 喬達基臥佛寺 | 喬達基佛寺、喬達基大臥佛 | Chaukhtatgyi Buddha Temple |  | 中
+MM | 波特濤佛塔 | 波特濤寺、博塔濤佛塔 | Botataung Pagoda |  | 中
+MM | 翁山市場 | 昂山市場（台灣亦常用）、史考特市場 | Bogyoke Aung San Market |  | 中
+MM | 皇家湖 | 甘多基湖、坎道基湖 | Kandawgyi Lake |  | 高
+MM | 卡拉威宮 | 卡拉威水上皇宮、卡拉維宮 | Karaweik Palace |  | 中
+MM | 大金石 | 大金石佛塔、吉諦瑜佛塔、金石佛塔 | Kyaiktiyo Pagoda |  | 高
+MM | 瑞喜宮佛塔 | 瑞西光佛塔、瑞喜宮塔 | Shwezigon Pagoda |  | 高
+MM | 阿難陀寺 | 阿南達寺、阿難陀佛塔 | Ananda Temple |  | 高
+MM | 達瑪揚基寺 | 達瑪央吉寺、達馬揚基佛塔 | Dhammayangyi Temple |  | 中
+MM | 他冰瑜寺 | 達比紐寺、他冰瑜佛塔 | Thatbyinnyu Temple |  | 中
+MM | 蘇拉瑪尼寺 | 蘇拉馬尼寺、蘇拉曼尼佛塔 | Sulamani Temple |  | 中
+MM | 波巴山 | 波帕山、寶巴山 | Mount Popa |  | 高
+MM | 曼德勒皇宮 | 曼德勒王宮（台灣亦常用）、曼德勒宮殿 | Mandalay Palace |  | 高
+MM | 烏本橋 | 烏貝橋、烏班橋 | U Bein Bridge |  | 高
+MM | 固都陶佛塔 | 庫多多佛塔、固都陶寺 | Kuthodaw Pagoda |  | 中
+MM | 金色宮殿僧院 | 瑞南多僧院、金宮寺 | Shwenandaw Monastery |  | 中
+MM | 馬哈穆尼佛塔 | 瑪哈穆尼佛寺、馬哈牟尼寺 | Mahamuni Buddha Temple |  | 中
+MM | 茵萊湖 | 因萊湖、茵雷湖 | Inle Lake |  | 高
+MM | 邦都奧佛塔 | 彭都奧佛塔、帕昂都佛塔 | Phaung Daw Oo Pagoda |  | 低
+MM | 瑞摩都佛塔 | 瑞摩多佛塔、勃固大金塔 | Shwemawdaw Pagoda |  | 中
