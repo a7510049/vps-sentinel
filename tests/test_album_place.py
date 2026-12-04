@@ -352,6 +352,12 @@ class Pick(unittest.TestCase):
         bridge["tags"]["tourism"] = "attraction"
         self.assertEqual(self.pick([park, SEP, bridge, pier], "SG"), "海濱橋")
 
+    def test_peak_not_inside_park(self):
+        """沒站在公園裡：旁邊的山頂照距離算，不輸給更遠一點的電台（太平山頂 16 公尺的扯旗山、22 公尺的無線電台，2026-12-04 稽核）"""
+        peak = node({"natural": "peak", "name": "扯旗山", "wikidata": "Q17541"}, self.LA + 0.000144, self.LO)
+        radio = way({"building": "yes", "man_made": "tower", "name": "山頂無線電台"}, self.LA + 0.0003, self.LO, 0.0001)
+        self.assertEqual(self.pick([SEP, peak, radio], "HK"), "太平山")
+
     def test_gps_tie(self):
         """差不到 10 公尺的兩條街分不出來：寫比較長的（道頓堀 3 公尺、戎橋筋商店街 3 公尺，2026-12-04 實際資料）"""
         def street(nm, half, dla):

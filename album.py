@@ -3981,9 +3981,10 @@ def alb_poi_pick(els, lat, lon, cc=""):
 
     def rk(rank, big):
         return [x[2:] for x in sorted((x for x in inside if x[0] == rank), key=lambda x: -x[1] if big else x[1])]
-    close = [x for x in near if x[4] and x[3] < 50 and x[0] < 100]   # 站在商圈、公園裡面：旁邊的地標要 50 公尺內才蓋過它（西門町裡 61 公尺外的天后宮不算）；
-                                                    # 庭園、水池、街區、步道這種同等級的不算（奈良公園裡 24 公尺外的甍庭園）
-    seq = rk(0, True) + rk(1, True) + [x[1:3] for x in close] + rk(2, False) + [x[1:3] for x in near if x not in close] + rk(3, False)
+    mid = rk(2, False)
+    close = [x for x in near if (x[4] or not mid) and x[3] < 50 and x[0] < 100]   # 站在商圈、公園裡面：旁邊的地標要 50 公尺內才蓋過它（西門町裡 61 公尺外的天后宮不算）；
+                                                    # 庭園、水池、街區、步道這種同等級的不算（奈良公園裡 24 公尺外的甍庭園）；沒站在公園裡就照距離（太平山頂 16 公尺的山頂，不輸 22 公尺的電台）
+    seq = rk(0, True) + rk(1, True) + [x[1:3] for x in close] + mid + [x[1:3] for x in near if x not in close] + rk(3, False)
     asked, kana, tw = 0, "", alb_poi_tw()
     for nm, qid in seq:                             # 照順序挑第一個有中文名的；沒中文的問維基數據（最多三次），亞洲問不到就換下一個
         if qid in tw:                               # 台灣叫法表裡有（照維基數據編號）：直接用（「皇宮」→「金邊王宮」）
