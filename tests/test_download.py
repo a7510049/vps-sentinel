@@ -361,3 +361,177 @@ class Brief(unittest.TestCase):
             self.assertIsNone(S.dl_brief()["cur"])
         finally:
             S.DL[:] = keep
+
+
+class ParsersAndSecurity(unittest.TestCase):
+    """本機解析器（parse-video／Cobalt）、純圖備援（gallery-dl）、只抓聲音、雙層加密與減少資訊揭露"""
+
+    @classmethod
+    def setUpClass(cls):
+        import json as _json
+        import urllib.parse as _up
+        cls.dir = tempfile.mkdtemp()
+        os.environ["SENTINEL_DL_DIR"] = cls.dir
+        os.environ["SENTINEL_DL_LOCAL"] = "1"
+        from test_passkey import load_sentinel
+        cls.S = load_sentinel()
+        cls.got_hdrs = []
+
+        class MockParser(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                cls.got_hdrs.append(dict(self.headers))
+                if self.path.startswith("/video/share/url/parse"):
+                    q = _up.parse_qs(_up.urlsplit(self.path).query).get("url", [""])[0]
+                    base = f"http://127.0.0.1:{self.server.server_address[1]}"
+                    if "gallery" in q:
+                        res = {"code": 200, "data": {
+                            "title": "小紅書風景",
+                            "images": [
+                                {"url": base + "/m/p1.jpg", "live_photo_url": base + "/m/p1.mp4"},
+                                {"url": base + "/m/p2.jpg"},
+                            ],
+                        }}
+                    elif "audio" in q:
+                        res = {"code": 200, "data": {"title": "抖音配樂", "music_url": base + "/m/bgm.mp3", "video_url": base + "/m/v.mp4"}}
+                    elif "ssrf" in q:
+                        res = {"code": 200, "data": {"title": "壞連結", "video_url": "http://127.0.0.1:9/secret"}}
+                    elif "fail" in q:
+                        res = {"code": 500, "msg": "internal secret http://10.0.0.1/token=abc"}
+                    else:
+                        res = {"code": 200, "data": {"title": "抖音無浮水印", "video_url": base + "/m/v.mp4"}}
+                    body = _json.dumps(res).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                if self.path.startswith("/m/") or self.path.startswith("/tunnel"):
+                    ct = "image/jpeg" if self.path.endswith(".jpg") else "audio/mpeg" if self.path.endswith(".mp3") else "video/mp4"
+                    body = b"MEDIA:" + self.path.encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", ct)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+            def do_POST(self):
+                cls.got_hdrs.append(dict(self.headers))
+                n = int(self.headers.get("Content-Length") or 0)
+                req = _json.loads(self.rfile.read(n).decode())
+                base = f"http://127.0.0.1:{self.server.server_address[1]}"
+                if "picker" in req.get("url", ""):
+                    res = {"status": "picker", "picker": [{"type": "photo", "url": base + "/m/ig1.jpg"},
+                                                          {"type": "video", "url": base + "/m/ig2.mp4"}]}
+                elif req.get("downloadMode") == "audio":
+                    res = {"status": "tunnel", "url": base + "/tunnel?a=1", "filename": "song.mp3"}
+                else:
+                    res = {"status": "tunnel", "url": base + "/tunnel?v=1", "filename": "ig_clip.mp4"}
+                body = _json.dumps(res).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        cls.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), MockParser)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.base = f"http://127.0.0.1:{cls.srv.server_address[1]}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        for k in ("SENTINEL_DL_DIR", "SENTINEL_DL_LOCAL", "SENTINEL_DL_PARSER", "SENTINEL_DL_COBALT",
+                  "SENTINEL_DL_COBALT_KEY", "SENTINEL_YTDLP", "SENTINEL_GALLERYDL"):
+            os.environ.pop(k, None)
+
+    def _run_job(self, url, audio=False):
+        S = self.S
+        j = {"id": "p" + str(time.time_ns()), "url": url, "name": "", "st": "run", "done": 0, "total": 0,
+             "bps": 0, "err": "", "t": time.time(), "t_end": 0, "stop": False, "audio": audio, "kind": "video"}
+        S.dl_video(j, self.dir)
+        return j
+
+    def test_parse_video_gallery_and_audio(self):
+        os.environ["SENTINEL_DL_PARSER"] = self.base
+        try:
+            self.got_hdrs.clear()
+            j = self._run_job("https://www.xiaohongshu.com/explore/gallery123")
+            self.assertEqual((j["n_ok"], j["n_all"]), (3, 3))          # 2 張原圖＋1 個實況動圖
+            sub = os.path.join(self.dir, j["name"])
+            self.assertEqual(sorted(os.listdir(sub)), ["01.jpg", "02_live.mp4", "03.jpg"])
+            self.assertTrue(any(h.get("Referer") == "https://www.xiaohongshu.com/" for h in self.got_hdrs))
+
+            j2 = self._run_job("https://www.douyin.com/video/12345678")
+            self.assertEqual(j2["name"], "抖音無浮水印.mp4")
+            self.assertTrue(os.path.isfile(os.path.join(self.dir, j2["name"])))
+
+            j3 = self._run_job("https://www.douyin.com/video/audio123", audio=True)
+            self.assertEqual(j3["name"], "抖音配樂.mp3")
+        finally:
+            os.environ.pop("SENTINEL_DL_PARSER", None)
+
+    def test_cobalt_tunnel_picker_and_key(self):
+        os.environ["SENTINEL_DL_COBALT"] = self.base
+        os.environ["SENTINEL_DL_COBALT_KEY"] = "secret-key-123"
+        try:
+            self.got_hdrs.clear()
+            j = self._run_job("https://www.instagram.com/reel/abc/")
+            self.assertEqual(j["name"], "ig_clip.mp4")
+            self.assertTrue(any(h.get("Authorization") == "Api-Key secret-key-123" for h in self.got_hdrs))
+
+            j2 = self._run_job("https://www.threads.com/@u/post/picker1")
+            self.assertEqual((j2["n_ok"], j2["n_all"]), (2, 2))
+            self.assertEqual(sorted(os.listdir(os.path.join(self.dir, j2["name"]))), ["01.jpg", "02.mp4"])
+
+            j3 = self._run_job("https://www.youtube.com/watch?v=music1", audio=True)
+            self.assertEqual(j3["name"], "song.mp3")
+        finally:
+            os.environ.pop("SENTINEL_DL_COBALT", None)
+            os.environ.pop("SENTINEL_DL_COBALT_KEY", None)
+
+    def test_fallback_to_gallery_dl(self):
+        fake_yt = os.path.join(tempfile.mkdtemp(), "yt-dlp")
+        with open(fake_yt, "w") as f:
+            f.write("#!/usr/bin/env python3\nimport sys\nprint('ERROR: Unsupported URL: https://www.pinterest.com/pin/1', flush=True)\nsys.exit(1)\n")
+        os.chmod(fake_yt, 0o755)
+        fake_gdl = os.path.join(tempfile.mkdtemp(), "gallery-dl")
+        with open(fake_gdl, "w") as f:
+            f.write("#!/usr/bin/env python3\nimport os, sys\nd = sys.argv[sys.argv.index('-D') + 1]\nopen(os.path.join(d, 'img1.jpg'), 'wb').write(b'IMG')\n")
+        os.chmod(fake_gdl, 0o755)
+        os.environ["SENTINEL_YTDLP"] = fake_yt
+        os.environ["SENTINEL_GALLERYDL"] = fake_gdl
+        try:
+            j = self._run_job("https://www.pinterest.com/pin/1")
+            self.assertEqual((j["n_ok"], j["n_all"]), (1, 1))
+            self.assertEqual(os.listdir(os.path.join(self.dir, j["name"])), ["img1.jpg"])
+        finally:
+            os.environ.pop("SENTINEL_YTDLP", None)
+            os.environ.pop("SENTINEL_GALLERYDL", None)
+
+    def test_encryption_redaction_and_ssrf(self):
+        S = self.S
+        for key in ("DL_PARSER", "DL_COBALT", "DL_COBALT_KEY", "YT_PROXY"):
+            self.assertIn(key, S.SEAL_CONF)
+        self.assertEqual(S.dl_redact("https://user:pass@example.com/p/1?xsec_token=SECRET#frag"), "https://example.com/p/1")
+        self.assertEqual(S.yt_err(["ERROR: raw internal http://10.0.0.1/?token=SECRET"]), "影片下載失敗")
+        os.environ["SENTINEL_DL_PARSER"] = self.base
+        try:
+            st = S.dl_status()["yt"]
+            self.assertEqual(set(st.keys()), {"tool", "cookies", "warp", "parser"})
+            self.assertIs(st["parser"], True)
+            self.assertNotIn(str(self.srv.server_address[1]), str(st))
+            S.DL_LOCAL = False
+            try:
+                with self.assertRaises(S.DlErr):
+                    S.dl_parse_video({"url": "https://www.douyin.com/video/ssrf", "stop": False}, self.dir, self.base)
+            finally:
+                S.DL_LOCAL = True
+        finally:
+            os.environ.pop("SENTINEL_DL_PARSER", None)

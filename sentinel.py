@@ -736,7 +736,8 @@ CONF_PATH = os.environ.get("SENTINEL_CONF", "/etc/vps-sentinel-lite.conf")
 # 鑰匙是另一個檔案（設定檔旁邊的 .key，只有 root 讀得到）：設定檔或資料夾被複製走，沒有鑰匙只是亂碼。
 # 讀的時候明碼、加密的都認得（舊資料照樣能讀，啟動時自動換成加密的）；`--unseal` 全部換回明碼（退回舊版用）。
 SEAL_KEY_PATH = os.environ.get("SENTINEL_SEAL_KEY") or os.path.splitext(CONF_PATH)[0] + ".key"
-SEAL_CONF = ("TOKEN", "TG_BOT_TOKEN", "TG_CHAT_ID", "BACKUP_KEY", "PEERS", "OPENSKY_ID", "OPENSKY_SECRET", "YT_PROXY", "LINKS")
+SEAL_CONF = ("TOKEN", "TG_BOT_TOKEN", "TG_CHAT_ID", "BACKUP_KEY", "PEERS", "OPENSKY_ID", "OPENSKY_SECRET", "YT_PROXY",
+             "DL_PARSER", "DL_COBALT", "DL_COBALT_KEY", "LINKS")
 SEAL_FILES = ("tls-pins.json", "pin.json", "sessions.json", "passkeys.json", "state.json", "pairing.json", "yt-cookies.txt",
               "downloads.json", "peers-cache.json", "fly-share.json", "notes.json", "adblock.json", "albums.json", "album-places.json", "album-talk.json")
 SEAL_TXT = "vse1:"                                # 設定檔裡加密過的值
@@ -5856,7 +5857,7 @@ class Handler(BaseHTTPRequestHandler):
             d = self.jbody(body)
             act = d.get("action")
             if act in ("add", "stop", "retry", "cookies"):
-                ok, msg = (dl_add(d.get("url")) if act == "add" else yt_cookies_set(d.get("text")) if act == "cookies" else
+                ok, msg = (dl_add(d.get("url"), audio=bool(d.get("audio"))) if act == "add" else yt_cookies_set(d.get("text")) if act == "cookies" else
                            dl_stop(str(d.get("id") or "")) if act == "stop" else dl_retry(str(d.get("id") or "")))
                 return self.send(200 if ok else 400, json.dumps({**dl_status(), "ok": ok, "message": msg}, ensure_ascii=False))
             return self.send(200, json.dumps(dl_status(), ensure_ascii=False))

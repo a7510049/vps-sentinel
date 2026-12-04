@@ -3420,17 +3420,20 @@ function rebootModal(node, name){
 /* 遠端下載：貼上連結，主機直接下載到它的雲端硬碟「下載」資料夾；開著時每秒更新進度（只改有變的地方，不整塊重畫） */
 /* 遠端下載清單：照副檔名放圖示（影片、音樂、圖片、壓縮檔、文件、其他） */
 const DLK = {video:ICONS["file-video"], audio:ICONS.music, image:ICONS.photo, zip:ICONS["file-zip"], doc:ICONS["file-doc"], file:ICONS.file};   // 遠端下載清單的檔案種類（共用圖示系統）
-const dlKind = n => { const e = ((String(n).split(/[?#]/)[0].match(/\.([a-z0-9]{1,5})$/i) || [])[1] || "").toLowerCase();
-  return /^(mp4|mkv|webm|mov|avi|m4v|ts|flv)$/.test(e) || /youtu|bilibili|xiaohongshu|xhslink|douyin|tiktok/i.test(n) ? "video" : /^(mp3|m4a|flac|wav|aac|ogg|opus)$/.test(e) ? "audio"
-    : /^(jpe?g|png|gif|webp|heic|avif|bmp)$/.test(e) ? "image" : /^(zip|rar|7z|gz|tgz|xz|bz2|tar|iso|dmg|apk|deb)$/.test(e) ? "zip" : /^(pdf|docx?|xlsx?|pptx?|txt|epub|csv)$/.test(e) ? "doc" : "file"; };
+const dlKind = (n, a) => { const e = ((String(n).split(/[?#]/)[0].match(/\.([a-z0-9]{1,5})$/i) || [])[1] || "").toLowerCase();
+  return a || /^(mp3|m4a|flac|wav|aac|ogg|opus)$/.test(e) || /soundcloud/i.test(n) ? "audio"
+    : /^(mp4|mkv|webm|mov|avi|m4v|ts|flv)$/.test(e) || /youtu|bilibili|xiaohongshu|xhslink|douyin|tiktok|instagram|threads|kuaishou|weibo/i.test(n) ? "video"
+    : /^(jpe?g|png|gif|webp|heic|avif|bmp)$/.test(e) || /pinterest|pin\.it/i.test(n) ? "image"
+    : /^(zip|rar|7z|gz|tgz|xz|bz2|tar|iso|dmg|apk|deb)$/.test(e) ? "zip" : /^(pdf|docx?|xlsx?|pptx?|txt|epub|csv)$/.test(e) ? "doc" : "file"; };
 function dlModal(node, name){
   const v = document.createElement("div"); v.className = "veil";
   v.innerHTML = `<div class="dialog tdlg dld"><div class="thead">${IC("dl", "")}<div class="thead-t"><h3>遠端下載</h3><p>${esc(name)}・存到雲端硬碟「下載」</p></div><span class="tbadge dlroom"></span></div>
     <div class="form"><div class="dlnew"><input class="field" data-k="url" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上檔案網址或影音分享文字"><button class="ubtn" data-go>下載</button></div>
+      <label class="dlopt"><span>只抓聲音（MP3）</span><input type="checkbox" class="tog" data-dlaud aria-label="只抓聲音"></label>
       <div class="msg"></div>
       <div class="dlbar" hidden><span class="dlsum"></span><button type="button" class="linkish" data-dlclean hidden>清除已完成</button></div>
       <div class="dllist"></div>
-      <div class="tcard dlempty" hidden>${I("dl")}<b>目前沒有下載任務</b><small>貼上檔案直連，或 YouTube、B 站、小紅書、抖音分享文字就能開始</small></div>
+      <div class="tcard dlempty" hidden>${I("dl")}<b>目前沒有下載任務</b><small>貼上檔案直連，或 YouTube、B 站、小紅書、抖音、IG、TikTok 分享文字就能開始</small></div>
       <div class="tcard dlyt" hidden><button type="button" class="dlyth" data-yt>${I("key")}<span class="dlytl"><b>影音網站登入資料</b><small class="dlyts"></small></span>${CHEV}</button>
         <div class="dlck" hidden><textarea class="field pfield" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 cookies.txt 的內容"></textarea>
           <small>被網站擋住時才會用到；建議使用備用帳號；不同網站可分開貼上</small>
@@ -3438,12 +3441,15 @@ function dlModal(node, name){
     </div>`;
   /* 資料很快讀到就一次帶著內容開出來（不先開空視窗再一塊一塊冒出來，那樣會彈一下）；讀得慢（250 毫秒）才先開 */
   const mount = () => { if (v.isConnected || v._d) return; $("#layer").appendChild(v); if (!matchMedia("(hover:none)").matches) setTimeout(() => inp.focus(), 60); };   // 手機不自動跳出鍵盤
-  const inp = v.querySelector("input"), msg = v.querySelector(".msg"), go = v.querySelector("[data-go]"), list = v.querySelector(".dllist"), room = v.querySelector(".dlroom");
+  const inp = v.querySelector("input[data-k=url]"), aud = v.querySelector("[data-dlaud]"), msg = v.querySelector(".msg"), go = v.querySelector("[data-go]"), list = v.querySelector(".dllist"), room = v.querySelector(".dlroom");
   const bar = v.querySelector(".dlbar"), sum = v.querySelector(".dlsum"), clean = v.querySelector("[data-dlclean]"), empty = v.querySelector(".dlempty");
   const call = body => pkCall("/api/download" + (node ? "?node=" + encodeURIComponent(node) : ""), body, 1).catch(err => ({message:err.message}));
   const say = (t, bad) => { msg.className = "msg" + (bad ? " bad" : ""); sayTo(msg, t); };
   const left = s => s < 60 ? `${Math.max(1, Math.round(s))} 秒` : s < 3600 ? `${Math.round(s / 60)} 分鐘` : `${(s / 3600).toFixed(1)} 小時`;
-  const stOf = j => j.st === "wait" ? j.err || "排隊中" : j.st === "ok" ? `下載完成・${size(j.total)}` : j.st === "bad" ? j.err || "沒有成功"
+  const stOf = j => j.st === "wait" ? j.err || "排隊中"
+    : j.st === "ok" ? (j.n_all ? `下載完成・共 ${j.n_all} 個・${size(j.total)}` : `下載完成・${size(j.total)}`)
+    : j.st === "bad" ? j.err || "沒有成功"
+    : j.n_all ? `${j.n_ok || 0}/${j.n_all} 張${j.bps ? `・${rate(j.bps)}` : ""}`
     : j.total ? `${Math.floor(j.done / j.total * 100)}%${j.bps ? `・${rate(j.bps)}・剩 ${left((j.total - j.done) / j.bps)}` : `・共 ${size(j.total)}`}`
     : `${size(j.done)}${j.bps ? `・${rate(j.bps)}` : ""}`;
   let timer = 0, busy = false, lastList = [];
@@ -3455,8 +3461,8 @@ function dlModal(node, name){
     if (!d.cloud) { inp.disabled = go.disabled = true; say("這台沒有雲端硬碟", 1); }
     room.textContent = d.cloud ? `可用 ${size(d.room)}` : "";
     const yt = d.yt || {}, ys = v.querySelector(".dlyt");
-    reveal(ys, !!yt.tool);
-    ys.querySelector(".dlyts").textContent = `${yt.cookies ? "已設定" : "未設定"}${yt.warp ? "・WARP 已開" : ""}`;
+    reveal(ys, !!(yt.tool || yt.parser));
+    ys.querySelector(".dlyts").textContent = `${yt.cookies ? "已設定" : "未設定"}${yt.parser ? "・解析器已開" : ""}${yt.warp ? "・WARP 已開" : ""}`;
     const nRun = d.list.filter(j => j.st === "run" || j.st === "wait").length;
     const nOk = d.list.filter(j => j.st === "ok").length;
     const nBad = d.list.filter(j => j.st === "bad").length;
@@ -3481,15 +3487,18 @@ function dlModal(node, name){
       r._new = 0;
       const set = (el, t) => { if (el.textContent !== t) el.textContent = t; };
       set(r.querySelector("b"), j.name || j.label || "檔案");
-      const fk = dlKind(j.name || j.url || ""), ki = r.querySelector(".dlk");
+      const fk = j.n_all ? "image" : dlKind(j.name || j.url || "", j.audio), ki = r.querySelector(".dlk");
       if (ki.dataset.k !== fk) { ki.dataset.k = fk; ki.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DLK[fk]}</svg>`; }
       r.querySelector("b").title = j.url || "";
       set(r.querySelector("small"), stOf(j));
       r.className = "dlrow " + j.st;
-      const tr = r.querySelector(".track"), run = j.st === "run" || j.st === "wait", indet = run && (j.st === "wait" || !j.total);
+      const tr = r.querySelector(".track"), run = j.st === "run" || j.st === "wait", indet = run && (j.st === "wait" || (!j.total && !j.n_all));
       tr.classList.toggle("indet", indet);
       reveal(tr, run);
-      if (run) r.querySelector(".fill").style.width = indet ? "35%" : Math.max(2, j.done / j.total * 100) + "%";
+      if (run) {
+        const pct = j.n_all ? Math.max(2, (j.n_ok || 0) / j.n_all * 100) : j.total ? Math.max(2, j.done / j.total * 100) : 35;
+        r.querySelector(".fill").style.width = (indet ? 35 : pct) + "%";
+      }
       const rb = r.querySelector("[data-retry]");
       rb.hidden = j.st !== "bad";
       r.querySelector("[data-del]").title = run ? "取消下載" : "從清單拿掉（檔案不會刪）";
@@ -3507,7 +3516,7 @@ function dlModal(node, name){
       const url = inp.value.trim();
       if (!url) return inp.focus();
       busy = true; go.disabled = true; say("");
-      const d = await call({action:"add", url});
+      const d = await call({action:"add", url, audio: !!aud.checked});
       busy = false; go.disabled = false;
       if (d.ok) { inp.value = ""; } else say(d.message || "沒有成功", 1);
       draw(d);
