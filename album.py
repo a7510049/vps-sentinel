@@ -3413,13 +3413,16 @@ def alb_ap_city_map():
     return city
 
 
+ALB_KANA = re.compile(r"[\u3040-\u30ff]")
+
+
 def alb_airport_at(lat, lon):
     """照片在哪個機場範圍裡：回傳（機場中文名, 國家），不在機場裡回 None；只查內建資料，完全不連網（使用者要求座標不送到別的網站）"""
     row = alb_airport_row(lat, lon)
     if not row:
         return None
     code, cc, nm = row[4], row[5], row[6]
-    if nm:
+    if nm and not ALB_KANA.search(nm):                                  # 日文片假名的名字（「ウルムチ天山国際空港」）不用，改寫城市＋機場
         return alb_zh(nm, cc).replace("空港", "機場")[:40], cc     # 日文名「成田国際空港」→「成田國際機場」
     c = alb_zh(alb_ap_city_map().get(code, ""), cc)
     return (c + "機場", cc) if c else None
@@ -3984,6 +3987,10 @@ def alb_place_out(ent, lat, lon):
         c = alb_airport_city(lat, lon)
         if c and c != r.get("c"):
             r = {**r, "c": c}
+        if ALB_KANA.search(r.get("n", "")):             # 以前存下來的日文機場名
+            ap = alb_airport_at(lat, lon)
+            if ap:
+                r = {**r, "n": ap[0]}
     return r
 
 
