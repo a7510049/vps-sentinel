@@ -16,6 +16,7 @@ const cfgPath = process.argv[2] || path.join(__dirname, "layout_audit.json");
 const out = process.argv[3] || fs.mkdtempSync(path.join(os.tmpdir(), "vs-layout-"));
 const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
 const tol = +(cfg.tolerance_css_px ?? 1), TOKEN = process.env.SENTINEL_TOKEN || cfg.token || "e2e-token-123";
+const TAP = {on: true, min_px: 44, ...(cfg.tap || {})};   // 手指點的範圍：關不掉、只能變大（tests/test_layout_baseline.py 會查）
 const IRON = {on: true, near_px: 8, v_near_px: 6, ...(cfg.iron || {})};   // 對齊鐵律：關不掉、範圍只能變大（tests/test_layout_baseline.py 會查）
 const wait = ms => new Promise(r => setTimeout(r, ms));
 fs.mkdirSync(out, {recursive: true});
@@ -154,6 +155,24 @@ function iron({tol, near, vnear, dump}){
   return issues;
 }
 
+/* 手指點的範圍（2026-12-04 使用者同意：手機上能點的東西至少 44×44）：只在有觸控的寬度量。
+   看得到、點得到的按鈕、連結、開關、有 data-go 的列；外框不夠大但用 ::before／::after 往外擴的也算數（量擴出去的範圍）。 */
+function taps({min}){
+  const R = e => e.getBoundingClientRect();
+  const vis = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden" && R(e).width > 0 && +getComputedStyle(e).opacity > 0 && getComputedStyle(e).pointerEvents !== "none" && !e.closest(".gone,.under,[hidden],[inert]");
+  const ext = e => { const r = R(e); let w = r.width, h = r.height;
+    for (const ps of ["::before", "::after"]) { const c = getComputedStyle(e, ps); if (c.content === "none" || c.position !== "absolute") continue;
+      const t = parseFloat(c.top), b = parseFloat(c.bottom), l = parseFloat(c.left), rr = parseFloat(c.right);
+      if ([t, b, l, rr].every(Number.isFinite)) { w = Math.max(w, r.width - l - rr); h = Math.max(h, r.height - t - b); } }
+    return {w, h}; };
+  const name = e => (e.className && typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : e.tagName.toLowerCase()) + (e.textContent.trim() ? "「" + e.textContent.trim().slice(0, 6) + "」" : e.getAttribute("aria-label") ? "「" + e.getAttribute("aria-label").slice(0, 6) + "」" : "");
+  const els = [...document.querySelectorAll("#app :is(button,a[href],[data-go],input:not([type=hidden]),select,label:has(input),[role=button],[role=tab])")]
+    .filter(e => vis(e) && !e.disabled && !e.parentElement.closest("button,a[href],[data-go],label,[role=button]") && R(e).right > 0 && R(e).left < innerWidth);
+  const bad = new Map();
+  for (const e of els) { if (e.matches("input") && e.closest("label")) continue; const {w, h} = ext(e); if (w < min - .5 || h < min - .5) { const k = name(e); if (!bad.has(k)) bad.set(k, `${k} ${Math.round(w)}×${Math.round(h)}`); } }
+  return [...bad.values()].map(x => `手指點的範圍不到 ${min}：${x}`);
+}
+
 (async () => {
   const fx = await fixture(), res = [];
   const onlyP = process.env.PROFILES ? process.env.PROFILES.split(",") : null, onlyR = process.env.ONLY ? process.env.ONLY.split(",") : null;
@@ -186,6 +205,7 @@ function iron({tol, near, vnear, dump}){
           const shot = `${prof.name}-${route.name}.png`.replace(/[^\w.-]/g, "_");
           await p.screenshot({path: path.join(out, shot)});
           Object.assign(rec, await p.evaluate(measure, {groups: route.groups || [], rails: route.rails || [], tol}), {shot});
+          if (prof.touch && TAP.on) rec.issues.push(...await p.evaluate(taps, {min: TAP.min_px}));
           if (IRON.on) { const r = await p.evaluate(iron, {tol, near: IRON.near_px, vnear: IRON.v_near_px, dump: !!process.env.IRON_DUMP}); if (Array.isArray(r)) rec.issues.push(...r); else { rec.issues.push(...r.issues); rec.starts = r.starts; } }
           rec.issues.push(...errs.map(e => "主控台：" + e));
           rec.status = rec.issues.length ? "要看" : "對齊";

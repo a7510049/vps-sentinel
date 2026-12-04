@@ -488,7 +488,7 @@ let LOST = false, LOST0 = 0;                  // 這個網頁連不上主機：�
 function headline(list){
   if (LOST) return "連不上主機";
   const is = issuesOf(list), hosts = new Set(is.map(x => keyOf(x.s)));
-  if (!is.length) return list.length > 1 ? `${list.length} 台主機都正常` : "主機一切正常";
+  if (!is.length) return "";   // 沒事不寫字（使用者要求：不要「運作正常」這種多餘的狀態字）
   if (is.length === 1) return is[0].t ? `${is[0].s.name}・${is[0].t}` : `${is[0].s.name} 連不上`;
   if (hosts.size === 1) return `${is[0].s.name} 有 ${is.length} 件事要留意`;
   return `${hosts.size} 台主機要留意`;
@@ -1064,7 +1064,7 @@ function hostMain(s){
 function infoScreen(s){
   const k = esc(keyOf(s)), node = esc(s.node || ""), name = esc(s.name), D = DESK.matches;
   const head = topbar({lead:backBtn("d"), title:"主機資訊"});
-  const st = !s.online ? `連不上${s.last_seen ? `・${esc(ago(s.last_seen))}` : ""}` : lvOf(s) === "ok" && !issueN(s) ? "一切正常" : `${issueN(s)} 件事要留意`;
+  const st = !s.online ? `連不上${s.last_seen ? `・${esc(ago(s.last_seen))}` : ""}` : lvOf(s) === "ok" && !issueN(s) ? "" : `${issueN(s)} 件事要留意`;   // 沒事不寫字
   const c = s.online && s.cloud && safeUrl(cloudHref(s.cloud)) ? s.cloud : null;
   const qa = [`<button class="qa" data-logall="${k}">${I("log")}<span>紀錄</span></button>`,   // 雲端硬碟、下載在下面「工具」裡，這排不重複
     s.online ? `<button class="qa" data-rename="${node}" data-name="${name}">${I("edit")}<span>編輯</span></button>` : "",

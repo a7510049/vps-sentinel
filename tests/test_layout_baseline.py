@@ -56,6 +56,16 @@ class LayoutBaseline(unittest.TestCase):
         self.assertIn("function iron(", js, "版面量測少了對齊鐵律")
         self.assertRegex(js, r"if \(IRON\.on\) \{ const r = await p\.evaluate\(iron,", "版面量測沒有跑對齊鐵律")
         self.assertIn("對齊鐵律", rd("CLAUDE.md"), "CLAUDE.md 要寫對齊鐵律")
+
+    def test_tap_size(self):
+        """手機上能點的東西至少 44×44（2026-12-04 使用者同意）：不能關、不能調小"""
+        la = json.loads(rd("tools/layout_audit.json"))
+        got = la.get("tap", {})
+        self.assertNotEqual(got.get("on", True), False, "手指點的範圍檢查不能關掉")
+        self.assertGreaterEqual(got.get("min_px", 0), self.base["audit"]["tap"]["min_px"], "手指點的範圍不能調小")
+        js = rd("tools/layout_audit.js")
+        self.assertIn("function taps(", js, "版面量測少了手指點的範圍")
+        self.assertIn("if (prof.touch && TAP.on) rec.issues.push(...await p.evaluate(taps,", js, "版面量測沒有量手指點的範圍")
         self.assertIn("對齊鐵律", rd("DESIGN.md"), "DESIGN.md 要寫對齊鐵律")
 
 

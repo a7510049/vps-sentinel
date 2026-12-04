@@ -40,6 +40,9 @@
   "iron": {
    "near_px": 8,
    "v_near_px": 6
+  },
+  "tap": {
+   "min_px": 44
   }
  }
 }
