@@ -375,6 +375,15 @@ class Pick(unittest.TestCase):
         self.assertEqual(self.pick([SEP, park], "VN"), "")
         small = way({"leisure": "park", "name": "某小公園", "wikidata": "Q1"}, self.LA + 0.0006, self.LO, 0.0002, "relation")   # 外框外面 44 公尺：照舊量到外框
         self.assertEqual(self.pick([SEP, small], "VN"), "某小公園")
+        lane = {"type": "relation", "tags": {"amenity": "marketplace", "tourism": "attraction", "name": "薩彭巷市場", "wikidata": "Q139293171"},
+                "bounds": {"minlat": self.LA - 0.0057, "minlon": self.LO - 0.0066, "maxlat": self.LA - 0.0001, "maxlon": self.LO - 0.0001}}
+        road = {"type": "way", "tags": {"highway": "primary", "tourism": "attraction", "name": "ถนนเยาวราช", "wikidata": "Q1518029"},
+                "geometry": [{"lat": self.LA + 0.00007, "lon": self.LO - 0.003}, {"lat": self.LA + 0.00007, "lon": self.LO + 0.003}]}
+        S.ALB["poi_tw"] = {"Q1518029": "曼谷唐人街"}
+        try:                                        # 1 公里長的市場外框外面幾公尺：照中心算，不蓋過正站著的耀華力路（2026-12-04 使用者回報）
+            self.assertEqual(self.pick([SEP, lane, road], "TH"), "曼谷唐人街")
+        finally:
+            S.ALB["poi_tw"] = None
 
     def test_gps_tie(self):
         """差不到 10 公尺的兩條街分不出來：寫比較長的（道頓堀 3 公尺、戎橋筋商店街 3 公尺，2026-12-04 實際資料）"""
