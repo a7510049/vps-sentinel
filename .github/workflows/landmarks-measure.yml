@@ -1,0 +1,14 @@
+# 暫時的：量內建亞洲景點資料會多大（量完連同 tools/landmarks_measure.py 一起刪）
+name: landmarks-measure
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/blissful-cerf-ytyydh]
+    paths: [tools/landmarks_measure.py, .github/workflows/landmarks-measure.yml]
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -u tools/landmarks_measure.py
