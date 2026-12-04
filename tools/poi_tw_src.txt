@@ -306,3 +306,4 @@ MM | 茵萊湖 | 因萊湖、茵雷湖 | Inle Lake |  | 高
 MM | 邦都奧佛塔 | 彭都奧佛塔、帕昂都佛塔 | Phaung Daw Oo Pagoda |  | 低
 MM | 瑞摩都佛塔 | 瑞摩多佛塔、勃固大金塔 | Shwemawdaw Pagoda |  | 中
 VN | 胡志明博物館 | 胡志明主席寶物院、龍屋 | Ho Chi Minh Museum | Q10743440 | 高
+VN | 西貢動植物園 | 胡志明市動植物園、西貢動物園、草禽園 | Saigon Zoo and Botanical Gardens | Q3162430 | 高
