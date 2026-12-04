@@ -74,7 +74,8 @@ def entities(ids):
 def zh_names(e):
     lb = [v.get("value", "") for k, v in (e.get("labels") or {}).items() if k.startswith("zh")]
     al = [a.get("value", "") for k, vs in (e.get("aliases") or {}).items() if k.startswith("zh") for a in vs]
-    return {norm(x) for x in lb + al if x}
+    xs = [x for x in lb + al if x]
+    return {norm(x) for x in xs} | {norm(re.sub(r"（[^）]*）|\([^)]*\)", "", x)) for x in xs}   # 「龍橋 (峴港)」也算「龍橋」
 
 
 def countries(e):
@@ -101,6 +102,10 @@ def main():
         if not qid:
             for term in dict.fromkeys([en, re.split(r"[,(]", en)[0].strip()]):
                 hits = get({"action": "wbsearchentities", "search": term, "language": "en", "type": "item", "limit": 10}).get("search") or []
+                cands += [h["id"] for h in hits if h.get("id") not in cands]
+                time.sleep(0.5)
+            for term in [tw] + names(other)[:3]:            # 英文名查不到的（「Notre-Dame Cathedral Basilica of Saigon」）：用中文名再查
+                hits = get({"action": "wbsearchentities", "search": term, "language": "zh", "type": "item", "limit": 5}).get("search") or []
                 cands += [h["id"] for h in hits if h.get("id") not in cands]
                 time.sleep(0.5)
         es = entities(cands) if cands else {}
