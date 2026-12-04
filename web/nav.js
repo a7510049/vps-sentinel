@@ -165,7 +165,6 @@ function tabGo(id){
   hNow(function go(){
     const st = hCur();
     if (deadEntry(st)) { hBack(); return hNow(go); }
-    PINED = false;
     if (id === "home" && st.tb) return hGo(-Math.max(1, st.k | 0));   // 一次退回第一層（主機分頁）；只退一層的話，主機分頁選了主機、開了資訊再切走時會停在主機分頁
     if (SIDE() && id === "home" && STK[0] === "home" && STK.length > 1) return navUp(STK.length - 1, ["home"]);
     const was = STK;

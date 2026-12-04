@@ -16,11 +16,9 @@
     {"name": "android-1180", "engine": "chromium", "width": 1180, "height": 820, "touch": true, "prefs": {}}
   ],
   "routes": [
-    {"name": "home", "steps": ["[data-tab='tools']"], "ready": ".pinbody",
+    {"name": "home", "steps": ["[data-tab='tools']"], "ready": ".tgrid",
       "groups": [
-      {"name": "工具列", "rows": ".slist .crow.svr", "columns": {"圖示": ":scope>.svi", "名字": ".ct1>b", "說明": ".ct2", "箭頭": ":scope>:is(.chev,.ext)"},
-        "align_edges": {"箭頭": "right"}, "equal_size": ["圖示", "箭頭"]},
-      {"name": "常用工具", "rows": ".qgrid .qk", "columns": {"圖示": ".svi", "名字": ".qkn"}, "equal_size": ["圖示"]},
+      {"name": "工具方塊", "rows": ".tgrid>.tbx", "columns": {"圖示": ".ttop>.svi", "名字": ".tmeta>b", "說明": ".tmeta>:is(small,.tdesc)", "箭頭": ".tgo"}, "align_edges": {"箭頭": "right"}, "equal_size": ["圖示", "箭頭"]},
       {"name": "分頁列", "rows": ".tabbar .tbi, .sbar .sbl .sbi", "columns": {"圖示": "svg"}, "equal_size": ["圖示"], "min_target": {"role": "圖示", "px": 20}}
     ]},
     {"name": "list", "steps": [], "ready": ".hcl .hrw", "groups": [
@@ -41,9 +39,6 @@
     ]},
     {"name": "info", "steps": ["?.hcl>.hbx:first-child:not(.open) .hrw", ".hcl>.hbx:first-child [data-go^='i:']"], "ready": ".prof", "groups": [
       {"name": "快捷鍵", "rows": ".scr:not(.gone) .qas>.qa", "columns": {"圖示": "svg", "字": "span"}, "align_edges": {"圖示": "center", "字": "center"}, "equal_size": ["圖示"], "min_target": {"role": "圖示", "px": 20}}
-    ]},
-    {"name": "pins-edit", "steps": ["[data-tab='tools']", "[data-pinedit]"], "ready": ".pinl", "groups": [
-      {"name": "編輯常用工具", "rows": ".pinl>.pinr", "columns": {"圖示": ":scope>.svi", "名字": ".lab", "開關": ":scope>.tog"}, "align_edges": {"開關": "right"}, "equal_size": ["圖示", "開關"]}
     ]}
   ]
 }

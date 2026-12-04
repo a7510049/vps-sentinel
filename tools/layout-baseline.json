@@ -26,13 +26,11 @@
   ],
   "groups": [
    "home/分頁列",
-   "home/工具列",
-   "home/常用工具",
+   "home/工具方塊",
    "host/四格數字",
    "host/四格數字的條",
    "info/快捷鍵",
    "list/主機列",
-   "pins-edit/編輯常用工具",
    "set-sec/帳號與安全",
    "set/設定分類"
   ],

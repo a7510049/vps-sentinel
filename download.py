@@ -782,11 +782,16 @@ def dl_status():
 
 
 def dl_brief():
-    """給 /api/status：下載中、排隊、失敗各幾筆"""
+    """給 /api/status：下載中、排隊、失敗各幾筆；cur＝正在下載的第一個（名字、幾 %、速度，工具頁的方塊用）"""
     with DL_LOCK:
-        return {"run": sum(j["st"] == "run" for j in DL),
-                "wait": sum(j["st"] == "wait" for j in DL),
-                "bad": sum(j["st"] == "bad" for j in DL)}
+        j = next((x for x in DL if x["st"] == "run"), None)
+        cur = None
+        if j:
+            tot = j.get("total") or 0
+            cur = {"n": dl_label(j)[:80], "pct": min(100, int((j.get("done") or 0) * 100 / tot)) if tot else None, "bps": j.get("bps") or 0}
+        return {"run": sum(x["st"] == "run" for x in DL),
+                "wait": sum(x["st"] == "wait" for x in DL),
+                "bad": sum(x["st"] == "bad" for x in DL), "cur": cur}
 
 
 def dl_pick(text):

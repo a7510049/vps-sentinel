@@ -304,7 +304,7 @@ async function phoneFlow(o, engine, url){
     const hl = await p.locator(".ovs").first().textContent();
     ok("U03", "連線摘要：只講連線（1 台連不上、2／3 在線），點了到那台", /1 台連不上/.test(hl) && /2／3/.test(hl) && await p.locator(".ovs[data-go]").count() === 1, hl);
     ok("U03", "Telegram 還沒設定是一條提醒，不是一台主機", await p.locator(".lban[data-tg]").count() === 1 && await p.locator(".crow[data-tg]").count() === 0);
-    ok("U03", "主機分頁沒有工具", await p.locator(".scr:not(.gone) :is(.svr,.qk)").count() === 0);
+    ok("U03", "主機分頁沒有工具", await p.locator(".scr:not(.gone) .tbx").count() === 0);
     const rows = await p.evaluate(() => [...document.querySelectorAll(".scr:not(.gone) .hbx>.hrw")].map(r => ({n: r.querySelector("b").textContent, badge: (r.querySelector(".cbg") || {}).textContent || "", off: !!r.querySelector(".cbg.bad svg"),
       bars: [...r.querySelectorAll(".mb .num")].map(x => x.textContent)})));
     const osaka = rows.find(r => r.n === "大阪"), tokyo = rows.find(r => r.n === "東京測試主機");
@@ -312,7 +312,7 @@ async function phoneFlow(o, engine, url){
     ok("U03", "連不上的主機：標成連不上（不是數字）、三條都是「—」", osaka && osaka.off && osaka.bars.join() === "—,—,—", JSON.stringify(rows));
     ok("U03", "在線的主機：處理器、記憶體、磁碟三條是真的數字", tokyo && tokyo.bars.length === 3 && tokyo.bars.every(x => /^\d+%$/.test(x)), JSON.stringify(tokyo));
     await tap(p, '[data-tab="tools"]', true); await settle(p); s = await look(p);
-    const once = sel => p.locator(`.scr:not(.gone) :is(.svr,.qk)${sel}`).count();
+    const once = sel => p.locator(`.scr:not(.gone) .tbx${sel}`).count();
     ok("U03", "工具分頁：每日備份、加密筆記、機場起降各出現一次、沒有主機", s.title === "工具" && await once("[data-bk]") === 1 && await once("[data-fly]") === 1 && await once("[data-notes]") === 1 && await p.locator(".scr:not(.gone) .hrw").count() === 0, JSON.stringify(s));
     const chips = await p.locator(".scr:not(.gone) [data-toolh]").allTextContents();
     ok("U03", "工具分頁上面可以選哪一台（每台一顆）", chips.length === 3, chips.join());
@@ -325,28 +325,13 @@ async function phoneFlow(o, engine, url){
     await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p);
     await tap(p, '[data-tab="home"]', true); await settle(p);
   }
-  if (want("P01")) {   // 常用工具（工具分頁）：最多 4 個、可以調順序、記在這台裝置；放進常用的就不再列在下面
+  if (want("P01")) {   // 工具分頁：兩欄大方塊，直接看到在運作的內容；沒有常用工具（2026-12-04 使用者說工具還沒多到要挑）
     await tap(p, '[data-tab="tools"]', true); await settle(p);
-    const pins = () => p.locator(".scr:not(.gone) .qgrid .qkn").allTextContents();
-    const p0 = await pins();
-    ok("P01", "常用工具預設放好（最多 4 個）", p0.length >= 1 && p0.length <= 4, p0.join());
-    const dup = await p.evaluate(() => { const b = new Set([...document.querySelectorAll(".scr:not(.gone) .svr .ct1>b")].map(x => x.textContent)); return [...document.querySelectorAll(".scr:not(.gone) .qgrid .qkn")].map(x => x.textContent).filter(t => b.has(t)); });
-    ok("P01", "常用工具裡的不會在下面再出現一次", dup.length === 0, dup.join());
-    await tap(p, ".scr:not(.gone) [data-pinedit]", true); await settle(p);
-    const first = p0[0];
-    await p.locator(`.scr:not(.gone) .pinr:has-text("${first}") .tog`).first().click(); await settle(p);
-    await tap(p, ".scr:not(.gone) [data-pinedit]", true); await settle(p);
-    const p1 = await pins();
-    ok("P01", "取消一個：常用工具少一個、回到下面的工具清單", !p1.includes(first) && await p.locator(`.scr:not(.gone) .svr:has-text("${first}")`).count() === 1, p1.join());
-    await tap(p, ".scr:not(.gone) [data-pinedit]", true); await settle(p);
-    await p.locator(`.scr:not(.gone) .pinr:has-text("${first}") .tog`).first().click(); await settle(p);
-    await p.locator(`.scr:not(.gone) .pinr:has-text("${first}") [data-pinup]`).first().click().catch(() => {}); await settle(p);
-    await tap(p, ".scr:not(.gone) [data-pinedit]", true); await settle(p);
-    const p2 = await pins();
-    await p.reload(); await p.waitForSelector(".qgrid"); await settle(p);
-    const p3 = await pins();
-    ok("P01", "加回來、往前移一格，重新整理後順序還在", p2.includes(first) && p2.indexOf(first) < p2.length - 1 && p3.join() === p2.join(), `${p2.join()} → ${p3.join()}`);
-    await p.evaluate(() => localStorage.removeItem("vs-pins")); await p.reload(); await p.waitForSelector(".qgrid"); await settle(p);
+    const g = await p.evaluate(() => { const t = [...document.querySelectorAll(".scr:not(.gone) .tgrid>.tbx")], r = t.map(x => x.getBoundingClientRect());
+      return {n: t.length, cols: new Set(r.map(x => Math.round(x.left))).size, pin: document.querySelectorAll(".scr:not(.gone) :is([data-pinedit],.qgrid)").length,
+        dots: document.querySelectorAll(".scr:not(.gone) .tbx[data-bk] .bkdots>i").length, st: (document.querySelector(".scr:not(.gone) .tbx[data-bk] .bkbdg") || {}).textContent || ""}; });
+    ok("P01", "工具是兩欄大方塊、沒有常用工具", g.n >= 3 && g.cols === 2 && g.pin === 0, JSON.stringify(g));
+    ok("P01", "每日備份的方塊：狀態膠囊和最近 7 天", g.dots === 7 && g.st !== "", JSON.stringify(g));
     await tap(p, '[data-tab="home"]', true); await settle(p);
   }
   if (want("U04")) {

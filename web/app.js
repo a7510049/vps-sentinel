@@ -868,65 +868,38 @@ function homeCard(list){
     + (hi.quote ? `<p class="ovq" data-key="ovq" data-x>${esc(hi.quote)}</p>` : "") + `</section>`;
 }
 const tgBan = list => list.some(x => !x.node && x.tg_off) ? `<button class="lban" data-tg data-key="ban:tg">${I("bell")}<span><b>Telegram 通知還沒設定</b><small>出事不會通知你</small></span>${CHEV}</button>` : "";
-/* ── 工具（服務）：選到那台主機的雲端硬碟、遠端下載、每日備份、加密筆記、AdGuard、相簿分享，再加上機場起降
-   每一項的按鈕跟以前一樣（data-dl、data-bk…），工具分頁的「常用工具」和「其他工具」都用這一份；
-   st＝現在的狀態［字, 顏色］：常用工具寫在名字下面、清單寫在右邊（使用者要一眼看到工具有沒有在動，2026-12-04） ── */
+/* ── 工具（服務）：選到那台主機的雲端硬碟、遠端下載、每日備份、AdGuard、加密筆記、相簿分享，再加上機場起降
+   工具分頁兩欄大方塊（2026-12-04 使用者要求：大格子直接看到正在運作的內容，不要常用工具）：
+   上面圖示＋狀態膠囊（st＝［字, 顏色］；每日備份 st 是 null，問完主機才填）、中間名字＋一句現況、最下面一條即時資訊（容量條、下載進度、最近 7 天備份） ── */
 function svcs(me){
-  const out = [], it = (id, ic, cls, t, attrs, sub, st = ["", ""], tag = "button") => out.push({id, ic, cls, t, attrs, sub, st, tag});
+  const out = [], it = (id, ic, t, attrs, desc, st, foot = "", tag = "button") => out.push({id, ic:ic.split(":")[0], cls:ic.split(":").pop(), t, attrs, desc, st, foot, tag});   // ic：「圖示:顏色」（顏色只寫一個就跟圖示同名）
+  const hint = t => `<span class="thint" data-x>${t}</span>`;
   if (me && me.online) {
     const node = esc(me.node || ""), name = esc(me.name), c = me.cloud && safeUrl(cloudHref(me.cloud)) ? me.cloud : null;
     if (c) {
       const pct = c.total ? Math.round(c.pct) : null;
-      it("cloud", "cloud", "cloud", "雲端硬碟", `href="${esc(cloudHref(c))}"${ssoAttr(me)} target="_blank" rel="noopener noreferrer"`, c.total ? `${size(c.used)} / ${size(c.total)}` : "加密儲存空間", pct == null ? ["", ""] : [`${pct}%`, pct >= 90 ? "bad" : pct >= 75 ? "warn" : ""], "a");
-      const dl = dlTileState(me);
-      it("dl", "dl", "dl", "遠端下載", `data-dl="${node}" data-name="${name}"`, dl.sub, dl.st);
+      it("cloud", "cloud", "雲端硬碟", `href="${esc(cloudHref(c))}"${ssoAttr(me)} target="_blank" rel="noopener noreferrer"`, c.total ? `${size(c.used)} / ${size(c.total)}` : "加密儲存空間",
+        pct == null ? ["", ""] : [`${pct}%`, pct >= 90 ? "bad" : pct >= 75 ? "warn" : ""], pct == null ? "" : wave(pct), "a");
+      const d = me.dl || {}, cur = d.cur, dl = dlTileState(me);
+      it("dl", "dl", "遠端下載", `data-dl="${node}" data-name="${name}"`, cur ? esc(cur.n) : dl.sub, dl.st,
+        cur ? (cur.pct != null ? wave(cur.pct, "") : hint(rate(cur.bps || 0))) : hint(d.wait ? `排隊 ${d.wait} 個` : dl.foot));   // 正在下載：檔名、進度條（不知道多大就寫速度）
     }
-    it("bk", "archive", "archive", "每日備份", `data-bk="${node}" data-label="${name}"`, `<span class="cst bkst" data-n="${node}" data-keep data-ld>讀取中…</span>`, null);   // 狀態要問主機：bkStatus 填進 .bkbdg
-    if (me.adblock) { const a = me.adblock; it("ab", "noad", "dnsf", "AdGuard Home", `data-ab="${node}" data-name="${name}"`, a.err ? "點進檢查連線與防火牆" : "加密 DNS 擋廣告", abSt(a)); }
-    it("nt", "note", "note", "加密筆記", `data-notes="${node}" data-name="${name}"`, me.notes ? "Joplin 同步已開啟" : "Joplin 端對端加密同步", me.notes ? ["已開啟", "ok"] : ["未開啟", ""]);
+    it("bk", "archive", "每日備份", `data-bk="${node}" data-label="${name}"`, `<span class="tdesc bkst" data-n="${node}" data-keep data-ld>讀取中…</span>`, null,
+      `<span class="bkdots" data-keep>${"<i></i>".repeat(7)}</span>${hint("最近 7 天")}`);
+    if (me.adblock) { const a = me.adblock;
+      it("ab", "noad:dnsf", "AdGuard Home", `data-ab="${node}" data-name="${name}"`, a.err ? "點進檢查連線與防火牆" : a.on ? "加密 DNS 擋廣告" : "啟用專屬擋廣告 DNS", abSt(a),
+        a.on && a.pct != null ? wave(a.pct, "") : hint(a.on ? "DoT / DoH 加密連線" : "一鍵安裝設定")); }
+    it("nt", "note", "加密筆記", `data-notes="${node}" data-name="${name}"`, me.notes ? "Joplin 同步已開啟" : "Joplin 端對端加密同步", me.notes ? ["已開啟", "ok"] : ["未開啟", ""]);
     if (c) { const pend = me.albums_pend || 0, n = me.albums || 0;
-      it("alm", "album", "album", "相簿分享", `data-album="${node}" data-name="${name}"`, pend ? `朋友放了 ${pend} 張等你確認` : n ? `${n} 本分享中` : "加密照片牆與影片分享", pend ? [`${pend} 張待確認`, "act"] : n ? [`${n} 本分享中`, ""] : ["未分享", ""]); }
+      it("alm", "album", "相簿分享", `data-album="${node}" data-name="${name}"`, pend ? `朋友放了 ${pend} 張等你確認` : n ? `${n} 本分享中` : "加密照片牆與影片分享",
+        pend ? [`${pend} 張待確認`, "act"] : n ? [`${n} 本`, ""] : ["未分享", ""]); }
   }
-  it("fly", "plane", "fly", "機場起降", "data-fly", FLYS.name ? `${esc(FLYS.name)}・看板與雷達` : "即時看板與塔台雷達");
+  it("fly", "plane:fly", "機場起降", "data-fly", FLYS.name ? `${esc(FLYS.name)}・看板與雷達` : "即時看板與塔台雷達", ["", ""]);
   return out;
 }
-const svSt = (x, tile) => !x.st ? `<span class="${tile ? "qks " : ""}tbadge bkbdg" data-n="${x.attrs.match(/data-bk="([^"]*)"/)[1]}" data-keep data-ld></span>`   // 每日備份：問完主機再填
-  : tile ? `<span class="qks tbadge${x.st[1] ? " " + x.st[1] : ""}" data-x>${x.st[0]}</span>` : tBadge(x.st[0], x.st[1]);
-const svcRow = x => `<${x.tag} class="crow svr" ${x.attrs} data-key="r:s:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="cbd"><span class="ct1"><b>${x.t}</b></span>`
-  + `<span class="ct2">${/^<span/.test(x.sub) ? x.sub : `<span class="cst" data-x>${x.sub}</span>`}</span></span>${svSt(x)}${x.tag === "a" ? EXT : CHEV}</${x.tag}>`;
-/* 常用工具：最多 4 個，記在這台裝置（vs-pins）；放進常用的就不再列在下面（同一個工具只有一個入口），搜尋時照樣全部找 */
-const PINMAX = 4;
-let PINS = (() => { try { const v = JSON.parse(store("vs-pins") || "null"); return Array.isArray(v) ? v.map(String).slice(0, PINMAX) : null; } catch(e) { return null; } })();
-let PINED = false;                                   // 正在編輯常用工具
-const pinsOf = sv => (PINS || ["cloud", "dl", "bk", "ab", "nt", "alm", "fly"].filter(id => sv.some(x => x.id === id))).filter(id => sv.some(x => x.id === id)).slice(0, PINMAX);
-function pinSet(id, on){
-  const sv = svcs(toolHost(LIST)), cur = pinsOf(sv);
-  if (on && !cur.includes(id)) { if (cur.length >= PINMAX) return toast(`常用工具最多 ${PINMAX} 個`, "bad"); cur.push(id); }
-  if (!on) cur.splice(cur.indexOf(id), 1);
-  PINS = cur; store("vs-pins", JSON.stringify(cur)); render(LIST);
-}
-function pinUp(id){
-  const cur = pinsOf(svcs(toolHost(LIST))), i = cur.indexOf(id);
-  if (i > 0) { [cur[i - 1], cur[i]] = [cur[i], cur[i - 1]]; PINS = cur; store("vs-pins", JSON.stringify(cur)); render(LIST); }
-}
-function pinSec(sv){
-  const head = `<div class="hsec" data-key="hs:pin"><h2>常用工具</h2><button class="hsb" data-pinedit aria-pressed="${PINED}">${PINED ? "完成" : "編輯"}</button></div>`;
-  return head + `<div class="pinbody" data-key="pinbody" data-keyed>${pinBody(sv)}</div>`;   // 圖示格子和編輯清單包在同一塊：按「編輯」「完成」時整塊換內容
-}
-function pinBody(sv){
-  const pins = pinsOf(sv), get = id => sv.find(x => x.id === id);
-  if (PINED) {
-    const full = pins.length >= PINMAX;
-    const row = x => { const i = pins.indexOf(x.id), on = i >= 0;
-      return `<div class="pinr" data-key="pe:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><label class="lab" for="pin-${x.id}">${x.t}${on ? `<small>第 ${i + 1} 個</small>` : ""}</label>`
-        + (on && i > 0 ? `<button class="iconbtn" data-pinup="${x.id}" title="往前移" aria-label="${x.t} 往前移">${I("up")}</button>` : "")
-        + `<input type="checkbox" class="tog" id="pin-${x.id}" data-pinsv="${x.id}" aria-label="把 ${x.t} 放進常用工具"${on ? " checked" : full ? " disabled" : ""}></div>`; };
-    return `<div class="pinl" data-key="pinl" data-keyed>${[...pins.map(get), ...sv.filter(x => !pins.includes(x.id))].map(row).join("")}</div>`
-      + `<p class="hnote" data-key="pinn">${full ? `已放滿 ${PINMAX} 個，先關掉一個再換` : `最多 ${PINMAX} 個`}</p>`;
-  }
-  const q = x => `<${x.tag} class="qk" ${x.attrs} data-key="q:${x.id}"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="qkn">${x.t}</span>${svSt(x, true)}</${x.tag}>`;
-  return (pins.length ? `<div class="qgrid" data-key="qg" data-keyed>${pins.map(get).map(q).join("")}</div>` : `<p class="hnote" data-key="pinn">按「編輯」把常用的工具放這裡</p>`);
-}
+const svBadge = x => !x.st ? `<span class="tbadge bkbdg" data-n="${x.attrs.match(/data-bk="([^"]*)"/)[1]}" data-keep data-ld></span>` : tBadge(x.st[0], x.st[1]);
+const svTile = x => `<${x.tag} class="tbx" ${x.attrs} data-key="tb:${x.id}"><span class="ttop"><span class="svi ${x.cls}">${I(x.ic)}</span><span class="trgt">${svBadge(x)}<span class="tgo${x.tag === "a" ? "" : " nx"}">${x.tag === "a" ? EXT : CHEV}</span></span></span>`
+  + `<span class="tmeta"><b>${x.t}</b>${/^<span/.test(x.desc) ? x.desc : `<small class="tdesc" data-x>${x.desc}</small>`}</span><span class="tfoot">${x.foot}</span></${x.tag}>`;
 /* ── 主機分頁（2026-12-03 方案一：首頁和主機合成一個分頁）：總覽卡（問候、天氣、連線、重點數字、心情小語）、Telegram 橫幅，
    手機下面接全部主機（點了原地展開）；電腦寬度主機卡在右邊那欄，這裡改放近期紀錄、近 30 天上線 ── */
 function homeScreen(list, desk = false){
@@ -948,12 +921,8 @@ function toolsScreen(list){
   const me = toolHost(list), sv = svcs(me);
   const chips = list.length > 1 ? `<div class="fchipbar" data-key="tch">${byOrder(list).map(x => `<button class="lfc${x === me ? " on" : ""}" data-toolh="${esc(keyOf(x))}" data-key="th:${esc(keyOf(x))}" aria-pressed="${x === me}">${esc(x.name)}${x.online ? "" : `<small>連不上</small>`}</button>`).join("")}</div>` : "";   // 選哪一台的工具（主機資訊裡不再列一次）
   const head = topbar({lead:"", title:"工具", cls:"lhd pagebar"}) + chips;
-  const sec = (k, t, btn = "") => `<div class="hsec" data-key="hs:${k}"><h2>${t}</h2>${btn}</div>`;
-  const pins = pinsOf(sv);                          // 已經在常用工具的不再列一次
-  const sf = sv.filter(x => !pins.includes(x.id));
-  const ssec = sf.length ? sec("s", pins.length ? "其他工具" : "所有工具", `<span class="hsn num">${sf.length} 項</span>`) + `<div class="clist slist" data-key="sl" data-keyed>${sf.map(svcRow).join("")}</div>` : "";
   const off = me && !me.online ? `<p class="hnote" data-key="toff">${esc(me.name)} 連不上，只剩機場起降</p>` : "";
-  return head + `<div class="lscroll" data-key="ls:${esc(me ? keyOf(me) : "")}">${off}${pinSec(sv)}<div class="othw" data-key="othw"${PINED ? " hidden" : ""}>${ssec}</div></div>`;   // 編輯常用工具時，上面已經列出全部工具：下面的「其他工具」收起來（同一個工具不要兩個入口）
+  return head + `<div class="lscroll" data-key="ls:${esc(me ? keyOf(me) : "")}">${off}<div class="tgrid" data-key="tg" data-keyed>${sv.map(svTile).join("")}</div></div>`;   // 換一台整塊換（每日備份的狀態是問完主機才填的，不能留著上一台的）
 }
 /* 電腦寬度的主機分頁：最近 5 則紀錄、每台近 30 天上線 */
 function deskRecent(list){
@@ -1221,9 +1190,9 @@ const tBadge = (text, cls = "") => text ? `<span class="tbadge${cls ? " " + cls 
 function dlTileState(s){
   const d = s.dl || {};
   const run = (d.run || 0) + (d.wait || 0), bad = d.bad || 0;
-  if (run) return {st: [`進行中 ${run}`, "act"], sub: bad ? `另有 ${bad} 筆失敗` : "正在存到雲端硬碟"};
-  if (bad) return {st: [`失敗 ${bad}`, "bad"], sub: "有下載沒成功"};
-  return {st: ["待命", ""], sub: "檔案直連・影音網站"};
+  if (run) return {st: [`進行中 ${run}`, "act"], sub: bad ? `另有 ${bad} 筆失敗` : "正在存到雲端硬碟", foot: "查看進度與佇列"};
+  if (bad) return {st: [`失敗 ${bad}`, "bad"], sub: "有下載沒成功", foot: "重試或清除"};
+  return {st: ["待命", ""], sub: "檔案直連・影音網站", foot: "存到雲端硬碟「下載」"};
 }
 
 /* 單選的指示器滑過去（data-slide）：只剩機場起降裡的分頁、時段、遠近（主畫面 2026-12-03 改成直接換）
@@ -1783,14 +1752,6 @@ function albumModal(node, name){
 }
 /* 擋廣告 DNS（AdGuard Home）：手機的 DNS 設成這台，只開加密的 DoH／DoT */
 const abSt = a => a.job ? ["設定中", "act"] : a.err ? ["有狀況", "bad"] : a.on ? [a.pct != null ? `擋掉 ${a.pct}%` : "運作中", "ok"] : ["未開啟", ""];
-const abTile = (s, node, name) => {
-  if (!s.adblock) return "";
-  const a = s.adblock, [bt, bc] = abSt(a);
-  return `<button class="tbx" data-key="ab" data-ab="${node}" data-name="${name}">
-    <span class="ttop">${IC("dnsf", "")}<span class="trgt">${tBadge(bt, bc)}<span class="tgo nx">${CHEV}</span></span></span>
-    <span class="tmeta"><b>AdGuard Home</b><small class="tdesc" data-x>${a.err ? "點進檢查連線與防火牆" : a.on ? "加密 DNS 擋廣告" : "啟用專屬擋廣告 DNS"}</small></span>
-    <span class="tfoot">${a.on && a.pct != null ? wave(a.pct) : `<span class="thint">${a.on ? "DoT / DoH 加密連線" : "點進一鍵安裝設定"}</span>`}</span></button>`;
-};
 /* AdGuard Home 自己的管理頁：跟雲端硬碟一樣先驗證是你，再用一次性登入票進去（不用記它的帳號密碼） */
 async function openAgh(node, name){
   const has = await pkCall("/api/passkey-login", {action:"has"}).catch(() => ({}));
@@ -2337,7 +2298,6 @@ function changed(k){
   if (k === "show.weather") { if (PREF.show.weather) store(WXK, JSON.stringify({...wxMem(), deny: 0})); wxRun(); }
 }
 document.addEventListener("change", e => {
-  if (e.target.dataset && e.target.dataset.pinsv) return pinSet(e.target.dataset.pinsv, e.target.checked);
   const t = e.target; if (!t.closest || t.closest("#layer")) return;
   if (t.dataset.keepalive !== undefined) return keepSet(t);
   if (t.classList.contains("tog") && t.dataset.pref) { setP(t.dataset.pref, t.checked); setTimeout(() => changed(t.dataset.pref), 180); }   // 等開關動畫跑完再重畫
@@ -3669,10 +3629,9 @@ async function bkStatus(root){
       bkDots((el.closest(".tbx,.li,.crow") || el.parentNode).querySelector(".bkdots"), d);
     });
     at(".bkbdg").forEach(bdg => {
-      const tile = bdg.classList.contains("qks"), L = d && d.last;
-      const [bt, bc] = err ? ["", ""] : !d.on ? ["已關閉", ""] : d.running ? ["備份中", "act"] : L && !L.ok ? ["有問題", "bad"]
-        : tile && L ? [tsShort(L.t), "ok"] : ["自動", "ok"];   // 常用工具的格子沒有第二行：直接寫上次幾點備份
-      txt(bdg, bt); bdg.className = (tile ? "qks " : "") + "tbadge bkbdg" + (bc ? " " + bc : "");
+      const L = d && d.last;
+      const [bt, bc] = err ? ["", ""] : !d.on ? ["已關閉", ""] : d.running ? ["備份中", "act"] : L && !L.ok ? ["有問題", "bad"] : ["自動", "ok"];
+      txt(bdg, bt); bdg.className = "tbadge bkbdg" + (bc ? " " + bc : "");
     });
   }));
 }
@@ -4187,18 +4146,6 @@ async function pageClick(e){
   if (tb) { if ($("#fly") && !tb.closest("#fly")) flyClose(); return ROOTS.includes(tb.dataset.tab) ? tabGo(tb.dataset.tab) : setTab(tb.dataset.tab); }   // iOS、Android 的分頁列（機場起降開著時先關掉）
   if (t.closest("[data-settings]")) return navGo("set");
   if (t.closest("[data-back],[data-navback]")) { const nb = t.closest("[data-navback]"); return navBack(nb && nb.dataset.navback); }
-  const pinEd = t.closest("[data-pinedit]");
-  if (pinEd) {
-    PINED = !PINED;
-    const w = $('#app [data-key="pinbody"]'), me = toolHost(LIST);
-    if (!w || !me || !canAnim()) return render(LIST);
-    pinEd.setAttribute("aria-pressed", PINED); txt(pinEd, PINED ? "完成" : "編輯");   // 不整頁重畫：只換這一塊
-    swapHTML(w, pinBody(svcs(me))); fbMark(w);
-    reveal($('#app [data-key="othw"]'), !PINED);   // 「其他工具」跟著收起來、展開
-    return;
-  }
-  const pu = t.closest("[data-pinup]");
-  if (pu) return pinUp(pu.dataset.pinup);
   if (t.closest("[data-logmenu]")) { const b = t.closest("[data-logmenu]"); if (window._menu && window._menu._by === b) return closeMenu(); return logMenu(b); }
   if (t.closest("[data-logclear]")) { LOGH = ""; return render(LIST); }   // 主機的小標籤：只拿掉「哪一台」，種類留著（種類用上面那排切換）
   const la = t.closest("[data-logall]");
