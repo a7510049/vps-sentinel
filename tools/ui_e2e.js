@@ -229,6 +229,15 @@ async function phoneFlow(o, engine, url){
     ok("N07", `往右滑一點放手：留在原地（${how}）`, s.title === "主機資訊" && s.layers === 1, JSON.stringify(s));
     how = await swipe(p, engine, 280); await settle(p); s = await look(p);
     ok("N07", `往右滑超過三成：退一層（${how}）`, s.title === HOME && s.layers === 1, JSON.stringify(s));
+    /* 慢慢拖一小段、放手前一甩（沒到三成）：要退（以前用整段平均速度算，常常不退，要再滑一次） */
+    await openInfo(p, "東京", true);
+    how = await touch(p, engine, [[60, 420], ...Array.from({length: 16}, (_, i) => [60 + 40 * (i + 1) / 16, 420]), [130, 420], [160, 420]]); await settle(p); s = await look(p);
+    ok("N07", `慢慢拖再一甩：退一層（${how}）`, s.title === HOME && s.layers === 1, JSON.stringify(s));
+    /* 拖過三成又往回拉才放手：留在原地 */
+    await openInfo(p, "東京", true);
+    how = await touch(p, engine, [[60, 420], ...Array.from({length: 8}, (_, i) => [60 + 200 * (i + 1) / 8, 420]), [230, 420], [200, 420]]); await settle(p); s = await look(p);
+    ok("N07", `拖過三成又往回拉：留在原地（${how}）`, s.title === "主機資訊" && s.layers === 1, JSON.stringify(s));
+    await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p);
     const bx = await p.locator(rowSel("東京")).first().boundingBox();
     how = await touch(p, engine, [[bx.x + 60, bx.y + 24]], 700); await settle(p); s = await look(p);
     ok("N07", `長按 0.7 秒（沒有長按選單）：沒有推進、沒有殘留（${how}）`, s.layers === 1 && s.menus === 0 && s.dialogs === 0 && s.title === HOME, JSON.stringify(s));

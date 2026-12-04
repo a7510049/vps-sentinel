@@ -697,6 +697,9 @@ const SCRY = new Map();
 const scrBox = sc => sc && sc.querySelector(":scope>:is(.lscroll,.mscroll,.rscroll)");
 function scrKeep(sc){ const c = scrBox(sc); if (c && sc.dataset.key) SCRY.set(sc.dataset.key + "|" + (c.dataset.seg || ""), c.scrollTop); }
 function scrBack(sc){ const c = scrBox(sc), y = c && SCRY.get(sc.dataset.key + "|" + (c.dataset.seg || "")); if (y != null) { c.scrollTop = y; if (c._tl) tlAway(c); } }   // 0 也算（紀錄停在最上面時返回不能跳到最下面）
+/* 往右滑放手後，剩下的距離滑出去：手指甩得越快滑得越快（放手當下就開始，scrSwap 換上上一層時接著用同一個，不重來） */
+const swipeDur = (el, sx) => NAVVEL > 0 ? Math.round(Math.max(T.fast, Math.min(T.mid, (el.offsetWidth - sx) / NAVVEL))) : T.mid;
+function swipeOut(el, sx){ return el._out = el.animate([{transform:`translateX(${sx}px)`}, {transform:"translateX(100%)"}], {duration:swipeDur(el, sx), easing:DEC, fill:"forwards", id:"ui"}); }
 function scrSwap(a, b){
   scrKeep(a);
   const dir = NAVDIR, sx = dir < 0 ? NAVSWIPE : 0; NAVSWIPE = 0; clearTimeout(NAVSWT);
@@ -705,13 +708,18 @@ function scrSwap(a, b){
   if (st) st.querySelectorAll(":scope>.scr.under,:scope>.scr.returning").forEach(u => u.remove());   // 移除手勢預覽和還沒退完的舊畫面
   /* 換頁、換分頁、推進一層都直接換（2026-12-03 使用者同意拿掉換頁動畫）；只有手指往右滑回去的，從手指放開的位置把剩下的距離滑完 */
   if (!canAnim() || !a.isConnected || !(dir < 0 && sx > 0)) return a.replaceWith(b);
+  if (a._out && a._out.playState !== "idle") {   // 放手時已經開始滑出去：不把它拿下來再放回去（會從頭滑），上一層放在它底下，滑完再拿掉
+    st.insertBefore(b, a); a.classList.add("returning", "gone"); a._leaving = 1; a.style.pointerEvents = "none";
+    const out = a._out, bye = () => { if (a.isConnected) a.remove(); };
+    if (out.playState === "finished") bye(); else { out.onfinish = bye; out.oncancel = bye; setTimeout(bye, T.mid + 400); }
+    return;
+  }
   a.replaceWith(b);
   if (st.classList.contains("stage")) a.classList.add("returning");   // 手機返回：滑出的畫面留在上一頁上方
   a._leaving = 1; a.style.pointerEvents = "none"; a.classList.add("gone");
   b.parentNode.insertBefore(a, b.nextSibling);
-  const o = {duration:T.mid, easing:DEC, id:"ui"};
-  if (NAVVEL > 0) o.duration = Math.round(Math.max(T.fast, Math.min(o.duration, (a.offsetWidth - sx) / NAVVEL)));   // 手指甩得越快，剩下的距離滑得越快
-  a.animate([{transform:`translateX(${sx}px)`}, {transform:"translateX(100%)"}], {...o, fill:"forwards"});
+  const o = {duration:swipeDur(a, sx), easing:DEC, id:"ui"};
+  swipeOut(a, sx);
   /* 留下來的那一層不能 fill（會一直蓋過手指拖曳時寫的 transform，往右滑就滑不動） */
   const ua = b.animate([uf || {transform:`translateX(-${UNDX()}%)`, opacity:UNDO()}, {transform:"none", opacity:1}], o);
   const bye = () => { if (a.isConnected) a.remove(); };
@@ -1157,7 +1165,7 @@ let NAVVEL = 0;                                     // 往右滑放開時手指�
    手指按下時什麼都不做；確定是往右滑才把上一層畫在底下（以前每點一下都偷偷多畫一整層、而且沒拿掉，
    越點越多，往右滑時拖到的是看不見的那層，iPhone 上像是手勢沒反應、安卓一直重畫） */
 (function(){
-  let x0 = 0, y0 = 0, t0 = 0, top = null, under = null, lock = 0, on = false;
+  let x0 = 0, y0 = 0, t0 = 0, top = null, under = null, lock = 0, on = false, pts = [];   // pts：最近幾下手指的位置和時間（放開時算「最後那一下」多快，不是整段平均）
   /* iPhone、iPad：按下去那一刻才掛的 touchmove 擋不住捲動（Safari 在按下時就決定了），往右滑時底下會跟著上下捲；所以一開始就掛在 #app 上 */
   const IOSW = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const off = () => { if (!IOSW) removeEventListener("touchmove", mv); removeEventListener("touchend", end); removeEventListener("touchcancel", end); on = false; };
@@ -1175,17 +1183,25 @@ let NAVVEL = 0;                                     // 往右滑放開時手指�
       top.getAnimations().forEach(a => a.cancel());   // 剛推進來的動畫還在：讓手指接手
     }
     if (e.cancelable) e.preventDefault();
-    const w = top.offsetWidth, x = Math.max(0, dx);
+    const w = top.offsetWidth, x = Math.max(0, dx), now = performance.now();
+    pts.push([now, dx]); while (pts.length > 2 && now - pts[0][0] > 100) pts.shift();
     top.style.transform = `translateX(${x}px)`;
     under.style.transform = `translateX(${(x / w - 1) * UNDX()}%)`; under.style.opacity = UNDO() + (1 - UNDO()) * x / w;
   };
   const end = e => {
     off(); if (!top || !lock) return drop();
-    const t = e.changedTouches && e.changedTouches[0], dx = t ? Math.max(0, (t.clientX - x0) / ZM()) : 0, v = dx / Math.max(1, performance.now() - t0), w = top.offsetWidth, el = top;
-    if (e.type === "touchend" && (dx > w * .3 || v > .5)) {
+    const t = e.changedTouches && e.changedTouches[0], now = performance.now(), dx = t ? Math.max(0, (t.clientX - x0) / ZM()) : 0, w = top.offsetWidth, el = top;
+    /* 放手前最後 0.1 秒滑多快（px／毫秒）：慢慢拖再一甩也算；拖過三成又往回拉，就不退 */
+    const L = pts[pts.length - 1], p0 = L && pts.find(q => L[0] - q[0] <= 100);   // 最後一次移動之前 0.1 秒內的第一筆；放手前停住超過 0.08 秒就當作沒在甩
+    const v = !L ? dx / Math.max(1, now - t0) : now - L[0] > 80 ? 0 : L[0] - p0[0] > 8 ? (L[1] - p0[1]) / (L[0] - p0[0]) : dx / Math.max(1, now - t0);
+    pts = [];
+    if (e.type === "touchend" && (v > .5 || dx > w * .3 && v > -.2)) {
       top = null; under = null; lock = 0;   // 底下那層留著，等真的上一層換上來（scrSwap 會拿掉），中間不會閃一下空白
-      NAVSWIPE = dx; NAVVEL = v; navBack();
-      clearTimeout(NAVSWT); NAVSWT = setTimeout(() => { if (el.isConnected && !el.classList.contains("gone")) { el.style.transform = ""; NAVSWIPE = 0; document.querySelectorAll(".stage>.scr.under").forEach(u => u.remove()); } }, T.long * 2);   // 保險：真的沒退成功才放回原位（scrSwap 換上時會取消）
+      NAVSWIPE = dx; NAVVEL = Math.max(v, 0);
+      /* 放手就接著滑出去，不等瀏覽器的返回（iPhone 上要等一下，這段時間畫面停在手指放開的地方，像卡住） */
+      if (canAnim()) swipeOut(el, dx);
+      navBack();
+      clearTimeout(NAVSWT); NAVSWT = setTimeout(() => { if (el.isConnected && !el.classList.contains("gone")) { if (el._out) { el._out.cancel(); el._out = null; } el.style.transform = ""; NAVSWIPE = 0; document.querySelectorAll(".stage>.scr.under").forEach(u => u.remove()); } }, T.long * 2);   // 保險：真的沒退成功才放回原位（scrSwap 換上時會取消）
       return;
     }
     const u = under; top = null; under = null; lock = 0;
@@ -1201,7 +1217,7 @@ let NAVVEL = 0;                                     // 往右滑放開時手指�
     if (t.clientX < 16 || e.target.closest("input,textarea,canvas,[data-noswipe],.hpick,.sw")) return;
     const st = $("#app .stage"), cur = st && st.querySelector(":scope>.scr:not(.gone,.under)"); if (!cur) return;
     if (under) under.remove();
-    x0 = t.clientX; y0 = t.clientY; t0 = performance.now(); lock = 0; top = cur; under = null;
+    x0 = t.clientX; y0 = t.clientY; t0 = performance.now(); lock = 0; top = cur; under = null; pts = [];
     if (!on) { on = true; if (!IOSW) addEventListener("touchmove", mv, {passive:false}); addEventListener("touchend", end, {passive:true}); addEventListener("touchcancel", end, {passive:true}); }
   }, {passive:true});
   if (IOSW) { const app = $("#app"); if (app) app.addEventListener("touchmove", e => { if (on) mv(e); }, {passive:false}); }
