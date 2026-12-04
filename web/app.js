@@ -210,10 +210,10 @@ function alChip(p, cls, key){
   for (const [re, ic, f] of ALC) { const m = p.match(re); if (m) return `<span class="alert ${cls}" data-key="${key}" title="${esc(p)}">${I(ic)}<span>${f(m)}</span></span>`; }
   return `<span class="alert ${cls} long" data-key="${key}">${I(cls === "bad" ? "warn" : "alert")}<span>${esc(p)}</span></span>`;
 }
-function alerts(s, inTile){
+function alerts(s, inTile, skip){
   const k = t => esc(String(t).replace(/^\d+\s*|\s*[（(]?\d+(\.\d+)?\s*%[）)]?$/g, ""));   // 只拿掉會變的數字，名稱裡的數字要留（app-1、app-2 是兩件事）
-  const al = (s.problems||[]).filter(p => !(inTile && tileKey(s, p))).map(p => noDup(s, String(p))).map(p => alChip(p, "bad", "b:" + k(p)))
-    .concat((s.notices||[]).map(p => alChip(String(p), "warn", "w:" + k(p))));
+  const al = (s.problems||[]).filter(p => !(inTile && tileKey(s, p)) && String(p) !== skip).map(p => noDup(s, String(p))).map(p => alChip(p, "bad", "b:" + k(p)))
+    .concat((s.notices||[]).filter(p => String(p) !== skip).map(p => alChip(String(p), "warn", "w:" + k(p))));   // skip：主機卡標題列已經寫了的那一件，不再放一顆膠囊
   return al.length ? `<div class="alerts" data-key="al" data-keyed>${al.join("")}</div>` : "";
 }
 function itemsOf(s){
@@ -823,7 +823,7 @@ function hostPanel(s){
   const b = (attr, ic, l, cls = "") => `<button class="hxb${cls}" ${attr}>${I(ic)}<span>${l}</span></button>`;
   const acts = b(`data-go="i:${k}"`, "info", "主機資訊") + b(`data-logall="${k}"`, "log", "紀錄")
     + (s.online ? b(`data-rename="${node}" data-name="${name}"`, "edit", "編輯") + b(`data-reboot="${node}" data-name="${name}"`, "power", "重新開機", " warn") : "");
-  return `<div class="hxa" data-key="hxa">${acts}</div>` + (s.online ? alerts(s, 1) + tiles(s) + hostMain(s) : offBox(s));
+  return `<div class="hxa" data-key="hxa">${acts}</div>` + (s.online ? alerts(s, 1, String([...(s.problems || []), ...(s.notices || [])][0] ?? "")) + tiles(s) + hostMain(s) : offBox(s));
 }
 function hostCard(s, list){
   const k = esc(keyOf(s)), open = expOn(s, list);
@@ -891,12 +891,12 @@ function svcs(me){
     it("bk", "archive", "每日備份", `data-bk="${node}" data-label="${name}"`, `<span class="tdesc bkst" data-n="${node}" data-keep data-ld>讀取中…</span>`, null,
       `<span class="bkdots" data-keep>${"<i></i>".repeat(7)}</span>${hint("最近 7 天")}`);
     if (me.adblock) { const a = me.adblock;
-      it("ab", "noad:dnsf", "AdGuard Home", `data-ab="${node}" data-name="${name}"`, a.err ? "點進檢查連線與防火牆" : a.on ? "加密 DNS 擋廣告" : "啟用專屬擋廣告 DNS", abSt(a),
+      it("ab", "noad:dnsf", "AdGuard Home", `data-ab="${node}" data-name="${name}"`, a.err ? "點進檢查連線與防火牆" : a.on ? (a.pct != null ? `擋掉 ${a.pct}% 的查詢` : "加密 DNS 擋廣告") : "啟用專屬擋廣告 DNS", abSt(a),
         a.on && a.pct != null ? wave(a.pct, "") : hint(a.on ? "DoT / DoH 加密連線" : "一鍵安裝設定")); }
-    it("nt", "note", "加密筆記", `data-notes="${node}" data-name="${name}"`, me.notes ? "Joplin 同步已開啟" : "Joplin 端對端加密同步", me.notes ? ["已開啟", "ok"] : ["未開啟", ""]);
+    it("nt", "note", "加密筆記", `data-notes="${node}" data-name="${name}"`, me.notes ? "Joplin 同步已開啟" : "Joplin 端對端加密同步", me.notes ? ["", ""] : ["未開啟", ""]);
     if (c) { const pend = me.albums_pend || 0, n = me.albums || 0;
-      it("alm", "album", "相簿分享", `data-album="${node}" data-name="${name}"`, pend ? `朋友放了 ${pend} 張等你確認` : n ? `${n} 本分享中` : "加密照片牆與影片分享",
-        pend ? [`${pend} 張待確認`, "act"] : n ? [`${n} 本`, ""] : ["未分享", ""]); }
+      it("alm", "album", "相簿分享", `data-album="${node}" data-name="${name}"`, n ? `${n} 本分享中` : pend ? "朋友放了照片等你確認" : "加密照片牆與影片分享",
+        pend ? [`${pend} 張待確認`, "act"] : ["", ""]); }   // 膠囊只放要你處理的（待確認），說明寫現況，兩邊不寫同一件事
   }
   it("fly", "plane:fly", "機場起降", "data-fly", FLYS.name ? `${esc(FLYS.name)}・看板與雷達` : "即時看板與塔台雷達", ["", ""]);
   return out;
@@ -933,7 +933,7 @@ function deskRecent(list){
   const recent = dropStart(allEvents(list)).slice(0, 5).map(e => {
     const date = new Date(e.t * 1000), stamp = Number.isFinite(date.getTime()) ? date.toISOString() : "";
     return `<li class="desk-event" data-key="ev:${esc(e.k)}:${e.kind}:${esc(e.text)}"><span aria-hidden="true">${evEmo(e)}</span>
-      <span><b>${esc(e.h)}</b><span>${evTx(e)}</span></span><time class="num" datetime="${stamp}" data-x>${when(e.t)}</time></li>`;
+      <span><b title="${esc(e.h)}">${esc(e.h)}</b><span>${evTx(e)}</span></span><time class="num" datetime="${stamp}" data-x>${when(e.t)}</time></li>`;
   }).join("");
   return `<div class="hsec" data-key="hs:rec"><h2>近期紀錄</h2><button class="hsb" data-logall="" data-key="all">查看全部</button></div>`
     + `<ul class="desk-recent" data-key="events" data-keyed>${recent || '<li class="desk-empty" data-key="empty">目前沒有紀錄</li>'}</ul>`;
@@ -1105,7 +1105,7 @@ function setScreen(list, id = "set"){
       <div class="li col"><span class="lab">配色風格</span>${lkPick("tone", [["soft", "柔和"], ["vivid", "鮮明"], ["calm", "素雅"]], v => lkMini(document.documentElement.dataset.mode || "light", v))}</div>
       <div class="li col"><span class="lab">文字大小</span>${lkPick("size", [["s", "小"], ["m", "中"], ["l", "大"]], v => `<i class="lkz ${v}">字</i>`)}</div>
       <label class="li"><span class="lab">動畫</span>${tog("motion", "動畫")}</label>
-      <button class="li" data-shows>${IC("trend", "")}<span class="lab">要顯示的內容<small class="showst">${showSum()}</small></span>${CHEV}</button></div>
+      <button class="li" data-shows><span class="lab">要顯示的內容<small class="showst">${showSum()}</small></span>${CHEV}</button></div>
       <div class="lbl" data-key="lrst"></div><div class="group" data-key="g-rst"><button class="li" data-reset><span class="ico info">${I("reset")}</span><span class="lab">恢復預設值</span></button></div></div>`;
   }
   const prof = `<div class="prof" data-key="prof"><span class="cav big brand">${BRAND}</span><b class="pn">哨站</b><small class="ps">${revTxt(me) ? `${esc(revTxt(me))}・` : ""}${list.length} 台主機</small></div>`;
@@ -1196,7 +1196,7 @@ function dlTileState(s){
   const run = (d.run || 0) + (d.wait || 0), bad = d.bad || 0;
   if (run) return {st: [`進行中 ${run}`, "act"], sub: bad ? `另有 ${bad} 筆失敗` : "正在存到雲端硬碟", foot: "查看進度與佇列"};
   if (bad) return {st: [`失敗 ${bad}`, "bad"], sub: "有下載沒成功", foot: "重試或清除"};
-  return {st: ["待命", ""], sub: "檔案直連・影音網站", foot: "存到雲端硬碟「下載」"};
+  return {st: ["", ""], sub: "檔案直連・影音網站", foot: "存到雲端硬碟「下載」"};   // 沒事不放膠囊
 }
 
 /* 單選的指示器滑過去（data-slide）：只剩機場起降裡的分頁、時段、遠近（主畫面 2026-12-03 改成直接換）
@@ -1755,7 +1755,7 @@ function albumModal(node, name){
   });
 }
 /* 擋廣告 DNS（AdGuard Home）：手機的 DNS 設成這台，只開加密的 DoH／DoT */
-const abSt = a => a.job ? ["設定中", "act"] : a.err ? ["有狀況", "bad"] : a.on ? [a.pct != null ? `擋掉 ${a.pct}%` : "運作中", "ok"] : ["未開啟", ""];
+const abSt = a => a.job ? ["設定中", "act"] : a.err ? ["有狀況", "bad"] : a.on ? ["", ""] : ["未開啟", ""];   // 開著就不放膠囊（擋掉多少寫在說明、下面那條）
 /* AdGuard Home 自己的管理頁：跟雲端硬碟一樣先驗證是你，再用一次性登入票進去（不用記它的帳號密碼） */
 async function openAgh(node, name){
   const has = await pkCall("/api/passkey-login", {action:"has"}).catch(() => ({}));
@@ -3634,7 +3634,7 @@ async function bkStatus(root){
     });
     at(".bkbdg").forEach(bdg => {
       const L = d && d.last;
-      const [bt, bc] = err ? ["", ""] : !d.on ? ["已關閉", ""] : d.running ? ["備份中", "act"] : L && !L.ok ? ["有問題", "bad"] : ["自動", "ok"];
+      const [bt, bc] = err ? ["", ""] : !d.on ? ["已關閉", ""] : d.running ? ["備份中", "act"] : L && !L.ok ? ["有問題", "bad"] : ["", ""];   // 正常就不放膠囊（還沒備份過、上次幾點寫在說明，最近 7 天在下面）
       txt(bdg, bt); bdg.className = "tbadge bkbdg" + (bc ? " " + bc : "");
     });
   }));
