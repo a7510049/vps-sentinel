@@ -108,7 +108,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 
 ## 主機上的位置
 
-- 程式：`/opt/vps-sentinel-lite/`（sentinel.py ＋ web/）；安裝時舊版留在 `.prev`，新版 40 秒內打不開網頁就換回來，並留 `.rolled-back` 讓哨兵記一筆「更新失敗，已退回」（會傳 Telegram）；網頁「全部更新」先更新一台別的主機，成功才更新其他台
+- 程式：`/opt/vps-sentinel-lite/`（sentinel.py ＋ web/）；安裝時舊版留在 `.prev`，新版 40 秒內打不開網頁就換回來，並留 `.rolled-back` 讓哨兵記一筆「更新失敗，已退回」（會傳 Telegram）；網頁「全部更新」先更新一台別的主機，成功才更新其他台（順序由主機自己跑完，網頁關掉也會繼續，細節在 `docs/功能/檔案與主機運作.md`）
 - 其他主機運作細節（更新進度視窗、同時連線、通知排隊、國旗、省流量、更新後快取等）：`docs/功能/檔案與主機運作.md`
 - 設定：`/etc/vps-sentinel-lite.conf`（用 `write_conf` 修改；狀態存在 state.json）
 - 服務：`systemctl status vps-sentinel-lite`
