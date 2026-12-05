@@ -489,6 +489,7 @@ function issuesOf(list){
   }
   return out;
 }
+let lastStatusTime = "", resumingStatus = false;
 let LOST = false, LOST0 = 0;                  // 這個網頁連不上主機：從什麼時候開始
 function headline(list){
   if (LOST) return "連不上主機";
@@ -851,7 +852,8 @@ function healthInfo(list){
   const nb = list.filter(s => s.online && lvOf(s) === "bad").length, nw = list.filter(s => s.online && lvOf(s) !== "bad" && isBad(s)).length;   // 異常（紅）、要注意（橘）的台數；連不上的另外算
   const t = LOST ? "連不上主機" : off ? `${off} 台連不上` : nb ? `${nb} 台異常` : nw ? `${nw} 台要注意` : n > 1 ? "全部在線" : "在線";
   const more = (off ? nb + nw : nb ? nw : 0);
-  const sub = LOST ? `資料停在 ${hm(LOST0 / 1000)}` : more ? `另有 ${more} 台要留意` : "";
+  const sub = [more && `另有 ${more} 台要留意`, lastStatusTime && `上次更新 ${lastStatusTime}`,
+    resumingStatus && "正在連線…"].filter(Boolean).join("・");
   const first = !LOST && (list.find(s => !s.online) || (is[0] || {}).s);
   const go = first ? ` data-go="h:${esc(keyOf(first))}" role="button" tabindex="0"` : "";
   return {n, on, lv, t, sub, go, first};
@@ -2222,12 +2224,11 @@ function render(list){
   if (list !== LIST) ORDER = list.map(keyOf);  // 原本的順序（工具的主機列不跟著告警重排，免得按到別台）；換分頁重畫時 LIST 已經排過，不能拿來當原本的順序
   list = [...list].map(tidy).sort((a, b) => LVRANK[lvOf(a)] - LVRANK[lvOf(b)]);
   LIST = list;
-  const time = new Date().toLocaleTimeString("zh-TW", {hour12:false});
   const alv = LOST || list.some(s => !s.online || lvOf(s) === "bad") ? "bad" : list.some(s => lvOf(s) === "warn") || issuesOf(list).length ? "warn" : "ok";
   document.documentElement.dataset.alert = alv;
   navFix();                                       // 主機被移除了：那一層拿掉
   const tl0 = [...document.querySelectorAll("#app .mscroll.tlb")].map(sc => [sc, sc.scrollHeight - sc.scrollTop - sc.clientHeight < 48]);   // 紀錄停在最新的：新的來了照樣停在最下面
-  paint(shell(list, time));
+  paint(shell(list, lastStatusTime));
   tbhSync();
   tlStick(tl0); logSelSync();
   if (TIPX) drawTip(...TIPX);
@@ -2569,28 +2570,6 @@ function selfPaint(root){
   const olds = [...root.querySelectorAll("[data-selfrow]")], news = [...tmp.children];
   if (olds.length === news.length && olds.every((o, i) => o.dataset.sig === news[i].dataset.sig)) return;   // 沒變就不動
   first.before(...news); olds.forEach(o => o.remove());
-}
-/* 背景預先讀取設定頁狀態：第一次滑到設定或點開設定視窗時已就緒，不慢半拍、整頁不跳動 */
-function prewarmSet(){
-  if (window._pw || SHARE || !getTok() || !LIST.length) return;
-  window._pw = 1;
-  const on = LIST.filter(x => x.online), self = on.some(x => !x.node);
-  if (on.length && on.some(h => !SELFST[keyOf(h)])) {
-    Promise.all(on.map(h => selfCall(h.node || "", "status").then(d => [h, d]).catch(e => [h, {err:e.message, old:true}]))).then(res => {
-      const n = upCount(LIST);
-      res.forEach(([h, d]) => SELFST[keyOf(h)] = d); SELFT = Date.now();
-      upRecount(n);
-      const r = view(); if (r && r.querySelector("[data-selfrow]")) selfPaint(r);
-    });
-  }
-  tgCall({action:"status"}).then(d => { RAWCACHE.tg = d; STCACHE.tgst = {t: d.on ? "" : d.has_token ? "還沒選要傳到哪裡" : "還沒設定", b: !!d.on, on: !!d.on}; }, () => {});
-  if (self) {
-    if (PK_OK) pkCall("/api/passkey", {action:"list"}, 1).then(d => { RAWCACHE.pk = d; const n = d.keys && d.keys.length; STCACHE.pkst = {t: n ? "" : "還沒登記", b: n || false, on: !!n}; }, () => {});
-    pinCall({action:"status"}).then(d => { RAWCACHE.pin = d; const ok = !!(d.on && !d.locked); STCACHE.pinst = {t: !d.on ? "還沒設定" : d.locked ? `輸錯太多次，暫停中（還有 ${Math.ceil(d.locked / 60)} 分鐘）` : "", b: ok, on: ok}; }, () => {});
-    sessCall({action:"list"}).then(d => { RAWCACHE.sess = d; STCACHE.sessst = {t: "", b: (d.list || []).length || 1, on: false}; }, () => {});
-    pairCall({action:"status"}).then(d => { RAWCACHE.pair = d; const n = (d.keys || []).length; STCACHE.pairst = {t: n ? "" : "還沒配對", b: n || false, on: n > 0}; }, () => {});
-    skyCall({action:"status"}).then(d => { RAWCACHE.sky = d; STCACHE.skyst = {t: skyLine(d), b: false, on: !!d.on && !d.err}; }, () => {});
-  }
 }
 /* jobs：[{node, kind:"self"|"cloud"}]；不給就是「全部更新」。順序（先一台別的、確定好了再其他台、這台最後）由這台主機負責跑完，
    網頁只顯示（upall_：網頁關掉、手機鎖屏也會繼續，全部有結果主機記一筆事件、傳一則 Telegram） */
@@ -4350,24 +4329,14 @@ function flyLib(){
 function flyEnter(btn){ return typeof flyOpen === "function" ? flyOpen(btn) : flyLib().then(() => flyOpen(btn), () => toast("機場起降打不開，請再試一次", "bad")); }
 /* ═════════ 定時抓資料 ═════════ */
 let timer;
-const T0 = performance.now(), sleep = ms => new Promise(r => setTimeout(r, ms));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 let BOOTED = false, REFRESHING = false;
 function splashMsg(t){ const m = document.querySelector(".sp-msg"); if (m && m.textContent !== t) m.innerHTML = `<span>${esc(t)}</span>`; }
 function endSplash(){
   if (BOOTED) return; BOOTED = true;
-  setTimeout(() => flyLib().catch(() => {}), 1200);   // 進站穩定後先在背景預載機場起降程式，點下去零等待秒開
   const sp = $("#splash"); document.documentElement.classList.remove("booting");
   if (!sp) return;
   sp.remove();
-}
-/* 預先載入國旗圖片，避免畫面出來後才一個個冒出來 */
-function preloadFlags(list){
-  if (!PREF.show.flag) return Promise.resolve();
-  const ccs = [...new Set(list.map(s => s.geo && s.geo.cc).filter(c => /^[A-Z]{2}$/.test(c || "")))];
-  return Promise.all(ccs.map(cc => new Promise(res => {
-    const im = new Image(); im.onload = () => (im.decode ? im.decode().catch(()=>{}) : Promise.resolve()).then(res);
-    im.onerror = () => { FLAGFAIL[cc] = 1; res(); }; im.src = `/flag/${cc.toLowerCase()}.png`;
-  })));
 }
 /* 背景讀到的資料（24 小時／7 天的曲線）：等畫面空下來再換上去 */
 async function whenIdle(){ await settle(); if (LIST.length) render(LIST); }
@@ -4451,12 +4420,15 @@ async function tick(){
     if (!BOOTED) splashMsg("讀取主機狀態…");
     const since = Object.fromEntries(Object.entries(HIST).map(([k, h]) => [k, h.t[h.t.length - 1]]).filter(x => x[1]));
     const r = await fetch("/api/all" + (Object.keys(since).length ? "?since=" + encodeURIComponent(JSON.stringify(since)) : ""), {headers:{"X-Token":getTok()}, cache:"no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined});   // 網路卡住最多等 20 秒，不會一直轉
+    if (id !== TICKID || !getTok()) return true;
     if (r.status === 401) { const was = getTok(); setTok(""); LIST = []; for (const k in HIST) delete HIST[k]; endSplash(); return login(was === "cookie" || /^vss_/.test(was) ? "請重新登入" : "密碼不對，再試一次"); }
     if (r.status === 403 && (await r.clone().json().catch(() => ({}))).mustpin) {   // 還在用臨時 PIN 碼：先換掉
       endSplash(); if (window._mustPin) return true;
       window._mustPin = 1; await pinModal(true); window._mustPin = 0; return tick();
     }
+    if (!r.ok) throw new Error("讀取主機狀態失敗");
     const data = await r.json();
+    const receivedAt = new Date();
     if (id !== TICKID || !getTok()) return true;
     LOST0 = 0; if (LOST) { LOST = false; document.documentElement.classList.remove("lost"); }   // 又連上了：數字恢復、標題照實際狀況
     histJoin(data);
@@ -4477,21 +4449,19 @@ async function tick(){
       } else if (me.build !== window._build) upwReload("哨站已更新 ✨");   // 這台的哨兵剛更新好：重新載入換上新畫面
     }
     if (!BOOTED) {
-      splashMsg("準備畫面…");
-      // 字型和國旗最多等 1.5 秒；啟動畫面至少顯示 0.7 秒，避免一閃而過
-      await Promise.race([Promise.all([document.fonts ? document.fonts.ready : null, preloadFlags(data)]), sleep(1500)]);
-      const wait = 700 - (performance.now() - T0); if (wait > 0) await sleep(wait);
       endSplash();
       if ((me && me.upall) || UPW.id || UPW.rows.length || sstore("vs-upmsg")) setTimeout(upwResume, 600);   // 主機那邊還在更新：進度視窗接著開
-      setTimeout(prewarmSet, 450);               // 背景預先抓好設定頁狀態，滑過去時整頁不跳一下
       setTimeout(wxRun, 1200);                   // 畫面出來後再問位置、抓天氣，不拖慢開啟
     }
-    if (BOOTED) await settle();
+    if (LIST.length) await settle();
     if (id !== TICKID || !getTok()) return true;  // 等的時候登出了，或已經有更新的一次
     if (document.hidden && BOOTED) return true;    // 抓到一半切到背景：先不畫（資料留到回來那次一起畫）
+    lastStatusTime = receivedAt.toLocaleTimeString("zh-TW", {hour12:false});
+    resumingStatus = false;
     render(data);
   } catch(e) {
     if (id !== TICKID) return false;
+    if (resumingStatus) { resumingStatus = false; if (LIST.length) render(LIST); }
     if (!BOOTED) splashMsg("連線不上，正在重試…");
     const m = document.querySelector(".meta"); if (m && !LOST) m.innerHTML = `<span class="live off"></span>連線中斷，重試中…`;
     if (!LOST0) LOST0 = Date.now();
@@ -4566,7 +4536,8 @@ async function refreshNow(btn){
   }, {passive:true});
 })();
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && LIST.length && getTok()) {
+  if (!document.hidden && !SHARE && !RSW.code && !window._mustPin && getTok()) {
+    if (LIST.length) { resumingStatus = true; render(LIST); }
     tick();                              // 登入、還原畫面不要重畫（打到一半的密碼、選好的檔案會不見）
     wxRun();
   }
