@@ -1757,7 +1757,7 @@ def include(name):
         exec(compile(f.read(), path, "exec"), globals())   # noqa: S102
 
 
-SRC_FILES = ["sentinel.py", "pair.py", "download.py", "backup.py", "guard.py", "fly.py", "notes.py", "adblock.py", "photo.py", "album.py", "design-system/motion.tokens.css", "design-system/motion.presets.css", "web/index.html", "web/style.css", "web/fly.css", "web/app.js", "web/nav.js", "web/pin.js", "web/icons.js", "web/motion.js", "web/motion.css", "web/fly.js", "web/font.woff2", "web/seed-rg.woff2", "web/seed-bd.woff2", "web/album.html", "web/album.css", "web/album.js", "web/album-sw.js", "data/airports.tsv", "data/coast.tsv", "data/terrain.bin", "data/actypes.tsv", "data/apmap.tsv", "data/s2t.tsv", "data/aerodromes.tsv", "data/poi_tw.tsv"]   # 程式本體（含機場起降）＋網頁三個檔＋機場資料、海岸線、地形、機型分類
+SRC_FILES = ["sentinel.py", "pair.py", "download.py", "backup.py", "guard.py", "fly.py", "notes.py", "adblock.py", "photo.py", "album.py", "design-system/motion.tokens.css", "design-system/motion.presets.css", "web/index.html", "web/style.css", "web/fly.css", "web/app.js", "web/nav.js", "web/pin.js", "web/icons.js", "web/motion.js", "web/motion.css", "web/fly.js", "web/font.woff2", "web/seed-rg.woff2", "web/seed-bd.woff2", "web/album.html", "web/album.css", "web/album.js", "web/album-sw.js", "data/airports.tsv", "data/coast.tsv", "data/terrain.bin", "data/actypes.tsv", "data/apmap.tsv", "data/s2t.tsv", "data/aerodromes.tsv", "data/poi_tw.tsv", "data/landmarks.tsv"]   # 程式本體（含機場起降）＋網頁三個檔＋機場資料、海岸線、地形、機型分類
 
 
 SH_FILES = ("install.sh", "cloud.sh")              # 安裝腳本：不在指紋裡（不會複製到主機的程式資料夾），只改它們也要算有新版，不然雲端硬碟的「更新」一直跑舊的 cloud.sh

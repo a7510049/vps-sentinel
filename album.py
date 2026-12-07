@@ -3921,7 +3921,7 @@ def alb_mall_en(tg):
 ALB_NEAR_M = 50                                 # 景點超過幾公尺（又沒站在裡面）就寫「某某附近」
 
 
-def alb_poi_pick(els, lat, lon, cc=""):
+def alb_poi_pick(els, lat, lon, cc="", wd=True):
     """從 Overpass 的結果挑地點。els 用 {"type": "sep"} 分成兩段：前段是站在它範圍裡面的、後段是 300 公尺內的。
     站在機場裡最優先；再來是站在地標裡面（同時在「清水寺」和寺裡的「本堂」裡面時挑大的）；再來是附近的景點（車站、公園要更近才贏過景點）；最後才是國家公園這種大範圍"""
     c = math.cos(math.radians(lat))
@@ -4013,7 +4013,7 @@ def alb_poi_pick(els, lat, lon, cc=""):
             return out(tw[qid], d)
         if ALB_CJK.search(nm) and not ALB_KANA.search(nm):
             return out(ALB_POI_ALIAS.get(nm, nm), d)
-        if qid and asked < 3:
+        if qid and asked < 3 and wd:               # wd=False：內建資料，名字已經查好，不連網
             asked += 1
             z = alb_wikidata_zh(qid, cc)
             if z is None:                           # 維基數據沒回應：這個景點可能就是答案，先別挑後面的（一小時後再問）
@@ -4044,6 +4044,88 @@ def alb_poi_q(lat, lon):
             f"({''.join(f'nwr.i[{f}][name];' for f in ins)});out tags bb 40;make sep;out;"
             f"nwr(around:300,{p})[name]->.n;({''.join(f'nwr.n[{f}];' for f in kinds)})->.r;node.r;out 200;way.r;out tags geom 200;rel.r;out tags bb 100;"
             f'way.n[highway~"^({"|".join(ALB_TRAIL_HW)})$"][name~"{ALB_TRAIL.pattern}"];out tags geom 20;')
+
+
+ALB_LM_CELL = 0.05                              # 內建景點的格子（度，約 5 公里）
+
+
+def alb_lm_index():
+    """內建亞洲有名景點（data/landmarks.tsv，tools/landmarks.py 產生）：只記每行在檔案裡的位置，用到才讀那幾行（整份 10 MB，不全部放進記憶體）"""
+    ix = ALB.get("lm")
+    if ix is None:
+        ix = {"cells": {}, "big": [], "fn": ALB.get("lm_fn") or os.path.join(HERE, "data", "landmarks.tsv")}   # lm_fn：測試用
+        try:
+            with open(ix["fn"], "rb") as f:
+                pos = 0
+                for line in f:
+                    off, pos = pos, pos + len(line)
+                    if line.startswith(b"#"):
+                        continue
+                    try:
+                        s_, w_, n_, e_ = (float(v) for v in line.split(b"\t", 1)[0].split(b","))
+                    except ValueError:
+                        continue
+                    a0, a1 = int(math.floor(s_ / ALB_LM_CELL)), int(math.floor(n_ / ALB_LM_CELL))
+                    o0, o1 = int(math.floor(w_ / ALB_LM_CELL)), int(math.floor(e_ / ALB_LM_CELL))
+                    if (a1 - a0 + 1) * (o1 - o0 + 1) > 64:     # 很大的範圍（國家公園、大島）另外放，每次都看
+                        ix["big"].append(off)
+                        continue
+                    for i in range(a0, a1 + 1):
+                        for j in range(o0, o1 + 1):
+                            ix["cells"].setdefault((i, j), []).append(off)
+        except OSError:
+            pass
+        ALB["lm"] = ix
+    return ix
+
+
+def alb_lm_els(lat, lon):
+    """照片附近的內建景點，排成跟 Overpass 一樣的樣子（站在裡面的、{"type": "sep"}、300 公尺內的），給 alb_poi_pick 挑"""
+    ix = alb_lm_index()
+    pad = 0.004                                     # 300 公尺多一點
+    offs = set(ix["big"])
+    for i in range(int(math.floor((lat - pad) / ALB_LM_CELL)), int(math.floor((lat + pad) / ALB_LM_CELL)) + 1):
+        for j in range(int(math.floor((lon - pad) / ALB_LM_CELL)), int(math.floor((lon + pad) / ALB_LM_CELL)) + 1):
+            offs.update(ix["cells"].get((i, j), ()))
+    inside, near = [], []
+    if not offs:
+        return []
+    try:
+        with open(ix["fn"], "rb") as f:
+            for off in sorted(offs):
+                f.seek(off)
+                x = f.readline().decode("utf-8", "replace").rstrip("\n").split("\t")
+                if len(x) < 6:
+                    continue
+                try:
+                    s_, w_, n_, e_ = (float(v) for v in x[0].split(","))
+                except ValueError:
+                    continue
+                if not (s_ - pad <= lat <= n_ + pad and w_ - pad / max(math.cos(math.radians(lat)), 0.2) <= lon <= e_ + pad / max(math.cos(math.radians(lat)), 0.2)):
+                    continue
+                tg = dict(kv.split("=", 1) for kv in x[4].split(";") if "=" in kv)
+                tg.update({"name": x[3], "wikidata": x[1]})
+                kind, _, geo = x[5].partition(" ")
+                try:
+                    rs = [[{"lat": float(p.split(",")[1]), "lon": float(p.split(",")[0])} for p in r.split()] for r in geo.split(" | ")]
+                except (ValueError, IndexError):
+                    continue
+                bb = {"minlat": s_, "minlon": w_, "maxlat": n_, "maxlon": e_}
+                if kind == "p":
+                    near.append({"type": "node", "lat": rs[0][0]["lat"], "lon": rs[0][0]["lon"], "tags": tg})
+                elif kind == "a" and any(alb_in_ring(r, lat, lon) for r in rs):
+                    inside.append({"type": "way", "bounds": bb, "tags": tg})
+                else:                               # 沒站在裡面的範圍、線：量到最近那一圈的邊
+                    near.append({"type": "way", "bounds": bb, "tags": tg, "geometry": min(rs, key=lambda r: alb_line_dist(r, lat, lon) or 1e9)})
+    except OSError:
+        return []
+    return inside + [{"type": "sep"}] + near
+
+
+def alb_lm_pick(lat, lon, cc=""):
+    """景點伺服器全部沒回應時：用內建資料挑（名字已經是中文，不再問維基數據）"""
+    els = alb_lm_els(lat, lon)
+    return alb_poi_pick(els, lat, lon, cc, wd=False) if els else ""
 
 
 def alb_poi_near(lat, lon, cc=""):
@@ -4126,6 +4208,8 @@ def alb_place(lat, lon, wait=False):
                 res["c"] = cn
             pn = ap[0] if ap else alb_poi_near(lat, lon, res["cc"])        # 每個點都問：站在哪個景點裡面、300 公尺內有什麼景點（Nominatim 只給最近的一個小東西）
             poi_fail = pn is None
+            if poi_fail:                                # 景點伺服器全部沒回應：先用內建的亞洲有名景點（還是當作沒查到，一小時後再問伺服器）
+                pn = alb_lm_pick(lat, lon, res["cc"]) or None
             res = {**alb_place_fmt(j, pn or "", cn or ""), "c": res["c"], **({"ap": 1} if ap else {})}   # 地址補上查到的城市；ap：在機場裡（網頁寫「飛到」）
             tq = (j.get("extratags") or {}).get("wikidata")
             if not pn and tq in alb_poi_tw():            # 景點伺服器沒回應（或附近沒景點）、地址伺服器找到的就是台灣叫法表裡的景點

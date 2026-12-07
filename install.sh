@@ -315,7 +315,7 @@ install -m 644 "$HERE"/web/index.html "$HERE"/web/style.css "$HERE"/web/fly.css 
 install -d "$DIR/design-system"
 install -m 644 "$HERE"/design-system/motion.tokens.css "$HERE"/design-system/motion.presets.css "$DIR/design-system/"
 install -d "$DIR/data"
-install -m 644 "$HERE/data/airports.tsv" "$HERE/data/coast.tsv" "$HERE/data/terrain.bin" "$HERE/data/actypes.tsv" "$HERE/data/apmap.tsv" "$HERE/data/s2t.tsv" "$HERE/data/aerodromes.tsv" "$HERE/data/poi_tw.tsv" "$DIR/data/"
+install -m 644 "$HERE/data/airports.tsv" "$HERE/data/coast.tsv" "$HERE/data/terrain.bin" "$HERE/data/actypes.tsv" "$HERE/data/apmap.tsv" "$HERE/data/s2t.tsv" "$HERE/data/aerodromes.tsv" "$HERE/data/poi_tw.tsv" "$HERE/data/landmarks.tsv" "$DIR/data/"
 ok "放在 $DIR"
 
 # ── 2. 設定檔（已存在就保留） ──
