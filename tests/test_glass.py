@@ -4,7 +4,7 @@
 - 浮層（--blur-pop）：對話框、選單、通知、提示框、機場雷達上的卡片
 
 這裡擋：寫死模糊值、多出第三種、沒登記的地方偷加毛玻璃、少了 Safari 要的 -webkit- 寫法、
-「減少透明度」打開時沒換成實色，以及最難讀的情況（玻璃後面剛好全黑或全白）字不夠清楚。
+「減少透明度」打開時沒換成實色，以及最難讀的情況（頁面上會滑到玻璃後面的大塊顏色）字不夠清楚。
 新增要用毛玻璃的地方：先照 DESIGN.md 判斷是哪一種，再加進 GLASS。
 相簿（web/album.css）還沒統一，等相簿重新設計時一起改（2026-12-04 使用者說之後再討論）。
 只用 Python 內建模組。"""
@@ -110,8 +110,12 @@ class Glass(unittest.TestCase):
         for need in ("--blur-bar:none", "--blur-pop:none", "--glass-bg:var(--s1)", "--glass-bg0:var(--bg)"):
             self.assertIn(need, body)
 
+    # 頁面上會滑到玻璃後面的大塊顏色（2026-12-04 使用者同意：原本用全黑、全白算，玻璃幾乎不透明、看不出來）
+    # 細線、小字、小圖示被模糊掉，不算；新增會滑到標題列、分頁列底下的大塊顏色要加進來
+    BACKS = ["bg", "s1", "s2", "s3", "s4", "pf", "pc", "warnc", "badc", "okc"]
+
     def test_readable_worst_case(self):
-        """玻璃後面剛好全黑或全白，上面的字照樣要清楚（門檻跟實色一樣，不放寬）"""
+        """頁面上任何大塊顏色滑到玻璃後面，上面的字照樣要清楚（門檻跟實色一樣，不放寬）；通知還是用全黑、全白算"""
         need = {"tx": 7, "tx2": 4.5, "tx3": 4.5, "p": 4.5}
         bad = []
         for mode, mv in MODES.items():
@@ -127,12 +131,12 @@ class Glass(unittest.TestCase):
                 for tone, tv in TONES.items():
                     env = {k: float(v) for k, v in {**ROOT, **tv, **av}.items() if re.fullmatch(r"-?[0-9.]+", v)}
                     for surf, a in alpha.items():
-                        for bk_name, bk in (("全黑", BLACK), ("全白", WHITE)):
-                            g = over(color_of(surf, mv, env), a, bk)
+                        for bk_name in self.BACKS:
+                            g = over(color_of(surf, mv, env), a, color_of(bk_name, mv, env))
                             for t, n in need.items():
                                 r = contrast(color_of(t, mv, env), g)
                                 if r < n:
-                                    bad.append(f"{mode}／{acc}／{tone}：{t} 在 {surf} 玻璃（後面{bk_name}）上 {r:.2f}（要 {n}）")
+                                    bad.append(f"{mode}／{acc}／{tone}：{t} 在 {surf} 玻璃（後面是 --{bk_name}）上 {r:.2f}（要 {n}）")
                     for bk_name, bk in (("全黑", BLACK), ("全白", WHITE)):
                         g = over(inv_c, inv_a, bk)
                         for t, n in (("on-inv", 4.5), ("inv-ok", 3), ("inv-bad", 3)):   # 字 4.5；成功、失敗只用在圖示上，圖案 3

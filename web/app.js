@@ -235,12 +235,13 @@ const VOK = t => `<span class="vbs"><span class="vbd ok">${I("chk")}${t}</span><
 const revTxt = (x, short) => { const r = x && x.rev;
   if (r && r.t) { const d = new Date(r.t * 1000), md = `${d.getMonth() + 1}/${d.getDate()}`; return short ? `${md} 同步` : `同步到 ${md} ${hm(r.t)}`; }
   return x && x.version ? `版本 ${x.version}` : ""; };
-function updateInfo(s){
-  const n = s.updates ? s.updates.total : 0, u = s.update;
+function updateInfo(s){   // 一行講完：有幾個可以裝（安全性的橘色）・上次什麼時候更新
+  const n = s.updates ? s.updates.total : 0, u = s.update, sec = s.updates ? s.updates.security : 0;
   if (u && u.running) return n ? `正在安裝 ${n} 個更新…` : `正在檢查更新…`;
-  let info = s.updates ? (n ? `<span class="vbs"><span class="vbd" title="${n} 個更新可安裝">${I("box")}<b class="num">${n}</b></span>${s.updates.security ? `<span class="vbd w" title="${s.updates.security} 個安全性更新">${I("shield")}<b class="num">${s.updates.security}</b></span>` : ""}</span>` : VOK("最新")) : "";
-  if (u && u.last) info += `${info?"<br>":""}上次更新${u.last.ok?"成功":`<span style="color:var(--bad)">失敗</span>`}・${when(u.last.time)}`;
-  return info;
+  const out = [];
+  if (s.updates) out.push(n ? `${n} 個可安裝${sec ? `，<span class="warn">${sec} 個是安全性更新</span>` : ""}` : "最新");
+  if (u && u.last) out.push(u.last.ok ? `${when(u.last.time)} 更新過` : `<span class="bad">上次更新失敗</span>・${when(u.last.time)}`);
+  return out.join("・");
 }
 /* 按鈕永遠是同一個樣子（只在進行中變淡、不能按），進度和結果都寫在左邊的說明文字 */
 function updateBtn(s){
@@ -456,7 +457,7 @@ const COL = {cpu:"var(--c-cpu)", mem:"var(--c-mem)", rx:"var(--c-rx)", tx:"var(-
 /* 概念 → [顏色樣式, 圖示] */
 const ICO = {cpu:["cpu","cpu"], mem:["mem","mem"], disk:["disk","disk"], load:["load","gauge"], down:["down","down"], up:["up","up"],
   net:["net","net"], trend:["trend","trend"], month:["month","month"], box:["box","box"], bell:["bell","bell"], info:["info","info"],
-  flag:["flag","flag"], keep:["keep","anchor"], key:["key","key"], finger:["finger","finger"], pin:["pin","pin"], link:["link","link"], archive:["archive","archive"], sun:["sun","sun"], quote:["quote","quote"], dl:["dl","dl"], cloud:["cloud","cloud"], fly:["fly","plane"], devices:["devices","devices"], safe:["safe","lockok"], sky:["sky","radar"], note:["note","note"], dnsf:["dnsf","noad"], album:["album","album"], intg:["intg","plug"], acct:["acct","user"], look:["look","look"]};
+  flag:["flag","flag"], keep:["keep","anchor"], key:["key","key"], finger:["finger","finger"], pin:["pin","pin"], link:["link","link"], archive:["archive","archive"], sun:["sun","sun"], quote:["quote","quote"], dl:["dl","dl"], cloud:["cloud","cloud"], fly:["fly","plane"], devices:["devices","devices"], safe:["safe","lockok"], sky:["sky","radar"], note:["note","note"], dnsf:["dnsf","noad"], album:["album","album"], intg:["intg","plug"], acct:["acct","user"], look:["look","look"], maint:["maint","srv"]};
 const IC = (k, cls="sm") => `<span class="ico ${cls} ${ICO[k][0]}">${I(ICO[k][1])}</span>`;
 
 /* ═════════ 共用的小元件 ═════════ */
@@ -488,6 +489,7 @@ function issuesOf(list){
   }
   return out;
 }
+let lastStatusTime = "", resumingStatus = false;
 let LOST = false, LOST0 = 0;                  // 這個網頁連不上主機：從什麼時候開始
 function headline(list){
   if (LOST) return "連不上主機";
@@ -758,16 +760,17 @@ function navBadge(list){ const n = list.filter(isBad).length; return n ? [n, LOS
    iOS：TabBarNode（49 高、毛玻璃、圖示上字在下 10 號字）；Android：Material 導覽列（選到的圖示後面一塊膠囊底） */
 function tabBar(list, cur){
   const [n, lv] = navBadge(list);
-  const it = ([id, ic, l]) => { const b = id === "home" && n ? `<b class="cbg ${lv}" data-x>${n}</b>` : "";
-    return `<button class="tbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="t:${id}" aria-label="${l}${b ? `，${n} 台主機有狀況` : ""}"${cur === id ? ' aria-current="page"' : ""}><span class="tbg">${I(ic)}${b}</span><span class="tbn">${l}</span></button>`; };
+  const nu = upCount(list);
+  const it = ([id, ic, l]) => { const b = id === "home" && n ? `<b class="cbg ${lv}" data-x>${n}</b>` : id === "set" && nu ? `<b class="cbg up" data-x>${nu}</b>` : "";
+    return `<button class="tbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="t:${id}" aria-label="${l}${!b ? "" : id === "set" ? `，${nu} 台有新版` : `，${n} 台主機有狀況`}"${cur === id ? ' aria-current="page"' : ""}><span class="tbg">${I(ic)}${b}</span><span class="tbn">${l}</span></button>`; };
   return `<nav class="tabbar" data-slide data-key="tabbar" aria-label="分頁">${NAVS.map(it).join("")}</nav>`;   // 手機：選到的那塊底左右滑過去，跟其他單選一樣
 }
 /* 三欄電腦版：側欄跟手機的分頁列一樣四個 */
 function sideBar(list, cur){
   const me = list.find(x => !x.node), dark = document.documentElement.dataset.mode === "dark";
-  const [n, lv] = navBadge(list);
-  const it = ([id, ic, l]) => { const b = id === "home" && n ? `<b class="cbg ${lv}" data-x>${n}</b>` : "";
-    return `<button class="sbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="sb:${id}" title="${l}" aria-label="${l}${b ? `，${n} 台主機有狀況` : ""}"${cur === id ? ' aria-current="page"' : ""}>${I(ic)}<span>${l}</span>${b}</button>`; };
+  const [n, lv] = navBadge(list), nu = upCount(list);
+  const it = ([id, ic, l]) => { const b = id === "home" && n ? `<b class="cbg ${lv}" data-x>${n}</b>` : id === "set" && nu ? `<b class="cbg up" data-x>${nu}</b>` : "";
+    return `<button class="sbi${cur === id ? " on" : ""}" data-tab="${id}" data-key="sb:${id}" title="${l}" aria-label="${l}${!b ? "" : id === "set" ? `，${nu} 台有新版` : `，${n} 台主機有狀況`}"${cur === id ? ' aria-current="page"' : ""}>${I(ic)}<span>${l}</span>${b}</button>`; };
   return `<nav class="sbar" data-key="sbar" aria-label="分頁"><div class="sbh"><span class="cav brand">${BRAND}</span><span class="sbt"><small>SENTINEL</small><b>哨站</b></span></div>`
     + `<div class="sbl" data-slide data-key="sbl">${NAVS.map(it).join("")}</div>`
     + `<div class="sbf" data-key="sbf"><button class="sbi" data-qtheme data-key="sb:th" title="${dark ? "淺色模式" : "深色模式"}">${I(dark ? "sun" : "moon")}<span>${dark ? "淺色模式" : "深色模式"}</span></button>`
@@ -849,7 +852,8 @@ function healthInfo(list){
   const nb = list.filter(s => s.online && lvOf(s) === "bad").length, nw = list.filter(s => s.online && lvOf(s) !== "bad" && isBad(s)).length;   // 異常（紅）、要注意（橘）的台數；連不上的另外算
   const t = LOST ? "連不上主機" : off ? `${off} 台連不上` : nb ? `${nb} 台異常` : nw ? `${nw} 台要注意` : n > 1 ? "全部在線" : "在線";
   const more = (off ? nb + nw : nb ? nw : 0);
-  const sub = LOST ? `資料停在 ${hm(LOST0 / 1000)}` : more ? `另有 ${more} 台要留意` : "";
+  const sub = [more && `另有 ${more} 台要留意`, lastStatusTime && `上次更新 ${lastStatusTime}`,
+    resumingStatus && "正在連線…"].filter(Boolean).join("・");
   const first = !LOST && (list.find(s => !s.online) || (is[0] || {}).s);
   const go = first ? ` data-go="h:${esc(keyOf(first))}" role="button" tabindex="0"` : "";
   return {n, on, lv, t, sub, go, first};
@@ -1063,12 +1067,8 @@ function infoScreen(s){
   if (!s.online) return head + `<div class="rscroll host-info" data-key="rs">${prof}${s.node ? `<div class="group" data-key="g-x">${peerRow(s)}${rmRow(s)}</div>` : ""}</div>`;
   const sec = (key, title, body, btn = "") => body ? `<div class="lbl" data-key="l${key}">${title}${btn}</div>${body}` : "";
   const L = linksOf(s).filter(x => !x.fixed);
-  const maint = `<div class="group" data-key="g-h" data-keyed><div class="selfbox" data-key="self" data-n="${node}"${SELFST[keyOf(s)] ? "" : " data-ld"}>${selfRowHtml(s)}</div>${sysRow(s)}${secRow(s)}<button class="li" data-key="pw" data-newtok="${node}" data-label="${name}">${IC("key", "")}<span class="lab">換一組新密碼<small>舊密碼會立刻失效</small></span>${CHEV}</button>`
-    + (s.keep ? `<label class="li" data-key="keep">${IC("keep", "")}<span class="lab">Oracle 防回收${keepLine(s.keep)}</span><input type="checkbox" class="tog" data-keepalive="${node}" aria-label="Oracle 防回收" ${s.keep.on ? "checked" : ""}></label>` : "")
-    + (s.node ? "" : setRow(`data-key="pair" data-pair`, "link", "配對暗號", "pairst")) + `</div>`;
   return head + `<div class="rscroll host-info" data-key="rs">${prof}`
     + specCard(s) + itemsCard(s) + topCard(s)
-    + sec("m", "維護", `<div class="selfsum" data-key="selfsum" data-keep data-ld>${selfSumHtml()}</div>` + maint, `<button data-selfcheck>檢查新版</button>`)
     + sec("k", "常用連結", L.length ? `<div class="group" data-key="g-lk">${L.map(x => linkRow(x, esc(linkSt(x)))).join("")}</div>` : "", `<button type="button" data-rename="${node}" data-name="${name}">編輯</button>`)
     + (s.node ? `<div class="group gx" data-key="g-x">${rmRow(s)}</div>` : "") + `</div>`;
 }
@@ -1079,19 +1079,42 @@ const setRow = (attr, ic, l, st) => {
   const c = STCACHE[st], v = c ? (!c.b ? "" : c.b === true ? "✓" : String(c.b)) : "", bh = c && c.b === true ? I("check") : v;
   return `<button class="li" ${attr}>${IC(ic, "")}<span class="lab">${l}<small class="${st}${c && c.on ? " on" : ""}" data-keep data-ld>${c ? esc(c.t) : "讀取中…"}</small></span><span class="stb${c && typeof c.b === "number" ? " n" : ""}" data-keep${c && c.b ? ` data-v="${esc(v)}"` : " hidden"}>${bh}</span>${CHEV}</button>`;
 };
+/* 有新版的主機幾台（設定分頁、「主機維護」那一列的數字） */
+/* 幾台有新版：讀過狀態就照讀到的（更新中不算），還沒讀就先看 /api/all 給的 self_has */
+const upCount = list => list.filter(x => { if (!x.online) return false; const d = SELFST[keyOf(x)];
+  return d ? !!((d.has && !d.running) || (d.cloud && d.cloud.has && !d.cloud.running)) : !!x.self_has; }).length;
+/* 讀到新狀態後數字變了才重畫（設定分頁、主機維護那列的數字） */
+const upRecount = n => { if (upCount(LIST) !== n) render(LIST); };
+/* 設定 → 主機維護：上面「N 項有新版・全部更新」，好幾台時一排主機名稱選一台（跟工具分頁一樣），下面是那台的版本、安全、密碼 */
+let MNTH = store("vs-mnth") || "";
+const maintHost = list => list.find(x => keyOf(x) === MNTH && x.online) || list.find(x => !x.node && x.online) || list.find(x => x.online);
+function maintPage(list){
+  const on = list.filter(x => x.online), s = maintHost(list);
+  const chips = on.length > 1 ? `<div class="fchipbar" data-key="mch">${byOrder(on).map(x => `<button class="lfc${x === s ? " on" : ""}" data-mnth="${esc(keyOf(x))}" data-key="mh:${esc(keyOf(x))}" aria-pressed="${x === s}">${esc(x.name)}</button>`).join("")}</div>` : "";
+  if (!s) return `<div class="rscroll settings-scroll" data-key="ss"><p class="hnote" data-key="moff">主機都連不上</p></div>`;
+  const node = esc(s.node || ""), name = esc(s.name);
+  const rows = `<div class="group" data-key="g-h:${esc(keyOf(s))}" data-keyed>${selfRowHtml(s)}${sysRow(s)}${secRow(s)}`
+    + `<button class="li" data-key="pw" data-newtok="${node}" data-label="${name}">${IC("key", "")}<span class="lab">換一組新密碼<small>舊密碼會立刻失效</small></span>${CHEV}</button>`
+    + (s.keep ? `<label class="li" data-key="keep">${IC("keep", "")}<span class="lab">Oracle 防回收${keepLine(s.keep)}</span><input type="checkbox" class="tog" data-keepalive="${node}" aria-label="Oracle 防回收" ${s.keep.on ? "checked" : ""}></label>` : "")
+    + (s.node ? "" : setRow(`data-key="pair" data-pair`, "link", "配對暗號", "pairst")) + `</div>`;
+  return chips + `<div class="rscroll settings-scroll" data-key="ss:${esc(keyOf(s))}"><div class="selfsum" data-key="selfsum" data-keep data-ld>${selfSumHtml()}</div>`
+    + `<div class="lbl" data-key="lm">維護<button data-selfcheck>檢查新版</button></div>${rows}</div>`;
+}
 /* ── 設定：首頁是分類（通知與整合、帳號與安全、外觀），點進去才是細項；登出自己一段放最下面
    電腦介面蓋在中間一層、iOS／Android 是分頁（電腦寬度在左欄）、手機電腦介面推進來一層 ── */
-const SETP = {int:["通知與整合", "intg"], sec:["帳號與安全", "acct"], look:["外觀", "look"]};
+const SETP = {int:["通知與整合", "intg"], sec:["帳號與安全", "acct"], host:["主機維護", "maint"], look:["外觀", "look"]};
 function setScreen(list, id = "set"){
   const on = list.filter(s => s.online), self = on.some(s => !s.node), me = list.find(x => !x.node);
   const sub = id.startsWith("set:") ? id.slice(4) : "", page = SETP[sub];
-  const head = topbar({lead:sub ? backBtn("p") : "", title:page ? page[0] : "設定", cls:page ? "" : "pagebar"});
+  const chips = sub === "host" && on.length > 1;   // 主機維護上面有選主機那排：標題列不浮在內容上（跟工具分頁一樣），不然那排會被蓋住
+  const head = topbar({lead:sub ? backBtn("p") : "", title:page ? page[0] : "設定", cls:page && !chips ? "" : "pagebar"});
   const pk = PK_OK && self, sky = self && !SHARE;
   if (sub === "int") return head + `<div class="rscroll settings-scroll" data-key="ss">`
     + `<div class="group" data-key="g-tg">${setRow("data-tg", "bell", "Telegram 通知", "tgst")}</div>`
     + (sky ? `<div class="lbl" data-key="lsky">機場起降</div><div class="group" data-key="g-sky">${setRow("data-sky", "sky", "OpenSky 帳號", "skyst")}</div>` : "") + `</div>`;
   if (sub === "sec") return head + `<div class="rscroll settings-scroll" data-key="ss">`
     + (pk || self ? `<div class="group" data-key="g-sec">${pk ? setRow("data-pk", "finger", "手機金鑰登入", "pkst") : ""}${self ? setRow("data-pin", "pin", "PIN 碼登入", "pinst") + setRow("data-sess", "devices", "登入的裝置", "sessst") : ""}</div>` : `<div class="lnone" data-key="none">這台連不上，等一下再來</div>`) + `</div>`;
+  if (sub === "host") return head + maintPage(list);
   if (sub === "look") {
     const accMap = Object.fromEntries([...ACCENTS, ["rainbow", "彩色"]]);
     const sw = ACCENTS.map(([v, l]) => `<button class="${PREF.accent === v ? "on" : ""}" data-pref="accent" data-val="${v}" data-accent="${v}" title="${l}" aria-label="${l}">${I("check")}</button>`).join("")
@@ -1109,11 +1132,12 @@ function setScreen(list, id = "set"){
       <div class="lbl" data-key="lrst"></div><div class="group" data-key="g-rst"><button class="li" data-reset><span class="ico info">${I("reset")}</span><span class="lab">恢復預設值</span></button></div></div>`;
   }
   const prof = `<div class="prof" data-key="prof"><span class="cav big brand">${BRAND}</span><b class="pn">哨站</b><small class="ps">${revTxt(me) ? `${esc(revTxt(me))}・` : ""}${list.length} 台主機</small></div>`;
-  const tgOff = list.some(x => !x.node && x.tg_off);
+  const tgOff = list.some(x => !x.node && x.tg_off), nUp = upCount(list);
   const cat = (k, small, badge = "") => `<button class="li" data-go="set:${k}" data-key="c:${k}">${IC(SETP[k][1], "")}<span class="lab">${SETP[k][0]}<small>${small}</small></span>${badge}${CHEV}</button>`;
   const THN = {light:"淺色", dark:"深色"};
   const cats = cat("int", tgOff ? "Telegram 還沒設定" : sky ? "Telegram・OpenSky" : "Telegram", tgOff ? `<span class="stb n warn" aria-label="還沒設定">!</span>` : "")
     + (pk || self ? cat("sec", [pk && "手機金鑰", self && "PIN 碼", self && "登入的裝置"].filter(Boolean).join("・")) : "")
+    + (on.length ? cat("host", nUp ? `${nUp} 台有新版` : "哨站・系統・安全檢查", nUp ? `<span class="stb n">${nUp}</span>` : "") : "")
     + cat("look", `${PREF.theme === "auto" ? "跟著系統" : THN[PREF.theme]}`);
   const out = `<div class="group" data-key="g-out"><button class="li danger" data-logout><span class="ico bad">${I("logout")}</span><span class="lab">登出</span></button></div>`;
   return head + `<div class="rscroll settings-scroll" data-key="ss">${prof}<div class="group" data-key="g-cat">${cats}</div><div class="lbl" data-key="lo"></div>${out}</div>`;
@@ -2014,7 +2038,7 @@ function abModal(node, name){
   });
 }
 /* 系統更新（作業系統的套件）：跟哨兵、雲端硬碟的版本放在一起 */
-const sysRow = s => s.update && s.update.supported ? `<div class="selfrow" data-key="sys"><div class="cl2 first"><span class="ico sys">${I("layers")}</span><span>系統<small data-x>${updateInfo(s) || "還沒檢查"}</small></span>${updateBtn(s)}</div></div>` : "";
+const sysRow = s => s.update && s.update.supported ? `<div class="li" data-key="sys"><span class="ico sys">${I("layers")}</span><span class="lab">系統<small data-x>${updateInfo(s) || "還沒檢查"}</small></span>${updateBtn(s)}</div>` : "";
 /* 要顯示的內容、畫面更新頻率：收在一個視窗裡（手機從下面滑上來） */
 function showsModal(){
   const v = document.createElement("div"); v.className = "veil";
@@ -2200,12 +2224,11 @@ function render(list){
   if (list !== LIST) ORDER = list.map(keyOf);  // 原本的順序（工具的主機列不跟著告警重排，免得按到別台）；換分頁重畫時 LIST 已經排過，不能拿來當原本的順序
   list = [...list].map(tidy).sort((a, b) => LVRANK[lvOf(a)] - LVRANK[lvOf(b)]);
   LIST = list;
-  const time = new Date().toLocaleTimeString("zh-TW", {hour12:false});
   const alv = LOST || list.some(s => !s.online || lvOf(s) === "bad") ? "bad" : list.some(s => lvOf(s) === "warn") || issuesOf(list).length ? "warn" : "ok";
   document.documentElement.dataset.alert = alv;
   navFix();                                       // 主機被移除了：那一層拿掉
   const tl0 = [...document.querySelectorAll("#app .mscroll.tlb")].map(sc => [sc, sc.scrollHeight - sc.scrollTop - sc.clientHeight < 48]);   // 紀錄停在最新的：新的來了照樣停在最下面
-  paint(shell(list, time));
+  paint(shell(list, lastStatusTime));
   tbhSync();
   tlStick(tl0); logSelSync();
   if (TIPX) drawTip(...TIPX);
@@ -2455,11 +2478,13 @@ let SELFT = 0;
 /* mode：true＝去檢查有沒有新版；"fresh"＝重新讀一次；不給＝一分鐘內讀過就直接用 */
 let SELFCHK = false;   // 按了「檢查新版」、還在問的時候
 async function selfStatus(root, mode){
-  if (!root.querySelector(".selfbox")) return;
+  if (!root.querySelector("[data-selfrow]")) return;
   const hosts = LIST.filter(x => x.online);
   if (mode || Date.now() - SELFT > 60000 || hosts.some(h => !SELFST[keyOf(h)])) {
     const res = await Promise.all(hosts.map(h => selfCall(h.node || "", mode === true ? "check" : "status").then(d => [h, d]).catch(e => [h, {err: e.message, old: true}])));
+    const n = upCount(LIST);
     res.forEach(([h, d]) => SELFST[keyOf(h)] = d); SELFT = Date.now();
+    upRecount(n);
   }
   selfPaint(root);
 }
@@ -2515,48 +2540,36 @@ function reveal(el, on){
 }
 /* 視窗裡的提示字：新的字淡入，從沒有字變成有字時慢慢撐開 */
 function sayTo(msg, t){ t ? swapHTML(msg, `<span>${esc(t)}</span>`) : msg.textContent = ""; }
+/* 哨站、雲端硬碟：跟其他設定列一樣的共用列（標題＋一行小字，按鈕在右邊）；data-sig 是內容的指紋，背景讀完只換有變的那列 */
+const sigOf = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
 function selfRowHtml(h){
-  const d = h && SELFST[keyOf(h)];
-  if (!d) return `<div class="selfwait">讀取中…</div>`;
-  const node = esc(h.node || "");
-  const st = d.running ? `<span class="spin"></span>更新中…` : SELFCHK ? `<span class="spin"></span>檢查中…` : d.old || d.supported === false ? `<span class="warn">${esc(d.err)}</span>`
-    : d.has ? `<span class="new">有新版可以更新</span>` : d.err ? esc(d.err) : "";
+  const d = h && SELFST[keyOf(h)], node = esc((h && h.node) || "");
+  const row = (k, ic, title, sub, btn = "", more = "") => { const in_ = `${ic}<span class="lab">${title}<small>${sub}</small>${more}</span>${btn}`;
+    return `<div class="li" data-key="${k}" data-selfrow="${node}" data-sig="${sigOf(in_)}">${in_}</div>`; };
+  const sIc = `<span class="ico theme">${I("upd")}</span>`, upBtn = (a) => `<button class="ubtn sm" ${a}="${node}">更新</button>`;
+  if (!d) return row("self", sIc, "哨站", "讀取中…");
+  const spin = t => `<span class="spin"></span>${t}`;
+  const st = d.running ? spin("更新中…") : SELFCHK ? spin("檢查中…") : d.old || d.supported === false ? `<span class="warn">${esc(d.err)}</span>`
+    : d.has ? `<span class="new">有新版可以更新</span>` : d.err ? esc(d.err) : esc(revTxt(d) || "");
   const ch = d.has && d.changes && d.changes.length ? `<ul class="chg">${d.changes.slice(0, 5).map(c => `<li>${esc(c.split("\n")[0])}</li>`).join("")}</ul>` : "";
+  let out = row("self", sIc, "哨站", st, d.has && !d.running ? upBtn("data-selfup") : "", ch);
   const c = d.cloud;
-  const cst = !c ? "" : c.running ? `<span class="spin"></span>更新中…` : c.has ? `<span class="new">官方有新版可以更新</span>` : c.err ? `<span class="warn">${esc(c.err)}</span>` : c.has === false ? "ok" : "還沒檢查";
-  const est = c && c.enc && c.enc.on ? ` <span class="vlk" title="已加密">${I("lock")}</span>` : "";   // 整顆加密：小鎖頭
-  const crow = c ? `<div class="cl2">${IC("cloud", "")}<span>雲端硬碟<small>${cst === "ok" ? (c.version ? VOK(esc(c.version)) : VOK("最新")) : (c.version ? `<span class="vbs"><span class="vbd">${esc(c.version)}</span></span> ` : "") + cst}${est}</small></span>
-    ${c.has && !c.running ? `<button class="ubtn sm" data-cloudup="${node}">更新</button>` : ""}</div>` : "";
-  const srow = `<div class="cl2 first"><span class="ico theme">${I("upd")}</span><span>哨站<small title="${esc(d.build || "")}">${st ? (revTxt(d) ? `<span class="vbs"><span class="vbd">${esc(revTxt(d))}</span></span> ` : "") + st : revTxt(d) ? VOK(esc(revTxt(d))) : ""}</small>${ch}</span>
-    ${d.has && !d.running ? `<button class="ubtn sm" data-selfup="${node}">更新</button>` : ""}</div>`;
-  return `<div class="selfrow">${srow}${crow}</div>`;
+  if (c) {
+    const lock = c.enc && c.enc.on ? `<span class="vlk" title="已加密">${I("lock")}</span>` : "";   // 整顆加密：小鎖頭
+    const cst = c.running ? spin("更新中…") : c.has ? `<span class="new">官方有新版可以更新</span>` : c.err ? `<span class="warn">${esc(c.err)}</span>` : esc(c.version || (c.has === false ? "最新" : "還沒檢查"));
+    out += row("cloud", IC("cloud", ""), "雲端硬碟", cst + lock, c.has && !c.running ? upBtn("data-cloudup") : "");
+  }
+  return out;
 }
 function selfPaint(root){
-  const box = root.querySelector(".selfbox"), sum = root.querySelector(".selfsum"); if (!box) return;
-  if (sum) swapHTML(sum, selfSumHtml());   // 「2 項有新版」是背景讀完才冒出來的
-  const h = LIST.find(x => (x.node || "") === box.dataset.n);
+  const sum = root.querySelector(".selfsum"); if (sum) swapHTML(sum, selfSumHtml());   // 「2 項有新版」是背景讀完才冒出來的
+  const first = root.querySelector("[data-selfrow]"); if (!first) return;
+  const h = LIST.find(x => (x.node || "") === first.dataset.selfrow);
   if (!h || !SELFST[keyOf(h)]) return;
-  swapHTML(box, selfRowHtml(h));
-}
-/* 背景預先讀取設定頁狀態：第一次滑到設定或點開設定視窗時已就緒，不慢半拍、整頁不跳動 */
-function prewarmSet(){
-  if (window._pw || SHARE || !getTok() || !LIST.length) return;
-  window._pw = 1;
-  const on = LIST.filter(x => x.online), self = on.some(x => !x.node);
-  if (on.length && on.some(h => !SELFST[keyOf(h)])) {
-    Promise.all(on.map(h => selfCall(h.node || "", "status").then(d => [h, d]).catch(e => [h, {err:e.message, old:true}]))).then(res => {
-      res.forEach(([h, d]) => SELFST[keyOf(h)] = d); SELFT = Date.now();
-      const r = view(); if (r && r.querySelector(".selfbox")) selfPaint(r);
-    });
-  }
-  tgCall({action:"status"}).then(d => { RAWCACHE.tg = d; STCACHE.tgst = {t: d.on ? "" : d.has_token ? "還沒選要傳到哪裡" : "還沒設定", b: !!d.on, on: !!d.on}; }, () => {});
-  if (self) {
-    if (PK_OK) pkCall("/api/passkey", {action:"list"}, 1).then(d => { RAWCACHE.pk = d; const n = d.keys && d.keys.length; STCACHE.pkst = {t: n ? "" : "還沒登記", b: n || false, on: !!n}; }, () => {});
-    pinCall({action:"status"}).then(d => { RAWCACHE.pin = d; const ok = !!(d.on && !d.locked); STCACHE.pinst = {t: !d.on ? "還沒設定" : d.locked ? `輸錯太多次，暫停中（還有 ${Math.ceil(d.locked / 60)} 分鐘）` : "", b: ok, on: ok}; }, () => {});
-    sessCall({action:"list"}).then(d => { RAWCACHE.sess = d; STCACHE.sessst = {t: "", b: (d.list || []).length || 1, on: false}; }, () => {});
-    pairCall({action:"status"}).then(d => { RAWCACHE.pair = d; const n = (d.keys || []).length; STCACHE.pairst = {t: n ? "" : "還沒配對", b: n || false, on: n > 0}; }, () => {});
-    skyCall({action:"status"}).then(d => { RAWCACHE.sky = d; STCACHE.skyst = {t: skyLine(d), b: false, on: !!d.on && !d.err}; }, () => {});
-  }
+  const tmp = document.createElement("div"); tmp.innerHTML = selfRowHtml(h);
+  const olds = [...root.querySelectorAll("[data-selfrow]")], news = [...tmp.children];
+  if (olds.length === news.length && olds.every((o, i) => o.dataset.sig === news[i].dataset.sig)) return;   // 沒變就不動
+  first.before(...news); olds.forEach(o => o.remove());
 }
 /* jobs：[{node, kind:"self"|"cloud"}]；不給就是「全部更新」。順序（先一台別的、確定好了再其他台、這台最後）由這台主機負責跑完，
    網頁只顯示（upall_：網頁關掉、手機鎖屏也會繼續，全部有結果主機記一筆事件、傳一則 Telegram） */
@@ -2581,7 +2594,7 @@ const UPW = (() => { let o = {}; try { o = JSON.parse(sstore("vs-upw") || "{}");
   return {id: o.id || "", last: o.last || "", rows: Array.isArray(o.rows) ? o.rows : [], show: !!o.show, timer: 0}; })();
 function upwSave(){ const {id, last, rows, show} = UPW;   // last：剛結束、結果還開在視窗上的那次（換新版重新載入後照樣顯示）
   sstore("vs-upw", id || rows.length || show ? JSON.stringify({id, last, rows, show}) : ""); }
-function upwPanel(){ const b = view(); if (b && b.querySelector(".selfbox")) selfStatus(b, "fresh"); }
+function upwPanel(){ const b = view(); if (b && b.querySelector("[data-selfrow]")) selfStatus(b, "fresh"); }
 function upwTake(run){
   (run.jobs || []).forEach(j => { const r = UPW.rows.find(x => x.k === upk(j));
     if (!r || r.st !== j.st || (r.msg || "") !== (j.msg || "")) upvSet(j, j.st, j.msg || ""); });
@@ -2888,6 +2901,11 @@ addEventListener("keydown", e => { if (e.key === "Escape") { const v = [...docum
 const FINEP = matchMedia("(pointer:fine)");
 const FOCUSABLE = "button:not([disabled]),[href],input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex='-1'])";
 let DLGID = 0;
+/* 最後是不是用實體鍵盤在操作（Tab、Esc、方向鍵，或在按鈕上按 Enter／空白鍵）：手機鍵盤打字不算（2026-12-04：打過字再用返回關掉，
+   下一個視窗外框會冒出藍框、後面那一列也會）。手指、滑鼠一按下就不算。只有用鍵盤時才把焦點放進按鈕、關掉後放回原本那顆 */
+let KBD = false;
+addEventListener("keydown", e => { if (/^(Tab|Escape|Arrow)/.test(e.key) || /^(Enter| )$/.test(e.key) && !e.target.closest("input,textarea,select,[contenteditable]")) KBD = true; }, true);
+addEventListener("pointerdown", () => { KBD = false; }, true);
 function dlgIn(v){
   const d = v.querySelector(".dialog"); if (!d) return;
   v._ret = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -2901,14 +2919,14 @@ function dlgIn(v){
   if (!v.classList.contains("stay")) histMark(v);   // 一定要先做完的（例如換掉臨時 PIN 碼）不記，返回也關不掉
   requestAnimationFrame(() => {                   // 自己會把焦點放到輸入框的（例如改名字）不搶
     if (!v.isConnected || d.contains(document.activeElement)) return;
-    const f = d.querySelector("[data-autofocus]") || (d.querySelector(".ubtn.bad,.ubtn.warn") && d.querySelector("[data-r='0']")) || d;
+    const f = d.querySelector("[data-autofocus]") || (KBD && d.querySelector(".ubtn.bad,.ubtn.warn") && d.querySelector("[data-r='0']")) || d;
     try { f.focus({preventScroll:true}); } catch(e) {}
   });
 }
 function dlgOut(v){
   histDrop(v);
   const r = v._ret; v._ret = null;
-  if (r && r.isConnected && (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected || v.contains(document.activeElement)))
+  if (r && KBD && r.isConnected && (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected || v.contains(document.activeElement)))
     setTimeout(() => { if (r.isConnected && !document.querySelector("#layer .veil:not(.closing)")) try { r.focus({preventScroll:true}); } catch(e) {} }, 0);
 }
 new MutationObserver(ms => { for (const m of ms) {
@@ -4178,6 +4196,8 @@ async function pageClick(e){
     if (await modal({icon:"logout", cls:"theme", title:"要登出嗎？", text:"", ok:"登出"})) { sessCall({action:"out"}).catch(() => {}); setTok(""); LIST = []; for (const k in STCACHE) delete STCACHE[k]; for (const k in RAWCACHE) delete RAWCACHE[k]; for (const k in TOOLCACHE) delete TOOLCACHE[k]; window._pw = 0; clearTimeout(timer); DET = ""; showBack(); document.documentElement.classList.remove("lock"); login(); }
     return;
   }
+  const mh = t.closest("[data-mnth]");
+  if (mh) { if (MNTH !== mh.dataset.mnth) { MNTH = mh.dataset.mnth; store("vs-mnth", MNTH); render(LIST); const r = view(); if (r) { selfStatus(r); pairStatus(r); } } return; }
   const th = t.closest("[data-toolh]");
   if (th) { if (TOOLH !== th.dataset.toolh) { TOOLH = th.dataset.toolh; store("vs-toolh", TOOLH); slideSel(() => render(LIST)); } return; }
   const scg = t.closest("[data-setc]");
@@ -4309,24 +4329,14 @@ function flyLib(){
 function flyEnter(btn){ return typeof flyOpen === "function" ? flyOpen(btn) : flyLib().then(() => flyOpen(btn), () => toast("機場起降打不開，請再試一次", "bad")); }
 /* ═════════ 定時抓資料 ═════════ */
 let timer;
-const T0 = performance.now(), sleep = ms => new Promise(r => setTimeout(r, ms));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 let BOOTED = false, REFRESHING = false;
 function splashMsg(t){ const m = document.querySelector(".sp-msg"); if (m && m.textContent !== t) m.innerHTML = `<span>${esc(t)}</span>`; }
 function endSplash(){
   if (BOOTED) return; BOOTED = true;
-  setTimeout(() => flyLib().catch(() => {}), 1200);   // 進站穩定後先在背景預載機場起降程式，點下去零等待秒開
   const sp = $("#splash"); document.documentElement.classList.remove("booting");
   if (!sp) return;
   sp.remove();
-}
-/* 預先載入國旗圖片，避免畫面出來後才一個個冒出來 */
-function preloadFlags(list){
-  if (!PREF.show.flag) return Promise.resolve();
-  const ccs = [...new Set(list.map(s => s.geo && s.geo.cc).filter(c => /^[A-Z]{2}$/.test(c || "")))];
-  return Promise.all(ccs.map(cc => new Promise(res => {
-    const im = new Image(); im.onload = () => (im.decode ? im.decode().catch(()=>{}) : Promise.resolve()).then(res);
-    im.onerror = () => { FLAGFAIL[cc] = 1; res(); }; im.src = `/flag/${cc.toLowerCase()}.png`;
-  })));
 }
 /* 背景讀到的資料（24 小時／7 天的曲線）：等畫面空下來再換上去 */
 async function whenIdle(){ await settle(); if (LIST.length) render(LIST); }
@@ -4410,12 +4420,15 @@ async function tick(){
     if (!BOOTED) splashMsg("讀取主機狀態…");
     const since = Object.fromEntries(Object.entries(HIST).map(([k, h]) => [k, h.t[h.t.length - 1]]).filter(x => x[1]));
     const r = await fetch("/api/all" + (Object.keys(since).length ? "?since=" + encodeURIComponent(JSON.stringify(since)) : ""), {headers:{"X-Token":getTok()}, cache:"no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined});   // 網路卡住最多等 20 秒，不會一直轉
+    if (id !== TICKID || !getTok()) return true;
     if (r.status === 401) { const was = getTok(); setTok(""); LIST = []; for (const k in HIST) delete HIST[k]; endSplash(); return login(was === "cookie" || /^vss_/.test(was) ? "請重新登入" : "密碼不對，再試一次"); }
     if (r.status === 403 && (await r.clone().json().catch(() => ({}))).mustpin) {   // 還在用臨時 PIN 碼：先換掉
       endSplash(); if (window._mustPin) return true;
       window._mustPin = 1; await pinModal(true); window._mustPin = 0; return tick();
     }
+    if (!r.ok) throw new Error("讀取主機狀態失敗");
     const data = await r.json();
+    const receivedAt = new Date();
     if (id !== TICKID || !getTok()) return true;
     LOST0 = 0; if (LOST) { LOST = false; document.documentElement.classList.remove("lost"); }   // 又連上了：數字恢復、標題照實際狀況
     histJoin(data);
@@ -4436,21 +4449,19 @@ async function tick(){
       } else if (me.build !== window._build) upwReload("哨站已更新 ✨");   // 這台的哨兵剛更新好：重新載入換上新畫面
     }
     if (!BOOTED) {
-      splashMsg("準備畫面…");
-      // 字型和國旗最多等 1.5 秒；啟動畫面至少顯示 0.7 秒，避免一閃而過
-      await Promise.race([Promise.all([document.fonts ? document.fonts.ready : null, preloadFlags(data)]), sleep(1500)]);
-      const wait = 700 - (performance.now() - T0); if (wait > 0) await sleep(wait);
       endSplash();
       if ((me && me.upall) || UPW.id || UPW.rows.length || sstore("vs-upmsg")) setTimeout(upwResume, 600);   // 主機那邊還在更新：進度視窗接著開
-      setTimeout(prewarmSet, 450);               // 背景預先抓好設定頁狀態，滑過去時整頁不跳一下
       setTimeout(wxRun, 1200);                   // 畫面出來後再問位置、抓天氣，不拖慢開啟
     }
-    if (BOOTED) await settle();
+    if (LIST.length) await settle();
     if (id !== TICKID || !getTok()) return true;  // 等的時候登出了，或已經有更新的一次
     if (document.hidden && BOOTED) return true;    // 抓到一半切到背景：先不畫（資料留到回來那次一起畫）
+    lastStatusTime = receivedAt.toLocaleTimeString("zh-TW", {hour12:false});
+    resumingStatus = false;
     render(data);
   } catch(e) {
     if (id !== TICKID) return false;
+    if (resumingStatus) { resumingStatus = false; if (LIST.length) render(LIST); }
     if (!BOOTED) splashMsg("連線不上，正在重試…");
     const m = document.querySelector(".meta"); if (m && !LOST) m.innerHTML = `<span class="live off"></span>連線中斷，重試中…`;
     if (!LOST0) LOST0 = Date.now();
@@ -4525,7 +4536,8 @@ async function refreshNow(btn){
   }, {passive:true});
 })();
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && LIST.length && getTok()) {
+  if (!document.hidden && !SHARE && !RSW.code && !window._mustPin && getTok()) {
+    if (LIST.length) { resumingStatus = true; render(LIST); }
     tick();                              // 登入、還原畫面不要重畫（打到一半的密碼、選好的檔案會不見）
     wxRun();
   }

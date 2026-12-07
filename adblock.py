@@ -317,12 +317,12 @@ def ab_upstreams(cn=None):
 def ab_dns(c):
     """國際網站只問支援 ECS 的國際 DNS、大陸網站問大陸 DNS；查詢帶上手機所在的網段（ECS）；快取過期先給舊的答案、背景再更新（開網頁快）；
     快取最小 TTL 60 秒減少短 TTL 回源；檢查答案有沒有被竄改（DNSSEC）；同一支手機每秒最多 100 次。
-    每週更新大陸清單時若抓不到，保留既有檔案並在 6 小時後重試，不覆蓋成保底清單"""
+    更新大陸清單時若抓不到，保留既有檔案並在 6 小時後重試，不覆蓋成保底清單"""
     cn = ab_cn_fetch()
     have_file = os.path.isfile(AB_UPFILE)
-    if cn is None and have_file and c.get("dnsv") == AB_DNSV:
+    if cn is None and have_file:
         c = dict(c)
-        c["cn_t"] = time.time() - 7 * 86400 + 6 * 3600
+        c["cn_retry_at"] = time.time() + 6 * 3600
         return c
     try:
         os.makedirs(AB_DIR, mode=0o700, exist_ok=True)
@@ -343,6 +343,7 @@ def ab_dns(c):
     if code != 200:
         return None
     c = dict(c)
+    c.pop("cn_retry_at", None)
     c["dnsv"] = AB_DNSV
     c["cn_t"] = time.time() if cn is not None else time.time() - 7 * 86400 + 6 * 3600
     c["cn_n"] = len(cn or AB_CN)
@@ -350,8 +351,12 @@ def ab_dns(c):
 
 
 def ab_dns_due(c):
-    return (c.get("dnsv") != AB_DNSV or not os.path.isfile(AB_UPFILE)
-            or time.time() - float(c.get("cn_t") or 0) > 7 * 86400)
+    if not os.path.isfile(AB_UPFILE):
+        return True
+    now = time.time()
+    if now < float(c.get("cn_retry_at") or 0):
+        return False
+    return c.get("dnsv") != AB_DNSV or now - float(c.get("cn_t") or 0) > 7 * 86400
 
 
 # 擋廣告清單：AdGuard Home 官方整理的清單庫裡挑的（預設那份「AdGuard DNS filter」原本就有）

@@ -19,7 +19,7 @@
   --zoom:1;
   --ico-gray:oklch(.56 .012 var(--h)); --layer-bg:rgba(0,0,0,.5);   /* 設定裡灰色的實心圖示方塊（白圖案對比 4:1）；電腦設定那層、主選單後面的暗色（tdesktop layerBg） */
   /* 毛玻璃只有兩種（DESIGN.md 第 7 節）：列＝標題列、分頁列、雷達上的按鈕；浮層＝對話框、選單、通知、提示框、雷達上的卡片。內容本身一律實色。
-     底色一律 --glass-bg（貼著頁面底色的標題列用 --glass-bg0），不透明度照「後面全黑或全白字也要清楚」算（tests/test_glass.py） */
+     底色一律 --glass-bg（貼著頁面底色的標題列用 --glass-bg0），不透明度照「頁面上會滑到後面的顏色（底色、卡片、藍色按鈕、狀態色塊）字也要清楚」算（tests/test_glass.py） */
   --blur-bar:blur(12px) saturate(180%);
   --blur-pop:blur(20px) saturate(160%);
   --sh-glass:0 1px 6px rgba(0,0,0,.15),0 0 0 .5px var(--line);   /* 浮起來的膠囊和選單 */
@@ -85,7 +85,7 @@
   --inv:rgba(0,0,0,.8); --on-inv:#fff; --inv-ok:oklch(.78 .17 150); --inv-bad:oklch(.72 .18 25);
   --in-b:var(--s4);
   --glass:var(--s1); --glass-card:var(--s1); --glass-modal:var(--s1); --glass-sub:var(--hov); --glass-b:transparent;
-  --glass-bg:color-mix(in oklab,var(--s1) 87%,transparent); --glass-bg0:color-mix(in oklab,var(--bg) 87%,transparent);
+  --glass-bg:color-mix(in oklab,var(--s1) 62%,transparent); --glass-bg0:color-mix(in oklab,var(--bg) 62%,transparent);
   --hl:0 0 0 0 transparent;
   --pill-bg:var(--pc); --pill-sh:0 0 0 0 transparent;
   --sh-card:0 0 0 0 transparent;
@@ -114,7 +114,7 @@
   --inv:rgba(32,32,32,.8); --on-inv:#fff; --inv-ok:oklch(.82 .15 150); --inv-bad:oklch(.78 .13 25);
   --in-b:var(--line);
   --glass:var(--s1); --glass-card:var(--s1); --glass-modal:var(--s1); --glass-sub:var(--hov); --glass-b:transparent;
-  --glass-bg:color-mix(in oklab,var(--s1) 94%,transparent); --glass-bg0:color-mix(in oklab,var(--bg) 94%,transparent);
+  --glass-bg:color-mix(in oklab,var(--s1) 92%,transparent); --glass-bg0:color-mix(in oklab,var(--bg) 92%,transparent);
   --hl:0 0 0 0 transparent;
   --pill-bg:var(--pc); --pill-sh:0 0 0 0 transparent;
   --sh-card:var(--sh-1);
@@ -158,7 +158,7 @@
 :is(.ico,.svi){background:var(--ig,var(--ig-gray));color:#fff}
 :is(.ico,.svi):is(.cpu,.archive,.theme,.look,.trend,.keep){--ig:var(--ig-blue)}
 :is(.ico,.svi):is(.load,.down,.net,.cloud,.sky,.sun){--ig:var(--ig-sky)}
-:is(.ico,.svi):is(.disk,.dl,.fly,.pin,.safe,.box){--ig:var(--ig-teal)}
+:is(.ico,.svi):is(.disk,.dl,.fly,.pin,.safe,.box,.maint){--ig:var(--ig-teal)}
 :is(.ico,.svi):is(.mem,.note,.finger,.link,.info){--ig:var(--ig-indigo)}
 :is(.ico,.svi):is(.up,.month,.dnsf,.intg){--ig:var(--ig-purple)}
 :is(.ico,.svi):is(.album,.key,.flag,.bell){--ig:var(--ig-pink)}
@@ -509,7 +509,6 @@ html.dhid .dash>.view,html.dhid .dash.m>.stage{content-visibility:hidden;contain
   transition:background-color var(--t-fast) var(--ease)}
 .group:not(.pane)>*+*::before{content:"";position:absolute;z-index:1;top:0;left:var(--dx,16px);right:0;height:1px;background:var(--div);pointer-events:none}
 .group:not(.pane)>:has(>.ico)+*,.group:not(.pane)>*+:has(>.ico){--dx:70px}
-.group>.selfbox{position:relative}
 button.li.prs,a.li.prs{background:var(--hov)}
 @media (hover:hover){button.li:hover,a.li:hover{background:var(--hov)}}
 .li .lab{flex:1;min-width:0;font-size:var(--fs-l);line-height:1.35;overflow-wrap:anywhere}
@@ -1132,20 +1131,11 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .bkat b{font-weight:500;color:var(--tx);font-size:var(--fs-m)}
 .bkat small{font-size:var(--fs-xs);color:var(--tx3)}
 /* 軟體更新（設定裡） */
-.selfbox{display:flex;flex-direction:column;gap:0}
-.selfrow{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:56px;padding:12px 16px;background:transparent}
-.selfrow+.selfrow::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--div)}
-.selfrow .hn{display:block;font-size:var(--fs-l);font-weight:500}
-.selfrow .new{color:var(--p);font-weight:500}.selfrow .warn{color:var(--warn)}
-.selfrow .spin{width:11px;height:11px;margin-right:4px;vertical-align:-1px}
-.cl2{display:flex;align-items:center;gap:16px;margin-top:10px;padding-top:10px;border-top:1px solid var(--div)}
-.cl2.first{border-top:0;padding-top:0;margin-top:8px}
-.selfrow>.cl2:not(.first){position:relative;border-top:0}   /* 同一塊裡的第二列：線跟其他列一樣，從文字開始、畫到最右邊 */
-.selfrow>.cl2:not(.first)::before{content:"";position:absolute;top:0;left:var(--lx,54px);right:var(--lx2,-16px);height:1px;background:var(--div);pointer-events:none}
-.cl2>span:not(.ico){flex:1;min-width:0;display:block;font-size:var(--fs-l)}
-.cl2 small{display:block;font-size:var(--fs-s);color:var(--tx3)}
-.chg{margin:6px 0 0;padding-left:16px;font-size:var(--fs-xs);color:var(--tx3);line-height:1.6}
-.selfrow>.cl2.first{margin-top:0}
+.chg{margin:4px 0 0;padding-left:16px;font-size:var(--fs-xs);color:var(--tx3);line-height:1.6}
+/* 設定列小字裡的狀態（主機維護：有新版、出錯、安全性更新、上次失敗、更新中） */
+.lab small .new{color:var(--p);font-weight:500}.lab small .warn{color:var(--warn)}.lab small .bad{color:var(--bad)}
+.lab small .spin{width:11px;height:11px;margin-right:4px;vertical-align:-1px}
+.cbg.up{background:var(--pf);color:var(--on-p)}   /* 設定分頁：有新版的台數（不是狀況，用主題色） */
 
 /* ═════════ 更新進度視窗 ═════════ */
 .upd{max-width:400px}
@@ -1195,7 +1185,6 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .selfsum:empty{display:none}
 .selfsum{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:12px 12px 12px 16px;background:var(--card);box-shadow:var(--cs);border-radius:var(--r-xl);font-size:var(--fs-m)}
 .selfsum>span{flex:1;min-width:0;color:var(--p);font-weight:500}
-.selfwait{display:flex;align-items:center;min-height:56px;padding:12px 16px;background:transparent;color:var(--tx3)}
 
 /* ═════════ 選單 ═════════ */
 .lmenu{position:fixed;z-index:var(--z-menu);min-width:216px;max-width:290px;padding:4px 0;gap:0;border-radius:var(--r-lg);display:flex;flex-direction:column;
@@ -1284,6 +1273,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 /* ═════════ 毛玻璃（兩種，規則在 :root 的 --blur-bar／--blur-pop）═════════ */
 .fmini,.rbox .rfull,.frtop .icbtn,.frzm .icbtn,.frchips{-webkit-backdrop-filter:var(--blur-bar);backdrop-filter:var(--blur-bar)}   /* 雷達上的按鈕：列 */
 .frcard,.frlist{-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop)}   /* 雷達上的卡片：浮層 */
+.dialog:focus{outline:none}   /* 視窗外框只是放焦點的地方（讀螢幕軟體從這裡開始唸），不是按鈕，不畫藍框；用 Tab 走到按鈕上照樣有框 */
 .dialog{background:var(--glass-bg);-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop)}   /* 所有對話框（確認、工具、進度視窗）：浮層 */
 /* 系統開了「減少透明度」：全部換實色、不模糊（只改共用設定，用到的地方自動跟著換） */
 @media (prefers-reduced-transparency:reduce){
@@ -1610,7 +1600,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 :root .rscroll>:is(.group,.cc,.selfsum,.gx){margin:0 16px;border:0;border-radius:var(--r-glass)}
 :root .rscroll>.group{padding:0}
 :root .rscroll>.cc,:root .rscroll>.gx,:root .rscroll>.prof+.group,:root .rscroll>.selfsum+.group{margin-top:16px}
-:root .rscroll>.group:first-child,:root .rscroll>.group+.group{margin-top:16px}
+:root .rscroll>:is(.group,.selfsum):first-child,:root .rscroll>.group+.group{margin-top:16px}
 :root .rscroll>.lbl+.group,:root .rscroll>.lbl+.cc{margin-top:0}
 :root .rscroll .group:not(.pane)>*+*::before{right:16px}
 :root .rscroll .li{min-height:50px;padding:6px 16px;gap:24px}   /* 圖示從 32 開始，跟段落標題、卡片裡的字同一條線（對齊鐵律） */
@@ -1619,12 +1609,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 :root .rscroll .group:not(.pane)>:has(>.ico)+*,:root .rscroll .group:not(.pane)>*+:has(>.ico){--dx:68px}
 :root .rscroll .li>.ico{width:28px;height:28px;border-radius:var(--r-box)}
 :root .rscroll .li>.ico svg{width:17px;height:17px}
-:root .rscroll .selfrow{padding-inline:16px;--lx:52px;--lx2:-5px}
 :root .rscroll>.selfsum{padding:8px 16px}   /* 「全部更新」跟下面「更新」「檢查更新」的右邊切齊 */   /* 維護那一塊：跟下面的列同一欄 */
-:root .rscroll .cl2{gap:24px}
-:root .rscroll .cl2>.ico{width:28px;height:28px;border-radius:var(--r-box)}
-:root .rscroll .cl2>.ico svg{width:17px;height:17px}
-:root .rscroll .group:not(.pane)>:has(.cl2>.ico)+*,:root .rscroll .group:not(.pane)>*+:has(.cl2>.ico){--dx:68px}
 :root .rscroll .li .lab{font-size:var(--fs-l)}
 :root .rscroll .li .lab small{font-size:var(--fs-s)}
 :root .rscroll .li>.chev{display:none}

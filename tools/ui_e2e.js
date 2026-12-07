@@ -479,6 +479,18 @@ async function deskFlow(o, engine, size, url){
     await p.locator('[data-tab="home"]').first().focus(); await p.keyboard.press("Tab"); await p.keyboard.press("Shift+Tab");
     const fv = await p.evaluate(() => { const b = document.activeElement, c = getComputedStyle(b); return b.matches("[data-tab]") && (c.outlineStyle !== "none" && parseFloat(c.outlineWidth) > 0); });
     ok("A01", "鍵盤焦點看得到（分頁鈕有框）", fv);
+    /* 2026-12-04 手機上看到：視窗裡打過字、用返回關掉，下一個視窗外框和後面那一列冒出藍框（打字讓瀏覽器以為在用鍵盤） */
+    await p.click('[data-tab="set"]'); await settle(p); await p.click("[data-go='set:int']"); await settle(p);
+    await p.click("[data-tg]"); await p.waitForTimeout(600);
+    await p.locator("#layer .veil input").first().pressSequentially("ab"); await p.waitForTimeout(200);
+    await p.goBack(); await p.waitForTimeout(800);
+    const ring = () => p.evaluate(() => [...document.querySelectorAll(":focus-visible")].filter(e => { const c = getComputedStyle(e); return c.outlineStyle !== "none" && parseFloat(c.outlineWidth) > 0; }).map(e => e.className || e.tagName));
+    const r1 = await ring();
+    ok("A01", "打過字、用返回關掉：後面那一列沒有藍框", r1.length === 0 && (await look(p)).dialogs === 0, JSON.stringify(r1));
+    await p.click("[data-tg]"); await p.waitForTimeout(600);   // 從同一列再打開（手機上就是這樣冒出藍框的）
+    const r2 = await ring();
+    ok("A01", "再打開：視窗外框沒有藍框", r2.length === 0 && (await look(p)).dialogs === 1, JSON.stringify(r2));
+    await p.keyboard.press("Escape"); await settle(p);
   }
 }
 

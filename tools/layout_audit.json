@@ -32,6 +32,9 @@
     {"name": "set-sec", "steps": ["[data-tab='set']", "[data-go='set:sec']"], "ready": "[data-pin]", "groups": [
       {"name": "帳號與安全", "rows": "[data-key='g-sec']>.li", "columns": {"圖示": ":scope>.ico", "名字": ".lab", "右邊": ":scope>.stb"}, "align_edges": {"右邊": "right"}, "equal_size": ["圖示"], "optional": ["右邊"]}
     ]},
+    {"name": "set-host", "steps": ["[data-tab='set']", "[data-go='set:host']"], "ready": "[data-selfrow]", "groups": [
+      {"name": "主機維護", "rows": ".group[data-key^='g-h']>.li", "columns": {"圖示": ":scope>.ico", "名字": ".lab"}, "equal_size": ["圖示"]}
+    ]},
     {"name": "set-look", "steps": ["[data-tab='set']", "[data-go='set:look']"], "ready": "[data-pref='theme']", "groups": []},
     {"name": "host", "steps": ["?.hcl>.hbx:first-child:not(.open) .hrw"], "ready": ".hcl>.hbx:first-child .tiles", "groups": [
       {"name": "四格數字", "rows": ".scr:not(.gone) .hcl>.hbx:first-child .tiles>.tile", "columns": {"標題": ".th", "數字": ".tv", "小字": ".ts"}, "align_edges": {"小字": "bottom"}},

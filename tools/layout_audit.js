@@ -4,7 +4,8 @@
    相對於那一列的位置，差超過容差（預設 1 px）就列出來；也查整頁有沒有左右多出來、主控台有沒有錯誤，每一頁存一張截圖。
    只量幾何位置：看起來好不好、手指好不好點、真機的表現，還是要人看截圖、跑 ui_e2e.js、拿真的手機試。
    找不到的列、只有一筆的群組不算通過，會寫「沒量到」。
-   另外每一頁都跑「對齊鐵律」（iron，下面有說明）：整頁找差一點沒對齊的地方，不用設定。
+   另外每一頁都跑「對齊鐵律」（iron，下面有說明）：整頁找差一點沒對齊的地方，不用設定；
+   還有「列一樣大」（rowsame）：同一張清單卡片裡每一列的內距、字的大小要一樣。
 
    用法：node tools/layout_audit.js [設定檔] [輸出資料夾]
         沒給網址（SENTINEL_URL）時自己在暫存資料夾開三台測試主機（跟 ui_e2e.js 同一套），量完關掉
@@ -155,6 +156,32 @@ function iron({tol, near, vnear, dump}){
   return issues;
 }
 
+/* 同一張清單卡片裡的列要一樣大（2026-12-04 使用者要求：「選項間距不同…明顯能看出大小不一樣」）：
+   卡片（.group）裡每一列的上下內距、最矮高度、標題字、說明小字的大小都要一樣；差超過容差就列出來。
+   列本身多一行字、多一排說明而變高是內容，不算；這裡擋的是同一張卡片混用不同元件、不同內距（以前哨站那列比旁邊高一截）。 */
+function rowsame({tol}){
+  const vis = e => e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden" && e.getBoundingClientRect().width > 0 && !e.closest(".gone,.under,[hidden]");
+  const name = e => (e.className && typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : e.tagName.toLowerCase()) + (e.textContent.trim() ? "「" + e.textContent.trim().slice(0, 6) + "」" : "");
+  const issues = [], seen = new Set(), say = t => { if (!seen.has(t)) { seen.add(t); issues.push(t); } };
+  const px = v => parseFloat(v) || 0;
+  for (const g of document.querySelectorAll("#app .group:not(.pane)")) {
+    if (!vis(g) || g.closest(".form,.modal,.ovl,.lmenu")) continue;
+    const rows = [...g.children].filter(r => vis(r) && getComputedStyle(r).position !== "absolute" && !r.matches(".col"));   // .li.col 是「小標題貼著下面一排選項」那種，本來就不是一般的列
+    if (rows.length < 2) continue;
+    const m = rows.map(r => { const c = getComputedStyle(r), lab = r.querySelector(":scope>.lab"), sm = lab && lab.querySelector(":scope>small");
+      return {r, pt: px(c.paddingTop), pb: px(c.paddingBottom), mh: px(c.minHeight), fs: lab ? px(getComputedStyle(lab).fontSize) : null, ss: sm ? px(getComputedStyle(sm).fontSize) : null}; });
+    const gn = g.dataset.key ? `卡片 ${g.dataset.key}` : "卡片";
+    for (const [k, what] of [["pt", "上內距"], ["pb", "下內距"], ["mh", "最矮高度"], ["fs", "標題字"], ["ss", "說明小字"]]) {
+      const got = m.filter(x => x[k] != null); if (got.length < 2) continue;
+      const lo = got.reduce((a, b) => a[k] <= b[k] ? a : b), hi = got.reduce((a, b) => a[k] >= b[k] ? a : b);
+      if (hi[k] - lo[k] > tol) say(`列不一樣大：${gn} 的${what} ${name(lo.r)} ${lo[k]}px、${name(hi.r)} ${hi[k]}px`);
+    }
+    const odd = rows.filter(r => !r.matches(".li"));   // 同一張卡片裡混了別的元件
+    if (odd.length && odd.length < rows.length) say(`列不一樣大：${gn} 裡有不是共用列（.li）的 ${odd.slice(0, 3).map(name).join("、")}`);
+  }
+  return issues;
+}
+
 /* 手指點的範圍（2026-12-04 使用者同意：手機上能點的東西至少 44×44）：只在有觸控的寬度量。
    看得到、點得到的按鈕、連結、開關、有 data-go 的列；外框不夠大但用 ::before／::after 往外擴的也算數（量擴出去的範圍）。 */
 function taps({min}){
@@ -206,6 +233,7 @@ function taps({min}){
           await p.screenshot({path: path.join(out, shot)});
           Object.assign(rec, await p.evaluate(measure, {groups: route.groups || [], rails: route.rails || [], tol}), {shot});
           if (prof.touch && TAP.on) rec.issues.push(...await p.evaluate(taps, {min: TAP.min_px}));
+          rec.issues.push(...await p.evaluate(rowsame, {tol}));   // 同一張卡片的列一樣大：關不掉（tests/test_layout_baseline.py 會查）
           if (IRON.on) { const r = await p.evaluate(iron, {tol, near: IRON.near_px, vnear: IRON.v_near_px, dump: !!process.env.IRON_DUMP}); if (Array.isArray(r)) rec.issues.push(...r); else { rec.issues.push(...r.issues); rec.starts = r.starts; } }
           rec.issues.push(...errs.map(e => "主控台：" + e));
           rec.status = rec.issues.length ? "要看" : "對齊";
