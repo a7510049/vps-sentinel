@@ -26,7 +26,11 @@ jobs:
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          sz=$(stat -c%s data/landmarks.tsv)
+          echo "資料檔 $((sz / 1024)) KB"
+          [ "$sz" -lt 40000000 ] || { echo "資料檔超過 40 MB，主機更新太重，不提交"; exit 1; }
           git add data/landmarks.tsv
           git diff --cached --quiet && exit 0
           git commit -m "更新相簿用的亞洲有名景點（OpenStreetMap）"
-          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 10; done
+          for i in 1 2 3; do git pull --rebase -q && git push && exit 0; sleep 10; done
+          echo "寫回 GitHub 失敗"; exit 1
