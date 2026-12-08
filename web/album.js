@@ -1010,32 +1010,62 @@ function morphFrame(r0, r1, rads1, minK){
   };
 }
 const morphEls = x => !x ? [] : Array.isArray(x) ? x.filter(Boolean) : [x];
+/* clip-path 會把外層 box-shadow 裁到 0、結束瞬間才彈出：用獨立不裁切的影子層跟隨形變淡入淡出，尾端同一幀無縫交接原陰影 */
+function morphShd(panel, r1, rads1){
+  const cs = getComputedStyle(panel), bs = cs.boxShadow;
+  if (!bs || bs === "none" || /^(?:rgba?\([^)]*,\s*0\)\s+)?0px 0px 0px 0px/.test(bs) || !panel.parentNode) return null;
+  const shd = document.createElement("div");
+  shd.className = "morph-shd"; shd.setAttribute("aria-hidden", "true");
+  shd.style.left = r1.left + "px"; shd.style.top = r1.top + "px";
+  shd.style.width = r1.width + "px"; shd.style.height = r1.height + "px";
+  shd.style.borderRadius = rads1.map(v => v.toFixed(2) + "px").join(" ");
+  shd.style.boxShadow = bs;
+  shd.style.zIndex = cs.zIndex;
+  panel.parentNode.insertBefore(shd, panel);
+  panel.classList.add("morph-nosh");
+  return shd;
+}
 function morphOpen(panel, origin, scrim, inner, opts = {}){
   const prev = panel._mst;
-  if (prev) [prev.an, prev.opA, prev.sc, ...(prev.inA || []), ...(prev.cl || [])].forEach(a => a && a.cancel());
+  if (prev) {
+    [prev.an, prev.opA, prev.sc, prev.shdA, ...(prev.inA || []), ...(prev.cl || [])].forEach(a => a && a.cancel());
+    if (prev.shd) { prev.shd.remove(); prev.shd = null; }
+  }
+  panel.classList.remove("morph-nosh");
   const dur = opts.dur || T.mid, r0 = visRect(origin), r1 = panel.getBoundingClientRect();
   const hideO = opts.hideOrigin !== false;
-  const st = {origin:r0 ? origin : null, hideO, an:null, opA:null, sc:null, inA:[], cl:[], on:1};
+  const st = {origin:r0 ? origin : null, hideO, an:null, opA:null, sc:null, shd:null, shdA:null, inA:[], cl:[], on:1};
   panel._mst = st;
   if (st.origin && hideO) st.origin.classList.add("morph-src");
   if (!anim()) { if (scrim) scrim.style.opacity = "1"; st.on = 0; return st; }
   if (scrim) { scrim.style.opacity = "1"; st.sc = runAn(scrim, [{opacity:0}, {opacity:1}], {duration:Math.round(dur * .82), easing:DEC}); }
   if (r0 && r1.width && r1.height) {
-    const f = morphFrame(r0, r1, boxRads(panel, r1), opts.minK);
+    const rads1 = boxRads(panel, r1), f = morphFrame(r0, r1, rads1, opts.minK);
+    const shd = morphShd(panel, r1, rads1);
+    if (shd) {
+      st.shd = shd;
+      st.shdA = runAn(shd, [{opacity:0, transform:"scale(.985)"}, {opacity:1, transform:"none"}], {duration:Math.round(dur * .68), delay:Math.round(dur * .32), easing:FADE, fill:"backwards"});
+    }
     st.an = runAn(panel, [{transform:f.t, clipPath:f.c}, {transform:"translate3d(0,0,0) scale(1)", clipPath:f.end}], {duration:dur, easing:EASE});
     st.opA = runAn(panel, [{opacity:hideO ? .25 : 0}, {opacity:1}], {duration:Math.round(dur * (hideO ? .42 : .52)), easing:FADE});
   } else {
     st.an = runAn(panel, [{opacity:0, transform:`translate3d(0,${opts.dy ?? 16}px,0) scale(.96)`}, {opacity:1, transform:"translate3d(0,0,0) scale(1)"}], {duration:dur, easing:EASE});
   }
   st.inA = morphEls(inner).map(el => runAn(el, [{opacity:0}, {opacity:1}], {duration:Math.round(dur * .68), delay:Math.round(dur * .1), easing:FADE, fill:"backwards"}));
-  const fin = () => { if (!st.an || st.an.playbackRate > 0) st.on = 0; };
+  const fin = () => {
+    if (!st.an || st.an.playbackRate > 0) {
+      st.on = 0;
+      if (st.shd) { st.shd.remove(); st.shd = null; }
+      panel.classList.remove("morph-nosh");
+    }
+  };
   st.an.finished.then(fin, fin);
   return st;
 }
 function morphClose(panel, origin, scrim, inner, done, opts = {}){
   const st = panel._mst || (panel._mst = {}), dur = opts.dur || 260, mode = opts.mode, hideO = opts.hideOrigin !== undefined ? opts.hideOrigin : st.hideO !== false;
   let fin = 0, revT = 0;
-  const end = () => { if (fin) return; fin = 1; clearTimeout(revT); if (st.origin) st.origin.classList.remove("morph-src"); if (origin && origin !== st.origin) origin.classList.remove("morph-src"); done(); };
+  const end = () => { if (fin) return; fin = 1; clearTimeout(revT); if (st.shd) { st.shd.remove(); st.shd = null; } panel.classList.remove("morph-nosh"); if (st.origin) st.origin.classList.remove("morph-src"); if (origin && origin !== st.origin) origin.classList.remove("morph-src"); done(); };
   if (!anim()) return end();
   if (mode !== "jump" && !opts.from && st.on && st.an && st.an.playState === "running") {   // 展開到一半就關閉：直接反轉回到原位，零跳幀
     setTimeout(end, dur + 200);
@@ -1043,14 +1073,22 @@ function morphClose(panel, origin, scrim, inner, done, opts = {}){
     const rem = Math.max(90, Math.round((st.an.currentTime || dur * .4) / 1.3));
     if (st.origin && hideO) revT = setTimeout(() => { if (!fin && st.origin) st.origin.classList.remove("morph-src"); }, Math.round(rem * .32));
     if (st.opA) st.opA.cancel();
+    if (st.shdA) st.shdA.cancel();
     st.cl = [runAn(panel, [{opacity:parseFloat(getComputedStyle(panel).opacity) || 1}, {opacity:0}], {duration:Math.round(rem * .78), delay:Math.round(rem * .22), easing:FADE, fill:"forwards"})];
+    if (st.shd) {
+      const sOp = parseFloat(getComputedStyle(st.shd).opacity) || 0;
+      if (sOp > .01) st.cl.push(runAn(st.shd, [{opacity:sOp}, {opacity:0}], {duration:Math.round(rem * .45), easing:FADE, fill:"forwards"}));
+      else { st.shd.remove(); st.shd = null; }
+    }
     if (st.sc && st.sc.playState === "running") st.sc.playbackRate = -1.3;
     else if (scrim) st.cl.push(runAn(scrim, [{opacity:parseFloat(getComputedStyle(scrim).opacity) || 1}, {opacity:0}], {duration:rem, easing:FADE, fill:"forwards"}));
     (st.inA || []).forEach(a => { if (a && a.playState === "running") a.playbackRate = -1.3; });
     st.an.finished.then(end, end);
     return;
   }
-  [st.an, st.opA, st.sc, ...(st.inA || []), ...(st.cl || [])].forEach(a => a && a.cancel());
+  [st.an, st.opA, st.sc, st.shdA, ...(st.inA || []), ...(st.cl || [])].forEach(a => a && a.cancel());
+  if (st.shd) { st.shd.remove(); st.shd = null; }
+  panel.classList.remove("morph-nosh");
   const tgtEl = mode === "jump" ? null : (visRect(origin) ? origin : visRect(st.origin) ? st.origin : (opts.fallback && opts.fallback()));
   if (st.origin && st.origin !== tgtEl) st.origin.classList.remove("morph-src");
   if (tgtEl && hideO) tgtEl.classList.add("morph-src");
@@ -1066,6 +1104,11 @@ function morphClose(panel, origin, scrim, inner, done, opts = {}){
   setTimeout(end, cd + 180);
   if (r0 && r1.width && r1.height) {
     const f = morphFrame(r0, r1, rads1, opts.minK);
+    const shd = morphShd(panel, r1, rads1);
+    if (shd) {
+      st.shd = shd;
+      cl.push(runAn(shd, [{opacity:1, transform:fromT}, {opacity:0, transform:`${opts.from ? fromT + " " : ""}scale(.97)`}], {duration:Math.round(cd * .4), easing:FADE, fill:"forwards"}));
+    }
     /* 展開還原平滑同步：先在 32% 露回原位（若有隱藏），內容隨容器縮回 72% 柔滑淡出、外框 22%→100% 連續收尾，無空殼與閃爍 */
     if (tgtEl && hideO) revT = setTimeout(() => { if (!fin && tgtEl) tgtEl.classList.remove("morph-src"); }, Math.round(cd * .32));
     cl.push(runAn(panel, [{opacity:1}, {opacity:0}], {duration:Math.round(cd * .78), delay:Math.round(cd * .22), easing:FADE, fill:"forwards"}));
@@ -1082,12 +1125,24 @@ function srchOpen(trigger){
   const bg = document.createElement("div");
   bg.className = "shbg top";
   bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><div class="sh srh" role="dialog" aria-modal="true" aria-label="搜尋照片"><label class="sqf">${I("find")}<input type="search" enterkeyhint="search" placeholder="地點、日期、黃金時刻、晴天、紅色…" aria-label="搜尋照片" value="${esc(SQ)}"><button class="sqc" type="button" aria-label="清掉"${SQ ? "" : " hidden"}>${I("x")}</button></label>
-    <div class="sqr" hidden><div class="sqn num"></div><div class="sqt"></div></div><div class="sqs"></div></div>`;
+    <div class="sqr" hidden><div class="sqn num"></div><div class="sqt"></div></div><div class="sqs"><button class="sqhue${HUE ? " on" : ""}" data-hue><i class="rbw"></i><span><b>照顏色排</b><small>${HUE ? "正在照顏色排" : "紅、橘、黃…排成一條彩虹"}</small></span>${I(HUE ? "ck" : "r")}</button></div></div>`;
   const sh = bg.querySelector(".sh"), scrim = bg.querySelector(".sqshade"), inp = bg.querySelector("input"), sqs = bg.querySelector(".sqs"), sqr = bg.querySelector(".sqr"), clr = bg.querySelector(".sqc");
-  let hits = [], shown = "", suggestions = "";
-  const sugg = () => {
-    const html = `<button class="sqhue${HUE ? " on" : ""}" data-hue><i class="rbw"></i><span><b>照顏色排</b><small>${HUE ? "正在照顏色排" : "紅、橘、黃…排成一條彩虹"}</small></span>${I(HUE ? "ck" : "r")}</button>` + srchSugg().map(([g, l]) => `<div class="sqg${g === "顏色" ? " col" : ""}"><small>${g}</small><div>${l.map(([q, n]) => sqChip(q, n, g === "顏色")).join("")}</div></div>`).join("");
-    if (suggestions !== html) { suggestions = html; sqs.innerHTML = html; }
+  let hits = [], shown = "";
+  const grpHtml = ([g, l]) => `<div class="sqg${g === "顏色" ? " col" : ""}" data-sg="${esc(g)}"><small>${g}</small><div>${l.map(([q, n]) => sqChip(q, n, g === "顏色")).join("")}</div></div>`;
+  const sugg = onlyNew => {
+    const list = srchSugg();
+    if (!onlyNew) {
+      sqs.querySelectorAll(".sqg").forEach(x => x.remove());
+      sqs.insertAdjacentHTML("beforeend", list.map(grpHtml).join(""));
+      return;
+    }
+    const col = list.find(([g]) => g === "顏色");
+    if (!col || sqs.querySelector('.sqg[data-sg="顏色"]')) return;
+    const tmp = document.createElement("div"); tmp.innerHTML = grpHtml(col);
+    const el = tmp.firstElementChild;
+    const before = sqs.querySelector('.sqg[data-sg="種類"],.sqg[data-sg="器材"]');
+    sqs.insertBefore(el, before || null);
+    if (anim()) runAn(el, [{opacity:0}, {opacity:1}], {duration:220, easing:FADE});
   };
   const run = () => {
     const q = inp.value.trim(), terms = sqTerms(q);
@@ -1136,7 +1191,7 @@ function srchOpen(trigger){
     if (SH !== S) return;
     colorsAll().then(() => {
       if (SH !== S) return;
-      sugg();
+      sugg(true);
       if (inp.value.trim()) run();
     });
   }), anim() ? T.mid : 0);
@@ -4728,8 +4783,11 @@ function smapToggle(open, trigger){
   const done = () => {
     if (!SMAP_FIN) return;
     SMAP_FIN = null;
-    if (a._mst && a._mst.cl) { a._mst.cl.forEach(x => x && x.cancel()); a._mst.cl = null; }
-    a.classList.remove("smap-fly");
+    if (a._mst) {
+      if (a._mst.cl) { a._mst.cl.forEach(x => x && x.cancel()); a._mst.cl = null; }
+      if (a._mst.shd) { a._mst.shd.remove(); a._mst.shd = null; }
+    }
+    a.classList.remove("smap-fly", "morph-nosh");
     a.style.left = a.style.top = a.style.width = a.style.height = "";
     a.hidden = true;
   };
