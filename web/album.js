@@ -1029,12 +1029,13 @@ function morphOpen(panel, origin, scrim, inner, opts = {}){
 }
 function morphClose(panel, origin, scrim, inner, done, opts = {}){
   const st = panel._mst || {}, dur = opts.dur || 230, mode = opts.mode;
-  let fin = 0;
-  const end = () => { if (fin) return; fin = 1; if (st.origin) st.origin.classList.remove("morph-src"); if (origin && origin !== st.origin) origin.classList.remove("morph-src"); done(); };
+  let fin = 0, revT = 0;
+  const end = () => { if (fin) return; fin = 1; clearTimeout(revT); if (st.origin) st.origin.classList.remove("morph-src"); if (origin && origin !== st.origin) origin.classList.remove("morph-src"); done(); };
   if (!anim()) return end();
   if (mode !== "jump" && !opts.from && st.on && st.an && st.an.playState === "running") {   // 展開到一半就關閉：直接反轉回到原位，零跳幀
     setTimeout(end, dur + 200);
     st.an.playbackRate = -1.35;
+    if (st.origin) revT = setTimeout(() => { if (!fin && st.origin) st.origin.classList.remove("morph-src"); }, Math.max(40, Math.round((st.an.currentTime || dur * .4) / 1.35 * .55)));
     if (st.sc && st.sc.playState === "running") st.sc.playbackRate = -1.35;
     else if (scrim) runAn(scrim, [{opacity:parseFloat(getComputedStyle(scrim).opacity) || 1}, {opacity:0}], {duration:Math.round(dur * .75), easing:EXIT, fill:"forwards"});
     if (st.inA && st.inA.playState === "running") st.inA.playbackRate = -1.6;
@@ -1051,12 +1052,13 @@ function morphClose(panel, origin, scrim, inner, done, opts = {}){
   const r1 = panel.getBoundingClientRect(), rads1 = boxRads(panel, r1);
   const scOp = scrim ? parseFloat(getComputedStyle(scrim).opacity) : 0;
   if (scrim && scOp > .01) runAn(scrim, [{opacity:scOp}, {opacity:0}], {duration:Math.round(dur * .85), easing:EXIT, fill:"forwards"});
-  if (inner) runAn(inner, [{opacity:1}, {opacity:0}], {duration:Math.min(120, Math.round(dur * .5)), easing:EXIT, fill:"forwards"});
+  if (inner) runAn(inner, [{opacity:1}, {opacity:0}], {duration:Math.min(120, Math.round(dur * .45)), easing:EXIT, fill:"forwards"});
   const cd = r0 && r1.width && r1.height ? dur : 190;
   setTimeout(end, cd + 180);
   if (r0 && r1.width && r1.height) {
     const f = morphFrame(r0, r1, rads1, opts.minK);
-    runAn(panel, [{transform:fromT, clipPath:f.end, opacity:1}, {opacity:1, offset:.72}, {transform:f.t, clipPath:f.c, opacity:.72}], {duration:cd, easing:EASE, fill:"forwards"}).finished.then(end, end);
+    if (tgtEl) revT = setTimeout(() => { if (!fin && tgtEl) tgtEl.classList.remove("morph-src"); }, Math.round(cd * .52));
+    runAn(panel, [{transform:fromT, clipPath:f.end, opacity:1}, {opacity:1, offset:.52}, {transform:f.t, clipPath:f.c, opacity:0}], {duration:cd, easing:EASE, fill:"forwards"}).finished.then(end, end);
   } else {
     runAn(panel, [{transform:fromT, opacity:1}, {transform:`${opts.from ? fromT + " " : ""}translate3d(0,10px,0) scale(.96)`, opacity:0}], {duration:cd, easing:EXIT, fill:"forwards"}).finished.then(end, end);
   }
@@ -1738,7 +1740,6 @@ function openStage(kind, trigger){
     const from = arg && typeof arg === "object" ? arg.from : "";
     morphClose(box, orig, scrim, sc, () => {
       cleanup();
-      if (orig && orig.isConnected && mode !== "jump") orig.focus({preventScroll:true});
     }, {dur:290, minK:.82, mode, from, fallback});
   }};
   OV = S;
@@ -1948,7 +1949,11 @@ const IO = "IntersectionObserver" in window ? new IntersectionObserver(es => {
   es.forEach(e => { if (!e.isIntersecting) return; const t = e.target; IO.unobserve(t);
     t.style.transitionDelay = anim() ? `${Math.min(n++ * 24, 160)}ms` : "0ms"; t.classList.add("in");
     setTimeout(() => { t.style.transitionDelay = ""; }, T.mid + 200); });
-}, {rootMargin:"40px 0px 80px 0px"}) : null;
+}, {rootMargin:"120px 0px 240px 0px"}) : null;
+const PIO = "IntersectionObserver" in window ? new IntersectionObserver(es => {   // 提前約兩個螢幕高就開始預抓縮圖，Mac 觸控板快速往下滑也不會突然空著跳出來
+  es.forEach(e => { if (!e.isIntersecting) return; const t = e.target; PIO.unobserve(t);
+    const hi = t.querySelector("img.hi"); if (hi && hi.loading === "lazy") hi.loading = "eager"; });
+}, {rootMargin:"1400px 0px 2000px 0px"}) : null;
 /* 格子顯示得比小圖（高 480）大很多時（每天的封面、放大的照片牆、大螢幕）換成大圖（長邊 2048，一樣是壓縮過的）：先在背景載好再換，不會閃 */
 function sharp(el, h){
   const hi = el.querySelector("img.hi"), p = PH[+el.dataset.i];
@@ -1960,14 +1965,14 @@ function sharp(el, h){
   im.onerror = () => { delete hi.dataset.sh; }; im.src = u;
 }
 /* 捲離畫面很遠（上下超過 5 個螢幕高）的格子換回小圖，放掉解開的大圖：以前換上就不換回來，捲越多記憶體裡的大圖越多，
-   iPhone 記憶體吃緊就重解、搬圖，開大圖跟著卡，重新整理才變順；捲回來到 40% 範圍內 sharp() 會先在背景解好大圖再換上，不閃 */
+   iPhone 記憶體吃緊就重解、搬圖，開大圖跟著卡，重新整理才變順；捲回來到 100% 範圍內 sharp() 會先在背景解好大圖再換上，不閃 */
 function soft(el){
   const hi = el.querySelector("img.hi"), p = PH[+el.dataset.i];
   if (FIO) FIO.unobserve(el);
   if (!hi || !p || p.broken || !hi.dataset.sh) return;
   delete hi.dataset.sh; hi.src = src(p, "s");               // 跟格子一開始那張同一個網址，瀏覽器手上就有，不用重抓
 }
-const SIO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) sharp(e.target, e.boundingClientRect.height); }), {rootMargin:"40% 0px"}) : null;
+const SIO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) sharp(e.target, e.boundingClientRect.height); }), {rootMargin:"100% 0px"}) : null;
 const FIO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) soft(e.target); }), {rootMargin:"500% 0px"}) : null;
 /* 還沒有縮圖的格子：底色用這張的平均色（調得很淡，style.css 的 .ph），上面照舊一道光掃過；不再放大模糊預覽圖
    （使用者說霧霧的很醜；iPhone 即時模糊很吃力，預覽圖、縮圖輪流換上時也會閃） */
@@ -2004,20 +2009,31 @@ function tile(p, i){
   const el = document.createElement("button");
   el.className = p.q ? "ph" : "ph wt"; el.dataset.i = i; el.setAttribute("aria-label", p.n.split("/").pop());   // wt：主機還在做小圖，先跑一道光
   TM.set(p.i, el);
-  const ld = i < 12 ? `loading="eager"${i < 4 ? ' fetchpriority="high"' : ""}` : `loading="lazy"`;
+  const ld = i < 16 ? `loading="eager"${i < 4 ? ' fetchpriority="high"' : ""}` : `loading="lazy"`;
   phTint(el, p);
   el.innerHTML = `<img class="hi" alt="" ${ld} decoding="async" draggable="false" src="${src(p, "s")}"><span class="bdg"></span><span class="ck">${I("ck")}</span>${hvTxt(p) ? `<span class="hv">${esc(hvTxt(p))}</span>` : ""}`;
   badgeEl(el, p, i);
   const hi = el.querySelector(".hi");
   let retried = 0;
-  hi.addEventListener("load", () => { p.broken = 0; el.classList.remove("wt"); hi.classList.add("ok"); setTimeout(() => el.classList.add("ld"), T.mid + 50); /* 底色等縮圖淡入完才拿掉（以前一載好就變透明，淡入那一下格子是空的，會閃） */ setTimeout(() => { const q = el.querySelector(".lq"); if (q) q.remove(); }, T.slow * 2); sharp(el); }, {once:true});
+  hi.addEventListener("load", () => {
+    p.broken = 0; el.classList.remove("wt");
+    const show = () => {
+      if (!hi.isConnected) return;
+      hi.classList.add("ok");
+      setTimeout(() => el.classList.add("ld"), T.mid + 50); /* 底色等縮圖淡入完才拿掉（以前一載好就變透明，淡入那一下格子是空的，會閃） */
+      setTimeout(() => { const q = el.querySelector(".lq"); if (q) q.remove(); }, T.slow * 2);
+      sharp(el);
+    };
+    if (hi.decode) hi.decode().then(show, show); else show();
+  }, {once:true});
   hi.addEventListener("error", () => {
     const wait = [1500, 3000, 5000, 8000][retried++];
     if (wait) { setTimeout(() => { if (hi.isConnected && !hi.naturalWidth) hi.src = src(p, "s") + `&r=${retried}`; }, wait); return; }
     if (D && D.prep) { el.classList.add("wt"); return; }       // 主機還在背景轉檔：保留柔光，等 refresh 喚醒，不顯示破圖
-    p.broken = 1; el.classList.remove("wt"); if (SIO) SIO.unobserve(el); if (FIO) FIO.unobserve(el); hi.remove(); el.insertAdjacentHTML("beforeend", `<span class="nope">${I("off")}</span>`);
+    p.broken = 1; el.classList.remove("wt"); if (PIO) PIO.unobserve(el); if (SIO) SIO.unobserve(el); if (FIO) FIO.unobserve(el); hi.remove(); el.insertAdjacentHTML("beforeend", `<span class="nope">${I("off")}</span>`);
   });
   if (IO) IO.observe(el); else el.classList.add("in");
+  if (PIO && i >= 16) PIO.observe(el);
   if (SIO) SIO.observe(el);
   return el;
 }
@@ -2766,6 +2782,16 @@ let LB = null;
 const SCRK = new Set([" ", "PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"]);
 addEventListener("wheel", e => { if ((LB || SS || OV || SH || CMP) && !e.target.closest(".inf,.cml,.sh,.ov-sc")) e.preventDefault(); }, {passive:false, capture:true});
 addEventListener("keydown", e => { if ((LB || SS || OV || SH || CMP) && SCRK.has(e.key) && !e.target.closest("input,textarea,.inf,.cml,.sh,.ov-sc")) e.preventDefault(); }, true);
+function darkChrome(on, full){                                 // 看大圖／幻燈片時同步 Safari 頂底安全區黑底與 theme-color，避免 iOS 26 液態玻璃透出底層照片牆
+  let m = document.querySelector('meta[name="theme-color"][data-lb]');
+  if (on) {
+    if (!m) { m = document.createElement("meta"); m.name = "theme-color"; m.dataset.lb = "1"; m.content = "#000000"; document.head.prepend(m); }
+    if (full) document.documentElement.classList.add("lbon");
+  } else {
+    document.documentElement.classList.remove("lbon");
+    if (full && m && !LB && !SS) m.remove();
+  }
+}
 const GAPX = 28;
 function openLb(i, from){
   if (LB) { if (LB.closing && LB.kill) LB.kill(); else return; }   // 上一張還在收：直接收完，這次點的照樣打開
@@ -2782,9 +2808,20 @@ function openLb(i, from){
       <div class="lbr"><div class="cap"><b></b><span></span></div><div class="tbar"><button class="sb" data-shr aria-label="分享這張">${I("shr")}</button>${D.talk ? `<button class="sb" data-lk aria-label="愛心（按住選其他表情）">${I("heart")}<span class="num"></span></button><button class="sb rxb" data-rx aria-label="其他表情" hidden>${I("smile")}<span class="num"></span></button><button class="sb" data-cm aria-label="留言">${I("chat")}<span class="num"></span></button>` : ""}<button class="sb" data-inf aria-label="照片資訊">${I("info")}</button></div></div></div><div class="infs"><div class="inf"></div></div>${D.talk ? `<div class="inf cmp"></div>` : ""}${STRIP ? `<div class="lbs"><div class="lbsr"></div></div>` : ""}`;
   if (anim()) el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = 0; });   // 上下兩排按鈕先藏好再放上畫面（以前放上去後才藏，會先閃一下）
   document.body.appendChild(el);
+  darkChrome(true, false);
   const stage = $(".stage", el), track = $(".track", el), bg = $(".bg", el), inf = $(".inf", el), infs = $(".infs", el), cmp = $(".cmp", el) || document.createElement("div");
   const S = {el, i, z:{s:1, x:0, y:0}, info:false, busy:null, from:from && from.isConnected ? from : null, fi:i};
   LB = S; dockSync();
+  const calmArm = () => {
+    clearTimeout(S.calmT);
+    if (S.closing || LB !== S || S.info || el.classList.contains("mo") || el.classList.contains("bare")) return;
+    const v = el.querySelector(".slide.cur video.vv");
+    if (v && v.paused && !v.ended) return;
+    S.calmT = setTimeout(() => { if (LB === S && !S.closing && !S.info && !el.classList.contains("mo") && !el.classList.contains("bare")) el.classList.add("calm"); }, 3200);
+  };
+  const calmWake = (arm = true) => { clearTimeout(S.calmT); el.classList.remove("calm"); if (arm) calmArm(); };
+  el.addEventListener("pointerdown", e => { if (e.target.closest(".lbt,.lbb,.lbs,.nav,.inf,.cmp")) calmWake(true); }, {passive:true});
+  el.addEventListener("pointermove", e => { if (e.pointerType === "mouse" && !S.closing) calmWake(true); }, {passive:true});
   { const b = S.from ? (S.from.closest ? S.from.closest(".hlc,.inp,.fmi,.mk,.tmb,[data-shi]") : null) : null; if (b && !b.closest(".lb")) S.ob = b; }   // 從精選／跑馬燈／地圖泡泡／地點清單打開：空著的是那個來源元件，不誤藏底下照片牆
   const W = () => stage.clientWidth, H = () => stage.clientHeight;
   const mk = () => { const s = document.createElement("div"); s.className = "slide"; s.innerHTML = `<div class="zw"></div>`; track.appendChild(s); return s; };
@@ -2796,7 +2833,7 @@ function openLb(i, from){
     if (!lbt || !lbb || !tb || !bar || !H()) return null;
     const off = (e, top) => { let y = 0; while (e && e !== top) { y += e.offsetTop; e = e.offsetParent; } return y; };
     const col = getComputedStyle(bar.parentNode).flexDirection === "column";
-    const capH = col && cb && cs ? (parseFloat(getComputedStyle(cb).fontSize) + 2 * parseFloat(getComputedStyle(cs).fontSize)) * 1.3 + 10 : 0;
+    const capH = col && cb && cs ? (parseFloat(getComputedStyle(cb).fontSize) + 2 * parseFloat(getComputedStyle(cs).fontSize)) * 1.25 + 6 : 0;
     const t0 = stage.offsetTop, b0 = el.clientHeight - t0 - H();
     return {t:Math.max(0, lbt.offsetTop + off(tb, lbt) + tb.offsetHeight + 8 - t0), b:Math.max(0, lbb.offsetHeight - off(bar, lbb) + capH + 8 - b0)}; }
   function fit(p){ const w = W(), h = H(), k = Math.min(w / p.w, h / p.h);
@@ -3022,6 +3059,7 @@ function openLb(i, from){
   function lbMenu(on){                                       // 右上角「⋯」：不常用的放這裡（從這張播放、比較、下載、刪掉）
     if (el.classList.contains("mo") === on) return;
     el.classList.toggle("mo", on); $("[data-more]", el).setAttribute("aria-expanded", on);
+    if (on) calmWake(false); else calmArm();
     const m = $(".lbm", el);
     if (anim()) m.animate(on ? [{opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}, {opacity:1, transform:"none"}] : [{opacity:1, transform:"none"}, {opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}], {duration:on ? T.fast : 110, easing:on ? DEC : EXIT});
   }
@@ -3069,7 +3107,7 @@ function openLb(i, from){
     if (p.broken) return;
     tint(p);
     clearInterval(vAmbT); vAmbT = 0;
-    const A = .74, raw = p.q ? qurl(p.q) : src(p, "s");
+    const A = .52, raw = p.q ? qurl(p.q) : src(p, "s");
     const show = (url, dur) => {
       if (S.closing || PH[S.i] !== p) return;
       const im = document.createElement("img"); im.className = "amb"; im.alt = ""; im.src = url;
@@ -3216,12 +3254,12 @@ function openLb(i, from){
         z.style.transform = ""; z.style.clipPath = ""; if (big) big.style.transition = ""; goneSet();
         z.animate(a0.crop ? [{transform:a0.t, clipPath:a0.c}, {transform:"translate(0px,0px) scale(1)", clipPath:NOCLIP}] : [{transform:a0.t}, {transform:"translate(0px,0px) scale(1)"}], {duration:360, easing:EASE});
         bg.style.opacity = 1; bg.animate([{opacity:0}, {opacity:1}], {duration:280, easing:DEC});
-        el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; if (!x.disabled) x.animate([{opacity:0}, {opacity:1}], {duration:200, delay:100, easing:DEC, fill:"backwards"}); });
-        setTimeout(() => { if (LB !== S || S.closing) return; S.hold = 0; bigQ(); amb(PH[S.i]); }, 380);
+        el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; if (!x.disabled) x.animate([{opacity:0}, {opacity:x.classList.contains("lbs") ? .62 : 1}], {duration:200, delay:100, easing:DEC, fill:"backwards"}); });
+        setTimeout(() => { if (LB !== S || S.closing) return; S.hold = 0; bigQ(); amb(PH[S.i]); darkChrome(true, true); calmArm(); }, 380);
       }));
     };
     Promise.all(wait).then(start); setTimeout(start, 350);      // 解碼太久也不等超過 0.35 秒
-  } else { S.hold = 0; reveal(); goneSet(); bigQ(); amb(PH[S.i]); bg.style.opacity = 1; el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; }); }
+  } else { S.hold = 0; reveal(); goneSet(); bigQ(); amb(PH[S.i]); bg.style.opacity = 1; el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; }); darkChrome(true, true); calmArm(); }
   histPush({lb:1});   // 上一張的返回還沒處理完：等它處理完再記
 
   function go(d, vx){
@@ -3251,8 +3289,9 @@ function openLb(i, from){
   }
   function close(flick){
     if (S.closing) return; S.closing = 1; clearInterval(vAmbT); vAmbT = 0;
+    darkChrome(false, false);
     if (RXP) RXP.close();
-    clearTimeout(S.bqT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.palT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(tapT);
+    clearTimeout(S.bqT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.palT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(S.calmT); clearTimeout(tapT);
     if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; }
     if (S.pre) { S.pre = 0; el.style.visibility = ""; }
     finish();
@@ -3292,7 +3331,7 @@ function openLb(i, from){
     const end = () => { if (gone) return; gone = true;
       el.querySelectorAll("video").forEach(v => { v.pause(); v.removeAttribute("src"); v.load(); });
       el.remove();
-      ovl.forEach(x => { x.style.opacity = ""; if (anim()) x.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:DEC}); }); if (S.gone) { S.gone.classList.remove("gone"); S.gone = null; } if (S.goneOb) { S.goneOb.classList.remove("lbo"); S.goneOb = null; } if (bq > 0) box.style.clipPath = ""; if (S.ob) S.ob.classList.remove("lbo"); if (LB === S) { LB = null; dockSync(); } onScroll(); };
+      ovl.forEach(x => { x.style.opacity = ""; if (anim()) x.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:DEC}); }); if (S.gone) { S.gone.classList.remove("gone"); S.gone = null; } if (S.goneOb) { S.goneOb.classList.remove("lbo"); S.goneOb = null; } if (bq > 0) box.style.clipPath = ""; if (S.ob) S.ob.classList.remove("lbo"); if (LB === S) { LB = null; dockSync(); } darkChrome(false, true); onScroll(); };
     S.kill = end; el.style.pointerEvents = "none";
     if (!anim()) return end();
     const cd = jump ? 200 : flick ? 240 : 280;
@@ -3317,6 +3356,7 @@ function openLb(i, from){
     kind = on ? kind || "info" : "";
     const was = S.info;
     if (was === kind) return;
+    if (kind) calmWake(false); else calmArm();
     const r0 = cur().getBoundingClientRect();                  // 開關前照片在螢幕上的位置（含放大），等一下從這裡縮放過去
     S.info = kind || false; el.classList.toggle("info", !!kind); el.classList.toggle("cmo", kind === "cm");
     if (kind !== "info") { stage.style.translate = ""; el.classList.remove("up"); }
@@ -3538,6 +3578,7 @@ function openLb(i, from){
       const edge = (dx > 0 && nb(S.i, -1) < 0) || (dx < 0 && nb(S.i, 1) < 0);
       track.style.transform = `translate3d(${(edge ? dx * .3 : dx).toFixed(1)}px,0,0)`;
     } else if (g.type === "down" && !S.info) {
+      darkChrome(false, false);
       const k = Math.min(1, Math.max(0, dy) / g.sh);
       cur().style.transform = `translate3d(${(dx * .7).toFixed(1)}px,${Math.max(0, dy).toFixed(1)}px,0) scale(${(1 - k * .35).toFixed(4)})`;
       bg.style.opacity = (1 - k * 1.3).toFixed(3); el.classList.add("bare");
@@ -3567,9 +3608,10 @@ function openLb(i, from){
     if (type === "down" && !S.info) {
       if (dy > sh * .16 || vy > .6) return lbBack(S, 1);
       const bg0 = bg.style.opacity || "1", zw = cur(), now = zw.style.transform;
-      el.classList.remove("bare");
+      el.classList.remove("bare"); calmWake(true);
       bg.style.opacity = 1;
-      if (anim()) bg.animate([{opacity:bg0}, {opacity:1}], {duration:T.mid - 60, easing:DEC});
+      if (anim()) { bg.animate([{opacity:bg0}, {opacity:1}], {duration:T.mid - 60, easing:DEC}).finished.then(() => { if (LB === S && !S.closing) darkChrome(true, true); }, () => {}); }
+      else darkChrome(true, true);
       zw.style.transform = "";
       if (anim()) zw.animate([{transform:now}, {transform:"none"}], {duration:T.mid - 60, easing:DEC});
       return;
@@ -3588,7 +3630,13 @@ function openLb(i, from){
       const now = performance.now();
       if (now - lastTap < 230) { clearTimeout(tapT); lastTap = 0; return e.pointerType === "mouse" || S.z.s > 1.02 || !D.talk || PH[S.i].broken ? dbl(e.clientX, e.clientY) : heartAt(e.clientX, e.clientY); }
       lastTap = now;
-      tapT = setTimeout(() => { if (S.closing || LB !== S) return; if (S.info) setInfo(false); else if (isVid(PH[S.i]) && vid()) { vToggle(); if (vid().paused) el.classList.remove("bare"); } else { el.classList.toggle("bare"); if (S.z.s < 1.02) S.fitAll(); } }, 230);
+      tapT = setTimeout(() => {
+        if (S.closing || LB !== S) return;
+        if (S.info) setInfo(false);
+        else if (isVid(PH[S.i]) && vid()) { vToggle(); if (vid().paused) { el.classList.remove("bare"); calmWake(false); } }
+        else if (el.classList.contains("calm")) calmWake(true);
+        else { el.classList.toggle("bare"); if (el.classList.contains("bare")) clearTimeout(S.calmT); else calmArm(); if (S.z.s < 1.02) S.fitAll(); }
+      }, 230);
     }
   };
   stage.addEventListener("pointerup", up);
@@ -4420,8 +4468,9 @@ function show(start, day){
     try { wake && wake.release(); wake = null; } catch (e) {}
     try { document.fullscreenElement && document.exitFullscreen(); } catch (e) {}
     if (audio) fade(audio, 0, () => audio.pause());
+    darkChrome(false, false);
     let done = false;
-    const fin = () => { if (done) return; done = true; relVids(el); el.remove(); if (SS === S) { SS = null; dockSync(); } };
+    const fin = () => { if (done) return; done = true; relVids(el); el.remove(); if (SS === S) { SS = null; dockSync(); } darkChrome(false, true); };
     el.style.pointerEvents = "none";
     if (!anim()) return fin();
     setTimeout(fin, T.mid + 200);
@@ -4435,7 +4484,7 @@ function show(start, day){
     else if (e.key === "ArrowRight") { go(at + 1); poke(); }
     else if (e.key === "ArrowLeft") { go(at - 1); poke(); }
   }};
-  SS = S; dockSync();
+  SS = S; dockSync(); darkChrome(true, true);
   let swipedAt = 0;
   el.addEventListener("click", e => {
     if (performance.now() - swipedAt < 350) return;
