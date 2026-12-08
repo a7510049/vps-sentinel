@@ -395,7 +395,7 @@ img,video,.ph img,.zw img,.mk img,.hero img{-webkit-touch-callout:none;-webkit-u
 .lvb{display:none}
 .lvb.show{display:grid}
 .lbb{flex-direction:column;align-items:stretch;gap:10px}
-.sb{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:var(--r-pill);background:rgba(255,255,255,.12);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+.sb{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:var(--r-pill);background:rgba(255,255,255,.12);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);
   font-weight:650;font-size:var(--fs-s);position:relative;transition:transform var(--sp-fast),background var(--t-fast) var(--ease)}
 .sb svg{width:20px;height:20px}
 .sb span:empty{display:none}
@@ -1299,7 +1299,7 @@ button.dct:active{transform:scale(.9)}
 .ngb[aria-pressed="true"] .sw{background:var(--p)}
 .ngb[aria-pressed="true"] .sw::after{transform:translateX(16px)}
 /* 照顏色排 */
-.sqhue{display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;padding:10px 14px 10px 10px;border-radius:var(--r-md);background:var(--s2);text-align:left;cursor:pointer;transition:transform var(--sp-fast);animation:memin var(--t-mid) var(--dec) both}
+.sqhue{display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;padding:10px 14px 10px 10px;border-radius:var(--r-md);background:var(--s2);text-align:left;cursor:pointer;transition:transform var(--sp-fast)}
 .sqhue:active{transform:scale(.98)}
 .sqhue .rbw{width:40px;height:40px;flex:none;border-radius:var(--r-sm);background:conic-gradient(from -90deg,#e5484d,#f08a3c,#f2c94c,#46a758,#30b5c4,#3e7bfa,#8e5cf7,#f076b8,#e5484d)}
 .sqhue span{flex:1;min-width:0;display:grid;gap:1px}
@@ -1436,16 +1436,16 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 @media (hover:hover) and (pointer:fine){.kmenu button:hover{background:var(--glass-sub)}}
 .bar [data-kind].on{background:var(--p);color:var(--on-p)}
 
-/* 與主頁一致：內容卡片用實色，浮在內容上的工具列與面板才用毛玻璃。 */
+/* 與主頁 DESIGN.md 第 7 節一致：兩級毛玻璃（列＝12px 飽和 180%；浮層＝20px 飽和 160%），手機保留毛玻璃僅縮半徑去飽和度 */
 :root{
   --blur-float:none;
   --blur-menu:none;
   --blur-modal:none;
   --glass:var(--s1);
-  --glass-header:var(--s1);
+  --glass-header:var(--bg);
   --glass-modal:var(--s1);
   --glass-sub:color-mix(in oklab,var(--tx3) 9%,transparent);
-  --glass-b:transparent;
+  --glass-b:var(--line);
   --hl:0 0 0 0 transparent;
   --pill-bg:color-mix(in oklab,var(--g2) 26%,var(--s2));
   --sh-card:0 0 0 0 transparent;
@@ -1461,21 +1461,25 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   :root{
     --blur-float:blur(12px) saturate(180%);
-    --blur-menu:blur(10px);
+    --blur-menu:blur(20px) saturate(160%);
     --blur-modal:blur(20px) saturate(160%);
-    --glass:color-mix(in srgb,var(--s1) 86%,transparent);
-    --glass-header:color-mix(in srgb,var(--s1) 72%,transparent);
-    --glass-modal:color-mix(in oklab,var(--s1) 87%,transparent);
+    --glass:color-mix(in oklab,var(--s1) 62%,transparent);
+    --glass-header:color-mix(in oklab,var(--bg) 62%,transparent);
+    --glass-modal:color-mix(in oklab,var(--s1) 68%,transparent);
+    --glass-b:color-mix(in oklab,#fff 12%,transparent);
   }
   @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){
-    --glass-modal:color-mix(in oklab,var(--s1) 73%,transparent);
+    --glass:color-mix(in oklab,var(--s1) 82%,transparent);
+    --glass-header:color-mix(in oklab,var(--bg) 82%,transparent);
+    --glass-modal:color-mix(in oklab,var(--s1) 84%,transparent);
+    --glass-b:color-mix(in oklab,#000 9%,transparent);
   }}
-  @media (pointer:coarse){:root,:root:not([data-mode="dark"]){--blur-float:none;--blur-menu:none;--blur-modal:none;--glass:color-mix(in srgb,var(--s2) 94%,transparent);--glass-header:color-mix(in srgb,var(--s2) 92%,transparent);--glass-modal:color-mix(in oklab,var(--s1) 96%,transparent)}}
+  @media (pointer:coarse){:root,:root:not([data-mode="dark"]){--blur-float:blur(10px);--blur-menu:blur(12px);--blur-modal:blur(12px)}}
 }
 @media (prefers-reduced-transparency:reduce){
   :root,:root:not([data-mode="dark"]){
     --blur-float:none;--blur-menu:none;--blur-modal:none;
-    --glass:var(--s1);--glass-header:var(--s1);--glass-modal:var(--s1);
+    --glass:var(--s1);--glass-header:var(--bg);--glass-modal:var(--s1);--glass-b:var(--line);
   }
 }
 
@@ -1497,6 +1501,8 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 
 /* ── 共用原點形變狀態：展開瞬間原卡片隱身，縮回著陸瞬間接手顯示（零殘影重疊） ── */
 .morph-src{opacity:0!important;pointer-events:none!important}
+.morph-nosh{box-shadow:none!important}
+.morph-shd{position:fixed;margin:0;pointer-events:none;background:transparent;transform-origin:center}
 
 /* ── 封面下方的雜誌摘要列（旅程地圖／器材與統計）：點擊從原位展開成全螢幕舞台 ── */
 .deck{max-width:var(--wmax);margin:clamp(10px,1.6vw,18px) auto 0;padding:0 max(var(--pad),env(safe-area-inset-right)) 0 max(var(--pad),env(safe-area-inset-left));
@@ -1606,9 +1612,9 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 @media (min-width:1120px){.ov-gear .stats{margin-left:auto;margin-right:auto}}
 @media (min-width:1200px){.smap{top:64px;height:calc(100dvh - 84px);border:1px solid var(--line)}}
 
-/* 內容卡片與浮動面板 */
-.sh{background-color:var(--glass-modal);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);border:1px solid var(--glass-b);box-shadow:var(--sh-float)}
-.mback,.smc,.upb,.rplay{background-color:var(--glass);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);border:1px solid var(--glass-b);box-shadow:var(--sh-float)}
+/* 內容卡片與浮動面板（對齊 DESIGN.md 第 7 節：浮動卡片／視窗用浮層玻璃，浮動按鈕用列玻璃） */
+.sh,.smc,.upb{background-color:var(--glass-modal);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);border:1px solid var(--glass-b);box-shadow:var(--sh-float)}
+.mback,.rplay{background-color:var(--glass);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);border:1px solid var(--glass-b);box-shadow:var(--sh-float)}
 
 /* 連拍疊：收合狀態加上細微堆疊層次感，一眼辨識是一疊照片 */
 .ph.stkc{box-shadow:0 -2px 0 -1px color-mix(in oklab,var(--tx) 28%,transparent),0 -5px 0 -3px color-mix(in oklab,var(--tx) 14%,transparent)}
@@ -1630,11 +1636,10 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .kmenu hr{border:0;height:1px;background:var(--line);margin:4px 8px}
 .kmenu button:disabled{opacity:.35;pointer-events:none}
 
-/* 大圖一律為全黑暗房，按鈕與工具列在深淺模式下皆維持輕透暗霧＋白字，不搶照片風采 */
-.lb .rb,.tbar,.rxp{background:rgba(14,16,20,.48);color:rgba(255,255,255,.92);
+/* 大圖一律為全黑暗房，按鈕與膠囊在手機／電腦皆維持一致的列毛玻璃與四周等寬細框 */
+.lb .rb,.tbar,.rxp{background:rgba(14,16,20,.52);color:rgba(255,255,255,.92);
   -webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);
-  border:1px solid rgba(255,255,255,.1);box-shadow:0 8px 24px -8px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08)}
-@media (pointer:coarse){.lb .rb,.tbar,.rxp{background:rgba(16,18,24,.58)}}
+  border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 24px -8px rgba(0,0,0,.45)}
 .lb .rb.on,.tbar .sb[data-inf].on,.rxp button.on{background:rgba(255,255,255,.2);color:#fff}
 .lb .rb.arm{background:var(--bad);color:var(--on-bad)}
 @media (hover:hover) and (pointer:fine){.lb .rb:not(.arm):hover,.tbar .sb:hover{background:rgba(255,255,255,.16)}}
@@ -1811,12 +1816,12 @@ html.dock-off .hero .cv .hi{transition:none}
 .bdg .lvt svg{width:17px;height:17px}
 .wall[data-z="2"] .bdg .vt{right:5px;bottom:4px;height:16px;padding:0;font-size:11px}
 /* 連拍是按鈕，保留半透明膠囊但不在照片牆裡開即時模糊，捲動不掉幀 */
-.bdg .stk{background:rgba(14,16,22,.56);border:1px solid rgba(255,255,255,.22);text-shadow:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+.bdg .stk{background:rgba(14,16,22,.56);border:1px solid rgba(255,255,255,.22);text-shadow:none}
 .bdg .stk.op{background:var(--p);border-color:transparent}
 
-/* 5. 小浮動元件統一：提示泡泡改液態玻璃膠囊（帶圖示），日期氣泡改厚玻璃（拖動時底下一直換，不加模糊） */
+/* 5. 小浮動元件統一：提示泡泡對齊浮層毛玻璃，日期氣泡拖動時維持不模糊 */
 .toast{display:inline-flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);width:max-content;padding:11px 18px 11px 14px;text-align:left;line-height:1.35;
-  background-color:var(--glass);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);border:1px solid var(--glass-b);box-shadow:var(--sh-float);color:var(--tx);
+  background-color:var(--glass-modal);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);border:1px solid var(--glass-b);box-shadow:var(--sh-float);color:var(--tx);
   transform:translate(-50%,14px) scale(.96);transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--dec)}
 .toast.on{transform:translate(-50%,0) scale(1)}
 .toast svg{width:18px;height:18px;flex:none;color:var(--tx2)}
@@ -1908,7 +1913,6 @@ html.dock-off .hero .cv .hi{transition:none}
 
 @media (pointer:coarse){
   .gorbs i{will-change:auto;animation:none}
-  .lb .rb{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(14,16,20,.42);border:1px solid rgba(255,255,255,.1)}
   html.shy body::after{-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);background:color-mix(in oklab,var(--bg) 82%,transparent)}
 }
 @media (prefers-reduced-transparency:reduce){

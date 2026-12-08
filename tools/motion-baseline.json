@@ -3,8 +3,8 @@
  "建立日期": "2026-11-28",
  "整合前（檢查器掃描）": 1228,
  "筆數": {
-  "web/album.css|css-motion": 206,
-  "web/album.css|inline-style-motion": 181,
+  "web/album.css|css-motion": 205,
+  "web/album.css|inline-style-motion": 180,
   "web/album.css|keyframes": 26,
   "web/album.css|utility-or-framework-motion": 12,
   "web/album.js|css-motion": 4,
@@ -26,7 +26,7 @@
   "web/style.css|keyframes": 7,
   "web/style.css|utility-or-framework-motion": 4
  },
- "合計": 797,
+ "合計": 795,
  "調高紀錄": [
   {
    "日期": "2026-12-02",
