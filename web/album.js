@@ -143,8 +143,8 @@ const BRAND = {
 const ownGet = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : "";
 function brandSvg(x){
   const mk = (x.mk || "").toLowerCase(), n = (ownGet(MKS, mk) || x.mk || "").toLowerCase().split(" ")[0], b = ownGet(BRAND, n); if (!b) return "";
-  const [vx, vy, vw, vh] = b[0].split(" ").map(Number), h = vw / vh > 2 ? 11 : 16;   // 字形標誌跟大寫字母一樣高、圖形標誌略高一點
-  return `<i class="brd" aria-hidden="true"><svg viewBox="${b[0]}" width="${(h * vw / vh).toFixed(1)}" height="${h}"><path d="${b[1]}"/></svg></i>`;
+  const [vx, vy, vw, vh] = b[0].split(" ").map(Number), wide = vw / vh > 2, h = wide ? 13 : 18;
+  return `<i class="brd${wide ? " brd-w" : ""}" aria-hidden="true"><svg viewBox="${b[0]}" width="${(h * vw / vh).toFixed(1)}" height="${h}"><path d="${b[1]}"/></svg></i>`;
 }
 function brandWide(x){
   const mk = (x.mk || "").toLowerCase(), n = (ownGet(MKS, mk) || x.mk || "").toLowerCase().split(" ")[0], b = ownGet(BRAND, n);
@@ -548,12 +548,18 @@ function gate(ic, title, form, sub, onReady){
 }
 function askPw(){
   let inp;
-  const f = gate("lock", "這本相簿上了鎖", `<div class="pwbar"><input type="password" autocomplete="current-password" aria-label="密碼" placeholder="輸入密碼" required><button class="pwgo" aria-label="打開相簿">${I("r")}</button></div><div class="msg"></div>`, "輸入密碼即可瀏覽", () => { if (inp && matchMedia("(pointer:fine)").matches) inp.focus({preventScroll:true}); });
+  const f = gate("lock", "這本相簿上了鎖", `<div class="pwbar"><input type="password" autocomplete="current-password" enterkeyhint="go" aria-label="密碼" placeholder="輸入密碼"><button type="submit" class="pwgo" aria-label="打開相簿">${I("r")}</button></div><div class="msg"></div>`, "輸入密碼即可瀏覽", () => { if (inp && document.activeElement !== inp && matchMedia("(pointer:fine)").matches) inp.focus({preventScroll:true}); });
   inp = f.querySelector("input");
   const bar = f.querySelector(".pwbar"), btn = f.querySelector("button"), msg = f.querySelector(".msg");
   inp.addEventListener("input", () => { bar.classList.remove("err"); msg.textContent = ""; });
   f.addEventListener("submit", async e => {
     e.preventDefault();
+    if (!inp.value) {
+      bar.classList.add("err");
+      if (anim()) runAn(bar, [{transform:"translate3d(0,0,0)"}, {transform:"translate3d(-6px,0,0)"}, {transform:"translate3d(5px,0,0)"}, {transform:"translate3d(0,0,0)"}], {duration:260, easing:EASE});
+      inp.focus({preventScroll:true});
+      return;
+    }
     btn.disabled = true; msg.textContent = ""; bar.classList.remove("err");
     try {
       const r = await fetch(BASE + "/open", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({pw:inp.value})});
@@ -1232,12 +1238,13 @@ function srchOpen(trigger){
     hits = q ? ALL.filter(p => (p.u || "") === WHO && sqHit(p, terms)) : [];
     sqr.hidden = !q;
     sqs.hidden = !!q;
-    const key = hits.slice(0, 14).map(p => p.i).join(), listChg = key !== shown;
+    const lim = innerWidth >= 600 ? 18 : 14;
+    const key = hits.slice(0, lim).map(p => p.i).join(), listChg = key !== shown;
     const sqn = sqr.querySelector(".sqn"), sqt = sqr.querySelector(".sqt");
     sqn.innerHTML = q ? (hits.length ? `<b>${hits.length}</b> 張<button class="btn sm" data-sqgo>看這些</button>` : `<span class="sq0">找不到符合的照片</span>`) : "";
     if (listChg) {
       shown = key;
-      sqt.innerHTML = hits.slice(0, 14).map(p => `<button data-sqi="${esc(p.i)}"><img alt="" draggable="false" src="${p.q ? qurl(p.q) : src(p, "s")}"><img class="hi" alt="" loading="lazy" draggable="false" src="${src(p, "s")}"></button>`).join("");
+      sqt.innerHTML = hits.slice(0, lim).map(p => `<button data-sqi="${esc(p.i)}"><img alt="" draggable="false" src="${p.q ? qurl(p.q) : src(p, "s")}"><img class="hi" alt="" loading="lazy" draggable="false" src="${src(p, "s")}"></button>`).join("");
       sqr.querySelectorAll(".hi").forEach(im => im.complete && im.naturalWidth ? im.classList.add("ok") : im.addEventListener("load", () => im.classList.add("ok"), {once:true}));
     }
     if (modeChg) {
@@ -1248,14 +1255,15 @@ function srchOpen(trigger){
       }
       if (isRes) {
         runAn(sqn, [{opacity:0, transform:"translate3d(0,6px,0)"}, {opacity:1, transform:"none"}], {duration:200, easing:DEC});
-        [...sqt.children].slice(0, 10).forEach((b, k) => runAn(b, [{opacity:0, transform:"translate3d(0,8px,0) scale(.94)"}, {opacity:1, transform:"none"}], {duration:220, delay:k * 22, easing:DEC, fill:"backwards"}));
+        [...sqt.children].slice(0, 12).forEach((b, k) => runAn(b, [{opacity:0, transform:"translate3d(0,8px,0) scale(.94)"}, {opacity:1, transform:"none"}], {duration:220, delay:k * 18, easing:DEC, fill:"backwards"}));
       } else {
         runAn(sqs, [{opacity:0, transform:"translate3d(0,-6px,0)"}, {opacity:1, transform:"none"}], {duration:220, easing:DEC});
       }
     } else if (live && isRes && listChg) {
-      [...sqt.children].slice(0, 10).forEach((b, k) => runAn(b, [{opacity:0, transform:"scale(.95)"}, {opacity:1, transform:"none"}], {duration:180, delay:k * 16, easing:FADE, fill:"backwards"}));
+      [...sqt.children].slice(0, 12).forEach((b, k) => runAn(b, [{opacity:0, transform:"scale(.95)"}, {opacity:1, transform:"none"}], {duration:180, delay:k * 14, easing:FADE, fill:"backwards"}));
     }
   };
+  const deskKb = !IOS && !ANDR && matchMedia("(hover:hover) and (pointer:fine)").matches;   // 手機／平板絕不自動叫出鍵盤，由訪客自己點搜尋欄才跳出
   const S = {bg, kind:"srch", closing:0, kill(){ bg.remove(); if (trigger) trigger.classList.remove("morph-src"); }, close(mode){
     if (S.closing) return; S.closing = 1;
     if (shHAn) { shHAn.cancel(); shHAn = null; }
@@ -1269,7 +1277,7 @@ function srchOpen(trigger){
     const w = $(".cityf"); if (w && !w.hidden) scrollTo({top:w.getBoundingClientRect().top + scrollY - 70, behavior:anim() ? "smooth" : "auto"}); }), anim() ? T.fast : 0); };
   inp.addEventListener("input", run);
   inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (hits.length || !inp.value.trim()) go(inp.value); } });
-  clr.addEventListener("click", () => { inp.value = ""; run(); inp.focus(); });
+  clr.addEventListener("click", () => { inp.value = ""; run(); if (deskKb) inp.focus({preventScroll:true}); });
   let downBg = false;
   bg.addEventListener("pointerdown", e => { downBg = e.target === bg; });
   bg.addEventListener("click", e => {
@@ -1285,7 +1293,7 @@ function srchOpen(trigger){
   SH = S;
   dockSync();
   histPush({sh:1});
-  if (matchMedia("(pointer:fine)").matches) setTimeout(() => { if (bg.isConnected && !S.closing) inp.focus({preventScroll:true}); }, anim() ? T.fast : 0);  // 手機由訪客點欄位才叫出鍵盤
+  if (deskKb) setTimeout(() => { if (bg.isConnected && !S.closing) inp.focus({preventScroll:true}); }, anim() ? T.fast : 0);
   setTimeout(() => afterSpl(() => {
     if (SH !== S) return;
     colorsAll().then(() => {
@@ -1946,6 +1954,7 @@ function openStage(kind, trigger){
     const oms = el.querySelector(".msec"); if (oms && oms._tro) oms._tro.disconnect();
     el.remove();
   };
+  const inner = kind === "map" && innerWidth < 960 ? [bar] : [bar, sc];
   const S = {el, kind, closing:0, kill(){ cleanup(); if (orig) orig.classList.remove("morph-src"); if (OV === S) { OV = null; dockSync(); } }, close(arg){
     if (S.closing) return; S.closing = 1; clearTimeout(ivT);
     if (iv) iv.solid(false);
@@ -1954,7 +1963,7 @@ function openStage(kind, trigger){
     const mode = typeof arg === "string" ? arg : arg && arg.mode;
     const from = arg && typeof arg === "object" ? arg.from : "";
     if (iv) iv.fade(parseFloat(getComputedStyle(iv.el).opacity) || 1, 0, 290, FADE);
-    morphClose(box, orig, scrim, [bar, sc], () => {
+    morphClose(box, orig, scrim, inner, () => {
       cleanup();
     }, {dur:290, minK:.62, hideOrigin:false, mode, from, fallback});
   }};
@@ -1967,7 +1976,7 @@ function openStage(kind, trigger){
     if (tlb) tlb.textContent = hasG ? "器材與統計" : "相簿統計";
     if (tls) tls.textContent = cntTxt();
   }
-  morphOpen(box, orig, scrim, [bar, sc], {dur:360, minK:.62, hideOrigin:false});
+  morphOpen(box, orig, scrim, inner, {dur:360, minK:.62, hideOrigin:false});
   if (iv) { iv.show(295, DEC); ivT = setTimeout(() => { if (OV === S && !S.closing) iv.solid(true); }, anim() ? 360 : 0); }
   histPush({ov:1});
   let downBg = false;
@@ -2759,13 +2768,17 @@ function bigMap(){
   const mt = $("[data-mt]"); if (mt) mt.textContent = trip ? "旅程地圖" : cs.length > 1 ? "去過的城市" : "拍攝地圖";
   const pts = byCity ? cs.map(c => [{g:[c.la, c.lo]}, ALL.indexOf(c.ps[0]), c]) : PH.map((p, i) => [p, i]).filter(([p]) => p.g && !p.broken);
   const W = el.clientWidth, H = el.clientHeight;
-  if (!el._ro && "ResizeObserver" in window) { el._ro = new ResizeObserver(() => { if (el.dataset.sig && !el.dataset.sig.startsWith(`${el.clientWidth}x${el.clientHeight}|`)) requestAnimationFrame(bigMap); }); el._ro.observe(el); }   // 畫的時候地圖還沒撐開（大螢幕）：變寬後重畫，圖塊才會鋪滿
+  if (!el._ro && "ResizeObserver" in window) { el._ro = new ResizeObserver(() => {
+    if (!el.dataset.sig) return;
+    const nw = el.clientWidth, nh = el.clientHeight;
+    if (Math.abs(nw - (el._dw || 0)) >= 4 || Math.abs(nh - (el._dh || 0)) >= 48) requestAnimationFrame(bigMap);
+  }); el._ro.observe(el); }   // 只在寬度明顯變動或大幅換向時重畫，忽略安卓網址列微小高度抖動避免地圖閃爍
   if (!W) return;
   if (!pts.length) { el.innerHTML = `<div class="empty" style="position:absolute;inset:0;display:grid;place-content:center;gap:10px;text-align:center;color:var(--tx3)"><b>目前篩選沒有帶定位的照片</b><button type="button" class="chip" data-clrflt>清除篩選看全部</button></div>`; return; }
   // 手機上下捲時網址列縮放會觸發 resize：大小、內容都沒變就不重畫（以前整張地圖、城市卡片重新淡入，看起來在閃）
   const sig = `${W}x${H}|${byCity ? cs.map(c => c.k + c.ps.length).join() : pts.map(([p, i]) => i).join()}|${trip}|${MAPF ? MAPF.join() : ""}`;
   if (el.dataset.sig === sig) return;
-  el.dataset.sig = sig;
+  el.dataset.sig = sig; el._dw = W; el._dh = H;
   let z = byCity ? 12 : 15;
   for (; z > 2; z--) {
     const xs = pts.map(([p]) => lx(p.g[1], z)), ys = pts.map(([p]) => ly(p.g[0], z));
@@ -2878,7 +2891,7 @@ function route(el, pts, W, H){
   });
   if (el._rio) { el._rio.disconnect(); el._rio = null; }
   if (!anim() || !("IntersectionObserver" in window)) return go();
-  if (el.closest(".ov")) return void setTimeout(go, 160);   // 舞台展開到定位後半段再開始畫路線，節奏流暢
+  if (el.closest(".ov")) return void setTimeout(go, 380);   // 等舞台形變（360ms）完全落地再開始畫路線，避免安卓合成層重繪閃爍
   const io = el._rio = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); if (el._rio === io) el._rio = null; go(); } }, {threshold:.35});
   io.observe(el);
 }
