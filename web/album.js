@@ -1674,7 +1674,7 @@ function ambBake(img){                                       // 模擬電視 RGB
     const vg = cx.createRadialGradient(32, 32, 10, 32, 32, 46);
     vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.38)");
     cx.fillStyle = vg; cx.fillRect(0, 0, 64, 64);
-    return cv.toDataURL("image/jpeg", .84);
+    return cv.toDataURL("image/png");
   } catch (e) { return ""; }
 }
 let HAMB = "";
@@ -1999,7 +1999,7 @@ function openStage(kind, trigger){
     const oms = el.querySelector(".msec"); if (oms && oms._tro) oms._tro.disconnect();
     el.remove();
   };
-  const inner = kind === "map" && innerWidth < 960 ? [bar] : [bar, sc];
+  const inner = innerWidth < 960 ? null : [bar, sc];
   const S = {el, kind, closing:0, kill(){ cleanup(); if (orig) orig.classList.remove("morph-src"); if (OV === S) { OV = null; dockSync(); } }, close(arg){
     if (S.closing) return; S.closing = 1; clearTimeout(ivT);
     if (iv) iv.solid(false);
