@@ -2556,7 +2556,7 @@ function mountLate(v, ms = 250){
   mo.observe(v, {childList:true, subtree:true});
   const t = setTimeout(() => { mo.disconnect(); put(); }, ms);
 }
-/* 彈窗分頁切換（每日備份、擋廣告、相簿詳細設定）：同格 1×1 Grid 疊放所有分頁（.dialog 高度不變），直接換到那一頁 */
+/* 彈窗分頁切換（每日備份、擋廣告、相簿詳細設定）：隱藏分頁 display:none 讓視窗高度自適應目前分頁，切頁套用 sm-tab-in */
 function slidePane(wrap, nextKey){
   if (!wrap) return;
   const panes = [...wrap.children].filter(c => c.dataset.sw !== undefined), next = panes.find(c => c.dataset.sw === nextKey);
