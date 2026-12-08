@@ -1197,8 +1197,9 @@ let NAVVEL = 0;                                     // 往右滑放開時手指�
     const u = under; top = null; under = null; lock = 0;
     el.style.transform = "";
     if (canAnim()) {
-      el.animate([{transform:`translateX(${dx}px)`}, {transform:"none"}], {duration:T.fast, easing:STD});
-      u.animate([{transform:u.style.transform, opacity:u.style.opacity}, {transform:`translateX(-${UNDX()}%)`, opacity:UNDO()}], {duration:T.fast, easing:STD}).onfinish = () => u.remove();
+      const rs = getComputedStyle(document.documentElement), d = parseFloat(rs.getPropertyValue("--sm-moderate-01")) || T.fast, ez = rs.getPropertyValue("--sm-standard").trim() || STD;
+      el.animate([{transform:`translateX(${dx}px)`}, {transform:"none"}], {duration:d, easing:ez});
+      u.animate([{transform:u.style.transform, opacity:u.style.opacity}, {transform:`translateX(-${UNDX()}%)`, opacity:UNDO()}], {duration:d, easing:ez}).onfinish = () => u.remove();
     } else u.remove();
   };
   addEventListener("touchstart", e => {
@@ -1392,8 +1393,8 @@ function notesModal(node, name){
   let D = TOOLCACHE[ck] || null, pw = "", ek = "", busy = false;
   const v = document.createElement("div"); v.className = "veil";
   v.innerHTML = `<div class="dialog tdlg ntd"><div class="thead">${IC("note", "")}<div class="thead-t"><h3>加密筆記</h3><p>${esc(name)}</p></div><span class="tbadge ntbdg"></span></div>
-    <div class="form"><div class="ntb">${tLoad()}</div><div class="msg"></div></div></div>`;
-  const body = v.querySelector(".ntb"), msg = v.querySelector(".msg"), bdg = v.querySelector(".ntbdg");
+    <div class="form"><div class="ntb">${tLoad()}</div><div class="msg"></div></div><div class="tfootbar"></div></div>`;
+  const body = v.querySelector(".ntb"), msg = v.querySelector(".msg"), bdg = v.querySelector(".ntbdg"), foot = v.querySelector(".tfootbar");
   const url = () => (D.base || location.origin.replace(/^http:/, "https:")) + D.path;   // 只收 https
   const row = (k, label, val, secret = false) => `<div class="ntrow"><span class="ntk">${label}</span><code${secret ? ' class="ipb" data-ntshow role="button" tabindex="0" title="點一下顯示"' : ""}>${esc(val)}</code><button type="button" class="ubtn sm ghost copybtn" data-ntcp="${k}">${I("copy")}複製</button></div>`;
   const draw = init => {
@@ -1415,8 +1416,9 @@ function notesModal(node, name){
         <div class="tcard">
           <div class="tcardh"><span>在 Joplin App 設定</span></div>
           <ol class="ntsteps"><li><span><b>啟用加密</b>：到「加密」填入上面的「加密密碼」（先做這步）</span></li><li><span><b>設定同步</b>：到「同步」選 WebDAV，填入網址、帳號、同步密碼</span></li>${D.self_signed ? "<li><span><b>略過憑證</b>：同步進階選項勾選「忽略 TLS 憑證錯誤」</span></li>" : ""}</ol>
-        </div>
-        <div class="tfootbar"><button type="button" class="ubtn sm ghost warn" data-nt="new">換同步密碼</button><button type="button" class="ubtn sm ghost bad ntwipe" data-nt="wipe">${I("trash")}清除全部</button></div>`);
+        </div>`);
+    const fh = D.on ? `<button type="button" class="ubtn ghost warn" data-nt="new">換同步密碼</button><button type="button" class="ubtn ghost bad ntwipe" data-nt="wipe">${I("trash")}清除全部</button>` : "";
+    if (foot.innerHTML !== fh) foot.innerHTML = fh;
     if (init) body.innerHTML = h; else swapHTML(body, h);
   };
   if (D) draw(true);
@@ -1876,8 +1878,8 @@ function abModal(node, name){
   let D = TOOLCACHE[ck] || null, busy = false, os = ios || /Macintosh/.test(navigator.userAgent) ? "ios" : "and", tm = 0, last = "", lastAlert = "", mt = "stat", lt = "top", qrk = "";
   const v = document.createElement("div"); v.className = "veil";
   v.innerHTML = `<div class="dialog tdlg ntd abd"><div class="thead">${IC("dnsf", "")}<div class="thead-t"><h3>AdGuard Home</h3><p>${esc(name)}</p></div><span class="tbadge abbdg"></span></div>
-    <div class="form"><div class="ntb">${tLoad()}</div><div class="msg"></div></div></div>`;
-  const body = v.querySelector(".ntb"), msg = v.querySelector(".msg"), bdg = v.querySelector(".abbdg");
+    <div class="form"><div class="ntb">${tLoad()}</div><div class="msg"></div></div><div class="tfootbar"></div></div>`;
+  const body = v.querySelector(".ntb"), msg = v.querySelector(".msg"), bdg = v.querySelector(".abbdg"), foot = v.querySelector(".tfootbar");
   const num = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "K" : String(n);
   const alRow = (d, n, t, src) => { const ok = (D.allow || []).includes(d);
     return `<div${ok ? ' class="alok"' : ""}><span class="abdm"><span>${esc(d)}</span>${src ? `<small class="absrc">${esc(src)}</small>` : ""}</span>${n == null ? "" : `<b>${num(n)}</b>`}${t ? `<small>${t}</small>` : ""}<button type="button" class="ubtn sm ghost" data-abal="${esc(d)}" data-on="${ok ? 0 : 1}">${ok ? "恢復擋" : "放行"}</button></div>`; };
@@ -1936,11 +1938,14 @@ function abModal(node, name){
       <div class="abbody swgrid">
         <div class="swpane${mt === "stat" ? "" : " off"}" data-sw="stat"${mt === "stat" ? "" : ' aria-hidden="true"'}>${stats(D.stats)}</div>
         <div class="swpane${mt === "setup" ? "" : " off"}" data-sw="setup"${mt === "setup" ? "" : ' aria-hidden="true"'}>${setupTab()}</div>
-      </div>
-      <div class="tfootbar"><button type="button" class="ubtn sm ghost" data-abweb>打開管理頁${EXT}</button><button type="button" class="ubtn sm ghost" data-ab="${D.paused ? "resume" : "pause"}">${D.paused ? "恢復過濾" : "暫停 10 分"}</button></div>`;
+      </div>`;
   };
+  const footHTML = () => D.on && !D.job
+    ? `<button type="button" class="ubtn ghost" data-abweb>打開管理頁${EXT}</button><button type="button" class="ubtn ghost" data-ab="${D.paused ? "resume" : "pause"}">${D.paused ? "恢復過濾" : "暫停 10 分"}</button>`
+    : "";
   const draw = init => {
-    const al = alertOf(), h = view();
+    const al = alertOf(), h = view(), fh = footHTML();
+    if (foot.innerHTML !== fh) foot.innerHTML = fh;
     if (h === last && !init) return;
     last = h;
     if (init) { lastAlert = al; body.innerHTML = h; return; }
@@ -2083,7 +2088,7 @@ const RMQ = matchMedia("(prefers-reduced-motion: reduce)"), canAnim = () => PREF
 function smOnce(el, cls, ms = 220){
   if (!el || !canAnim()) return;
   if (el._smEnd) el._smEnd();
-  el.classList.remove("sm-fade-in", "sm-page-push", "sm-page-pop", "sm-tab-in", "sm-reveal-in");
+  el.classList.remove("sm-fade-in", "sm-fade-out", "sm-page-push", "sm-page-pop", "sm-tab-in", "sm-reveal-in");
   void el.offsetWidth;
   el.classList.add(cls);
   const end = e => {
@@ -2187,7 +2192,7 @@ function keyedPatch(a, b, attrs){
 }
 /* 按鈕、開關、列按下去只改顏色：套用核准類別 sm-feedback（Motion Guard：70 毫秒、只動顏色與邊框，design-system/motion.presets.css）。
    統一在這裡加（畫面上新出現的元素），各個畫面的樣板不用各寫一份；新的按鈕種類加進 FBSEL，不要再寫自己的 transition */
-const FBSEL = ".ubtn,.iconbtn,.icbtn,.crow,.qa,.lfc,.tog,.trf,.hmenu button,.remember input,.almcpy,.almnew,.almacts>*,.li,.fchip,.tbx,.sbi,.ltb,.fab,.tbi,.hxb,.hsb,.dlyth,.seg button,.rng button,.tgd .chats button,.lbl:not(.form .lbl) button,.fpill,.ev button.eh";
+const FBSEL = ".ubtn,.iconbtn,.icbtn,.dx,.crow,.qa,.lfc,.tog,.trf,.hmenu button,.remember input,.almcpy,.almnew,.almacts>*,.li,.fchip,.tbx,.sbi,.ltb,.fab,.tbi,.hxb,.hsb,.dlyth,.seg button,.rng button,.tgd .chats button,.lbl:not(.form .lbl) button,.fpill,.ev button.eh";
 const fbMark = root => {
   if (!root || (root.nodeType !== 1 && root.nodeType !== 11)) return;
   if (root.nodeType === 1 && root.matches(FBSEL)) root.classList.add("sm-feedback");
@@ -2374,9 +2379,9 @@ document.addEventListener("keydown", e => {
 function changed(k){
   const run = () => { applyPrefs(); if (LIST.length) render(LIST); };
   if (k === "size") run();
-  else if (k === "theme") {                      // 深淺模式：只有真的換了深淺才整頁淡入淡出（避免同色切「自動」也閃一下）
+  else if (k === "theme") {                      // 深淺模式：只有真的換了深淺才整頁淡入（避免同色切「自動」也閃一下）
     const next = (PREF.theme === "dark" || (PREF.theme === "auto" && DARKQ.matches)) ? "dark" : "light";
-    if (document.documentElement.dataset.mode !== next) run();
+    if (document.documentElement.dataset.mode !== next) { run(); smOnce($("#app"), "sm-fade-in", 110); }
   }
   else if (k === "accent" || k === "tone") {   // 主題色／配色風格：只改屬性與選取態，免整頁 diff 與重查狀態
     applyPrefs();
@@ -2532,10 +2537,20 @@ function txt(el, t){
   el.textContent = t;
   if (canAnim() && el.isConnected && FLYA(el)) el.animate([{opacity:0}, {opacity:1}], {duration:T.mid, easing:EASE, id:"ui"});
 }
-/* 整塊內容換掉：主畫面直接換；機場起降新出現的淡入（沒變的不動）、高度平滑變化，本來是空的就從 0 撐開 */
+/* 整塊內容換掉：主畫面套 Sentinel Motion v2 sm-tab-in；機場起降維持原本細節淡入與高度過渡 */
 function swapHTML(el, html){
+  if (el._swT) { clearTimeout(el._swT); el._swT = 0; }
   if (el.innerHTML === html) return;
-  if (!canAnim() || !el.isConnected || !FLYA(el)) { el.innerHTML = html; return; }
+  if (!canAnim() || !el.isConnected) { el.innerHTML = html; return; }
+  const veil = el.closest(".veil");
+  const hold = veil && veil._spinUntil && el.querySelector(".abjob") ? veil._spinUntil - performance.now() : 0;
+  if (hold > 16) {
+    veil._spinUntil = 0;
+    el._swT = setTimeout(() => { el._swT = 0; if (el.isConnected) swapHTML(el, html); }, hold);
+    return;
+  }
+  if (veil && veil._spinUntil) veil._spinUntil = 0;
+  if (!FLYA(el)) { el.innerHTML = html; if (html.trim()) smOnce(el, "sm-tab-in", 110); return; }
   const h0 = el.offsetHeight, olds = [...el.children]; el.innerHTML = html;
   if (!html.trim()) return;
   if (!h0) return enterBlock(el, 0);
@@ -2548,13 +2563,13 @@ function swapHTML(el, html){
   fade(olds, [...el.children]);
   if (Math.abs(h1 - h0) > 1) el.animate([{height:h0 + "px", overflow:"hidden"}, {height:h1 + "px", overflow:"hidden"}], o);
 }
-/* 工具視窗：資料很快就讀到的話，一次帶著內容開出來（不先開個「讀取中」再整塊換掉，那樣會彈一下）；讀得慢才先開出來顯示「讀取中」 */
+/* 工具視窗：資料很快就讀到的話，一次帶著內容開出來；讀得慢才先開「讀取中」，一旦顯示至少留 220ms 免得只閃一幀 */
 function mountLate(v, ms = 250){
-  const put = () => { if (!v.isConnected) $("#layer").appendChild(v); }, sp = v.querySelector(".abjob");
+  const put = () => { if (!v.isConnected && !v._d) $("#layer").appendChild(v); }, sp = v.querySelector(".abjob");
   if (!sp || !canAnim()) return put();
   const mo = new MutationObserver(() => { if (!v.contains(sp)) { mo.disconnect(); clearTimeout(t); put(); } });
   mo.observe(v, {childList:true, subtree:true});
-  const t = setTimeout(() => { mo.disconnect(); put(); }, ms);
+  const t = setTimeout(() => { mo.disconnect(); v._spinUntil = performance.now() + 220; put(); }, ms);
 }
 /* 彈窗分頁切換（每日備份、擋廣告、相簿詳細設定）：隱藏分頁 display:none 讓視窗高度自適應目前分頁，切頁套用 sm-tab-in */
 function slidePane(wrap, nextKey){
@@ -2566,13 +2581,20 @@ function slidePane(wrap, nextKey){
   panes.forEach(p => { const off = p !== next; p.classList.toggle("off", off); p.setAttribute("aria-hidden", off ? "true" : "false"); });
   if (diff) smOnce(next, "sm-tab-in", 110);
 }
-/* 顯示／收起一塊（取代直接改 hidden）：主畫面直接出現、消失；機場起降撐開後淡入、淡出後收起 */
+/* 顯示／收起一塊（取代直接改 hidden）：主畫面走 Sentinel Motion v2 展開 sm-reveal-in、收起 sm-fade-out；機場起降維持原過渡 */
 function reveal(el, on){
   if (!el) return;
   if (on === (!el.hidden && !el._hiding)) return;
+  clearTimeout(el._ht); el._ht = 0; el.classList.remove("sm-fade-out");
   el.getAnimations().forEach(a => a.cancel()); el._hiding = false; el.style.overflow = "";
   if (!canAnim() || !el.isConnected) { el.hidden = !on; return; }
-  if (!FLYA(el)) { el.hidden = !on; if (on) smOnce(el, "sm-reveal-in", 220); return; }
+  if (!FLYA(el)) {
+    if (on) { el.hidden = false; smOnce(el, "sm-reveal-in", 220); return; }
+    if (el.matches("button,a") || !el.offsetHeight) { el.hidden = true; return; }
+    el._hiding = true; el.classList.add("sm-fade-out");
+    el._ht = setTimeout(() => { el._ht = 0; if (el._hiding) { el.hidden = true; el._hiding = false; el.classList.remove("sm-fade-out"); } }, 115);
+    return;
+  }
   if (on) { el.hidden = false; return enterBlock(el, 0); }
   el._hiding = true; el.style.overflow = "hidden";
   el.animate([{height:el.offsetHeight + "px", opacity:1, easing:EXIT}, {height:el.offsetHeight + "px", opacity:0, offset:.35, easing:EASE},
@@ -2975,7 +2997,7 @@ function dlgIn(v){
   d.setAttribute("role", v.classList.contains("dlga") || d.classList.contains("dlga") ? "alertdialog" : "dialog"); d.setAttribute("aria-modal", "true");
   const h = d.querySelector("h3"); if (h) { h.id = h.id || "dlgt" + (++DLGID); d.setAttribute("aria-labelledby", h.id); }
   if (!d.hasAttribute("tabindex")) d.tabIndex = -1;
-  if (FINEP.matches && !v.classList.contains("upv") && !v.classList.contains("stay") && !d.querySelector(".dx")) {
+  if ((FINEP.matches || !d.classList.contains("dlga")) && !v.classList.contains("upv") && !v.classList.contains("stay") && !d.querySelector(".dx")) {
     d.insertAdjacentHTML("afterbegin", `<button type="button" class="dx" aria-label="關閉">${I("x")}</button>`);
     d.firstChild.addEventListener("click", e => { e.stopPropagation(); if (v._esc) v._esc(); });
   }
@@ -3799,8 +3821,8 @@ function bkModal(node, label){
     <div class="form">
       <div class="bkmbody">${d ? paneBody(d) : tLoad()}</div>
       <div class="msg"></div>
-      <div class="tfootbar"><button type="button" class="ubtn ghost" data-dl${d ? "" : " disabled"}>${I("dl")}下載最新</button><button type="button" class="ubtn" data-run${d ? "" : " disabled"}>立即備份</button></div>
-    </div></div>`;
+    </div>
+    <div class="tfootbar"><button type="button" class="ubtn ghost" data-dl${d ? "" : " disabled"}>${I("dl")}下載最新</button><button type="button" class="ubtn" data-run${d ? "" : " disabled"}>立即備份</button></div></div>`;
   mountLate(v);
   const mbody = v.querySelector(".bkmbody"), msg = v.querySelector(".msg"), runb = v.querySelector("[data-run]"), dlb = v.querySelector("[data-dl]"), mst = v.querySelector(".bkmst");
   const say = (t, c = "") => { msg.className = "msg " + c; sayTo(msg, t); };
@@ -4035,20 +4057,21 @@ function login(msg){
     <input id="tok" class="field" type="password" placeholder="存取密碼" autocomplete="current-password">
     <label class="remember"><input type="checkbox" id="rem" ${REM ? "checked" : ""}><span>30 天內不用再登入</span></label>
     <div class="err">${msg||""}</div><button class="ubtn" data-login>進入</button>${PIN_ON ? pinBtn : ""}${PK_OK && store("vps-pk") ? pkBtn : ""}</div>`;
+  smOnce($("#app .login"), "sm-tab-in", 110);
   $("#tok").addEventListener("keydown",e=>{ if(e.key==="Enter") doLogin(); });
   $("#rem").addEventListener("change", e => { REM = e.target.checked; });
   pkCall("/api/passkey-login", {action:"has"}).then(d => {   // 問主機有沒有設定 PIN 碼、有沒有登記手機金鑰，有才顯示
     const box = $("#app .login");
     if (!box) return;
     PIN_ON = !!d.pin;
-    const add = h => box.insertAdjacentHTML("beforeend", h);
+    const add = h => { box.insertAdjacentHTML("beforeend", h); smOnce(box.lastElementChild, "sm-tab-in", 110); };
     if (PIN_ON && !box.querySelector("[data-pinlogin]")) add(pinBtn);
     if (PK_OK && d.has && !box.querySelector("[data-pklogin]")) add(pkBtn);
     if (d.temp && !window._tmpAsk) { window._tmpAsk = 1; pinLoginClick(); }   // 剛裝好：直接打開 PIN 碼鍵盤
   }).catch(() => {});
   fetch("/api/restore", {cache:"no-store"}).then(r => r.json()).then(d => {   // 剛裝好、正在等待還原：多一個入口
     const box = $("#app .login");
-    if (d.active && box && !box.querySelector("[data-rsw]")) box.insertAdjacentHTML("beforeend", `<button class="linkish rswgo" data-rsw>從備份還原</button>`);
+    if (d.active && box && !box.querySelector("[data-rsw]")) { box.insertAdjacentHTML("beforeend", `<button class="linkish rswgo" data-rsw>從備份還原</button>`); smOnce(box.lastElementChild, "sm-tab-in", 110); }
   }).catch(() => {});
 }
 
@@ -4062,6 +4085,7 @@ async function restoreScreen(){
   clearTimeout(timer);
   $("#app").innerHTML = `<div class="login rsw">${LOGO}<h1>從備份還原</h1>
     <p>上傳備份檔，主機就會回到備份時的樣子</p><div class="rswbody"></div></div>`;
+  smOnce($("#app .login"), "sm-tab-in", 110);
   endSplash(true);
   rswShow();
 }
@@ -4238,19 +4262,44 @@ async function pageClick(e){
   }
   const qf = t.closest("[data-qf]");
   if (qf) { if (QF !== qf.dataset.qf) { QF = qf.dataset.qf; slideSel(() => render(LIST)); smOnce($("#app .scr:not(.gone,.under) .hcl"), "sm-tab-in", 110); } return; }
-  if (t.closest("[data-tlend]")) { const sc = $("#app .scr:not(.gone) .mscroll.tlb"); if (sc) sc.scrollTop = sc.scrollHeight; return; }
+  if (t.closest("[data-tlend]")) { const sc = $("#app .scr:not(.gone) .mscroll.tlb"); if (sc) sc.scrollTo({top: sc.scrollHeight, behavior: canAnim() ? "smooth" : "auto"}); return; }
   const hx = t.closest("[data-exp]");
   if (hx) {
     const k = hx.dataset.exp, x = LIST.find(s => keyOf(s) === k);
     if (x) {
+      const box = [...document.querySelectorAll("#app .scr:not(.gone,.under) .hbx")].find(e => e.dataset.key === "hb:" + k);
+      if (EXPHIDE.has(k)) {
+        clearTimeout(EXPHIDE.get(k)); EXPHIDE.delete(k);
+        if (box) { box.classList.add("open"); smOnce(box.querySelector(":scope>.hxp"), "sm-reveal-in", 220); }
+        return;
+      }
       const open = !expOn(x, LIST);
+      if (!open && canAnim() && box && box.classList.contains("open")) {
+        const hxp = box.querySelector(":scope>.hxp");
+        box.classList.remove("open");
+        if (hxp) hxp.classList.add("sm-fade-out");
+        EXPHIDE.set(k, setTimeout(() => { EXPHIDE.delete(k); expSet(k, false); render(LIST); }, 115));
+        return;
+      }
       expSet(k, open); render(LIST);
       if (open) { const c = [...document.querySelectorAll("#app .scr:not(.gone,.under) .hbx.open")].find(e => e.dataset.key === "hb:" + k); smOnce(c && c.querySelector(":scope>.hxp"), "sm-reveal-in", 220); }
     }
     return;
-  }   // 主機卡：原地展開、收起
+  }   // 主機卡：原地展開、收起（收起同步轉回箭頭並播 sm-fade-out，115ms 後移除面板，途中再按可中斷）
   if (t.closest("[data-expall]")) {
+    if (EXPHIDE.has("*")) {
+      clearTimeout(EXPHIDE.get("*")); EXPHIDE.delete("*");
+      document.querySelectorAll("#app .scr:not(.gone,.under) .hbx").forEach(c => { const hxp = c.querySelector(":scope>.hxp"); if (hxp) { c.classList.add("open"); smOnce(hxp, "sm-reveal-in", 220); } });
+      return;
+    }
+    EXPHIDE.forEach(tm => clearTimeout(tm)); EXPHIDE.clear();
     const open = !LIST.every(s => expOn(s, LIST)), was = new Set(LIST.filter(s => expOn(s, LIST)).map(keyOf));
+    const cards = [...document.querySelectorAll("#app .scr:not(.gone,.under) .hbx.open")];
+    if (!open && canAnim() && cards.length) {
+      cards.forEach(c => { c.classList.remove("open"); const hxp = c.querySelector(":scope>.hxp"); if (hxp) hxp.classList.add("sm-fade-out"); });
+      EXPHIDE.set("*", setTimeout(() => { EXPHIDE.delete("*"); expSet("*", false); render(LIST); }, 115));
+      return;
+    }
     expSet("*", open); render(LIST);
     if (open) document.querySelectorAll("#app .scr:not(.gone,.under) .hbx.open").forEach(c => { if (!was.has((c.dataset.key || "").slice(3))) smOnce(c.querySelector(":scope>.hxp"), "sm-reveal-in", 220); });
     return;
@@ -4432,7 +4481,8 @@ function endSplash(fade){
 /* 背景讀到的資料（24 小時／7 天的曲線）：等畫面空下來再換上去 */
 async function whenIdle(){ await settle(); if (LIST.length) render(LIST); }
 /* 等介面動畫（收起、展開、移位）播完再更新畫面，最多等 0.9 秒，避免兩邊搶著動 */
-const SMIN = new Set(["sm-page-push", "sm-page-pop", "sm-tab-in", "sm-reveal-in"]);   // Sentinel Motion v2 進行中的換頁／展開動畫
+const EXPHIDE = new Map();
+const SMIN = new Set(["sm-page-push", "sm-page-pop", "sm-tab-in", "sm-reveal-in", "sm-fade-out"]);   // Sentinel Motion v2 進行中的換頁／展開／收起動畫
 function uiBusy(){ return document.getAnimations().some(a => (a.id === "ui" || SMIN.has(a.animationName)) && a.playState === "running"); }
 /* 手指還在畫面上、或頁面還在滑：新資料先等一下，滑停了才換上去，捲動時不會卡一下 */
 let SCRT = 0, TOUCH = 0;

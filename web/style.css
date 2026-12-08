@@ -18,8 +18,9 @@
   --ico-gray:oklch(.56 .012 var(--h)); --layer-bg:rgba(0,0,0,.5);   /* 設定裡灰色的實心圖示方塊（白圖案對比 4:1）；電腦設定那層、主選單後面的暗色（tdesktop layerBg） */
   /* 毛玻璃只有兩種（DESIGN.md 第 7 節）：列＝標題列、分頁列、雷達上的按鈕；浮層＝對話框、選單、通知、提示框、雷達上的卡片。內容本身一律實色。
      底色一律 --glass-bg（貼著頁面底色的標題列用 --glass-bg0），不透明度照「頁面上會滑到後面的顏色（底色、卡片、藍色按鈕、狀態色塊）字也要清楚」算（tests/test_glass.py） */
-  --blur-bar:blur(12px) saturate(180%);
-  --blur-pop:blur(20px) saturate(160%);
+  --gb-r:12px; --gp-r:20px; --gb-sat:saturate(180%); --gp-sat:saturate(160%);
+  --blur-bar:blur(var(--gb-r)) var(--gb-sat);
+  --blur-pop:blur(var(--gp-r)) var(--gp-sat);
   --sh-glass:0 1px 6px rgba(0,0,0,.15),0 0 0 .5px var(--line);   /* 浮起來的膠囊和選單 */
   /* 陰影：island 0 1px 4px #0000000D、pane 0 1px 5px -1px rgba(0,0,0,.21)、選單 0 .25rem .5rem .125rem（telegram-tt） */
   --sh-1:0 1px 4px 0 rgba(0,0,0,.05);
@@ -262,7 +263,7 @@ img.flag{width:28px;height:21px;object-fit:cover;border-radius:var(--r-xs);flex:
 html:not(.full) .dash.m .dock{padding-inline:max(8px,calc(50% - 370px))}
 .full .dash.m{padding-top:0;padding-bottom:calc(env(safe-area-inset-bottom) + 102px)}
 /* 這個網頁連不上主機超過 15 秒（html.lost）：畫面上的數字都是舊的，整塊變淡 */
-html.lost :is(.view>:not(.hbanner,.dhome,.mtop),.det .dscroll>:not(.dtop)){filter:opacity(.55) saturate(.45)}
+html.lost .view>:not(.hbanner,.dhome,.mtop){filter:opacity(.55) saturate(.45)}
 .ptitle{font-size:var(--fs-2xl);font-weight:500;line-height:1.25;padding:14px 16px 10px;color:var(--tx)}
 .full .ptitle{padding:calc(env(safe-area-inset-top) + 18px) 16px 12px}
 .ptitle>span:first-child,.hname{width:fit-content;max-width:100%}
@@ -343,25 +344,12 @@ html.lost :is(.view>:not(.hbanner,.dhome,.mtop),.det .dscroll>:not(.dtop)){filte
 .day:first-child{margin-top:0}
 .calm{color:var(--tx3);padding:22px 16px;background:var(--card);box-shadow:var(--cs);border-radius:var(--r-xl);text-align:center}
 
-/* ═════════ 全螢幕液態玻璃視圖（主機整頁、機場起降、整頁雷達）：先在不可見首幀完成排版與毛玻璃準備，再由 GPU 彈簧 60/120fps 滑入 ═════════ */
-.det{position:fixed;inset:0;z-index:var(--z-det);background-color:var(--bg);
-  --gz:var(--zoom);isolation:isolate;contain:layout style paint}
+/* ═════════ 全螢幕液態玻璃視圖（機場起降、整頁雷達）：先在不可見首幀完成排版與毛玻璃準備，再由 GPU 彈簧 60/120fps 滑入 ═════════ */
 .flyv.pre,.frad.pre{opacity:0;transform:translate3d(0,18px,0) scale(.988);will-change:transform,opacity;pointer-events:none}
 .flyv.closing,.frad.closing{opacity:0;transform:translate3d(0,12px,0) scale(.988);will-change:transform,opacity;pointer-events:none;
   transition:transform var(--t-fast) var(--exit),opacity var(--t-fast) var(--exit)}
 /* 整頁完全蓋住之後，後面那一頁先不畫（動畫、更新都停下來，捲動只要顧整頁）；收起前先恢復繪製再淡出 */
 html.dhid .dash>.view,html.dhid .dash.m>.stage{content-visibility:hidden;contain-intrinsic-size:auto none}
-.dscroll{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;
-  padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 40px)}
-.dscroll>*{max-width:760px;margin-left:auto;margin-right:auto}
-.dscroll>.dtop{position:sticky;top:calc(-10px - env(safe-area-inset-top));z-index:1;max-width:none;display:flex;align-items:center;gap:12px;
-  margin:calc(-10px - env(safe-area-inset-top)) -16px 0;padding:calc(env(safe-area-inset-top) + 16px) 16px 8px}
-.dtt{flex:1;min-width:0;font-size:var(--fs-xl);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transform:translateY(8px)}
-/* 往上捲：大標題鑽進標題列時，標題列換上色塊、小標題出現（.stuck） */
-.dtop::before{content:"";position:absolute;top:0;bottom:0;left:-100vw;right:-100vw;z-index:-1;background:var(--s1);box-shadow:0 1px 0 var(--line);opacity:0;pointer-events:none}
-.dtop.stuck::before{opacity:1}
-.dtop.stuck .dtt{opacity:1;transform:none}
-.dscroll{overflow-x:hidden}
 
 /* ═════════ 一台主機的內容（手機三段液態切換、電腦一次完整展開） ═════════ */
 .hb{display:flex;flex-direction:column;gap:12px}
@@ -937,13 +925,14 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 /* 遮罩與對話框進退場已統一收斂至 design-system/motion.presets.css */
 .veil::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--scrim)}
 .veil.closing{pointer-events:none}
-.dialog{width:100%;max-width:380px;max-height:calc((100dvh - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / var(--zoom));overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;isolation:isolate;
+.dialog{position:relative;width:100%;max-width:380px;max-height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;isolation:isolate;
   background:var(--s1);box-shadow:var(--sh-float);border-radius:var(--r-2xl);padding:24px;text-align:center;
   --card:var(--s2);--chip:var(--s2);--cs:0 0 0 0 transparent;--cseg:none}
-/* 手機：只剩一顆鈕就撐滿整排 */
-@media (max-width:599px){.dialog .btns>.ubtn:only-child{flex:1}}
+/* 手機：只剩一顆鈕就撐滿整排；一般表單對話框稍微收緊邊距 */
+@media (max-width:599px){.dialog:not(.dlga):not(.tdlg){padding:20px 18px}.dialog .btns>.ubtn:only-child{flex:1}}
 .dialog .ico.big{margin:0 auto 14px}
 .dialog h3{font-size:var(--fs-xl);font-weight:500;line-height:1.3}
+.dialog:not(.tdlg):not(.dlga)>h3{padding-right:36px}
 .dialog p{color:var(--tx3);font-size:var(--fs-l);line-height:1.4;margin-top:8px;white-space:pre-line}
 .dialog p a{color:var(--p);font-weight:500;text-decoration:none;margin-left:4px}
 .dialog>.field{margin-top:18px;text-align:center}
@@ -952,10 +941,9 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .dialog .btns button{height:44px;min-width:80px}
 .dialog .btns .ubtn.ghost{background:none;color:var(--p);padding:0 14px}
 .dialog .btns:empty{display:none}
-.dialog .dx{display:none}
-@media (pointer:fine){.dialog{position:relative}
-  .dialog .dx{display:grid;place-items:center;position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:var(--r-pill);color:var(--tx2);background:none}
-  .dialog .dx svg{width:20px;height:20px}}
+.dialog .dx{display:grid;place-items:center;position:absolute;top:12px;right:12px;z-index:2;width:36px;height:36px;border-radius:var(--r-pill);color:var(--tx2);background:none}
+.dialog .dx svg{width:20px;height:20px}
+@media (pointer:coarse){.dialog .dx{top:8px;right:8px;width:44px;height:44px}.dialog:not(.tdlg):not(.dlga)>h3{padding-right:42px}}
 @media (hover:hover){.dialog .dx:hover{background:var(--hov);color:var(--tx)}}
 @media (hover:hover){.dialog .btns .ubtn.ghost:hover{background:var(--pc)}}
 .form{display:flex;flex-direction:column;gap:14px;margin-top:18px;text-align:left}
@@ -1011,7 +999,8 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .tdlg .form{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;margin-top:16px;gap:12px}
 .tdlg .form>*{flex-shrink:0}
 .thead{display:flex;align-items:center;gap:12px;min-height:44px}
-@media (pointer:fine){.tdlg .thead{padding-right:36px}}
+.tdlg .thead{padding-right:36px}
+@media (pointer:coarse){.tdlg .thead{padding-right:42px}}
 .thead-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .thead-t h3{font-size:var(--fs-xl);font-weight:500;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .thead-t p{margin:0;font-size:var(--fs-s);color:var(--tx3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1021,6 +1010,8 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .tcardh>small{font-size:var(--fs-xs);color:var(--tx3)}
 .tcardh .linkish{padding:2px 6px;margin:-2px -6px}
 .tfootbar{display:flex;align-items:center;gap:8px;padding-top:12px;margin-top:4px;border-top:1px solid var(--div)}
+.tfootbar:empty{display:none}
+.tdlg>.tfootbar{flex:none;margin-top:12px}
 .tfootbar .ubtn{flex:1}
 .tfootbar .ubtn.ntwipe{flex:none;background:none;color:var(--bad);padding:0 12px}
 .tfootbar .ubtn.ghost.warn{background:var(--pc);color:var(--warn)}   /* 要小心的（換密碼）：字是橘色，跟它的確認視窗同一個等級（DESIGN 10-1） */
@@ -1190,7 +1181,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .hmenu button.warn,.hmenu button.warn svg{color:var(--warn)}
 .hmenu button.bad,.hmenu button.bad svg{color:var(--bad)}
 /* 紀錄（手機）：選主機的小選單，很多台時自己捲動；沒打勾的留同樣寬的位置，名稱對齊 */
-.lmenu.hlist{max-height:60vh;overflow-y:auto;overscroll-behavior:contain}
+.lmenu.hlist{max-height:60dvh;overflow-y:auto;overscroll-behavior:contain}
 .hlist .ckh{width:20px;flex:none}
 .hlist button.on,.hlist button.on svg{color:var(--p)}
 .ptitle.wh{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -1217,7 +1208,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 #ctip.show,#cline.show{opacity:1}
 
 /* ═════════ 登入、從備份還原（Apple Liquid Glass 置中卡片） ═════════ */
-.login{width:calc(100% - 32px);max-width:400px;margin:13vh auto 0;text-align:center;background:var(--card);box-shadow:var(--cs);border-radius:var(--r-2xl);padding:36px 28px 28px}
+.login{width:calc(100% - 32px);max-width:400px;margin:min(13dvh,96px) auto 0;text-align:center;background:var(--card);box-shadow:var(--cs);border-radius:var(--r-2xl);padding:36px 28px 28px}
 .login .logo{display:block;width:64px;height:64px;margin:0 auto 16px}
 .login h1{font-size:var(--fs-2xl);font-weight:500}
 .login p{color:var(--tx3);margin-top:4px}
@@ -1265,6 +1256,10 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .frcard,.frlist{-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop)}   /* 雷達上的卡片：浮層 */
 .dialog:focus{outline:none}   /* 視窗外框只是放焦點的地方（讀螢幕軟體從這裡開始唸），不是按鈕，不畫藍框；用 Tab 走到按鈕上照樣有框 */
 .dialog{background:var(--glass-bg);-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop)}   /* 所有對話框（確認、工具、進度視窗）：浮層 */
+/* 觸控裝置（手機／平板）：縮小毛玻璃半徑並拿掉 saturate() 色彩矩陣通道，避免多層浮層疊加在 iOS Safari 上掉幀 */
+@media (pointer:coarse){
+  :root{--gb-r:10px;--gp-r:12px;--gb-sat: ;--gp-sat: }
+}
 /* 系統開了「減少透明度」：全部換實色、不模糊（只改共用設定，用到的地方自動跟著換） */
 @media (prefers-reduced-transparency:reduce){
   :root{--blur-bar:none;--blur-pop:none}
@@ -1686,6 +1681,12 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 :root .veil:has(.form) .dialog,:root .dialog.tdlg{text-align:left}
 :root .veil:has(.form) .dialog>.ico.big{margin:0 0 12px}
 :root .veil:has(.form) .dialog h3{font-size:var(--fs-xl);font-weight:500}
+@media (min-height:540px){
+  :root .dialog:not(.tdlg):has(>.form:not([hidden])){display:flex;flex-direction:column;overflow:hidden}
+  :root .dialog:not(.tdlg):has(>.form:not([hidden]))>:not(.form){flex:none}
+  :root .dialog:not(.tdlg):has(>.form:not([hidden]))>.form{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom}
+  :root .dialog:not(.tdlg):has(>.form:not([hidden]))>.form>*{flex-shrink:0}
+}
 
 /* 手機、平板：輸入框字一律不小於 16px（iPhone 小於這個一點就自己放大畫面，放大後對話框的「儲存」「×」會被擠出畫面點不到）；
    放最後、一律套用，免得後面又有比較精確的規則把字改小 */
