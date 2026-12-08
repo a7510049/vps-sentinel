@@ -140,9 +140,14 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .skw i{aspect-ratio:4/3;border-radius:var(--r-sm)}
 
 /* ═════════ 看大圖：全黑、左右滑、兩指放大、往下滑關掉 ═════════ */
-html.lbon,html.lbon body{background:#000}
+html.ios-veil body{position:relative}
+html.ios-dark,html.ios-dark body{background:#000}
+.ios-sheet{position:absolute;left:0;right:0;top:-220px;bottom:0;z-index:calc(var(--z-veil) - 1);background:#000;opacity:0;pointer-events:none}
+.ios-sheet.ovs{z-index:calc(var(--z-veil) - 7);background:var(--bg)}
 .lb{position:fixed;inset:0;z-index:var(--z-veil);touch-action:none;user-select:none;-webkit-user-select:none;color:#fff;overscroll-behavior:contain}
-.lb .bg{position:absolute;inset:-180px -24px;background:#000;opacity:0;pointer-events:none}
+.lb.ios-solid{background:#000}
+.ov.ios-solid-bg{background:var(--bg)}
+.lb .bg{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
 .stage{position:absolute;inset:0}
 .track{position:absolute;inset:0;will-change:transform}
 .slide{position:absolute;inset:0}
@@ -1542,7 +1547,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 
 /* ── 全螢幕舞台（旅程地圖／器材與統計）：由共用引擎從來源卡片或按鈕展開與縮回 ── */
 .ov{position:fixed;inset:0;z-index:calc(var(--z-veil) - 6);display:grid;place-items:center;overscroll-behavior:contain}
-.ov-scrim{position:fixed;inset:-180px -24px;background:rgba(0,0,0,.52);pointer-events:none;opacity:0}
+.ov-scrim{position:fixed;inset:0;background:rgba(0,0,0,.52);pointer-events:none;opacity:0}
 .ov-box{position:relative;z-index:1;width:100%;height:100svh;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--tx);
   transform-origin:0 0;overflow:hidden;isolation:isolate}
 .ov-bar{flex:none;position:relative;z-index:2;padding:calc(env(safe-area-inset-top) + 6px) max(var(--pad),env(safe-area-inset-right)) 10px max(var(--pad),env(safe-area-inset-left));
@@ -1902,7 +1907,6 @@ html.dock-off .hero .cv .hi{transition:none}
 .wall .empty b{font-size:var(--fs-l);color:var(--tx2);font-weight:650}
 
 @media (pointer:coarse){
-  html.lbon #app{visibility:hidden}
   .gorbs i{will-change:auto;animation:none}
   .lb .rb{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(14,16,20,.42);border:1px solid rgba(255,255,255,.1)}
   html.shy body::after{-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);background:color-mix(in oklab,var(--bg) 82%,transparent)}
