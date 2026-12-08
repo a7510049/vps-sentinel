@@ -1,7 +1,7 @@
 "use strict";
 /* 相簿分享：朋友打開 /a/十碼 看到的照片牆、看大圖、照片資訊、地圖。只跟這台主機要資料（地圖底圖例外） */
-const T = {fast:200, mid:380, slow:620, long:900};
-const EASE = "cubic-bezier(.2,0,0,1)", DEC = "cubic-bezier(.05,.7,.1,1)", EXIT = "cubic-bezier(.3,0,.8,.15)";
+const T = {fast:160, mid:300, slow:420, long:680};
+const EASE = "cubic-bezier(.32,.72,0,1)", DEC = "cubic-bezier(.23,1,.32,1)", EXIT = "cubic-bezier(.23,1,.32,1)";
 const CODE = location.pathname.split("/")[2] || "", BASE = `/a/${CODE}`;
 const NMK = "vsa-name-" + CODE;                                  // 名字每本相簿各記各的（使用者要求：開新的相簿要重新填，不帶上一本的名字）
 /* iPhone、iPad：點到不是按鈕的東西時，Safari 只在「上面有人在聽點擊」才送 click，掛在 document 上的不算；body 下每個區塊掛一個空的 */
@@ -22,7 +22,7 @@ const P = {
   x:ICONS["close"], shr:ICONS["share"],
   star:ICONS["star"], info:ICONS["info"],
   dl:ICONS["remote-download"], l:ICONS["chevron-left"], r:ICONS["chevron-right"],
-  pin:ICONS["map-pin"],
+  pin:ICONS["map-pin"], full:ICONS["fullscreen"],
   phone:ICONS["phone"],
   lock:ICONS["lock"],
   photo:ICONS["photo"],
@@ -412,7 +412,7 @@ function prepHint(){
   if (now - PREPT < 150) return;
   PREPT = now;
   let seen = false;
-  if (TAB === "photos") {
+  if (!OV && !SH) {
     for (const t of document.querySelectorAll(".wall .ph.wt")) {
       const r = t.getBoundingClientRect();
       if (r.width && r.bottom > 40 && r.top < innerHeight - 40) { seen = true; break; }
@@ -525,6 +525,7 @@ async function refresh(){                                  // 地名、首次轉
       const pl = h.querySelector(".dsum") ? t.split("・")[0] : t, tx = [...s.childNodes].find(n => n.nodeType === 3);   // 有一句話時只寫城市（跟第一次畫的一樣）
       if (tx) tx.textContent = pl; else s.insertAdjacentHTML("afterbegin", I("pin") + esc(pl));
     });
+    deckSync();
     const want = ALL.some(p => (p._wv && p.vr === -1) || (p._wm && !p.lv));   // 這台手機請主機轉的還沒好
     clearTimeout(REFT);
     const work = D.prep || D.vprep || want;                 // 主機還在做：一直看到做完（以前 8 分鐘、一小時就不看了，進度條卡住，做好了也不會出現）；15 分鐘後改 30 秒看一次
@@ -614,7 +615,7 @@ function stackToggle(c){                                    // 攤開／收起�
   STKBZ = 1;
   const vis = wallRects(), h0 = new Map();
   document.querySelectorAll(".dh[data-k],.scn[data-k]").forEach(h => h0.set(h.dataset.k, h.getBoundingClientRect().top));
-  const OUT = [".msec", ".foot"].map(q => $(q)).filter(Boolean), o0 = OUT.map(e => e.getBoundingClientRect().top);
+  const OUT = [".gbk", ".foot"].map(q => $(q)).filter(Boolean), o0 = OUT.map(e => e.getBoundingClientRect().top);
   const open = !STKOPEN.has(c);
   if (open && vis.has(c)) members.forEach(i => { if (!vis.has(i)) vis.set(i, vis.get(c)); });   // 攤開：從那一疊長出來
   const go = () => {
@@ -632,7 +633,7 @@ function stackToggle(c){                                    // 攤開／收起�
   if (!open && anim() && TILES[c]) {                          // 收起：攤開的那幾張先縮回第一張那裡
     const r0 = TILES[c].getBoundingClientRect();
     Promise.all(members.filter(i => i !== c && TILES[i]).map(i => { const t = TILES[i], r = t.getBoundingClientRect();
-      return t.animate([{opacity:1, transform:"none"}, {opacity:0, transform:`translate(${r0.left - r.left}px,${r0.top - r.top}px) scale(.6)`}], {duration:T.mid, easing:EXIT, fill:"forwards"}).finished.catch(() => {}); }))
+      return t.animate([{opacity:1, transform:"none"}, {opacity:0, transform:`translate(${r0.left - r.left}px,${r0.top - r.top}px) scale(.86)`}], {duration:T.mid, easing:EXIT, fill:"forwards"}).finished.catch(() => {}); }))
       .then(() => { members.forEach(i => TILES[i]?.getAnimations().forEach(a => a.cancel())); go(); }, () => { STKBZ = 0; });
   } else go();
 }
@@ -739,7 +740,7 @@ function zoomWall(z, fx, fy, pre){                            // 換大小：每
   const a0 = anc >= 0 ? vis.get(anc) : null;
   TILES.forEach(t => { t.getAnimations().forEach(a => a.cancel()); t.querySelectorAll("img,.bdg").forEach(x => x.getAnimations().forEach(a => a.cancel())); });
   document.querySelectorAll(".dh,.scn").forEach(h => h.getAnimations().forEach(a => a.cancel()));
-  const OUT = [".stats", ".hl", ".gear", ".msec", ".gbk", ".foot"].map(q => $(q)).filter(Boolean);       // 照片牆上下的精選、器材、地圖、留言簿、結尾也跟著滑
+  const OUT = [".hl", ".gbk", ".foot"].map(q => $(q)).filter(Boolean);       // 照片牆上下的精選、留言簿、結尾也跟著滑
   OUT.forEach(e => e.getAnimations().forEach(a => a.cancel()));
   const o0 = OUT.map(e => e.getBoundingClientRect().top), h0 = new Map();
   document.querySelectorAll(".dh[data-k]").forEach(h => h0.set(h.dataset.k, h.getBoundingClientRect().top));
@@ -981,13 +982,93 @@ function sqChip(q, n, dot){
   if (dot) return `<button class="chip dot" data-sq="${esc(q)}" aria-label="${esc(lb)}・${n} 張" title="${esc(lb)}・${n} 張">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : `<i class="cdot bw"></i>`}</button>`;   // 顏色那組只放圓點（學照片 App）
   return `<button class="chip" data-sq="${esc(q)}">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : q === "黑白" ? `<i class="cdot bw"></i>` : ""}<span>${esc(lb)}</span><small class="num">${n}</small></button>`;
 }
+/* ── 共用原點形變引擎：單層等比 scale + clip-path 裁切（文字與地圖不壓扁），支援半途反轉與拖曳放手無縫飛回原點 ── */
+const runAn = (el, kf, opt) => el.animate(kf, opt);
+function visRect(el){
+  if (!el || !el.isConnected) return null;
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) return null;
+  const cs = getComputedStyle(el), rad = Math.min(parseFloat(cs.borderTopLeftRadius) || 0, r.width / 2, r.height / 2);
+  return {l:r.left, t:r.top, w:r.width, h:r.height, rad};
+}
+function boxRads(el, r1){
+  const cs = getComputedStyle(el), cap = Math.min(r1.width, r1.height) / 2;
+  return ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"].map(p => Math.min(parseFloat(cs[p]) || 0, cap));
+}
+function morphFrame(r0, r1, rads1, minK){
+  const k = Math.min(1.4, Math.max(r0.w / Math.max(1, r1.width), r0.h / Math.max(1, r1.height), minK || .8));
+  const sw = r1.width * k, sh = r1.height * k;
+  const ax = Math.max(0, Math.min(1, (r0.l + r0.w / 2 - r1.left) / Math.max(1, r1.width)));
+  const ay = Math.max(0, Math.min(1, (r0.t + r0.h / 2 - r1.top) / Math.max(1, r1.height)));
+  const px = r0.l - ax * (sw - r0.w), py = r0.t - ay * (sh - r0.h);
+  const c = v => Math.max(0, v / k).toFixed(2);
+  const rd0 = (Math.min(r0.rad, r0.w / 2, r0.h / 2) / k).toFixed(2);
+  return {
+    t:`translate3d(${(px - r1.left).toFixed(2)}px,${(py - r1.top).toFixed(2)}px,0) scale(${k.toFixed(4)})`,
+    c:`inset(${c(r0.t - py)}px ${c(px + sw - r0.l - r0.w)}px ${c(py + sh - r0.t - r0.h)}px ${c(r0.l - px)}px round ${rd0}px)`,
+    end:`inset(0px 0px 0px 0px round ${rads1.map(v => v.toFixed(2) + "px").join(" ")})`
+  };
+}
+function morphOpen(panel, origin, scrim, inner, opts = {}){
+  const dur = opts.dur || T.mid, r0 = visRect(origin), r1 = panel.getBoundingClientRect();
+  const st = {origin:r0 ? origin : null, an:null, sc:null, inA:null, on:1};
+  panel._mst = st;
+  if (st.origin) st.origin.classList.add("morph-src");
+  if (!anim()) { if (scrim) scrim.style.opacity = "1"; st.on = 0; return st; }
+  if (scrim) { scrim.style.opacity = "1"; st.sc = runAn(scrim, [{opacity:0}, {opacity:1}], {duration:Math.round(dur * .78), easing:DEC}); }
+  if (r0 && r1.width && r1.height) {
+    const f = morphFrame(r0, r1, boxRads(panel, r1), opts.minK);
+    st.an = runAn(panel, [{transform:f.t, clipPath:f.c, opacity:.88}, {opacity:1, offset:.28}, {transform:"translate3d(0,0,0) scale(1)", clipPath:f.end, opacity:1}], {duration:dur, easing:EASE});
+  } else {
+    st.an = runAn(panel, [{opacity:0, transform:`translate3d(0,${opts.dy ?? 16}px,0) scale(.96)`}, {opacity:1, transform:"translate3d(0,0,0) scale(1)"}], {duration:dur, easing:DEC});
+  }
+  if (inner) st.inA = runAn(inner, [{opacity:0}, {opacity:1}], {duration:Math.min(220, Math.round(dur * .65)), delay:Math.round(dur * .14), easing:DEC, fill:"backwards"});
+  const fin = () => { if (!st.an || st.an.playbackRate > 0) st.on = 0; };
+  st.an.finished.then(fin, fin);
+  return st;
+}
+function morphClose(panel, origin, scrim, inner, done, opts = {}){
+  const st = panel._mst || {}, dur = opts.dur || 230, mode = opts.mode;
+  let fin = 0;
+  const end = () => { if (fin) return; fin = 1; if (st.origin) st.origin.classList.remove("morph-src"); if (origin && origin !== st.origin) origin.classList.remove("morph-src"); done(); };
+  if (!anim()) return end();
+  if (mode !== "jump" && !opts.from && st.on && st.an && st.an.playState === "running") {   // 展開到一半就關閉：直接反轉回到原位，零跳幀
+    setTimeout(end, dur + 200);
+    st.an.playbackRate = -1.35;
+    if (st.sc && st.sc.playState === "running") st.sc.playbackRate = -1.35;
+    else if (scrim) runAn(scrim, [{opacity:parseFloat(getComputedStyle(scrim).opacity) || 1}, {opacity:0}], {duration:Math.round(dur * .75), easing:EXIT, fill:"forwards"});
+    if (st.inA && st.inA.playState === "running") st.inA.playbackRate = -1.6;
+    st.an.finished.then(end, end);
+    return;
+  }
+  [st.an, st.sc, st.inA].forEach(a => a && a.cancel());
+  const tgtEl = mode === "jump" ? null : (visRect(origin) ? origin : visRect(st.origin) ? st.origin : (opts.fallback && opts.fallback()));
+  if (st.origin && st.origin !== tgtEl) st.origin.classList.remove("morph-src");
+  if (tgtEl) tgtEl.classList.add("morph-src");
+  st.origin = tgtEl || null;
+  const r0 = tgtEl && visRect(tgtEl), fromT = opts.from || "translate3d(0,0,0) scale(1)";
+  panel.style.transform = "";
+  const r1 = panel.getBoundingClientRect(), rads1 = boxRads(panel, r1);
+  const scOp = scrim ? parseFloat(getComputedStyle(scrim).opacity) : 0;
+  if (scrim && scOp > .01) runAn(scrim, [{opacity:scOp}, {opacity:0}], {duration:Math.round(dur * .85), easing:EXIT, fill:"forwards"});
+  if (inner) runAn(inner, [{opacity:1}, {opacity:0}], {duration:Math.min(120, Math.round(dur * .5)), easing:EXIT, fill:"forwards"});
+  const cd = r0 && r1.width && r1.height ? dur : 190;
+  setTimeout(end, cd + 180);
+  if (r0 && r1.width && r1.height) {
+    const f = morphFrame(r0, r1, rads1, opts.minK);
+    runAn(panel, [{transform:fromT, clipPath:f.end, opacity:1}, {opacity:1, offset:.72}, {transform:f.t, clipPath:f.c, opacity:.72}], {duration:cd, easing:EASE, fill:"forwards"}).finished.then(end, end);
+  } else {
+    runAn(panel, [{transform:fromT, opacity:1}, {transform:`${opts.from ? fromT + " " : ""}translate3d(0,10px,0) scale(.96)`, opacity:0}], {duration:cd, easing:EXIT, fill:"forwards"}).finished.then(end, end);
+  }
+}
+
 function srchOpen(trigger){
-  if (SH) return;
+  if (SH) { if (SH.closing && SH.kill) SH.kill(); else return; }
   const bg = document.createElement("div");
   bg.className = "shbg top";
   bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><div class="sh srh" role="dialog" aria-modal="true" aria-label="搜尋照片"><label class="sqf">${I("find")}<input type="search" enterkeyhint="search" placeholder="地點、日期、黃金時刻、晴天、紅色…" aria-label="搜尋照片" value="${esc(SQ)}"><button class="sqc" type="button" aria-label="清掉"${SQ ? "" : " hidden"}>${I("x")}</button></label>
     <div class="sqr" hidden><div class="sqn num"></div><div class="sqt"></div></div><div class="sqs"></div></div>`;
-  const inp = bg.querySelector("input"), sqs = bg.querySelector(".sqs"), sqr = bg.querySelector(".sqr"), clr = bg.querySelector(".sqc");
+  const sh = bg.querySelector(".sh"), scrim = bg.querySelector(".sqshade"), inp = bg.querySelector("input"), sqs = bg.querySelector(".sqs"), sqr = bg.querySelector(".sqr"), clr = bg.querySelector(".sqc");
   let hits = [], shown = "", suggestions = "";
   const sugg = () => {
     const html = `<button class="sqhue${HUE ? " on" : ""}" data-hue><i class="rbw"></i><span><b>照顏色排</b><small>${HUE ? "正在照顏色排" : "紅、橘、黃…排成一條彩虹"}</small></span>${I(HUE ? "ck" : "r")}</button>` + srchSugg().map(([g, l]) => `<div class="sqg${g === "顏色" ? " col" : ""}"><small>${g}</small><div>${l.map(([q, n]) => sqChip(q, n, g === "顏色")).join("")}</div></div>`).join("");
@@ -1007,8 +1088,15 @@ function srchOpen(trigger){
       sqr.querySelectorAll(".hi").forEach(im => im.complete && im.naturalWidth ? im.classList.add("ok") : im.addEventListener("load", () => im.classList.add("ok"), {once:true}));
     }
   };
-  const go = (q, pid) => { SQ = q.trim(); popBack(); setTimeout(() => whoSet(WHO, true).then(() => {
-    if (pid) { const i = PH.findIndex(p => p.i === pid); if (i >= 0) return openLb(i, TILES[i]); }
+  const S = {bg, kind:"srch", closing:0, kill(){ bg.remove(); if (trigger) trigger.classList.remove("morph-src"); }, close(mode){
+    if (S.closing) return; S.closing = 1;
+    if (SH === S) { SH = null; dockSync(); }
+    bg.style.pointerEvents = "none";
+    inp.blur();
+    morphClose(sh, trigger, scrim, sqr.hidden ? sqs : sqr, () => { bg.remove(); if (trigger && trigger.isConnected && mode !== "jump") trigger.focus({preventScroll:true}); }, {dur:220, minK:.84, mode});
+  }};
+  const go = (q, pid) => { SQ = q.trim(); lbBack(S, "jump"); setTimeout(() => whoSet(WHO, true).then(() => {
+    if (pid) { const i = PH.findIndex(p => p.i === pid); if (i >= 0) { const tl = tileOf(i); if (tl && !visRect(tl)) tl.scrollIntoView({block:"center"}); return openLb(i, tileOf(i)); } }
     const w = $(".cityf"); if (w && !w.hidden) scrollTo({top:w.getBoundingClientRect().top + scrollY - 70, behavior:anim() ? "smooth" : "auto"}); }), anim() ? T.fast : 0); };
   inp.addEventListener("input", run);
   inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (hits.length || !inp.value.trim()) go(inp.value); } });
@@ -1016,35 +1104,27 @@ function srchOpen(trigger){
   let downBg = false;
   bg.addEventListener("pointerdown", e => { downBg = e.target === bg; });
   bg.addEventListener("click", e => {
-    if (e.target === bg) return downBg && popBack();
+    if (e.target === bg) return downBg && lbBack(S);
     const c = e.target.closest("[data-sq]"); if (c) { inp.value = c.dataset.sq; run(); return; }
     if (e.target.closest("[data-sqgo]")) return go(inp.value);
-    if (e.target.closest("[data-hue]")) { const on = !HUE; popBack(); setTimeout(() => hueSet(on), anim() ? T.fast : 0); return; }
+    if (e.target.closest("[data-hue]")) { const on = !HUE; lbBack(S, "jump"); setTimeout(() => hueSet(on), anim() ? T.fast : 0); return; }
     const t = e.target.closest("[data-sqi]"); if (t) return go(inp.value, t.dataset.sqi);
   });
   sugg(); run();
   document.body.appendChild(bg);
-  void bg.offsetWidth;
-  bg.classList.add("on");
-  SH = {close(){
-    if (SH && SH.bg === bg) { SH = null; dockSync(); }
-    bg.classList.remove("on");
-    bg.style.pointerEvents = "none";
-    inp.blur();
-    setTimeout(() => bg.remove(), anim() ? T.mid + 40 : 0);
-    if (trigger && trigger.isConnected) trigger.focus({preventScroll:true});
-  }, bg};
+  morphOpen(sh, trigger, scrim, sqr.hidden ? sqs : sqr, {dur:280, minK:.84, dy:-14});
+  SH = S;
   dockSync();
   histPush({sh:1});
-  if (matchMedia("(pointer:fine)").matches) setTimeout(() => { if (bg.isConnected) inp.focus({preventScroll:true}); }, anim() ? T.fast : 0);  // 手機由訪客點欄位才叫出鍵盤
+  if (matchMedia("(pointer:fine)").matches) setTimeout(() => { if (bg.isConnected && !S.closing) inp.focus({preventScroll:true}); }, anim() ? T.fast : 0);  // 手機由訪客點欄位才叫出鍵盤
   setTimeout(() => afterSpl(() => {
-    if (SH?.bg !== bg) return;
+    if (SH !== S) return;
     colorsAll().then(() => {
-      if (SH?.bg !== bg) return;
+      if (SH !== S) return;
       sugg();
       if (inp.value.trim()) run();
     });
-  }), anim() ? T.mid + 40 : 0);
+  }), anim() ? T.mid : 0);
 }
 /* 封面下面一排數字：幾張、幾天、幾個地點、走了幾公里（捲到時數字往上跳） */
 let STIO = null;
@@ -1111,15 +1191,22 @@ function kmenu(btn){
   m.innerHTML = [["", "全部", "stk", all], ...ks].map(([k, n, ic, c]) => `<button role="menuitemradio" aria-checked="${KIND === k}" data-kpick="${k}">${I(ic)}<span>${n}</span><small class="num">${c}</small>${KIND === k ? I("ck") : "<i></i>"}</button>`).join("");
   m.style.top = `${Math.round(r.bottom + 8)}px`; m.style.right = `${Math.round(innerWidth - r.right)}px`;
   document.body.appendChild(m);
-  if (anim()) m.animate([{opacity:0, transform:"translateY(-6px) scale(.96)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:EASE});
+  if (anim()) m.animate([{opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}, {opacity:1, transform:"none"}], {duration:T.fast, easing:DEC});
   kmenu.t = setTimeout(() => addEventListener("pointerdown", kmenu.out = e => { if (!e.target.closest(".kmenu,[data-kind],[data-bmore]")) kmenuOff(); }), 0);
   addEventListener("scroll", kmenuOff, {passive:true, once:true});
 }
-function bmenu(btn){                                          // 手機頂部列「⋯」：收起不常用操作，保留寬敞標題與日期
+function bmenu(btn){                                          // 手機頂部列「⋯」：收起不常用操作與舞台入口，保留寬敞標題與日期
   if (kmenuOff()) return;
   const ks = kindsHere(), all = ks.reduce((a, k) => a + k[3], 0), m = document.createElement("div"), r = btn.getBoundingClientRect();
   m.className = "kmenu bmenu"; m.setAttribute("role", "menu");
+  const navs = [
+    hasMapStage() ? `<button role="menuitem" data-ov="map">${I("pin")}<span>旅程地圖</span><small></small><i></i></button>` : "",
+    hasGearStage() ? `<button role="menuitem" data-ov="gear">${I("cam")}<span>器材與統計</span><small></small><i></i></button>` : "",
+    !WHO && D.talk ? `<button role="menuitem" data-gbgo>${I("chat")}<span>留言簿</span><small class="num">${(D.gb || []).length || ""}</small><i></i></button>` : ""
+  ].filter(Boolean);
   const rows = [
+    ...navs,
+    navs.length ? `<hr>` : "",
     `<button role="menuitem" data-ss>${I("play")}<span>播放幻燈片</span><small></small><i></i></button>`,
     D.dl ? `<button role="menuitem" data-sel>${I("dl")}<span>選取下載</span><small></small><i></i></button>` : "",
     D.up ? `<button role="menuitem" data-up>${I("up")}<span>放照片</span><small></small><i></i></button>` : "",
@@ -1130,7 +1217,7 @@ function bmenu(btn){                                          // 手機頂部列
   m.style.top = `${Math.round(r.bottom + 8)}px`; m.style.right = `${Math.round(innerWidth - r.right)}px`;
   document.body.appendChild(m);
   btn.setAttribute("aria-expanded", "true");
-  if (anim()) m.animate([{opacity:0, transform:"translateY(-6px) scale(.96)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:EASE});
+  if (anim()) m.animate([{opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}, {opacity:1, transform:"none"}], {duration:T.fast, easing:DEC});
   kmenu.t = setTimeout(() => addEventListener("pointerdown", kmenu.out = e => { if (!e.target.closest(".kmenu,[data-kind],[data-bmore]")) kmenuOff(); }), 0);
   addEventListener("scroll", kmenuOff, {passive:true, once:true});
 }
@@ -1140,7 +1227,7 @@ function kmenuOff(){
   const m = $(".kmenu"); if (!m || m.dataset.bye) return false;
   m.dataset.bye = 1; removeEventListener("pointerdown", kmenu.out); removeEventListener("scroll", kmenuOff);
   if (!anim()) { m.remove(); return true; }
-  m.animate([{opacity:1}, {opacity:0, transform:"translateY(-6px) scale(.96)"}], {duration:T.fast, easing:EXIT, fill:"forwards"}).finished.then(() => m.remove(), () => m.remove());
+  m.animate([{opacity:1}, {opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}], {duration:110, easing:EXIT, fill:"forwards"}).finished.then(() => m.remove(), () => m.remove());
   return true;
 }
 function kindSet(k){
@@ -1152,7 +1239,7 @@ function kindSet(k){
 function barDate(){
   const s = $(".bar small"), bar = $(".bar"); if (!s || !bar) return;
   let t = cntTxt();
-  if (!HUE && TAB === "photos" && bar.classList.contains("on")) {
+  if (!HUE && bar.classList.contains("on")) {
     const a = rowPhotoAt(scrollY + 72), b = rowPhotoAt(scrollY + innerHeight - 24) || rowPhotoAt(scrollY + innerHeight * .7);
     const da = a && !a.o && pd(a.x.dt), db = b && !b.o && pd(b.x.dt);
     if (a && a.o && (!b || b.o)) t = "其他圖片";
@@ -1164,7 +1251,7 @@ function barDate(){
   }
   if (s.textContent === t) return;
   s.textContent = t;
-  if (anim()) s.animate([{opacity:0, transform:"translateY(3px)"}, {opacity:1, transform:"none"}], {duration:T.fast, easing:EASE});
+  if (anim()) s.animate([{opacity:0, transform:"translateY(3px)"}, {opacity:1, transform:"none"}], {duration:T.fast, easing:DEC});
 }
 /* 數字那排「天」的長條：指著（電腦）或點一下（手機）寫那天幾張，再點捲到那天 */
 function sdayTip(b){
@@ -1181,10 +1268,10 @@ function sdayGo(b){                                           // 手機：第一
   const tip = !b.classList.contains("on") && !matchMedia("(hover:hover)").matches;
   sdayTip(b); clearTimeout(sdayGo.t); sdayGo.t = setTimeout(() => sdayOff(b.closest(".st")), tip ? 3500 : 2400);
   if (tip) return;
-  if (TAB !== "photos") tabSet("photos");
   const k = b.dataset.sday, i = PH.findIndex(p => !p.o && (pd(p.x.dt) || {}).k === k);
-  requestAnimationFrame(() => { const h = $(`.dh[data-day="${k}"]`) || (i >= 0 && tileOf(i));
-    if (h) scrollTo({top:h.getBoundingClientRect().top + scrollY - ($(".bar") ? $(".bar").offsetHeight : 0) - 18, behavior:anim() ? "smooth" : "auto"}); });
+  const jump = () => { const h = $(`.dh[data-day="${k}"]`) || (i >= 0 && tileOf(i));
+    if (h) scrollTo({top:h.getBoundingClientRect().top + scrollY - ($(".bar") ? $(".bar").offsetHeight : 0) - 18, behavior:anim() ? "smooth" : "auto"}); };
+  if (OV) { lbBack(OV, "jump"); setTimeout(jump, anim() ? 180 : 0); } else jump();
 }
 addEventListener("pointerover", e => { if (e.pointerType !== "mouse") return; const b = e.target.closest && e.target.closest("[data-sday]"); if (b) { clearTimeout(sdayGo.t); sdayTip(b); } });
 addEventListener("pointerout", e => { if (e.pointerType !== "mouse") return; const b = e.target.closest && e.target.closest("[data-sday]"); if (b && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest("[data-sday]"))) sdayOff(b.closest(".st")); });
@@ -1446,6 +1533,7 @@ function draw(){
   if (HEROSTOP) { HEROSTOP(); HEROSTOP = null; }
   if (FINIO) { FINIO.disconnect(); FINIO = null; }
   if (FINPIO) { FINPIO.disconnect(); FINPIO = null; }
+  if (OV && OV.kill) { OV.kill(); OV = null; }
   const om = $(".map"); if (om) { if (om._ro) { om._ro.disconnect(); om._ro = null; } if (om._rio) { om._rio.disconnect(); om._rio = null; } }
   const oms = $(".msec"); if (oms && oms._tro) { oms._tro.disconnect(); oms._tro = null; }
   TM.clear();
@@ -1461,16 +1549,17 @@ function draw(){
     <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" data-i="${esc(cover.i)}" src="${sdr(cover)}">
       <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
         <div class="hmeta"><button class="chip go" data-ss>${I("play")}<span>播放回憶</span></button>${FIND ? `<button class="chip ic" data-find aria-label="搜尋" title="搜尋">${I("find")}<span>搜尋</span></button>` : ""}${D.dl ? `<button class="chip ic" data-sel aria-label="下載" title="下載">${I("dl")}<span>下載</span></button>` : ""}${D.up ? `<button class="chip ic" data-up aria-label="放照片" title="放照片">${I("up")}<span>放照片</span></button>` : ""}</div></div></div></header>
-    <div class="bar"><div class="btl"><b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${IOS ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-kind aria-label="種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
+    <div class="bar"><div class="btl"><b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${IOS ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-ov="map" aria-label="旅程地圖" title="旅程地圖" hidden>${I("pin")}</button><button class="chip bact" data-ov="gear" aria-label="器材與統計" title="器材與統計" hidden>${I("cam")}</button><button class="chip bact" data-smapon aria-label="顯示側邊地圖" title="顯示側邊地圖" hidden>${I("pin")}<span>側邊地圖</span></button><button class="chip bact" data-kind aria-label="種類" title="篩選種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋" title="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片" title="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載" title="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放" title="播放幻燈片">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
+    <section class="deck" aria-label="相簿摘要" hidden></section>
     <nav class="who" hidden></nav>
-    <div class="tpane on" data-pane="photos"><section class="hl" hidden></section><div class="cityf" hidden></div><div class="wwrap"><main id="photos" class="wall" tabindex="-1" aria-label="照片牆" data-z="${ZL}"></main><aside class="smap" hidden><div class="smv"></div><div class="smc"></div></aside></div><footer class="foot">${finCol()}<div class="fin">${esc(D.name)}</div>${D.exp ? `<span class="fexp">${expRing()}${left(D.exp)}</span>` : ""}</footer></div>
-    ${D.loc && ALL.some(p => p.g && !p.u) ? `<div class="tpane" data-pane="map" hidden><section class="msec"${WHO ? " hidden" : ""}><div class="mh"><b data-mt>旅程</b><span class="num" data-km></span></div><div class="map" data-map></div><div class="cities"></div></section></div>` : ""}
-    <div class="tpane" data-pane="gear" hidden><div class="stats"></div><section class="gear" hidden></section></div>
-    ${D.talk ? `<div class="tpane" data-pane="talk" hidden><section class="gbk"></section></div>` : ""}
-    <nav class="adock" data-slide aria-label="相簿分頁" hidden></nav>
+    <section class="hl" hidden></section>
+    <div class="cityf" hidden></div>
+    <div class="wwrap"><main id="photos" class="wall" tabindex="-1" aria-label="照片牆" data-z="${ZL}"></main><aside class="smap" hidden><div class="smv"></div><div class="smc"></div></aside></div>
+    ${D.talk ? `<section class="gbk"></section>` : ""}
+    <footer class="foot">${finCol()}<div class="fin">${esc(D.name)}</div>${D.exp ? `<span class="fexp">${expRing()}${left(D.exp)}</span>` : ""}</footer>
     <div class="scrub" aria-hidden="true"><div class="stk2"></div><i class="sth"><span class="sbl num"><img class="sbi" alt="" hidden><b></b></span></i></div>`;
   const hi = $(".hero .hi");
-  const reveal = () => splGo(() => { HEROH = 0; BARON = null; onScroll(); setTimeout(() => heroReel(cover), T.fast); });
+  const reveal = () => splGo(() => { HEROH = 0; BARON = null; BARDOWN = false; onScroll(); setTimeout(() => heroReel(cover), T.fast); });
   const hok = () => {
     const behind = document.getElementById("spl") && !document.documentElement.classList.contains("splx");
     hi.classList.add("ok");
@@ -1494,91 +1583,217 @@ function draw(){
   const hf = $(".hfl"); if (hf) hf.querySelectorAll("img").forEach(f => f.addEventListener("error", () => { if (!hf.querySelector("img")) hf.outerHTML = I("pin"); }));   // 國旗都抓不到就換回圖釘
   if (D.wmo) document.documentElement.style.setProperty("--wm", JSON.stringify(D.wmo));
   document.documentElement.classList.toggle("wmo", !!D.wmo);
-  TAB = "photos";
   stackCalc();
   TILES = PH.map((p, i) => tile(p, i));
   whoBar();
-  stats();
+  deckSync();
   highlights();
   smapOn();
   sections();
   layout();
   wallWatch();
-  bigMap(); tabSync(); prepSync(); afterSpl(() => { gear(); gbook(); stFit(); tabSync(); finMarq(); });   // 要往下捲才看得到的，開場跑完再畫
+  prepSync(); afterSpl(() => { gbook(); finMarq(); });   // 要往下捲才看得到的，開場跑完再畫
   smapWatch();
   onScroll();
   deepLink();
 }
-/* ── 分頁式懸浮液態玻璃膠囊（照片／旅程／器材／留言）：圖示靜止、僅玻璃氣泡以彈簧滑動 ── */
-let TAB = "photos", DOCK_TK = 0;
+/* ── 雜誌摘要列（旅程地圖／器材與統計）與全螢幕原點展開舞台 ── */
+let OV = null, CMP = null;
 function dockSync(){
-  document.documentElement.classList.toggle("dock-off", !!(LB || SS || SH || $(".upb.on")));
+  document.documentElement.classList.toggle("dock-off", !!(LB || SS || SH || OV || CMP || $(".upb.on")));
 }
-function dockSlide(nav, prev, next){
-  if (!nav || !prev || !next || prev === next || !anim()) return;
-  let x0 = prev.offsetLeft, w0 = prev.offsetWidth;
-  const x1 = next.offsetLeft, w1 = next.offsetWidth;
-  if (!w0 || !w1) return;
-  let pill = nav.querySelector(":scope > .slide");
-  if (pill) {
-    const nr = nav.getBoundingClientRect(), pr = pill.getBoundingClientRect();
-    x0 = pr.left - nr.left - nav.clientLeft; w0 = pr.width;
-    pill.getAnimations().forEach(x => x.cancel());
-  } else {
-    pill = document.createElement("i"); pill.className = "slide"; pill.setAttribute("aria-hidden", "true"); nav.prepend(pill);
-  }
-  const tk = ++DOCK_TK;
-  pill.style.width = w1 + "px";
-  nav.classList.add("sliding");
-  const an = pill.animate([{transform:`translate3d(${x0}px,0,0) scaleX(${w0 / w1})`}, {transform:`translate3d(${x1}px,0,0) scaleX(1)`}],
-    {duration:320, easing:"cubic-bezier(.22,1,.36,1)"});
-  const fin = () => { if (tk !== DOCK_TK) return; nav.classList.remove("sliding"); pill.remove(); };
-  an.finished.then(fin, fin);
+function hasMapStage(){
+  return !WHO && !!D && !!D.loc && ALL.some(p => p.g && !p.u && !p.broken);
 }
-function tabSync(){
-  const nav = $(".adock"); if (!nav) return;
-  const hasMap = !WHO && !!$('[data-pane="map"]') && !msHide();
-  const hasGear = !WHO && (($(".gear") && !$(".gear").hidden) || ($(".stats") && !$(".stats").hidden));
-  const hasTalk = !WHO && D.talk && !!$('[data-pane="talk"]');
-  const gbn = (D.gb || []).length;
-  const tabs = [["photos", "照片", "photo", 0]];
-  if (hasMap) tabs.push(["map", "旅程", "pin", 0]);
-  if (hasGear) tabs.push(["gear", $(".gear") && !$(".gear").hidden ? "器材" : "統計", "cam", 0]);
-  if (hasTalk) tabs.push(["talk", "留言", "chat", gbn]);
-  const show = tabs.length > 1;
-  nav.hidden = !show;
-  document.documentElement.classList.toggle("has-dock", show);
-  if (!tabs.some(t => t[0] === TAB)) tabSet("photos", true);
-  const sig = tabs.map(t => t.join(":")).join("|");
-  if (nav.dataset.sig !== sig) {
-    nav.dataset.sig = sig;
-    nav.innerHTML = tabs.map(([id, lb, ic, n]) => `<button type="button" class="${TAB === id ? "on" : ""}" data-tab="${id}"${TAB === id ? ' aria-current="page"' : ""}>${I(ic)}<span>${lb}</span>${n ? `<small class="num">${n}</small>` : ""}</button>`).join("");
+function gearSummary(){
+  const PS = ALL.filter(p => !p.u && !p.o);
+  const days = new Set(), pl = new Set(), ct = new Set(), cc = new Set(), per = {};
+  const cams = new Map(), camX = new Map(), lens = new Set(), fb = FOCB.map(() => 0);
+  PS.forEach(p => {
+    const d = pd(p.x.dt); if (d) { days.add(d.k); per[d.k] = (per[d.k] || 0) + 1; }
+    if (p.p) { pl.add(p.p.n); if (cityKey(p)) ct.add(cityKey(p)); if (p.p.cc) cc.add(p.p.cc); }
+    if (!isVid(p)) {
+      const c = camName(p.x), l = lensName(p.x), f = p.x.f35 || 0;
+      if (c) { cams.set(c, (cams.get(c) || 0) + 1); if (!camX.has(c)) camX.set(c, p.x); }
+      if (l) lens.add(l);
+      if (f) fb[FOCB.findIndex(b => f >= b[0] && f < b[1])]++;
+    }
+  });
+  const cs = [...cams].sort((a, b) => b[1] - a[1]), hb = habits(PS.filter(p => !isVid(p)));
+  const hasGear = cs.reduce((a, c) => a + c[1], 0) >= 3 && (cs.length >= 2 || lens.size >= 2 || fb.filter(Boolean).length >= 2 || hb.length > 0);
+  const v = PS.filter(isVid).length;
+  const statCnt = [PS.length - v, v, days.size, D.loc && cc.size > 1 ? cc.size : 0, D.loc ? (ct.size > 1 ? ct.size : pl.size) : 0].filter(n => n > 0).length;
+  return {PS, days, per, cs, camX, lens, fb, hasGear, hasStats:statCnt >= 2};
+}
+function hasGearStage(){
+  if (WHO || !D) return false;
+  const g = gearSummary();
+  return g.hasGear || g.hasStats;
+}
+function miniRouteSvg(gps){
+  const pts = [];
+  const step = Math.max(1, Math.floor(gps.length / 28));
+  for (let k = 0; k < gps.length; k += step) pts.push(gps[k].g);
+  if (gps.length > 1 && pts[pts.length - 1] !== gps[gps.length - 1].g) pts.push(gps[gps.length - 1].g);
+  if (pts.length < 2) return `<svg class="ec-route" viewBox="0 0 96 42" aria-hidden="true"><circle cx="48" cy="21" r="12" style="opacity:.25"/><circle cx="48" cy="21" r="4" class="end"/></svg>`;
+  const midLat = pts.reduce((a, g) => a + g[0], 0) / pts.length * Math.PI / 180, cosL = Math.max(.2, Math.cos(midLat));
+  const raw = pts.map(g => [g[1] * cosL, -g[0]]);
+  const xs = raw.map(q => q[0]), ys = raw.map(q => q[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const dx = maxX - minX, dy = maxY - minY;
+  if (dx < 1e-4 && dy < 1e-4) return `<svg class="ec-route" viewBox="0 0 96 42" aria-hidden="true"><circle cx="48" cy="21" r="12" style="opacity:.25"/><circle cx="48" cy="21" r="4" class="end"/></svg>`;
+  const sc = Math.min(80 / Math.max(dx, 1e-5), 28 / Math.max(dy, 1e-5));
+  const ox = (96 - dx * sc) / 2, oy = (42 - dy * sc) / 2;
+  const xy = raw.map(([x, y]) => [ox + (x - minX) * sc, oy + (y - minY) * sc]);
+  const d = xy.map(([x, y], k) => `${k ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+  const mid = xy.length >= 4 ? xy[Math.floor(xy.length / 2)] : null;
+  const p0 = xy[0], p1 = xy[xy.length - 1];
+  return `<svg class="ec-route" viewBox="0 0 96 42" aria-hidden="true"><path d="${d}"/><circle cx="${p0[0].toFixed(1)}" cy="${p0[1].toFixed(1)}" r="2.6"/>${mid ? `<circle cx="${mid[0].toFixed(1)}" cy="${mid[1].toFixed(1)}" r="2.2"/>` : ""}<circle cx="${p1[0].toFixed(1)}" cy="${p1[1].toFixed(1)}" r="3.4" class="end"/></svg>`;
+}
+function deckSync(){
+  const deck = $(".deck"); if (!deck) return;
+  const mOn = hasMapStage(), gOn = hasGearStage();
+  const bm = $('.bar [data-ov="map"]'), bg = $('.bar [data-ov="gear"]');
+  if (bm) bm.hidden = !mOn;
+  if (bg) bg.hidden = !gOn;
+  const cards = [];
+  const arr = I("r").replace("<svg ", '<svg class="ec-arr" ');
+  if (mOn) {
+    const cs = citiesOf(), trip = isTrip(), gps = ALL.filter(p => !p.u && p.g && !p.broken);
+    let mv = 0;
+    for (let k = 1; k < gps.length; k++) { const d = gdist(gps[k - 1].g, gps[k].g) / 1000; if (d < 100) mv += d; }
+    const fl = [...new Set(cs.map(c => c.cc).filter(c => /^[A-Z]{2}$/.test(c)))].slice(0, 3);
+    const flHtml = fl.length ? `<span class="hfl">${fl.map(flagImg).join("")}</span>` : "";
+    const title = cs.length >= 2 ? `${cs.slice(0, 3).map(c => c.c).join("・")}${cs.length > 3 ? ` 等 ${cs.length} 地` : ""}`
+      : (gps.find(p => p.p)?.p.c || gps.find(p => p.p)?.p.n || "拍攝地點");
+    const sub = [
+      cs.length >= 2 ? `${cs.length} 個城市` : "",
+      trip && mv >= 1 ? `約 ${mv >= 10 ? Math.round(mv) : +mv.toFixed(1)} 公里` : "",
+      `${gps.length} 張定位`
+    ].filter(Boolean).slice(0, 2).join("・");
+    cards.push(`<button type="button" class="ecard ec-map" data-ov="map"><div class="ec-txt"><span class="ec-k">${I("pin")}<span>${trip ? "旅程地圖" : cs.length > 1 ? "去過的城市" : "拍攝地圖"}</span>${arr}</span><div class="ec-v">${flHtml}<span>${esc(title)}</span></div><span class="ec-s num">${esc(sub)}</span></div><div class="ec-vis" aria-hidden="true">${miniRouteSvg(gps)}</div></button>`);
+  }
+  if (gOn) {
+    const g = gearSummary(), top = g.cs[0];
+    const x0 = top ? (g.camX.get(top[0]) || {}) : {}, bs = top ? brandSvg(x0) : "";
+    const mk = x0.mk ? (ownGet(MKS, x0.mk.toLowerCase()) || x0.mk.split(" ")[0]) : "";
+    const camLbl = top ? (bs && mk && top[0].toLowerCase().startsWith(mk.toLowerCase() + " ") ? top[0].slice(mk.length + 1) : top[0]) : `${g.PS.length} 張影像`;
+    const sub = [
+      g.cs.length > 1 ? `${g.cs.length} 台相機` : "",
+      g.lens.size ? `${g.lens.size} 顆鏡頭` : "",
+      g.days.size > 1 ? `${g.days.size} 天` : `${g.PS.length} 張`
+    ].filter(Boolean).slice(0, 3).join("・");
+    const ks = Object.keys(g.per).sort();
+    let vals = [];
+    if (ks.length >= 2) {
+      const kd = k => Date.UTC(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8)) / 864e5;
+      const d0 = kd(ks[0]), span = kd(ks[ks.length - 1]) - d0 + 1, sz = ks.length <= 10 ? 0 : Math.ceil(span / 10), bins = [];
+      ks.forEach(k => { const j = sz ? Math.floor((kd(k) - d0) / sz) : bins.length; bins[j] = (bins[j] || 0) + g.per[k]; });
+      vals = Array.from({length:sz ? Math.ceil(span / sz) : bins.length}, (_, j) => bins[j] || 0);
+    } else if (g.fb.some(Boolean)) vals = g.fb;
+    else vals = [3, 6, 9, 5, 7];
+    const mx = Math.max(1, ...vals);
+    const barsHtml = `<div class="ec-bars">${vals.map(v => `<i${v === mx && v > 0 ? ' class="hi"' : ""} style="height:${v ? Math.round(6 + v / mx * 26) : 3}px"></i>`).join("")}</div>`;
+    cards.push(`<button type="button" class="ecard ec-gear" data-ov="gear"><div class="ec-txt"><span class="ec-k">${I("cam")}<span>${g.hasGear ? "器材與統計" : "相簿統計"}</span>${arr}</span><div class="ec-v">${bs ? bs : ""}<span>${esc(camLbl)}</span></div><span class="ec-s num">${esc(sub)}</span></div><div class="ec-vis" aria-hidden="true">${barsHtml}</div></button>`);
+  }
+  deck.hidden = !cards.length;
+  deck.dataset.n = cards.length;
+  const sig = cards.join("|");
+  if (deck.dataset.sig !== sig) {
+    deck.dataset.sig = sig;
+    deck.innerHTML = cards.join("");
+    flagFix(deck);
   }
 }
-function tabSet(id, silent){
-  const pane = $(`.tpane[data-pane="${id}"]`); if (!pane) return;
-  if (TAB === id && !pane.hidden) return;
-  const nav = $(".adock"), prev = nav && nav.querySelector("button.on"), next = nav && nav.querySelector(`[data-tab="${id}"]`);
-  TAB = id;
-  if (nav) {
-    if (!silent) dockSlide(nav, prev, next);
-    nav.querySelectorAll("button").forEach(b => { const on = b.dataset.tab === id; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+function openStage(kind, trigger){
+  if (OV) { if (OV.closing && OV.kill) OV.kill(); else if (OV.kind === kind) return; else { OV.kill(); OV = null; } }
+  if (kind === "map" && !hasMapStage()) return;
+  if (kind === "gear" && !hasGearStage()) return;
+  const el = document.createElement("div");
+  el.className = `ov ov-${kind}`;
+  el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
+  el.setAttribute("aria-label", kind === "map" ? "旅程地圖" : "器材與統計");
+  el.innerHTML = `<div class="ov-scrim" aria-hidden="true"></div><div class="ov-box">
+    <div class="ov-bar"><div class="ov-handle" aria-hidden="true"><i></i></div><div class="ov-hd"><button type="button" class="ov-x" data-ovx aria-label="返回相簿">${I("x")}</button><div class="ov-tl"><b${kind === "map" ? " data-mt" : ""}>${kind === "map" ? "旅程地圖" : "器材與統計"}</b><span class="num"${kind === "map" ? " data-km" : ""}></span></div></div></div>
+    <div class="ov-sc"><div class="ov-in">${kind === "map"
+      ? `<section class="msec"><div class="map" data-map></div><div class="cities"></div></section>`
+      : `<div class="stats"></div><section class="gear" hidden></section>`}</div></div></div>`;
+  document.body.appendChild(el);
+  const scrim = $(".ov-scrim", el), box = $(".ov-box", el), sc = $(".ov-sc", el), bar = $(".ov-bar", el);
+  const orig = trigger && trigger.isConnected ? trigger : $(kind === "map" ? ".ec-map" : ".ec-gear");
+  const fallback = () => kind === "map"
+    ? ($(".ec-map") && visRect($(".ec-map")) ? $(".ec-map") : $(".smap:not([hidden])") && visRect($(".smap:not([hidden])")) ? $(".smap:not([hidden])") : $(".bar.on [data-ov='map']"))
+    : ($(".ec-gear") && visRect($(".ec-gear")) ? $(".ec-gear") : $(".bar.on [data-ov='gear']"));
+  const cleanup = () => {
+    if (STIO) { STIO.disconnect(); STIO = null; }
+    const om = el.querySelector(".map"); if (om) { if (om._ro) om._ro.disconnect(); if (om._rio) om._rio.disconnect(); }
+    const oms = el.querySelector(".msec"); if (oms && oms._tro) oms._tro.disconnect();
+    el.remove();
+  };
+  const S = {el, kind, closing:0, kill(){ cleanup(); if (orig) orig.classList.remove("morph-src"); if (OV === S) { OV = null; dockSync(); } }, close(arg){
+    if (S.closing) return; S.closing = 1;
+    if (OV === S) { OV = null; dockSync(); }
+    el.style.pointerEvents = "none";
+    const mode = typeof arg === "string" ? arg : arg && arg.mode;
+    const from = arg && typeof arg === "object" ? arg.from : "";
+    morphClose(box, orig, scrim, sc, () => {
+      cleanup();
+      if (orig && orig.isConnected && mode !== "jump") orig.focus({preventScroll:true});
+    }, {dur:290, minK:.82, mode, from, fallback});
+  }};
+  OV = S;
+  dockSync();
+  if (kind === "map") bigMap();
+  else {
+    stats(); gear(); stFit();
+    const tlb = $(".ov-tl b", el), tls = $(".ov-tl span", el), hasG = $(".gear", el) && !$(".gear", el).hidden;
+    if (tlb) tlb.textContent = hasG ? "器材與統計" : "相簿統計";
+    if (tls) tls.textContent = cntTxt();
   }
-  document.querySelectorAll(".tpane").forEach(p => { const on = p.dataset.pane === id; if (!on && !p.hidden) p.classList.add("seen"); p.hidden = !on; p.classList.toggle("on", on); });   // 離開的分頁記成看過：切回來時地圖標記、卡片不重播進場動畫（album.css .tpane.seen）
-  const hero = $(".hero"), hy = hero ? (HEROH || (HEROH = hero.offsetHeight)) - (id === "photos" ? 52 : 0) : 0;
-  if (!silent && hero && scrollY > hy + 40) scrollTo(0, Math.max(0, hy));
-  if (!silent && anim()) {
-    pane.getAnimations().forEach(a => a.cancel());
-    pane.animate([{opacity:0, transform:"translate3d(0,8px,0)"}, {opacity:1, transform:"translate3d(0,0,0)"}], {duration:260, easing:DEC});
-  }
-  if (id === "map") { const ms = $(".msec"); if (ms) ms.hidden = msHide(); requestAnimationFrame(() => bigMap()); }
-  else if (id === "gear") {
-    if ($(".gear")?.hidden) gear();  // 開場後的延遲更新還沒執行時，先顯示器材。
-    requestAnimationFrame(stFit);
-  }
-  else if (id === "photos") { requestAnimationFrame(() => { layout(); smapWatch(); onScroll(); }); }
-  else if (id === "talk") { gbook(); }
-  onScroll();
+  morphOpen(box, orig, scrim, sc, {dur:380, minK:.82});
+  histPush({ov:1});
+  let downBg = false;
+  el.addEventListener("pointerdown", e => { downBg = e.target === el; });
+  el.addEventListener("click", e => {
+    if (e.target === el && downBg) return lbBack(S);
+    if (e.target.closest("[data-ovx]")) return lbBack(S);
+  });
+  /* 下拉關閉手勢：從標題手把或捲到最頂時往下拉，放手直接從手指位置飛回來源卡片 */
+  let dr = null;
+  box.addEventListener("touchstart", e => {
+    if (e.touches.length !== 1 || e.target.closest(".tmt,.cities,button,input")) return;
+    const onBar = !!e.target.closest(".ov-bar");
+    if (!onBar && sc.scrollTop > 1) return;
+    dr = {x:e.touches[0].clientX, y:e.touches[0].clientY, t:performance.now(), on:false, dy:0, onBar};
+  }, {passive:true});
+  box.addEventListener("touchmove", e => {
+    if (!dr || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - dr.x, dy = e.touches[0].clientY - dr.y;
+    if (!dr.on) {
+      if (dy > 8 && Math.abs(dy) > Math.abs(dx) * 1.25 && (dr.onBar || sc.scrollTop <= 0)) { dr.on = true; dr.y0 = e.touches[0].clientY; }
+      else if (Math.hypot(dx, dy) > 12) { dr = null; return; }
+      else return;
+    }
+    dr.dy = Math.max(0, e.touches[0].clientY - dr.y0);
+    const s = 1 - Math.min(.1, dr.dy / Math.max(1, innerHeight) * .18);
+    box.style.transform = `translate3d(0,${dr.dy.toFixed(1)}px,0) scale(${s.toFixed(4)})`;
+    scrim.style.opacity = Math.max(0, 1 - dr.dy / Math.max(1, innerHeight * .55)).toFixed(3);
+  }, {passive:true});
+  const drEnd = () => {
+    if (!dr) return;
+    const q = dr; dr = null;
+    if (!q.on) return;
+    const vy = q.dy / Math.max(1, performance.now() - q.t);
+    if (q.dy > 96 || vy > .45) return lbBack(S, {from:box.style.transform});
+    const was = box.style.transform, op0 = parseFloat(scrim.style.opacity) || 1;
+    box.style.transform = ""; scrim.style.opacity = "1";
+    if (anim() && was) {
+      runAn(box, [{transform:was}, {transform:"none"}], {duration:240, easing:DEC});
+      runAn(scrim, [{opacity:op0}, {opacity:1}], {duration:200, easing:DEC});
+    }
+  };
+  box.addEventListener("touchend", drEnd, {passive:true});
+  box.addEventListener("touchcancel", drEnd, {passive:true});
 }
 /* 朋友放的：每個人一個分頁，不跟主人的照片混在一起 */
 function whoBar(){
@@ -1591,7 +1806,6 @@ function whoBar(){
   nav.innerHTML = `<div class="whr">${tabs.map(([w, l, ic]) => `<button class="chip${w === WHO ? " on" : ""}" data-who="${esc(w)}">${ic ? I(ic) : `<i class="av">${esc([...l][0])}</i>`}<span>${esc(l)}</span><small class="num">${cnt(w)}</small></button>`).join("")}</div>`;
 }
 let WHOBZ = 0;
-const msHide = () => !!WHO || !!CITY || !!GEAR || !!SQ || !!HUE || !(D.loc && PH.some(p => p.g));
 /* 照顏色排：照片從原本的位置飛到新的位置，排成一條彩虹 */
 async function hueSet(on){
   on = on ? 1 : 0;
@@ -1600,17 +1814,14 @@ async function hueSet(on){
   try {
     if (on) await colorsAll();
     if (SEL.on) popBack();
-    if (TAB !== "photos") tabSet("photos", true);
+    if (OV) lbBack(OV, "jump");
     const vis = wallRects(), dh = [...document.querySelectorAll(".wall .dh,.wall .scn")];
     if (anim() && dh.length) await Promise.all(dh.map(h => h.animate([{opacity:1}, {opacity:0}], {duration:T.fast, easing:EXIT, fill:"forwards"}).finished.catch(() => {})));
     HUE = on;
     PH = pickW(); citybar(); stackCalc();
     TILES.forEach(t => t.classList.remove("on"));
     TILES = PH.map((p, i) => { const t = TM.get(p.i); if (t) { t.dataset.i = i; return t; } return tile(p, i); });
-    const ms = $(".msec"); if (ms) ms.hidden = msHide();
-    smapOn(); sections(); layout(true); SCR.rows = null; highlights();
-    if (!ms || !ms.hidden) bigMap();
-    tabSync();
+    smapOn(); sections(); layout(true); SCR.rows = null; highlights(); deckSync();
     smapWatch();
     const cf = $(".cityf"), at = cf && !cf.hidden ? cf : $(".wwrap"), y = at ? at.getBoundingClientRect().top + scrollY - 70 : 0;
     if (at && Math.abs(scrollY - y) > 4) {                     // 捲到照片牆最上面：照片從原本在畫面上的位置飛過去
@@ -1629,20 +1840,16 @@ async function whoSet(w, keep, land){
   let parts = [];
   try {
     if (SEL.on) popBack();
-    /* land：從別的分頁過來（旅程點城市）就一步到位：不淡出、換好直接停在 land 那裡、只淡入一次
-       （以前先切分頁、淡出、瞬間捲、淡入、再慢慢捲一次，看起來閃、跳、滑，使用者說會跳一下） */
-    const cut = !!land && TAB !== "photos";
-    if (cut) { const nav = $(".adock"); if (nav) dockSlide(nav, nav.querySelector("button.on"), nav.querySelector('[data-tab="photos"]')); }
-    if (TAB !== "photos") tabSet("photos", true);
-    parts = [".stats", ".hl", ".cityf", ".wall", ".gear", ".msec", ".smap", ".gbk"].map(q => $(q)).filter(Boolean);
+    const cut = !!land;
+    parts = [".deck", ".hl", ".cityf", ".wall", ".smap", ".gbk"].map(q => $(q)).filter(Boolean);
     if (anim() && !cut) await Promise.all(parts.map(x => x.animate([{opacity:1}, {opacity:0, transform:"translateY(6px)"}], {duration:T.fast, easing:EXIT, fill:"forwards"}).finished.catch(() => {})));
     if (!keep || w !== WHO) { CITY = ""; GEAR = ""; SQ = ""; HUE = 0; KIND = ""; }
     WHO = w; PH = pickW(); citybar(); stackCalc();
     TILES.forEach(t => t.classList.remove("on"));
     TILES = PH.map((p, i) => { const t = TM.get(p.i); if (t) { t.dataset.i = i; return t; } return tile(p, i); });
     whoBar();
-    const ms = $(".msec"); if (ms) ms.hidden = msHide();   // 先決定要不要顯示，地圖才量得到大小（以前篩選完再回來，地圖還是篩選時那幾張）
-    smapOn(); sections(); layout(true); stats(); highlights(); bigMap(); gear(); gbook(); tabSync(); smapWatch();
+    deckSync();
+    smapOn(); sections(); layout(true); highlights(); gbook(); smapWatch();
     document.querySelectorAll(".hcnt, .bar small").forEach(x => { x.textContent = cntTxt(); });
     const nav = $(".who"), top = nav && !nav.hidden ? nav.getBoundingClientRect().top + scrollY - 70 : 0, lw = cut && $(land);
     if (lw && !lw.hidden) {
@@ -1900,17 +2107,28 @@ addEventListener("resize", () => { clearTimeout(RZ); RZ = setTimeout(() => {
   if (innerWidth === RZW) return;                             // 手機網址列收起、跳出來只改高度：照片牆、地圖不用重排（安卓捲動時一直觸發）
   RZW = innerWidth; if (smapOn()) smapWatch(); layout(); bigMap(); stFit(); finSpeed(); smapGo(SMK, true); }, 120); });
 
-/* 捲過封面與標題後顯示工具列。 */
+/* 捲過封面後顯示頂部列：往下看照片時自動退讓、微微上滑或游標靠頂即滑出，讓整面螢幕留給照片 */
 let SCQ = 0;
-let HEROH = 0, BARON = null;
+let HEROH = 0, BARON = null, LASTY = 0, BARDOWN = false, BARHOVER = false;
 addEventListener("resize", () => { HEROH = 0; SCR.rgc = null; SCR.rows = null; SCR.th = 0; });
+addEventListener("pointermove", e => {
+  if (e.pointerType !== "mouse") return;
+  const want = e.clientY < (BARHOVER ? 64 : 28);
+  if (want !== BARHOVER) { BARHOVER = want; if (want && scrollY > (HEROH || 300) - 90) { BARDOWN = false; onScroll(); } }
+}, {passive:true});
 function onScroll(){
   if (SCQ) return;
   SCQ = requestAnimationFrame(() => {
     SCQ = 0;
     const hero = $(".hero"); if (!hero) return;
     const y = scrollY, H = HEROH || (HEROH = hero.offsetHeight);   // 封面高度記著，不每一格逼瀏覽器重排
-    const barOn = TAB === "photos" && y > H - 90;
+    const dy = y - LASTY;
+    LASTY = y;
+    const maxY = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+    if (y <= H + 80 || y >= maxY - 40 || BARHOVER || $(".kmenu")) BARDOWN = false;
+    else if (dy > 14) BARDOWN = true;
+    else if (dy < -10) BARDOWN = false;
+    const barOn = y > H - 90 && !BARDOWN;
     if (barOn !== BARON) {
       BARON = barOn;
       const bar = $(".bar"); if (bar) bar.classList.toggle("on", barOn);
@@ -1942,7 +2160,7 @@ function scrubRange(){
 }
 function scrubSync(){
   const sc = $(".scrub"); if (!sc || SCR.drag) return;        // 拖的時候位置由手指那邊直接設
-  const rg = TAB === "photos" ? scrubRange() : null, on = !!rg && !LB && !SS && scrollY > rg[0] - innerHeight * .5 && scrollY < rg[1] + innerHeight * .5;
+  const rg = !OV && !SH && !CMP ? scrubRange() : null, on = !!rg && !LB && !SS && scrollY > rg[0] - innerHeight * .5 && scrollY < rg[1] + innerHeight * .5;
   if (!on) { if (!SCR.drag) sc.classList.remove("on"); return; }
   const now = performance.now(), dy = Math.abs(scrollY - (SCR.ly ?? scrollY)), dt = now - (SCR.lt || 0);
   SCR.ly = scrollY; SCR.lt = now;
@@ -2031,7 +2249,7 @@ function scrubLabel(y){                                      // 那個位置的�
   };
   document.addEventListener("touchstart", e => {
     if (e.touches.length >= 2) setPM(true);
-    if (e.touches.length === 2 && !LB && !SS && e.target.closest(".wall")) { const w = $(".wall"), wr = w.getBoundingClientRect(); p0 = {d:Math.max(1, dist(e.touches)), m:mid(e.touches), k:1, w, top:wr.top + scrollY, left:wr.left + scrollX}; }
+    if (e.touches.length === 2 && !LB && !SS && !OV && !SH && !CMP && e.target.closest(".wall")) { const w = $(".wall"), wr = w.getBoundingClientRect(); p0 = {d:Math.max(1, dist(e.touches)), m:mid(e.touches), k:1, w, top:wr.top + scrollY, left:wr.left + scrollX}; }
   }, {passive:true});
   const end = e => {
     if (!e || e.touches.length < 2) setPM(false);
@@ -2049,12 +2267,12 @@ function scrubLabel(y){                                      // 那個位置的�
   }
   let wt = 0;
   addEventListener("wheel", e => {                           // 觸控板捏、Ctrl＋滾輪
-    if (!e.ctrlKey || LB || SS || !$(".wall")) return;
+    if (!e.ctrlKey || LB || SS || OV || SH || CMP || !$(".wall")) return;
     e.preventDefault();
     if (performance.now() - wt < 450 || Math.abs(e.deltaY) < 2) return;
     wt = performance.now(); zoomWall(ZL + (e.deltaY > 0 ? 1 : -1), e.clientX, e.clientY);
   }, {passive:false});
-  addEventListener("keydown", e => { if (LB || SS || SH || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest("input,textarea,[contenteditable]"))) return;
+  addEventListener("keydown", e => { if (LB || SS || SH || OV || CMP || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest("input,textarea,[contenteditable]"))) return;
     if (e.key === "+" || e.key === "=") zoomWall(ZL - 1, innerWidth / 2, innerHeight / 2); else if (e.key === "-") zoomWall(ZL + 1, innerWidth / 2, innerHeight / 2); });
 })();
 addEventListener("contextmenu", e => { if (!(e.target.closest && e.target.closest("input,textarea,[contenteditable]"))) e.preventDefault(); });   // 整頁都不跳長按選單（精選、城市卡片、回憶…的照片都算）
@@ -2110,17 +2328,21 @@ addEventListener("dragstart", e => { if (e.target.tagName === "IMG") e.preventDe
 }
 document.addEventListener("click", e => {
   if (e.target.closest("[data-retry]")) return boot();
-  if (e.target.closest("[data-clrflt]")) { CITY = ""; GEAR = ""; KIND = ""; SQ = ""; HUE = 0; return whoSet(WHO, true); }
+  if (e.target.closest("[data-clrflt]")) { CITY = ""; GEAR = ""; KIND = ""; SQ = ""; HUE = 0; if (OV) lbBack(OV, "jump"); return whoSet(WHO, true); }
   const t = e.target.closest(".ph");
   if (t && SEL.on) { if (!e.detail) selFlip(+t.dataset.i); return; }   // 鍵盤按的才在這裡切換（手指、滑鼠在 pointerup）
   if (t && performance.now() - STKT < 600) return;
   if (t && stkTap(+t.dataset.i, e.target)) return e.detail ? undefined : stackToggle(+t.dataset.i);   // 滑鼠、手指在 pointerup 已經處理
   if (t && notReady(t)) return toast("這張還在最佳化");
   if (t) return openLb(+t.dataset.i);
-  if (e.target.closest(".bmenu button")) kmenuOff();
+  const inBmenu = !!e.target.closest(".bmenu button");
+  if (inBmenu) kmenuOff();
   if (e.target.closest("[data-bmore]")) return bmenu(e.target.closest("[data-bmore]"));
-  if (e.target.closest("[data-up]")) return SEL.on || upPick();
-  { const tb = e.target.closest("[data-tab]"); if (tb) return tabSet(tb.dataset.tab); }
+  { const ov = e.target.closest("[data-ov]"); if (ov) { const srcEl = inBmenu ? $("[data-bmore]") : (ov.closest(".smap") || ov); return openStage(ov.dataset.ov, srcEl); } }
+  if (e.target.closest("[data-smapx]")) { SMAP_OFF = true; store.set("vsa-smap-off", "1"); if (smapOn()) layout(true); return; }
+  if (e.target.closest("[data-smapon]")) { SMAP_OFF = false; store.del("vsa-smap-off"); if (smapOn()) { layout(true); smapWatch(); } return; }
+  if (e.target.closest("[data-gbgo]")) { const g = $(".gbk"); if (g) g.scrollIntoView({behavior:anim() ? "smooth" : "auto", block:"start"}); return; }
+  { const up = e.target.closest("[data-up]"); if (up) return SEL.on || upPick(inBmenu ? $("[data-bmore]") : up); }
   { const wb = e.target.closest("[data-who]"); if (wb) return whoSet(wb.dataset.who); }
   if (e.target.closest("[data-sel]")) return selOn();
   if (SEL.on && e.target.closest("[data-ss]")) return;
@@ -2142,7 +2364,7 @@ document.addEventListener("click", e => {
   { const mz = e.target.closest("[data-mzf]"); if (mz) { MAPF = mz.dataset.mzf.split("\n"); return bigMap(); } }
   if (e.target.closest("[data-mzx]")) { MAPF = null; return bigMap(); }
   const m = e.target.closest(".mk");
-  if (m && m.dataset.cl) return placeSheet(m.dataset.cl.split(",").map(Number));   // 好幾張疊在一起：先列出那裡拍的全部
+  if (m && m.dataset.cl) return placeSheet(m.dataset.cl.split(",").map(Number), m);   // 好幾張疊在一起：從該泡泡展開清單
   if (m && !phOk(PH[+m.dataset.i])) return toast("這張還在最佳化");
   if (m) return openLb(+m.dataset.i, m.querySelector("img") || m);
   const hg = e.target.closest("[data-hlgo]");
@@ -2205,14 +2427,16 @@ function cityCards(cs){
 function citySet(k){
   if (k === CITY || WHOBZ) return;
   CITY = k;
-  const far = TAB !== "photos";                                 // 從旅程分頁點的：whoSet 直接停在篩選列，不再慢慢捲
+  const far = !!OV;
+  if (OV) lbBack(OV, "jump");
   whoSet(WHO, true, far ? ".cityf" : null).then(() => { if (far) return; const w = $(".cityf"); if (w && !w.hidden) scrollTo({top:w.getBoundingClientRect().top + scrollY - 70, behavior:anim() ? "smooth" : "auto"}); });
 }
 function gearSet(k, keep){
   if (WHOBZ) return;
   if (k === GEAR) { if (keep) return; k = ""; }
   GEAR = k;
-  const far = TAB !== "photos";                                 // 從器材分頁點的：跟城市卡片一樣一步到位（whoSet 的 land）
+  const far = !!OV;
+  if (OV) lbBack(OV, "jump");
   whoSet(WHO, true, far ? ".cityf" : null).then(() => { if (far) return; const w = $(".cityf"); if (w && !w.hidden) scrollTo({top:w.getBoundingClientRect().top + scrollY - 70, behavior:anim() ? "smooth" : "auto"}); });
 }
 /* 拍攝習慣：光圈、快門、ISO 各分幾段（照相機上一級一級的刻度），點一段只看那樣拍的 */
@@ -2278,11 +2502,12 @@ function bigMap(){
   const all = citiesOf(), trip = isTrip(), byCity = !trip && all.length > 1;
   cityCards(all);
   const cs = byCity && MAPF ? all.filter(c => MAPF.includes(c.k)) : all;   // 點了合在一起的泡泡：地圖只看那幾個城市
-  const mt = $("[data-mt]"); if (mt) mt.textContent = trip ? "旅程" : cs.length > 1 ? "去過的城市" : "拍照的地方";
+  const mt = $("[data-mt]"); if (mt) mt.textContent = trip ? "旅程地圖" : cs.length > 1 ? "去過的城市" : "拍攝地圖";
   const pts = byCity ? cs.map(c => [{g:[c.la, c.lo]}, ALL.indexOf(c.ps[0]), c]) : PH.map((p, i) => [p, i]).filter(([p]) => p.g && !p.broken);
   const W = el.clientWidth, H = el.clientHeight;
   if (!el._ro && "ResizeObserver" in window) { el._ro = new ResizeObserver(() => { if (el.dataset.sig && !el.dataset.sig.startsWith(`${el.clientWidth}x${el.clientHeight}|`)) requestAnimationFrame(bigMap); }); el._ro.observe(el); }   // 畫的時候地圖還沒撐開（大螢幕）：變寬後重畫，圖塊才會鋪滿
-  if (!pts.length || !W) return;
+  if (!W) return;
+  if (!pts.length) { el.innerHTML = `<div class="empty" style="position:absolute;inset:0;display:grid;place-content:center;gap:10px;text-align:center;color:var(--tx3)"><b>目前篩選沒有帶定位的照片</b><button type="button" class="chip" data-clrflt>清除篩選看全部</button></div>`; return; }
   // 手機上下捲時網址列縮放會觸發 resize：大小、內容都沒變就不重畫（以前整張地圖、城市卡片重新淡入，看起來在閃）
   const sig = `${W}x${H}|${byCity ? cs.map(c => c.k + c.ps.length).join() : pts.map(([p, i]) => i).join()}|${trip}|${MAPF ? MAPF.join() : ""}`;
   if (el.dataset.sig === sig) return;
@@ -2387,7 +2612,7 @@ function route(el, pts, W, H){
   el.querySelectorAll(".mk").forEach(m => { m.style.animationDelay = `${Math.max(0, tAt(fracAt(parseFloat(m.style.left), parseFloat(m.style.top))) * 2.4 - .12).toFixed(2)}s`; });
   el.querySelectorAll(".dayn").forEach(m => { m.style.transitionDelay = `${(tAt(fracAt(parseFloat(m.style.left), parseFloat(m.style.top))) * 2.4).toFixed(2)}s`; });
   el.insertAdjacentHTML("beforeend", `<button class="rplay" data-replay aria-label="重播旅程">${I("again")}</button>`);
-  const go = () => { el.classList.add("drawn"); setTimeout(() => { const m = el.querySelector("animateMotion"); try { m && m.beginElement(); } catch (e) {} }, anim() ? 2400 : 0); };
+  const go = () => { if (!el.isConnected) return; el.classList.add("drawn"); setTimeout(() => { const m = el.querySelector("animateMotion"); try { m && m.beginElement(); } catch (e) {} }, anim() ? 2400 : 0); };
   if (pts.length >= 5) tmac(el, pts, r, path, len); else el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove());
   el.querySelector("[data-replay]").addEventListener("click", () => {   // 重播：線收回去、照片縮回去，再畫一次
     if (el.tmReset) el.tmReset();
@@ -2399,6 +2624,7 @@ function route(el, pts, W, H){
   });
   if (el._rio) { el._rio.disconnect(); el._rio = null; }
   if (!anim() || !("IntersectionObserver" in window)) return go();
+  if (el.closest(".ov")) return void setTimeout(go, 160);   // 舞台展開到定位後半段再開始畫路線，節奏流暢
   const io = el._rio = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); if (el._rio === io) el._rio = null; go(); } }, {threshold:.35});
   io.observe(el);
 }
@@ -2538,8 +2764,8 @@ function tmac(el, pts, r, path, len){
 let LB = null;
 // 大圖、幻燈片開著時後面不捲：不改 html 的 overflow（安卓一改就把整面照片牆的圖層拆掉重畫，照片會黑一下）
 const SCRK = new Set([" ", "PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"]);
-addEventListener("wheel", e => { if ((LB || SS) && !e.target.closest(".inf,.cml,.sh")) e.preventDefault(); }, {passive:false, capture:true});
-addEventListener("keydown", e => { if ((LB || SS) && SCRK.has(e.key) && !e.target.closest("input,textarea,.inf,.cml")) e.preventDefault(); }, true);
+addEventListener("wheel", e => { if ((LB || SS || OV || SH || CMP) && !e.target.closest(".inf,.cml,.sh,.ov-sc")) e.preventDefault(); }, {passive:false, capture:true});
+addEventListener("keydown", e => { if ((LB || SS || OV || SH || CMP) && SCRK.has(e.key) && !e.target.closest("input,textarea,.inf,.cml,.sh,.ov-sc")) e.preventDefault(); }, true);
 const GAPX = 28;
 function openLb(i, from){
   if (LB) { if (LB.closing && LB.kill) LB.kill(); else return; }   // 上一張還在收：直接收完，這次點的照樣打開
@@ -2559,7 +2785,7 @@ function openLb(i, from){
   const stage = $(".stage", el), track = $(".track", el), bg = $(".bg", el), inf = $(".inf", el), infs = $(".infs", el), cmp = $(".cmp", el) || document.createElement("div");
   const S = {el, i, z:{s:1, x:0, y:0}, info:false, busy:null, from:from && from.isConnected ? from : null, fi:i};
   LB = S; dockSync();
-  { const b = S.from && S.from.tagName === "IMG" ? S.from.closest(".hlc,.inp,.fmi") : null; if (b && !b.closest(".lb")) S.ob = b; }   // 從精選／跑馬燈卡片打開：看這張時空著的是那張卡片，照片牆的格子照常顯示
+  { const b = S.from ? (S.from.closest ? S.from.closest(".hlc,.inp,.fmi,.mk,.tmb,[data-shi]") : null) : null; if (b && !b.closest(".lb")) S.ob = b; }   // 從精選／跑馬燈／地圖泡泡／地點清單打開：空著的是那個來源元件，不誤藏底下照片牆
   const W = () => stage.clientWidth, H = () => stage.clientHeight;
   const mk = () => { const s = document.createElement("div"); s.className = "slide"; s.innerHTML = `<div class="zw"></div>`; track.appendChild(s); return s; };
   let sl = [mk(), mk(), mk()];                               // 上一張、這張、下一張
@@ -2760,18 +2986,16 @@ function openLb(i, from){
     el.appendChild(h); setTimeout(() => h.remove(), T.slow * 2);
     if (!p.me) like(S.i, $("[data-lk]", el), social);
   }
-  function tbarFlip(){                                        // 下面那條工具列：數字、表情鈕出現消失時框框寬度慢慢變，按鈕滑過去（不一下子跳大跳小）
+  function tbarFlip(){                                        // 下面那條工具列：按鈕出現消失時平滑滑位（純 GPU translate，不觸發寬度重排）
     const tb = $(".tbar", el); if (!tb || !anim() || !tb.offsetWidth) return () => {};
     const kids = [...tb.children], sig = () => kids.map(k => k.hidden ? "-" : k.textContent + (k.querySelector(".rxe") || {}).textContent).join("|");
-    const v0 = sig(), r0 = tb.getBoundingClientRect(), x0 = kids.map(k => k.hidden ? null : k.getBoundingClientRect().left);   // 先量現在畫面上的樣子（可能還在上一次的動畫中間）
+    const v0 = sig(), x0 = kids.map(k => k.hidden ? null : k.getBoundingClientRect().left);
     return () => {
       if (sig() === v0) return;                                // 內容沒變（例如送出後主機回來再更新一次）就不重來
-      tb.getAnimations().forEach(a => a.id === "tf" && a.cancel()); kids.forEach(k => k.getAnimations().forEach(a => a.id === "tf" && a.cancel()));
-      const r1 = tb.getBoundingClientRect(); if (Math.abs(r1.width - r0.width) < .5 && Math.abs(r1.left - r0.left) < .5) return;
-      const o = {duration:T.mid, easing:EASE};
-      const x1 = kids.map(k => k.hidden ? null : k.getBoundingClientRect().left);   // 全部先量好再開始動（框框一動，裡面的位置就不準了）
-      tb.animate([{width:`${r0.width}px`}, {width:`${r1.width}px`}], {...o, id:"tf"});
-      kids.forEach((k, i) => { if (x1[i] == null || x0[i] == null) return; const d = (x0[i] - x1[i]) - (r0.left - r1.left); if (Math.abs(d) > .5) k.animate([{translate:`${d}px 0`}, {translate:"0 0"}], {...o, id:"tf"}); });
+      kids.forEach(k => k.getAnimations().forEach(a => a.id === "tf" && a.cancel()));
+      const x1 = kids.map(k => k.hidden ? null : k.getBoundingClientRect().left);
+      const o = {duration:T.mid, easing:DEC, id:"tf"};
+      kids.forEach((k, i) => { if (x1[i] == null || x0[i] == null) return; const d = x0[i] - x1[i]; if (Math.abs(d) > .5) k.animate([{translate:`${d}px 0`}, {translate:"0 0"}], o); });
     };
   }
   function social(){
@@ -2782,13 +3006,13 @@ function openLb(i, from){
     if (rn || rb.hidden) {                                     // 正要收起來的那顆不換圖示、數字（以前收的同時先換成笑臉、數字消失，看起來閃一下）
       rb.classList.toggle("on", !!p.mr);
       const ic = rb.querySelector("svg, .rxe"), k = p.mr || "";
-      if ((ic.dataset.k || "") !== k) { ic.outerHTML = k ? `<i class="rxe" data-k="${esc(k)}">${esc(k)}</i>` : I("smile"); const n2 = rb.querySelector("svg, .rxe"); if (!rb.hidden && anim()) n2.animate([{opacity:0, transform:"scale(.5)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}); }
+      if ((ic.dataset.k || "") !== k) { ic.outerHTML = k ? `<i class="rxe" data-k="${esc(k)}">${esc(k)}</i>` : I("smile"); const n2 = rb.querySelector("svg, .rxe"); if (!rb.hidden && anim()) n2.animate([{opacity:0, transform:"scale(.86)"}, {opacity:1, transform:"none"}], {duration:T.fast, easing:DEC}); }
       rb.querySelector(".num").textContent = rn || "";
     }
     if (rb.hidden !== !rn && !(rb.out && !rn)) {              // 其他表情：有人按過才出現（平常按住愛心選），拿掉時縮小淡出
       if (rb.out) { rb.out.cancel(); rb.out = null; }
-      if (rn || !anim()) { rb.hidden = !rn; if (rn && anim()) rb.animate([{opacity:0, transform:"scale(.6)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}); }
-      else { rb.out = rb.animate([{opacity:1}, {opacity:0, transform:"scale(.6)"}], {duration:T.fast, easing:EXIT, fill:"forwards"}); rb.out.finished.then(() => { const f = tbarFlip(); rb.hidden = true; rb.out.cancel(); rb.out = null; f(); }, () => {}); }
+      if (rn || !anim()) { rb.hidden = !rn; if (rn && anim()) rb.animate([{opacity:0, transform:"scale(.86)"}, {opacity:1, transform:"none"}], {duration:T.fast, easing:DEC}); }
+      else { rb.out = rb.animate([{opacity:1}, {opacity:0, transform:"scale(.86)"}], {duration:120, easing:EXIT, fill:"forwards"}); rb.out.finished.then(() => { const f = tbarFlip(); rb.hidden = true; rb.out.cancel(); rb.out = null; f(); }, () => {}); }
     } else if (rn && rb.out) { rb.out.cancel(); rb.out = null; }
     cm.querySelector("span").textContent = (p.cm || []).length || "";
     fl();
@@ -2799,7 +3023,7 @@ function openLb(i, from){
     if (el.classList.contains("mo") === on) return;
     el.classList.toggle("mo", on); $("[data-more]", el).setAttribute("aria-expanded", on);
     const m = $(".lbm", el);
-    if (anim()) m.animate(on ? [{opacity:0, transform:"translateY(-6px) scale(.96)"}, {opacity:1, transform:"none"}] : [{opacity:1, transform:"none"}, {opacity:0, transform:"translateY(-6px) scale(.96)"}], {duration:on ? T.mid : T.fast, easing:on ? EASE : EXIT});
+    if (anim()) m.animate(on ? [{opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}, {opacity:1, transform:"none"}] : [{opacity:1, transform:"none"}, {opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}], {duration:on ? T.fast : 110, easing:on ? DEC : EXIT});
   }
   function chrome(){
     const p = PH[S.i], d = pd(p.x.dt), moved = S.at !== S.i, dir = S.at == null ? 0 : Math.sign(S.i - S.at), was = PH[S.at];
@@ -2882,13 +3106,13 @@ function openLb(i, from){
     sLo = lo; sHi = hi;
     let h = "";
     for (let k = lo; k <= hi; k++) h += `<button class="lbst${k === S.i ? " on" : ""}" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" loading="lazy" draggable="false" ${sAt(PH[k])}></button>`;
-    r.style.paddingLeft = `${lo * 62}px`; r.style.paddingRight = `${(PH.length - 1 - hi) * 62}px`;
+    r.style.paddingLeft = `${lo * 52}px`; r.style.paddingRight = `${(PH.length - 1 - hi) * 52}px`;
     r.innerHTML = h;
   }
   if (STRIP) {
     const lbs = $(".lbs", el);
     let stT = 0;
-    lbs.addEventListener("scroll", () => { clearTimeout(stT); stT = setTimeout(() => stripDraw(Math.max(0, Math.min(PH.length - 1, Math.round((lbs.scrollLeft + lbs.clientWidth / 2) / 62)))), 80); }, {passive:true});
+    lbs.addEventListener("scroll", () => { clearTimeout(stT); stT = setTimeout(() => stripDraw(Math.max(0, Math.min(PH.length - 1, Math.round((lbs.scrollLeft + lbs.clientWidth / 2) / 52)))), 80); }, {passive:true});
   }
   function stripAt(){                                        // 下面那排小圖：這張亮起來、捲到中間
     const r = $(".lbsr", el); if (!r) return;
@@ -2906,8 +3130,30 @@ function openLb(i, from){
     S.i = n; setAll();
     if (anim()) sl[1].animate([{opacity:0, transform:"scale(.97)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC});
   }
-  function goneSet(){                                        // 照片牆上這張的格子空著（大圖蓋在上面）；還沒露出來前格子照常顯示
-    const fromOb = S.ob && S.i === S.fi, on = !S.pre, nx = on && !fromOb ? TILES[S.i] : null;
+  function overlayHost(){
+    if (SH && SH.kind === "place" && SH.bg && SH.bg.isConnected) return SH.bg;
+    if (OV && OV.kind === "map" && OV.el && OV.el.isConnected) return OV.el;
+    return null;
+  }
+  function hostTile(idx){
+    const h = overlayHost();
+    if (h === (SH && SH.bg)) return h.querySelector(`[data-shi="${idx}"]`);
+    if (h === (OV && OV.el)) return [...h.querySelectorAll(".mk")].find(m => +m.dataset.i === idx || (m.dataset.cl && m.dataset.cl.split(",").includes(String(idx)))) || null;
+    return tileOf(idx);
+  }
+  function goneSet(){                                        // 照片牆或目前圖層上這張的格子空著（大圖蓋在上面）；還沒露出來前照常顯示
+    const on = !S.pre, oh = overlayHost();
+    if (oh) {
+      if (S.gone) { S.gone.classList.remove("gone"); S.gone = null; }
+      const nxOb = on ? (S.i === S.fi && S.ob ? S.ob : hostTile(S.i)) : null;
+      if (S.goneOb && S.goneOb !== nxOb) S.goneOb.classList.remove("lbo");
+      if (S.ob && S.ob !== nxOb) S.ob.classList.remove("lbo");
+      if (nxOb) nxOb.classList.add("lbo");
+      S.goneOb = nxOb;
+      return;
+    }
+    if (S.goneOb) { S.goneOb.classList.remove("lbo"); S.goneOb = null; }
+    const fromOb = S.ob && S.i === S.fi, nx = on && !fromOb ? TILES[S.i] : null;
     if (S.gone && S.gone !== nx) S.gone.classList.remove("gone");
     if (nx) nx.classList.add("gone");
     S.gone = nx;
@@ -2930,20 +3176,20 @@ function openLb(i, from){
     return {t:`translate(${(L - tr.left - f.l).toFixed(2)}px,${(Tp - tr.top - f.t).toFixed(2)}px) scale(${k.toFixed(5)})`, c:`inset(${ins.map(c).join("px ")}px round ${rd})`,
       crop:ins.some(v => v > 1) || rs.some(v => v > .5)};   // 裁過的格子，或格子有圓角：都要邊動邊裁（圓角從格子的大小慢慢變成方角，使用者說剛點開四個角是尖的）
   }
-  function tgt(x, any){                                      // 格子（或精選卡片）在畫面上的哪裡；any：看不到也給
+  function tgt(x, any){                                      // 格子（或精選卡片／地圖泡泡／地點清單格）在畫面上的哪裡；any：看不到也給
     if (!x || !x.isConnected) return null;
-    const box = x.tagName === "IMG" ? x.closest(".ph,.hlc,.inp,.lbst,button,a") || x : x, im = x.tagName === "IMG" ? x : box.querySelector("img.hi") || box.querySelector("img") || box;
+    const box = x.tagName === "IMG" ? x.closest(".ph,.hlc,.inp,.fmi,.mk,.tmb,.lbst,[data-shi],button,a") || x : x, im = x.tagName === "IMG" ? x : box.querySelector("img.hi") || box.querySelector("img") || box;
     const r0 = box.getBoundingClientRect(); if (!r0.width) return null;
     let L = r0.left, Tq = r0.top, R = r0.right, B = r0.bottom;   // 被捲動框切掉的部分（精選那排最右邊那張只露出一半）：裁成看得到的那塊
     for (let a = box.parentElement; a && a !== document.body; a = a.parentElement) {
       const cs = getComputedStyle(a); if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
       const q = a.getBoundingClientRect(); L = Math.max(L, q.left); Tq = Math.max(Tq, q.top); R = Math.min(R, q.right); B = Math.min(B, q.bottom);
     }
-    const bar = $(".bar.on");                                 // 上面那條毛玻璃蓋住格子上半：縮回去時從那條下面切掉，不畫在它上面
-    if (bar && !box.closest(".lb")) Tq = Math.max(Tq, bar.getBoundingClientRect().bottom);
+    const bar = $(".bar.on");                                 // 上面那條毛玻璃蓋住主頁格子上半：縮回去時從那條下面切掉；但舞台與清單裡的不受影響
+    if (bar && !box.closest(".lb,.ov,.shbg")) Tq = Math.max(Tq, bar.getBoundingClientRect().bottom);
     if (R - L < 2 || B - Tq < 2) return null;
     if (!any && (B <= 0 || Tq >= innerHeight)) return null;
-    const rad = parseFloat(getComputedStyle(box).borderTopLeftRadius) || 0, e = 1;
+    const rad = Math.min(parseFloat(getComputedStyle(box).borderTopLeftRadius) || 0, r0.width / 2, r0.height / 2), e = 1;
     const cl = L > r0.left + e, cr = R < r0.right - e, ct = Tq > r0.top + e, cb = B < r0.bottom - e;   // 被切掉的那一邊是直的
     return {ri:im.getBoundingClientRect(), rc:{left:L, top:Tq, right:R, bottom:B}, rad, rads:[cl || ct ? 0 : rad, cr || ct ? 0 : rad, cr || cb ? 0 : rad, cl || cb ? 0 : rad]};
   }
@@ -2968,10 +3214,10 @@ function openLb(i, from){
       requestAnimationFrame(() => requestAnimationFrame(() => {   // 露出來那一格畫好了才開始動
         if (LB !== S || S.closing) return;
         z.style.transform = ""; z.style.clipPath = ""; if (big) big.style.transition = ""; goneSet();
-        z.animate(a0.crop ? [{transform:a0.t, clipPath:a0.c}, {transform:"translate(0px,0px) scale(1)", clipPath:NOCLIP}] : [{transform:a0.t}, {transform:"translate(0px,0px) scale(1)"}], {duration:T.mid, easing:DEC});
-        bg.style.opacity = 1; bg.animate([{opacity:0}, {opacity:1}], {duration:T.mid - 40, easing:EASE});
-        el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; if (!x.disabled) x.animate([{opacity:0}, {opacity:1}], {duration:T.mid - 40, delay:T.fast * .75, easing:EASE, fill:"backwards"}); });
-        setTimeout(() => { if (LB !== S || S.closing) return; S.hold = 0; bigQ(); amb(PH[S.i]); }, T.mid + 40);
+        z.animate(a0.crop ? [{transform:a0.t, clipPath:a0.c}, {transform:"translate(0px,0px) scale(1)", clipPath:NOCLIP}] : [{transform:a0.t}, {transform:"translate(0px,0px) scale(1)"}], {duration:360, easing:EASE});
+        bg.style.opacity = 1; bg.animate([{opacity:0}, {opacity:1}], {duration:280, easing:DEC});
+        el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; if (!x.disabled) x.animate([{opacity:0}, {opacity:1}], {duration:200, delay:100, easing:DEC, fill:"backwards"}); });
+        setTimeout(() => { if (LB !== S || S.closing) return; S.hold = 0; bigQ(); amb(PH[S.i]); }, 380);
       }));
     };
     Promise.all(wait).then(start); setTimeout(start, 350);      // 解碼太久也不等超過 0.35 秒
@@ -3010,15 +3256,25 @@ function openLb(i, from){
     if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; }
     if (S.pre) { S.pre = 0; el.style.visibility = ""; }
     finish();
-    /* 縮回哪裡：同一張回到打開的地方；換過張就回到那張自己的格子，格子不在畫面上就先在大圖後面把照片牆捲到那裡（像手機相簿），再縮回去 */
-    const p = PH[S.i], tl = tileOf(S.i);
-    if (S.i !== S.fi && tl && tl.isConnected && !tgt(tl) && tl.closest(".wall")) {
-      const q = tl.getBoundingClientRect(); if (q.width) window.scrollTo({top:Math.max(0, scrollY + q.top + q.height / 2 - innerHeight / 2), behavior:"instant"});
+    /* 縮回哪裡：若蓋在地點清單或旅程地圖上，縮回該層對應的縮圖／泡泡（絕不偷捲底下照片牆）；在主頁則回到那張的格子 */
+    const p = PH[S.i], oh = overlayHost(), jump = flick === "jump";
+    let to = null;
+    if (!jump) {
+      if (oh) {
+        const ht = hostTile(S.i);
+        if (ht && ht.matches && ht.matches("[data-shi]") && !tgt(ht)) ht.scrollIntoView({block:"nearest"});
+        to = S.i === S.fi && tgt(S.o) ? S.o : tgt(ht) ? ht : null;
+      } else {
+        const tl = tileOf(S.i);
+        if (S.i !== S.fi && tl && tl.isConnected && !tgt(tl) && tl.closest(".wall")) {
+          const q = tl.getBoundingClientRect(); if (q.width) window.scrollTo({top:Math.max(0, scrollY + q.top + q.height / 2 - innerHeight / 2), behavior:"instant"});
+        }
+        to = S.i === S.fi ? S.o : tgt(tl) ? tl : S.o;
+      }
     }
     /* 先一次讀完所有位置與樣式，再批次寫入與啟動動畫（避免收合第一格強制重排掉幀） */
-    const to = S.i === S.fi ? S.o : tgt(tl) ? tl : S.o;
     const r = tgt(to);
-    const box = r && to ? (to.tagName === "IMG" ? to.closest(".ph,.hlc,.fmi") : to) : null;
+    const box = r && to ? (to.tagName === "IMG" ? to.closest(".ph,.hlc,.fmi,.mk,.tmb,[data-shi]") : to) : null;
     const ovl = box ? [...box.querySelectorAll(".bdg,.hlc>i,.hlc>em"), ...(box.closest(".row.feat") && box.closest(".cov") ? [box.closest(".cov").querySelector(".dh")] : [])].filter(Boolean) : [];
     const bar = $(".bar.on"), br = box && box.classList.contains("ph") ? box.getBoundingClientRect() : null;
     const bq = bar && br ? bar.getBoundingClientRect().bottom - br.top : 0;
@@ -3036,10 +3292,10 @@ function openLb(i, from){
     const end = () => { if (gone) return; gone = true;
       el.querySelectorAll("video").forEach(v => { v.pause(); v.removeAttribute("src"); v.load(); });
       el.remove();
-      ovl.forEach(x => { x.style.opacity = ""; if (anim()) x.animate([{opacity:0}, {opacity:1}], {duration:T.mid, easing:EASE}); }); if (S.gone) { S.gone.classList.remove("gone"); S.gone = null; } if (bq > 0) box.style.clipPath = ""; if (S.ob) S.ob.classList.remove("lbo"); if (LB === S) { LB = null; dockSync(); } onScroll(); };
+      ovl.forEach(x => { x.style.opacity = ""; if (anim()) x.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:DEC}); }); if (S.gone) { S.gone.classList.remove("gone"); S.gone = null; } if (S.goneOb) { S.goneOb.classList.remove("lbo"); S.goneOb = null; } if (bq > 0) box.style.clipPath = ""; if (S.ob) S.ob.classList.remove("lbo"); if (LB === S) { LB = null; dockSync(); } onScroll(); };
     S.kill = end; el.style.pointerEvents = "none";
     if (!anim()) return end();
-    const cd = flick ? 280 : 320;
+    const cd = jump ? 200 : flick ? 240 : 280;
     setTimeout(end, cd + 200);                                 // 安卓返回手勢時動畫有時不會結束：時間到一定收掉
     el.querySelectorAll(".lbt,.lbb,.nav,.inf,.lbs").forEach(x => { x.style.opacity = 0; });
     sl.forEach(s => { if (s.firstChild !== zw) s.style.visibility = "hidden"; });   // 資訊開著時關掉：畫面變寬，旁邊那張會被排進看得到的地方，先藏起來
@@ -3048,12 +3304,12 @@ function openLb(i, from){
     const n0 = `translate(0px,${sty.toFixed(1)}px) ` + (now === "none" ? "translate(0px,0px) scale(1)" : now);
     bg.querySelectorAll(".amb").forEach(x => { x.style.animationPlayState = "paused"; });
     /* HDR 照片：縮回去的同時大圖（HDR）慢慢淡掉、露出底下的一般小圖，亮度慢慢降下來，不會回到照片牆才突然變暗 */
-    if (hb && sm && sm.complete && sm.naturalWidth) hb.animate([{opacity:1}, {opacity:0}], {duration:cd, easing:EASE, fill:"forwards"});
+    if (hb && sm && sm.complete && sm.naturalWidth) hb.animate([{opacity:1}, {opacity:0}], {duration:cd, easing:DEC, fill:"forwards"});
     const tr = r ? track.getBoundingClientRect() : null, a1 = r ? toTile(r, f, tr) : null;   // 照片框現在的位置（資訊收起後會移動，這時才量）
     const z0 = tr ? `translate(${(zr.left - tr.left - f.l).toFixed(2)}px,${(zr.top - tr.top - f.t).toFixed(2)}px) scale(${zk.toFixed(5)})` : "";
     if (a1) zw.animate(a1.crop ? [{transform:z0, clipPath:NOCLIP}, {transform:a1.t, clipPath:a1.c}] : [{transform:z0}, {transform:a1.t}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
-    else zw.animate([{opacity:1}, {opacity:0, transform:`${n0} scale(.92)`}], {duration:cd, easing:EXIT, fill:"forwards"}).onfinish = end;
-    bg.animate([{opacity:bgOp}, {opacity:0}], {duration:cd, easing:EASE, fill:"forwards"});
+    else zw.animate([{opacity:1}, {opacity:0, transform:`${n0} scale(.94)`}], {duration:cd, easing:EXIT, fill:"forwards"}).onfinish = end;
+    bg.animate([{opacity:bgOp}, {opacity:0}], {duration:cd, easing:EXIT, fill:"forwards"});
   }
   S.close = close;
   /* 旁邊的面板：照片資訊（info）或留言（cm），同時只開一個 */
@@ -3427,8 +3683,8 @@ function openLb(i, from){
   inf.addEventListener("click", e => {
     const ng = e.target.closest("[data-ingo]");
     if (ng) { const r = ng.closest(".inear").querySelector(".inr"); if (r) glideX(r, (r._tx != null ? r._tx : r.scrollLeft) + +ng.dataset.ingo * r.clientWidth * .75); return; }
-    const gb = e.target.closest("[data-gear]");                // 點相機、鏡頭：關掉大圖，照片牆只看那台拍的
-    if (gb) { lbBack(S); setTimeout(() => gearSet(gb.dataset.gear, true), anim() ? T.mid + 60 : 0); return; }
+    const gb = e.target.closest("[data-gear]");                // 點相機、鏡頭：收起大圖與底下舞台，照片牆只看那台拍的
+    if (gb) { dropOverlays("jump"); setTimeout(() => gearSet(gb.dataset.gear, true), anim() ? 220 : 0); return; }
   });
   inf.addEventListener("keydown", e => {
     if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-af]")) { e.preventDefault(); afSet(!AFON); }
@@ -3551,17 +3807,26 @@ function openLb(i, from){
 }
 addEventListener("keydown", e => {
   if (e.key === "Escape" && $(".kmenu")) return kmenuOff();
-  if (SH) return e.key === "Escape" && popBack();
-  if (SS) SS.key(e); else if (LB) LB.key(e); else if (SEL.on && e.key === "Escape") popBack();
+  if (CMP) return e.key === "Escape" && lbBack(CMP);
+  if (SS) return SS.key(e);
+  if (LB) return LB.key(e);
+  if (SH) return e.key === "Escape" && lbBack(SH);
+  if (OV) return e.key === "Escape" && lbBack(OV);
+  if (SEL.on && e.key === "Escape") popBack();
 });
 /* 自己關大圖（×、往下滑、Esc）時馬上開始收，不等瀏覽器的返回（iPhone 上要等一下，這段時間點別張會沒反應） */
 let POPSKIP = 0;
 const POPQ = [];
 function histPush(st){ if (POPSKIP) POPQ.push(st); else history.pushState(st, ""); }
-function lbBack(o, f){ if (o.closing) return; o.close(f); POPSKIP++; history.back(); }
+function lbBack(o, f){ if (!o || o.closing) return; o.close(f); POPSKIP++; history.back(); }
+function dropOverlays(mode){
+  let n = 0;
+  [CMP, SS, LB, SH, OV].forEach(o => { if (o && !o.closing) { o.close(mode); n++; } });
+  if (n) { POPSKIP++; history.go(-n); }
+}
 addEventListener("popstate", () => {
   if (POPSKIP) { POPSKIP--; if (!POPSKIP && POPQ.length) { while (POPQ.length) history.pushState(POPQ.shift(), ""); } return; }
-  if (SH) SH.close(); else if (SS) SS.close(); else if (LB) LB.close(); else if (SEL.on) selOff(); });
+  if (CMP) CMP.close(); else if (SS) SS.close(); else if (LB) LB.close(); else if (SH) SH.close(); else if (OV) OV.close(); else if (SEL.on) selOff(); });
 
 /* ── 愛心、留言 ── */
 async function talk(i, body){
@@ -3639,7 +3904,6 @@ function gbook(){
     <div class="gbl">${cs.length ? cs.slice().reverse().map((c, k) => `<div class="gbc${GBSEEN.has(c.id) ? " old" : ""}" data-id="${esc(c.id)}" style="--i:${Math.min(k, 8)}"><p>${esc(c.s)}</p><div class="gbn"><i class="av">${esc([...c.n][0] || "?")}</i><b>${esc(c.n)}</b><span>${ago(c.t)}</span>${c.me ? `<button class="cx" data-gbdel="${esc(c.id)}" aria-label="刪掉">${I("x")}</button>` : ""}</div></div>`).join("") : ""}</div>
     <form class="cform gbf">${nm ? "" : `<input class="cin nm" name="n" maxlength="20" placeholder="你的名字" autocomplete="nickname">`}<div class="crow"><input class="cin" name="s" maxlength="300" placeholder="${cs.length ? "寫一句話…" : `留一句話給${esc(D.name)}…`}" autocomplete="off"><button class="csend" aria-label="送出">${I("send")}</button></div></form>`;
   cs.forEach(c => GBSEEN.add(c.id));
-  tabSync();
   if (!anim() || !r0.size) return;
   box.querySelectorAll(".gbc[data-id]").forEach(c => { const a = r0.get(c.dataset.id); if (!a) return; const b = c.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
     if (Math.abs(dx) + Math.abs(dy) > 1) c.animate([{transform:`translate(${dx}px,${dy}px)`}, {transform:"none"}], {duration:T.slow, easing:DEC}); });
@@ -3701,7 +3965,7 @@ function talkHTML(p){
 /* ═════════ 選幾張一起下載 ═════════ */
 const SEL = {on:false, s:new Set(), tm:0};
 const ALBMAX = 500;
-function popBack(){ POPSKIP++; if (SH) SH.close(); else if (SEL.on) selOff(); history.back(); }
+function popBack(mode){ if (CMP) return lbBack(CMP, mode); if (SH) return lbBack(SH, mode); if (OV) return lbBack(OV, mode); if (SEL.on) { POPSKIP++; selOff(); history.back(); } }
 function selOn(i){
   if (SEL.on || !D.dl || LB || SS) return;
   SEL.on = true; SEL.s.clear();
@@ -3782,48 +4046,66 @@ function selBar(){
 
 /* ═════════ 朋友一起放照片 ═════════ */
 let SH = null, UPING = 0;
-function placeSheet(ids){                                     // 地圖上一顆泡泡裡的全部照片
-  if (SH) return;
+function placeSheet(ids, trigger){                            // 地圖上一顆泡泡裡的全部照片：從該圓形泡泡展開，點圖直接覆蓋看大圖並縮回清單格
+  if (SH) { if (SH.closing && SH.kill) SH.kill(); else return; }
   ids = ids.filter(k => phOk(PH[k])); if (!ids.length) return toast("這張還在最佳化");   // 主機還沒做好的先不列
   const p0 = PH[ids[0]], d0 = pd(p0.x.dt), d1 = pd(PH[ids[ids.length - 1]].x.dt);
   const bg = document.createElement("div");
   bg.className = "shbg";
-  bg.innerHTML = `<div class="sh shp" role="dialog" aria-modal="true"><div class="shh"><b>${esc(p0.p ? p0.p.n : "這裡")}</b><span class="num">${ids.length} 張${d0 && d1 ? `・${esc(frange(d0, d1))}` : ""}</span></div>
+  bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><div class="sh shp" role="dialog" aria-modal="true" aria-label="${esc(p0.p ? p0.p.n : "這裡")}"><div class="shh"><b>${esc(p0.p ? p0.p.n : "這裡")}</b><span class="num">${ids.length} 張${d0 && d1 ? `・${esc(frange(d0, d1))}` : ""}</span></div>
     <div class="shg">${ids.map((k, n) => `<button data-shi="${k}" style="--i:${Math.min(n, 12)}"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}">${isVid(PH[k]) ? `<i>${I("play")}</i>` : ""}</button>`).join("")}</div></div>`;
   document.body.appendChild(bg);
-  void bg.offsetWidth; bg.classList.add("on");
-  SH = {close(){ if (SH && SH.bg === bg) { SH = null; dockSync(); } bg.classList.remove("on"); bg.style.pointerEvents = "none"; setTimeout(() => bg.remove(), T.mid + 50); }, bg};
+  const sh = $(".sh", bg), scrim = $(".sqshade", bg), grid = $(".shg", bg);
+  const S = {bg, kind:"place", closing:0, kill(){ bg.remove(); if (trigger) trigger.classList.remove("morph-src"); if (SH === S) { SH = null; dockSync(); } }, close(mode){
+    if (S.closing) return; S.closing = 1;
+    if (SH === S) { SH = null; dockSync(); }
+    bg.style.pointerEvents = "none";
+    morphClose(sh, trigger, scrim, grid, () => { bg.remove(); if (trigger && trigger.isConnected && mode !== "jump") trigger.focus({preventScroll:true}); }, {dur:230, minK:.8, mode});
+  }};
+  morphOpen(sh, trigger, scrim, grid, {dur:300, minK:.8});
+  SH = S;
   dockSync();
   histPush({sh:1});
+  let downBg = false;
+  bg.addEventListener("pointerdown", e => { downBg = e.target === bg; });
   bg.addEventListener("click", e => {
-    if (e.target === bg) return popBack();
+    if (e.target === bg) return downBg && lbBack(S);
     const b = e.target.closest("[data-shi]"); if (!b) return;
-    popBack(); setTimeout(() => openLb(+b.dataset.shi), anim() ? T.mid : 0);
+    openLb(+b.dataset.shi, b.querySelector("img") || b);
   });
 }
-function nameSheet(then){                                    // 第一次放照片先問名字（照片上會寫是誰放的）
-  if (SH) return;
+function nameSheet(then, trigger){                           // 第一次放照片先問名字：從「放照片」按鈕展開與縮回
+  if (SH) { if (SH.closing && SH.kill) SH.kill(); else return; }
   const bg = document.createElement("div");
   bg.className = "shbg";
-  bg.innerHTML = `<form class="sh" role="dialog" aria-modal="true"><div class="ic">${I("up")}</div><h3>你的名字</h3><p>照片上會寫是你放的</p><input class="field" name="n" maxlength="20" autocomplete="nickname" aria-label="你的名字" required><button class="btn">好</button></form>`;
+  bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><form class="sh" role="dialog" aria-modal="true" aria-label="填寫名字"><div class="ic">${I("up")}</div><h3>你的名字</h3><p>照片上會寫是你放的</p><input class="field" name="n" maxlength="20" autocomplete="nickname" aria-label="你的名字" required><button class="btn">好</button></form>`;
   document.body.appendChild(bg);
-  const f = bg.querySelector("form"), inp = f.querySelector("input");
+  const f = bg.querySelector("form"), scrim = $(".sqshade", bg), inp = f.querySelector("input");
   inp.value = store.get(NMK);
-  void bg.offsetWidth; bg.classList.add("on");
-  setTimeout(() => inp.focus(), T.fast);
-  SH = {close(){ if (SH && SH.bg === bg) { SH = null; dockSync(); } bg.classList.remove("on"); bg.style.pointerEvents = "none"; setTimeout(() => bg.remove(), T.mid + 50); }, bg};
+  const S = {bg, kind:"name", closing:0, kill(){ bg.remove(); if (trigger) trigger.classList.remove("morph-src"); if (SH === S) { SH = null; dockSync(); } }, close(mode){
+    if (S.closing) return; S.closing = 1;
+    if (SH === S) { SH = null; dockSync(); }
+    bg.style.pointerEvents = "none";
+    inp.blur();
+    morphClose(f, trigger, scrim, null, () => { bg.remove(); if (trigger && trigger.isConnected && mode !== "jump") trigger.focus({preventScroll:true}); }, {dur:220, minK:.84, mode});
+  }};
+  morphOpen(f, trigger, scrim, null, {dur:280, minK:.84});
+  setTimeout(() => { if (bg.isConnected && !S.closing) inp.focus(); }, T.fast);
+  SH = S;
   dockSync();
   histPush({sh:1});
-  bg.addEventListener("click", e => { if (e.target === bg) popBack(); });
+  let downBg = false;
+  bg.addEventListener("pointerdown", e => { downBg = e.target === bg; });
+  bg.addEventListener("click", e => { if (e.target === bg && downBg) lbBack(S); });
   f.addEventListener("submit", e => {
     e.preventDefault();
     const v = inp.value.trim(); if (!v) return inp.focus();
-    store.set(NMK, v); popBack(); then();
+    store.set(NMK, v); lbBack(S, "jump"); then();
   });
 }
 /* 兩張並排比較（同一疊連拍、包圍曝光）：左右（手機上下）各一張，放大、拖曳兩張一起動；下面一排換要比的那張 */
 function cmpOpen(list, a, b){
-  if (SH || !list || b == null) return;
+  if (CMP || !list || b == null) return;
   list = list.filter(k => k === a || k === b || phOk(PH[k]));   // 主機還沒做好的先不列
   const bg = document.createElement("div"), sel = [a, b], z = {s:1, x:0, y:0};
   let act = 1;
@@ -3875,9 +4157,16 @@ function cmpOpen(list, a, b){
   };
   [0, 1].forEach(put);
   void bg.offsetWidth; bg.classList.add("on");
-  SH = {close(){ if (SH && SH.bg === bg) { SH = null; dockSync(); } if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; } bg.classList.remove("on"); bg.style.pointerEvents = "none"; setTimeout(() => bg.remove(), T.mid + 50); }, bg};
+  const S = {bg, closing:0, close(){
+    if (S.closing) return; S.closing = 1;
+    if (CMP === S) { CMP = null; dockSync(); }
+    if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; }
+    bg.classList.remove("on"); bg.style.pointerEvents = "none";
+    setTimeout(() => bg.remove(), anim() ? T.mid + 40 : 0);
+  }};
+  CMP = S;
   dockSync();
-  histPush({sh:1});
+  histPush({cmp:1});
   const pts = new Map(); let last = null, moved = 0;
   wrap.addEventListener("pointerdown", e => { if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; wz.t = 0; } czs.forEach(c => c.getAnimations().forEach(a => a.cancel())); syncRects(); try { wrap.setPointerCapture(e.pointerId); } catch (er) {} pts.set(e.pointerId, [e.clientX, e.clientY]); last = null; moved = 0; });
   wrap.addEventListener("pointermove", e => {
@@ -3898,15 +4187,15 @@ function cmpOpen(list, a, b){
     if (!anim() || (Math.abs(dy) < 40 && !wz.raf)) { zoomAt(wz.g, wz.cx, wz.cy); prects = null; return; }
     if (!wz.raf) { wz.t = 0; wz.raf = requestAnimationFrame(wzStep); } }, {passive:false});
   bg.addEventListener("click", e => {
-    if (e.target.closest("[data-x]")) return popBack();
+    if (e.target.closest("[data-x]")) return lbBack(S);
     const t = e.target.closest(".cmpk"); if (!t) return;
     const k = +t.dataset.k; if (sel.includes(k)) return;
     sel[act] = k; put(act);
   });
 }
-function upPick(){
+function upPick(trigger){
   if (UPING) return toast("還在放上一批");
-  if (!store.get(NMK).trim()) return nameSheet(upPick);
+  if (!store.get(NMK).trim()) return nameSheet(() => upPick(trigger), trigger);
   const f = document.createElement("input");
   f.type = "file"; f.multiple = true; f.accept = "image/*,video/*"; f.hidden = true;
   f.addEventListener("change", () => { const fs = [...f.files]; f.remove(); if (fs.length) upGo(fs); }, {once:true});
@@ -3986,7 +4275,8 @@ async function reload(){
   TILES = PH.map((p, i) => { const t = old.get(p.i); if (t) { old.delete(p.i); t.dataset.i = i; return t; } return TM.get(p.i) || tile(p, i); });
   const gone = [...old.values()].filter(t => was.has(t));
   if (gone.length && anim()) await Promise.all(gone.map(t => t.animate([{opacity:1, transform:"none"}, {opacity:0, transform:"scale(.9)"}], {duration:T.mid, easing:EXIT, fill:"forwards"}).finished.catch(() => {})));
-  sections(); layout(true); bigMap(); gear(); gbook(); tabSync();
+  smapOn(); sections(); layout(true); deckSync(); gbook(); smapWatch();
+  if (OV) { if (OV.kind === "map") bigMap(); else { stats(); gear(); stFit(); } }
   TILES.forEach((t, i) => { badge(i); const a = was.get(t); if (!a || !anim() || !t.isConnected) return;
     const r = t.getBoundingClientRect(); if (r.bottom < 0 || r.top > H) return;
     const dx = a.left - r.left, dy = a.top - r.top, sx = a.width / r.width, sy = a.height / r.height;
@@ -4136,7 +4426,7 @@ function show(start, day){
     if (!anim()) return fin();
     setTimeout(fin, T.mid + 200);
     const t0 = getComputedStyle(el).transform;
-    el.animate([{transform:t0 === "none" ? "none" : t0, opacity:1}, {transform:t0 === "none" ? "none" : `${t0} translateY(18%) scale(.9)`, opacity:0}], {duration:T.mid, easing:EASE, fill:"forwards"}).finished.then(fin, fin);
+    el.animate([{transform:t0 === "none" ? "none" : t0, opacity:1}, {transform:t0 === "none" ? "none" : `${t0} translateY(18%) scale(.92)`, opacity:0}], {duration:T.mid, easing:EXIT, fill:"forwards"}).finished.then(fin, fin);
   }
   const S = {close, key:e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -4164,8 +4454,8 @@ function show(start, day){
     if (!sx) return;
     const dx = e.clientX - sx.x, dy = e.clientY - sx.y;
     if (!sx.m && Math.hypot(dx, dy) > 10) sx.m = Math.abs(dx) > Math.abs(dy) ? "x" : dy > 0 ? "y" : "n";
-    if (sx.m === "x") view.style.transform = `translateX(${(dx * .45).toFixed(1)}px)`;
-    else if (sx.m === "y") { const d = Math.max(0, dy); el.style.transform = `translateY(${d.toFixed(1)}px) scale(${(1 - Math.min(.18, d / innerHeight * .35)).toFixed(4)})`; el.style.borderRadius = `${Math.min(28, d * .22).toFixed(1)}px`; }
+    if (sx.m === "x") view.style.transform = `translate3d(${(dx * .45).toFixed(1)}px,0,0)`;
+    else if (sx.m === "y") { const d = Math.max(0, dy); el.style.transform = `translate3d(0,${d.toFixed(1)}px,0) scale(${(1 - Math.min(.16, d / innerHeight * .32)).toFixed(4)})`; }
   });
   const ssup = e => {
     if (!sx) return; const q = sx, dx = e.clientX - q.x, dy = e.clientY - q.y; sx = null;
@@ -4177,8 +4467,8 @@ function show(start, day){
     } else if (q.m === "y") {
       swipedAt = performance.now();
       if (dy > 90) return lbBack(S);
-      const was = el.style.transform, br0 = el.style.borderRadius || "0px"; el.style.transform = ""; el.style.borderRadius = "";
-      if (was && anim()) el.animate([{transform:was, borderRadius:br0}, {transform:"none", borderRadius:"0px"}], {duration:T.mid, easing:DEC});
+      const was = el.style.transform; el.style.transform = "";
+      if (was && anim()) el.animate([{transform:was}, {transform:"none"}], {duration:T.mid, easing:DEC});
     }
   };
   el.addEventListener("pointerup", ssup); el.addEventListener("pointercancel", ssup);
@@ -4258,13 +4548,15 @@ function deepLink(){
   afterSpl(() => { if ((a.u || "") !== WHO) whoSet(a.u || "").then(() => setTimeout(open, T.mid)); else open(); });
 }
 
-/* ── 電腦上地圖跟著捲動：右邊固定一張地圖，捲到哪一天就飛到那天拍照的地方 ── */
-let SMK = "", SMIO = null;
+/* ── 電腦上地圖跟著捲動：右邊固定一張地圖，捲到哪一天就飛到那天拍照的地方（可收起換滿版、可展開全螢幕） ── */
+let SMK = "", SMIO = null, SMAP_OFF = store.get("vsa-smap-off") === "1";
 function smapOn(){
   const wr = $(".wwrap"), a = $(".smap"); if (!wr || !a) return false;
-  const on = innerWidth >= 1200 && D.loc && !WHO && !HUE && PH.some(p => p.g && pd(p.x.dt));
+  const avail = innerWidth >= 1200 && D.loc && !WHO && !HUE && PH.some(p => p.g && pd(p.x.dt));
+  const on = avail && !SMAP_OFF;
   const was = wr.classList.contains("side");
   wr.classList.toggle("side", !!on); a.hidden = !on;
+  const sb = $("[data-smapon]"); if (sb) sb.hidden = !(avail && SMAP_OFF);
   if (!on && SMIO) { SMIO.disconnect(); SMIO = null; }
   return !!on !== was;
 }
@@ -4328,8 +4620,13 @@ function smapGo(k, force){
   const d = k && pd(ps[0][0].x.dt), c = $(".smap .smc");
   if (c) {
     const n = dayNum(k);
-    const html = d ? `${n ? `<i class="num">第 ${n} 天</i>` : ""}<b>${esc(fday(d, YR))}${wxTag(k)}</b>${dayPlaces(k) ? `<span>${I("pin")}${esc(dayPlaces(k))}</span>` : ""}` : "";
-    if (c.dataset.k !== k) { c.dataset.k = k; c.innerHTML = html; if (anim()) c.animate([{opacity:0, transform:"translateY(6px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}); }
+    const txt = d ? `${n ? `<i class="num">第 ${n} 天</i>` : ""}<b>${esc(fday(d, YR))}${wxTag(k)}</b>${dayPlaces(k) ? `<span>${I("pin")}${esc(dayPlaces(k))}</span>` : ""}` : `<b>拍攝地圖</b>`;
+    if (c.dataset.k !== k || !c.querySelector(".smca")) {
+      c.dataset.k = k;
+      c.innerHTML = `<div class="smct">${txt}</div><div class="smca"><button type="button" data-ov="map" aria-label="展開完整旅程地圖" title="展開完整旅程地圖">${I("full")}</button><button type="button" data-smapx aria-label="收起側邊地圖" title="收起側邊地圖">${I("x")}</button></div>`;
+      const tx = c.querySelector(".smct");
+      if (tx && anim()) tx.animate([{opacity:0, transform:"translateY(5px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC});
+    }
   }
 }
 
@@ -4548,7 +4845,7 @@ const GX = x => (x * 100).toFixed(2), GY = y => (90 - y * 100).toFixed(2);
 const gTri = pr => pr.map(([x, y]) => `${GX(x)},${GY(y)}`).join(" ");
 function gamIn(pb){                                         // 色域圖的顏色點從白點（D65）往外散開
   const g = pb.querySelector(".igam .gpts"); if (!g || !anim()) return;
-  g.animate([{opacity:0, transform:"scale(.35)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC});
+  g.animate([{opacity:0, transform:"scale(.85)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC});
 }
 function gamSvg(p){
   const G = p.gam; if (!G || !G.pts.length) return "";
