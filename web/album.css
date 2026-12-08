@@ -552,7 +552,7 @@ html,body{touch-action:pan-x pan-y}
 
 /* ── 朋友一起放照片、地圖泡泡清單、搜尋：由共用形變引擎從點擊原點展開與縮回 ── */
 .shbg{position:fixed;inset:0;z-index:calc(var(--z-veil) - 2);display:grid;place-items:end center;background:none;overscroll-behavior:contain}
-.shbg .sqshade{position:absolute;inset:0;background:rgba(0,0,0,.46);pointer-events:none;opacity:0}
+.shbg .sqshade{position:absolute;inset:0;background:rgba(0,0,0,.54);pointer-events:none;opacity:0}
 .sh{position:relative;z-index:1;width:min(420px,100%);padding:26px 22px calc(22px + env(safe-area-inset-bottom));border-radius:var(--r-xl) var(--r-xl) 0 0;background:var(--s1);box-shadow:var(--sh-card);text-align:center;transform-origin:0 0}
 @media (min-width:600px){.shbg{place-items:center}.sh{border-radius:var(--r-xl);padding-bottom:22px}}
 .sh .ic{width:48px;height:48px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;background:color-mix(in oklab,var(--p) 18%,transparent);color:var(--p)}
@@ -626,8 +626,6 @@ html,body{touch-action:pan-x pan-y}
 .stats[hidden],.st[hidden]{display:none}
 .st{position:relative;overflow:hidden;padding:clamp(12px,2vw,18px) clamp(12px,2vw,20px);border-radius:var(--r-lg);background:color-mix(in oklab,var(--g2) 9%,var(--s1));
   box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--g2) 18%,transparent),var(--sh-card);display:grid;gap:2px}
-.st{animation:memin var(--t-mid) var(--dec) both}
-.st:nth-child(2){animation-delay:40ms}.st:nth-child(3){animation-delay:75ms}.st:nth-child(4){animation-delay:110ms}.st:nth-child(5){animation-delay:145ms}
 .st::after{content:"";position:absolute;right:-30%;top:-60%;width:90%;height:160%;background:radial-gradient(closest-side,color-mix(in oklab,var(--g3) 22%,transparent),transparent);pointer-events:none}
 .st b{font-family:var(--serif);font-weight:600;font-size:clamp(26px,6.4vw,44px);line-height:1;letter-spacing:-.01em;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:2px}
 .st small{font-size:var(--fs-xs);color:var(--tx3);letter-spacing:.08em;font-weight:600}
@@ -680,8 +678,6 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .cities[hidden]{display:none}
 .cty{display:flex;flex-direction:column;gap:10px;padding:8px 8px 12px;border-radius:var(--r-lg);background:var(--s1);box-shadow:var(--sh-card);text-align:left;color:inherit;scroll-snap-align:start;
   transition:transform var(--sp-fast)}
-.cty{animation:memin var(--t-mid) var(--dec) both}
-.cty:nth-child(2){animation-delay:45ms}.cty:nth-child(3){animation-delay:85ms}.cty:nth-child(n+4){animation-delay:120ms}
 .cty:active{transform:scale(.97)}
 @media (hover:hover) and (pointer:fine){.cty:hover{transform:translate3d(0,-2px,0)}}
 .ctc{display:grid;gap:3px;height:118px;border-radius:var(--r-md);overflow:hidden;background:var(--s2)}
@@ -899,13 +895,14 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 .hlc em{right:12px;top:12px;width:28px;padding:0;justify-content:center}
 .hlc i svg,.hlc em svg{width:13px;height:13px;fill:currentColor}
 
-/* 電腦上地圖跟著捲動：照片牆右邊固定一張地圖 */
+/* 電腦上同步足跡側欄：照片牆右邊固定一張地圖，從頂部列按鈕原位展開與縮回 */
 .smap[hidden]{display:none}
 @media (min-width:1200px){
   .wwrap.side{display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,28vw,440px);gap:clamp(20px,2vw,36px);max-width:var(--wmax);margin:0 auto 40px;padding-right:var(--pad);align-items:start}
   .wwrap.side .wall{max-width:none;margin:0;padding-right:0;padding-bottom:0}
   .wwrap.side .wall .day:last-child .row:last-child{margin-bottom:0}
-  .smap{position:sticky;top:64px;height:calc(100dvh - 84px);margin-top:var(--smap-top,6px);border-radius:var(--r-xl);overflow:hidden;background:var(--map-bg);box-shadow:var(--sh-card);isolation:isolate}
+  .smap{position:sticky;top:64px;height:calc(100dvh - 84px);margin-top:var(--smap-top,6px);border-radius:var(--r-xl);overflow:hidden;background:var(--map-bg);box-shadow:var(--sh-card);isolation:isolate;transform-origin:0 0}
+  .smap.smap-fly{position:fixed;margin:0;z-index:calc(var(--z-bar) - 1);pointer-events:none}
 }
 .smv,.sml{position:absolute;inset:0}
 .sml .tl{position:absolute;opacity:0;filter:var(--map-f);user-select:none;-webkit-user-drag:none}
@@ -925,7 +922,8 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 .smc .smca button svg{width:15px;height:15px}
 .smc .smca button:active{transform:scale(.92)}
 @media (hover:hover) and (pointer:fine){.smc .smca button:hover{background:color-mix(in oklab,var(--tx) 14%,transparent);color:var(--tx)}}
-.smc i{font-style:normal;font-size:var(--fs-xs);font-weight:700;letter-spacing:.12em;color:var(--p);justify-self:start}
+.smc .smtag{display:inline-flex;align-items:center;gap:6px;font-style:normal;font-size:var(--fs-xs);font-weight:700;letter-spacing:.08em;color:var(--p);justify-self:start}
+.smc .smtag em{width:6px;height:6px;border-radius:50%;background:var(--p);box-shadow:0 0 0 3px color-mix(in oklab,var(--p) 22%,transparent);flex:none}
 .smc b{font-family:var(--serif);font-size:var(--fs-xl);font-weight:600}
 .smc span{display:flex;align-items:center;gap:4px;color:var(--tx2);font-size:var(--fs-s);min-width:0}
 .smc span svg{width:13px;height:13px;color:var(--g2);flex:none}
@@ -1135,7 +1133,7 @@ button.dct:active{transform:scale(.9)}
 .shh span{font-size:var(--fs-s);color:var(--tx3);flex:none}
 .shg{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:4px;overflow-y:auto;border-radius:var(--r-md);overscroll-behavior:contain}
 /* 照方塊比例排的格子用 overflow:clip（hidden 會讓安卓 Chrome 把格子算矮、上下疊在一起；不支援的瀏覽器照舊用 hidden） */
-.shg button{position:relative;aspect-ratio:1;overflow:hidden;overflow:clip;border-radius:var(--r-xs);background:var(--s2);transition:transform var(--sp-fast);animation:up var(--t-mid) var(--dec) both;animation-delay:calc(var(--i) * 25ms)}
+.shg button{position:relative;aspect-ratio:1;overflow:hidden;overflow:clip;border-radius:var(--r-xs);background:var(--s2);transition:transform var(--sp-fast)}
 .shg img{width:100%;height:100%;object-fit:cover;display:block}
 .shg i{position:absolute;right:6px;bottom:6px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.45);color:#fff}
 .shg i svg{width:10px;height:10px;fill:currentColor;stroke:none}
@@ -1494,6 +1492,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 @media (hover:hover) and (pointer:fine){.bar .chip:not(.go):hover{background:var(--glass-sub);filter:none}}
 @media (min-width:900px){
   .bar .chip:not(.go){background:var(--glass-sub);border:1px solid var(--line)}
+  .bar .chip[data-smapon].on{background:color-mix(in oklab,var(--p) 18%,transparent);color:var(--p);border-color:color-mix(in oklab,var(--p) 36%,transparent)}
 }
 
 /* ── 共用原點形變狀態：展開瞬間原卡片隱身，縮回著陸瞬間接手顯示（零殘影重疊） ── */
@@ -1547,7 +1546,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 
 /* ── 全螢幕舞台（旅程地圖／器材與統計）：由共用引擎從來源卡片或按鈕展開與縮回 ── */
 .ov{position:fixed;inset:0;z-index:calc(var(--z-veil) - 6);display:grid;place-items:center;overscroll-behavior:contain}
-.ov-scrim{position:fixed;inset:0;background:rgba(0,0,0,.52);pointer-events:none;opacity:0}
+.ov-scrim{position:fixed;inset:0;background:rgba(0,0,0,.54);pointer-events:none;opacity:0}
 .ov-box{position:relative;z-index:1;width:100%;height:100svh;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--tx);
   transform-origin:0 0;overflow:hidden;isolation:isolate}
 .ov-bar{flex:none;position:relative;z-index:2;padding:calc(env(safe-area-inset-top) + 6px) max(var(--pad),env(safe-area-inset-right)) 10px max(var(--pad),env(safe-area-inset-left));
@@ -1598,8 +1597,9 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   .ov-gear .stats .st{min-height:88px;padding:15px 18px 16px}
 }
 @media (min-width:960px){
-  .ov-box{width:min(1180px,calc(100vw - 56px));height:min(860px,calc(100dvh - 56px));border-radius:var(--r-xl);border:1px solid var(--line);box-shadow:var(--sh-float)}
-  .ov-bar{padding:14px 24px}
+  .ov-box{width:min(1180px,calc(100vw - 56px));height:min(860px,calc(100dvh - 56px));border-radius:var(--r-xl);
+    background-color:var(--glass-modal);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);border:1px solid var(--glass-b);box-shadow:var(--sh-float)}
+  .ov-bar{padding:14px 24px;background:transparent}
   .ov-handle{display:none}
   .ov-map .map{height:clamp(380px,52dvh,560px)}
 }

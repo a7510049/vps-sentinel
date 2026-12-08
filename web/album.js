@@ -22,7 +22,7 @@ const P = {
   x:ICONS["close"], shr:ICONS["share"],
   star:ICONS["star"], info:ICONS["info"],
   dl:ICONS["remote-download"], l:ICONS["chevron-left"], r:ICONS["chevron-right"],
-  pin:ICONS["map-pin"], full:ICONS["fullscreen"],
+  pin:ICONS["map-pin"], loc:ICONS["locate"], full:ICONS["fullscreen"],
   phone:ICONS["phone"],
   lock:ICONS["lock"],
   photo:ICONS["photo"],
@@ -1011,64 +1011,69 @@ function morphFrame(r0, r1, rads1, minK){
 }
 const morphEls = x => !x ? [] : Array.isArray(x) ? x.filter(Boolean) : [x];
 function morphOpen(panel, origin, scrim, inner, opts = {}){
+  const prev = panel._mst;
+  if (prev) [prev.an, prev.opA, prev.sc, ...(prev.inA || []), ...(prev.cl || [])].forEach(a => a && a.cancel());
   const dur = opts.dur || T.mid, r0 = visRect(origin), r1 = panel.getBoundingClientRect();
   const hideO = opts.hideOrigin !== false;
-  const st = {origin:r0 ? origin : null, hideO, an:null, opA:null, sc:null, inA:[], on:1};
+  const st = {origin:r0 ? origin : null, hideO, an:null, opA:null, sc:null, inA:[], cl:[], on:1};
   panel._mst = st;
   if (st.origin && hideO) st.origin.classList.add("morph-src");
   if (!anim()) { if (scrim) scrim.style.opacity = "1"; st.on = 0; return st; }
-  if (scrim) { scrim.style.opacity = "1"; st.sc = runAn(scrim, [{opacity:0}, {opacity:1}], {duration:Math.round(dur * .78), easing:DEC}); }
+  if (scrim) { scrim.style.opacity = "1"; st.sc = runAn(scrim, [{opacity:0}, {opacity:1}], {duration:Math.round(dur * .82), easing:DEC}); }
   if (r0 && r1.width && r1.height) {
     const f = morphFrame(r0, r1, boxRads(panel, r1), opts.minK);
     st.an = runAn(panel, [{transform:f.t, clipPath:f.c}, {transform:"translate3d(0,0,0) scale(1)", clipPath:f.end}], {duration:dur, easing:EASE});
-    st.opA = runAn(panel, [{opacity:hideO ? .88 : 0}, {opacity:1}], {duration:Math.min(110, Math.round(dur * .3)), easing:FADE});
+    st.opA = runAn(panel, [{opacity:hideO ? .25 : 0}, {opacity:1}], {duration:Math.round(dur * (hideO ? .42 : .52)), easing:FADE});
   } else {
-    st.an = runAn(panel, [{opacity:0, transform:`translate3d(0,${opts.dy ?? 16}px,0) scale(.96)`}, {opacity:1, transform:"translate3d(0,0,0) scale(1)"}], {duration:dur, easing:DEC});
+    st.an = runAn(panel, [{opacity:0, transform:`translate3d(0,${opts.dy ?? 16}px,0) scale(.96)`}, {opacity:1, transform:"translate3d(0,0,0) scale(1)"}], {duration:dur, easing:EASE});
   }
-  st.inA = morphEls(inner).map(el => runAn(el, [{opacity:0}, {opacity:1}], {duration:Math.min(220, Math.round(dur * .65)), delay:Math.round(dur * .14), easing:DEC, fill:"backwards"}));
+  st.inA = morphEls(inner).map(el => runAn(el, [{opacity:0}, {opacity:1}], {duration:Math.round(dur * .68), delay:Math.round(dur * .1), easing:FADE, fill:"backwards"}));
   const fin = () => { if (!st.an || st.an.playbackRate > 0) st.on = 0; };
   st.an.finished.then(fin, fin);
   return st;
 }
 function morphClose(panel, origin, scrim, inner, done, opts = {}){
-  const st = panel._mst || {}, dur = opts.dur || 230, mode = opts.mode, hideO = opts.hideOrigin !== undefined ? opts.hideOrigin : st.hideO !== false;
+  const st = panel._mst || (panel._mst = {}), dur = opts.dur || 260, mode = opts.mode, hideO = opts.hideOrigin !== undefined ? opts.hideOrigin : st.hideO !== false;
   let fin = 0, revT = 0;
   const end = () => { if (fin) return; fin = 1; clearTimeout(revT); if (st.origin) st.origin.classList.remove("morph-src"); if (origin && origin !== st.origin) origin.classList.remove("morph-src"); done(); };
   if (!anim()) return end();
   if (mode !== "jump" && !opts.from && st.on && st.an && st.an.playState === "running") {   // 展開到一半就關閉：直接反轉回到原位，零跳幀
     setTimeout(end, dur + 200);
-    st.an.playbackRate = -1.35;
-    const rem = Math.max(80, Math.round((st.an.currentTime || dur * .4) / 1.35));
+    st.an.playbackRate = -1.3;
+    const rem = Math.max(90, Math.round((st.an.currentTime || dur * .4) / 1.3));
     if (st.origin && hideO) revT = setTimeout(() => { if (!fin && st.origin) st.origin.classList.remove("morph-src"); }, Math.round(rem * .32));
     if (st.opA) st.opA.cancel();
-    runAn(panel, [{opacity:parseFloat(getComputedStyle(panel).opacity) || 1}, {opacity:0}], {duration:Math.round(rem * .65), delay:Math.round(rem * .35), easing:FADE, fill:"forwards"});
-    if (st.sc && st.sc.playState === "running") st.sc.playbackRate = -1.35;
-    else if (scrim) runAn(scrim, [{opacity:parseFloat(getComputedStyle(scrim).opacity) || 1}, {opacity:0}], {duration:Math.round(rem * .8), easing:EXIT, fill:"forwards"});
-    (st.inA || []).forEach(a => { if (a && a.playState === "running") a.playbackRate = -1.6; });
+    st.cl = [runAn(panel, [{opacity:parseFloat(getComputedStyle(panel).opacity) || 1}, {opacity:0}], {duration:Math.round(rem * .78), delay:Math.round(rem * .22), easing:FADE, fill:"forwards"})];
+    if (st.sc && st.sc.playState === "running") st.sc.playbackRate = -1.3;
+    else if (scrim) st.cl.push(runAn(scrim, [{opacity:parseFloat(getComputedStyle(scrim).opacity) || 1}, {opacity:0}], {duration:rem, easing:FADE, fill:"forwards"}));
+    (st.inA || []).forEach(a => { if (a && a.playState === "running") a.playbackRate = -1.3; });
     st.an.finished.then(end, end);
     return;
   }
-  [st.an, st.opA, st.sc, ...(st.inA || [])].forEach(a => a && a.cancel());
+  [st.an, st.opA, st.sc, ...(st.inA || []), ...(st.cl || [])].forEach(a => a && a.cancel());
   const tgtEl = mode === "jump" ? null : (visRect(origin) ? origin : visRect(st.origin) ? st.origin : (opts.fallback && opts.fallback()));
   if (st.origin && st.origin !== tgtEl) st.origin.classList.remove("morph-src");
   if (tgtEl && hideO) tgtEl.classList.add("morph-src");
   st.origin = tgtEl || null;
-  const r0 = tgtEl && visRect(tgtEl), fromT = opts.from || "translate3d(0,0,0) scale(1)";
+  const r0 = opts.rect || (tgtEl && visRect(tgtEl)), fromT = opts.from || "translate3d(0,0,0) scale(1)";
   panel.style.transform = "";
   const r1 = panel.getBoundingClientRect(), rads1 = boxRads(panel, r1);
   const scOp = scrim ? parseFloat(getComputedStyle(scrim).opacity) : 0;
-  if (scrim && scOp > .01) runAn(scrim, [{opacity:scOp}, {opacity:0}], {duration:Math.round(dur * .85), easing:EXIT, fill:"forwards"});
-  morphEls(inner).forEach(el => runAn(el, [{opacity:1}, {opacity:0}], {duration:Math.min(115, Math.round(dur * .42)), easing:FADE, fill:"forwards"}));
-  const cd = r0 && r1.width && r1.height ? dur : 190;
+  const cd = r0 && r1.width && r1.height ? dur : 210;
+  const cl = []; st.cl = cl;
+  if (scrim && scOp > .01) cl.push(runAn(scrim, [{opacity:scOp}, {opacity:0}], {duration:cd, easing:FADE, fill:"forwards"}));
+  morphEls(inner).forEach(el => cl.push(runAn(el, [{opacity:1}, {opacity:0}], {duration:Math.round(cd * .72), easing:FADE, fill:"forwards"})));
   setTimeout(end, cd + 180);
   if (r0 && r1.width && r1.height) {
     const f = morphFrame(r0, r1, rads1, opts.minK);
-    /* 先在實際時間 35% 仍完全不透明時露回原位（若有隱藏），再於 38%→100% 平滑淡出，杜絕 EASE 提前淡完造成的閃爍 */
-    if (tgtEl && hideO) revT = setTimeout(() => { if (!fin && tgtEl) tgtEl.classList.remove("morph-src"); }, Math.round(cd * .35));
-    runAn(panel, [{opacity:1}, {opacity:0}], {duration:Math.round(cd * .62), delay:Math.round(cd * .38), easing:FADE, fill:"forwards"});
-    runAn(panel, [{transform:fromT, clipPath:f.end}, {transform:f.t, clipPath:f.c}], {duration:cd, easing:EASE, fill:"forwards"}).finished.then(end, end);
+    /* 展開還原平滑同步：先在 32% 露回原位（若有隱藏），內容隨容器縮回 72% 柔滑淡出、外框 22%→100% 連續收尾，無空殼與閃爍 */
+    if (tgtEl && hideO) revT = setTimeout(() => { if (!fin && tgtEl) tgtEl.classList.remove("morph-src"); }, Math.round(cd * .32));
+    cl.push(runAn(panel, [{opacity:1}, {opacity:0}], {duration:Math.round(cd * .78), delay:Math.round(cd * .22), easing:FADE, fill:"forwards"}));
+    const ma = runAn(panel, [{transform:fromT, clipPath:f.end}, {transform:f.t, clipPath:f.c}], {duration:cd, easing:EASE, fill:"forwards"});
+    cl.push(ma); ma.finished.then(end, end);
   } else {
-    runAn(panel, [{transform:fromT, opacity:1}, {transform:`${opts.from ? fromT + " " : ""}translate3d(0,10px,0) scale(.96)`, opacity:0}], {duration:cd, easing:EXIT, fill:"forwards"}).finished.then(end, end);
+    const ma = runAn(panel, [{transform:fromT, opacity:1}, {transform:`${opts.from ? fromT + " " : ""}translate3d(0,10px,0) scale(.96)`, opacity:0}], {duration:cd, easing:FADE, fill:"forwards"});
+    cl.push(ma); ma.finished.then(end, end);
   }
 }
 
@@ -1103,7 +1108,7 @@ function srchOpen(trigger){
     if (SH === S) { SH = null; dockSync(); }
     bg.style.pointerEvents = "none";
     inp.blur();
-    morphClose(sh, trigger, scrim, sqr.hidden ? sqs : sqr, () => { bg.remove(); if (trigger && trigger.isConnected && mode !== "jump") trigger.focus({preventScroll:true}); }, {dur:220, minK:.84, mode});
+    morphClose(sh, trigger, scrim, [bg.querySelector(".sqf"), sqr.hidden ? sqs : sqr], () => { bg.remove(); if (trigger && trigger.isConnected && mode !== "jump") trigger.focus({preventScroll:true}); }, {dur:250, minK:.68, mode});
   }};
   const go = (q, pid) => { SQ = q.trim(); lbBack(S, "jump"); setTimeout(() => whoSet(WHO, true).then(() => {
     if (pid) { const i = PH.findIndex(p => p.i === pid); if (i >= 0) { const tl = tileOf(i); if (tl && !visRect(tl)) tl.scrollIntoView({block:"center"}); return openLb(i, tileOf(i)); } }
@@ -1122,7 +1127,7 @@ function srchOpen(trigger){
   });
   sugg(); run();
   document.body.appendChild(bg);
-  morphOpen(sh, trigger, scrim, sqr.hidden ? sqs : sqr, {dur:280, minK:.84, dy:-14});
+  morphOpen(sh, trigger, scrim, [bg.querySelector(".sqf"), sqr.hidden ? sqs : sqr], {dur:300, minK:.68, dy:-14});
   SH = S;
   dockSync();
   histPush({sh:1});
@@ -1201,7 +1206,7 @@ function kmenu(btn){
   m.innerHTML = [["", "全部", "stk", all], ...ks].map(([k, n, ic, c]) => `<button role="menuitemradio" aria-checked="${KIND === k}" data-kpick="${k}">${I(ic)}<span>${n}</span><small class="num">${c}</small>${KIND === k ? I("ck") : "<i></i>"}</button>`).join("");
   m.style.top = `${Math.round(r.bottom + 8)}px`; m.style.right = `${Math.round(innerWidth - r.right)}px`;
   document.body.appendChild(m);
-  if (anim()) m.animate([{opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}, {opacity:1, transform:"none"}], {duration:T.fast, easing:DEC});
+  if (anim()) m.animate([{opacity:0, transform:"translate3d(0,-6px,0) scale(.92)"}, {opacity:1, transform:"none"}], {duration:210, easing:EASE});
   kmenu.t = setTimeout(() => addEventListener("pointerdown", kmenu.out = e => { if (!e.target.closest(".kmenu,[data-kind],[data-bmore]")) kmenuOff(); }), 0);
   addEventListener("scroll", kmenuOff, {passive:true, once:true});
 }
@@ -1227,7 +1232,7 @@ function bmenu(btn){                                          // 手機頂部列
   m.style.top = `${Math.round(r.bottom + 8)}px`; m.style.right = `${Math.round(innerWidth - r.right)}px`;
   document.body.appendChild(m);
   btn.setAttribute("aria-expanded", "true");
-  if (anim()) m.animate([{opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}, {opacity:1, transform:"none"}], {duration:T.fast, easing:DEC});
+  if (anim()) m.animate([{opacity:0, transform:"translate3d(0,-6px,0) scale(.92)"}, {opacity:1, transform:"none"}], {duration:210, easing:EASE});
   kmenu.t = setTimeout(() => addEventListener("pointerdown", kmenu.out = e => { if (!e.target.closest(".kmenu,[data-kind],[data-bmore]")) kmenuOff(); }), 0);
   addEventListener("scroll", kmenuOff, {passive:true, once:true});
 }
@@ -1237,7 +1242,7 @@ function kmenuOff(){
   const m = $(".kmenu"); if (!m || m.dataset.bye) return false;
   m.dataset.bye = 1; removeEventListener("pointerdown", kmenu.out); removeEventListener("scroll", kmenuOff);
   if (!anim()) { m.remove(); return true; }
-  m.animate([{opacity:1}, {opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}], {duration:110, easing:EXIT, fill:"forwards"}).finished.then(() => m.remove(), () => m.remove());
+  m.animate([{opacity:1, transform:"none"}, {opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}], {duration:160, easing:FADE, fill:"forwards"}).finished.then(() => m.remove(), () => m.remove());
   return true;
 }
 function kindSet(k){
@@ -1559,7 +1564,7 @@ function draw(){
     <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" data-i="${esc(cover.i)}" src="${sdr(cover)}">
       <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
         <div class="hmeta"><button class="chip go" data-ss>${I("play")}<span>播放回憶</span></button>${FIND ? `<button class="chip ic" data-find aria-label="搜尋" title="搜尋">${I("find")}<span>搜尋</span></button>` : ""}${D.dl ? `<button class="chip ic" data-sel aria-label="下載" title="下載">${I("dl")}<span>下載</span></button>` : ""}${D.up ? `<button class="chip ic" data-up aria-label="放照片" title="放照片">${I("up")}<span>放照片</span></button>` : ""}</div></div></div></header>
-    <div class="bar"><div class="btl"><b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${IOS ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-ov="map" aria-label="旅程地圖" title="旅程地圖" hidden>${I("pin")}</button><button class="chip bact" data-ov="gear" aria-label="器材與統計" title="器材與統計" hidden>${I("cam")}</button><button class="chip bact" data-smapon aria-label="顯示側邊地圖" title="顯示側邊地圖" hidden>${I("pin")}<span>側邊地圖</span></button><button class="chip bact" data-kind aria-label="種類" title="篩選種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋" title="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片" title="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載" title="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放" title="播放幻燈片">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
+    <div class="bar"><div class="btl"><b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${IOS ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-ov="map" aria-label="旅程地圖" title="旅程地圖（整趟總覽）" hidden>${I("pin")}</button><button class="chip bact" data-ov="gear" aria-label="器材與統計" title="器材與統計" hidden>${I("cam")}</button><button class="chip bact" data-smapon aria-label="同步足跡側欄" title="同步足跡側欄（隨捲動跟隨當日）" aria-pressed="false" hidden>${I("loc")}</button><button class="chip bact" data-kind aria-label="種類" title="篩選種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋" title="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片" title="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載" title="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放" title="播放幻燈片">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
     <section class="deck" aria-label="相簿摘要" hidden></section>
     <nav class="who" hidden></nav>
     <section class="hl" hidden></section>
@@ -1794,10 +1799,10 @@ function openStage(kind, trigger){
     el.style.pointerEvents = "none";
     const mode = typeof arg === "string" ? arg : arg && arg.mode;
     const from = arg && typeof arg === "object" ? arg.from : "";
-    if (iv) iv.fade(parseFloat(getComputedStyle(iv.el).opacity) || 1, 0, 230, EXIT);
+    if (iv) iv.fade(parseFloat(getComputedStyle(iv.el).opacity) || 1, 0, 290, FADE);
     morphClose(box, orig, scrim, [bar, sc], () => {
       cleanup();
-    }, {dur:270, minK:.82, hideOrigin:false, mode, from, fallback});
+    }, {dur:290, minK:.62, hideOrigin:false, mode, from, fallback});
   }};
   OV = S;
   dockSync();
@@ -1808,8 +1813,8 @@ function openStage(kind, trigger){
     if (tlb) tlb.textContent = hasG ? "器材與統計" : "相簿統計";
     if (tls) tls.textContent = cntTxt();
   }
-  morphOpen(box, orig, scrim, sc, {dur:360, minK:.82, hideOrigin:false});
-  if (iv) { iv.show(280, DEC); ivT = setTimeout(() => { if (OV === S && !S.closing) iv.solid(true); }, anim() ? 360 : 0); }
+  morphOpen(box, orig, scrim, [bar, sc], {dur:360, minK:.62, hideOrigin:false});
+  if (iv) { iv.show(295, DEC); ivT = setTimeout(() => { if (OV === S && !S.closing) iv.solid(true); }, anim() ? 360 : 0); }
   histPush({ov:1});
   let downBg = false;
   el.addEventListener("pointerdown", e => { downBg = e.target === el; });
@@ -2419,8 +2424,8 @@ document.addEventListener("click", e => {
   if (inBmenu) kmenuOff();
   if (e.target.closest("[data-bmore]")) return bmenu(e.target.closest("[data-bmore]"));
   { const ov = e.target.closest("[data-ov]"); if (ov) { const srcEl = inBmenu ? $("[data-bmore]") : (ov.closest(".smap") || ov); return openStage(ov.dataset.ov, srcEl); } }
-  if (e.target.closest("[data-smapx]")) { SMAP_OFF = true; store.set("vsa-smap-off", "1"); if (smapOn()) layout(true); return; }
-  if (e.target.closest("[data-smapon]")) { SMAP_OFF = false; store.del("vsa-smap-off"); if (smapOn()) { layout(true); smapWatch(); } return; }
+  if (e.target.closest("[data-smapx]")) return smapToggle(false);
+  { const sb = e.target.closest("[data-smapon]"); if (sb) return smapToggle(SMAP_OFF, sb); }
   if (e.target.closest("[data-gbgo]")) { const g = $(".gbk"); if (g) g.scrollIntoView({behavior:anim() ? "smooth" : "auto", block:"start"}); return; }
   { const up = e.target.closest("[data-up]"); if (up) return SEL.on || upPick(inBmenu ? $("[data-bmore]") : up); }
   { const wb = e.target.closest("[data-who]"); if (wb) return whoSet(wb.dataset.who); }
@@ -4178,14 +4183,14 @@ function placeSheet(ids, trigger){                            // 地圖上一顆
   bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><div class="sh shp" role="dialog" aria-modal="true" aria-label="${esc(p0.p ? p0.p.n : "這裡")}"><div class="shh"><b>${esc(p0.p ? p0.p.n : "這裡")}</b><span class="num">${ids.length} 張${d0 && d1 ? `・${esc(frange(d0, d1))}` : ""}</span></div>
     <div class="shg">${ids.map((k, n) => `<button data-shi="${k}" style="--i:${Math.min(n, 12)}"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}">${isVid(PH[k]) ? `<i>${I("play")}</i>` : ""}</button>`).join("")}</div></div>`;
   document.body.appendChild(bg);
-  const sh = $(".sh", bg), scrim = $(".sqshade", bg), grid = $(".shg", bg);
+  const sh = $(".sh", bg), scrim = $(".sqshade", bg), hdr = $(".shh", bg), grid = $(".shg", bg);
   const S = {bg, kind:"place", closing:0, kill(){ bg.remove(); if (trigger) trigger.classList.remove("morph-src"); if (SH === S) { SH = null; dockSync(); } }, close(mode){
     if (S.closing) return; S.closing = 1;
     if (SH === S) { SH = null; dockSync(); }
     bg.style.pointerEvents = "none";
-    morphClose(sh, trigger, scrim, grid, () => { bg.remove(); if (trigger && trigger.isConnected && mode !== "jump") trigger.focus({preventScroll:true}); }, {dur:230, minK:.8, mode});
+    morphClose(sh, trigger, scrim, [hdr, grid], () => { bg.remove(); if (trigger && trigger.isConnected && mode !== "jump") trigger.focus({preventScroll:true}); }, {dur:260, minK:.66, mode});
   }};
-  morphOpen(sh, trigger, scrim, grid, {dur:300, minK:.8});
+  morphOpen(sh, trigger, scrim, [hdr, grid], {dur:320, minK:.66});
   SH = S;
   dockSync();
   histPush({sh:1});
@@ -4210,9 +4215,9 @@ function nameSheet(then, trigger){                           // 第一次放照�
     if (SH === S) { SH = null; dockSync(); }
     bg.style.pointerEvents = "none";
     inp.blur();
-    morphClose(f, trigger, scrim, null, () => { bg.remove(); if (trigger && trigger.isConnected && mode !== "jump") trigger.focus({preventScroll:true}); }, {dur:220, minK:.84, mode});
+    morphClose(f, trigger, scrim, null, () => { bg.remove(); if (trigger && trigger.isConnected && mode !== "jump") trigger.focus({preventScroll:true}); }, {dur:250, minK:.68, mode});
   }};
-  morphOpen(f, trigger, scrim, null, {dur:280, minK:.84});
+  morphOpen(f, trigger, scrim, null, {dur:300, minK:.68});
   setTimeout(() => { if (bg.isConnected && !S.closing) inp.focus(); }, T.fast);
   SH = S;
   dockSync();
@@ -4676,17 +4681,60 @@ function deepLink(){
   afterSpl(() => { if ((a.u || "") !== WHO) whoSet(a.u || "").then(() => setTimeout(open, T.mid)); else open(); });
 }
 
-/* ── 電腦上地圖跟著捲動：右邊固定一張地圖，捲到哪一天就飛到那天拍照的地方（可收起換滿版、可展開全螢幕） ── */
-let SMK = "", SMIO = null, SMAP_OFF = store.get("vsa-smap-off") === "1";
+/* ── 電腦上同步足跡側欄：右邊固定一張地圖，隨捲動跟隨當日足跡（從頂部列按鈕原位展開／縮回，可展開整趟旅程地圖） ── */
+let SMK = "", SMIO = null, SMAP_FIN = null, SMAP_OFF = store.get("vsa-smap-off") === "1";
 function smapOn(){
+  if (SMAP_FIN) SMAP_FIN();
   const wr = $(".wwrap"), a = $(".smap"); if (!wr || !a) return false;
   const avail = innerWidth >= 1200 && D.loc && !WHO && !HUE && PH.some(p => p.g && pd(p.x.dt));
   const on = avail && !SMAP_OFF;
   const was = wr.classList.contains("side");
   wr.classList.toggle("side", !!on); a.hidden = !on;
-  const sb = $("[data-smapon]"); if (sb) sb.hidden = !(avail && SMAP_OFF);
+  const sb = $("[data-smapon]");
+  if (sb) { sb.hidden = !avail; sb.classList.toggle("on", !!on); sb.setAttribute("aria-pressed", on ? "true" : "false"); }
   if (!on && SMIO) { SMIO.disconnect(); SMIO = null; }
   return !!on !== was;
+}
+function smapToggle(open, trigger){
+  const wr = $(".wwrap"), a = $(".smap"); if (!wr || !a) return;
+  const sb = $("[data-smapon]");
+  if (open) {
+    if (SMAP_FIN) SMAP_FIN();
+    const src = trigger && visRect(trigger) ? trigger : (visRect($(".bar.on [data-smapon]")) ? $(".bar.on [data-smapon]") : $(".ec-map"));
+    SMAP_OFF = false; store.del("vsa-smap-off");
+    if (smapOn()) { layout(true); smapWatch(); }
+    if (!a.hidden && anim()) morphOpen(a, src, null, [$(".smv", a), $(".smc", a)], {dur:360, minK:.66, hideOrigin:false});
+    return;
+  }
+  if (SMAP_FIN || a.hidden) return;
+  SMAP_OFF = true; store.set("vsa-smap-off", "1");
+  if (sb) { sb.classList.remove("on"); sb.setAttribute("aria-pressed", "false"); }
+  if (SMIO) { SMIO.disconnect(); SMIO = null; }
+  const r1 = a.getBoundingClientRect();
+  const bar = $(".bar");
+  let tgt = trigger && visRect(trigger) ? trigger : (visRect($(".bar.on [data-smapon]")) ? $(".bar.on [data-smapon]") : null), rect = null;
+  if (!tgt && bar && sb && !sb.hidden && scrollY > (HEROH || 300) - 90) {
+    BARDOWN = false; BARON = true; bar.classList.add("on"); document.documentElement.classList.add("bar-on");
+    const sr = sb.getBoundingClientRect(), br = bar.getBoundingClientRect();
+    if (sr.width >= 2 && sr.height >= 2) rect = {l:sr.left, t:sr.top - br.top, w:sr.width, h:sr.height, rad:sr.height / 2};
+  }
+  if (!tgt && !rect) tgt = $(".ec-map");
+  if (!anim() || !r1.width || !r1.height) { wr.classList.remove("side"); a.hidden = true; layout(true); return; }
+  a.classList.add("smap-fly");
+  a.style.left = r1.left + "px"; a.style.top = r1.top + "px";
+  a.style.width = r1.width + "px"; a.style.height = r1.height + "px";
+  wr.classList.remove("side");
+  layout(true);
+  const done = () => {
+    if (!SMAP_FIN) return;
+    SMAP_FIN = null;
+    if (a._mst && a._mst.cl) { a._mst.cl.forEach(x => x && x.cancel()); a._mst.cl = null; }
+    a.classList.remove("smap-fly");
+    a.style.left = a.style.top = a.style.width = a.style.height = "";
+    a.hidden = true;
+  };
+  SMAP_FIN = done;
+  morphClose(a, tgt, null, [$(".smv", a), $(".smc", a)], done, {dur:290, minK:.66, hideOrigin:false, rect, fallback:() => $(".ec-map")});
 }
 function smapAlign(){
   const wr = $(".wwrap.side"), a = $(".smap:not([hidden])"), ph = $(".wall .ph");
@@ -4748,10 +4796,11 @@ function smapGo(k, force){
   const d = k && pd(ps[0][0].x.dt), c = $(".smap .smc");
   if (c) {
     const n = dayNum(k);
-    const txt = d ? `${n ? `<i class="num">第 ${n} 天</i>` : ""}<b>${esc(fday(d, YR))}${wxTag(k)}</b>${dayPlaces(k) ? `<span>${I("pin")}${esc(dayPlaces(k))}</span>` : ""}` : `<b>拍攝地圖</b>`;
+    const tag = `<i class="smtag num"><em aria-hidden="true"></em>${n ? `同步足跡・第 ${n} 天` : "同步足跡"}</i>`;
+    const txt = d ? `${tag}<b>${esc(fday(d, YR))}${wxTag(k)}</b>${dayPlaces(k) ? `<span>${I("pin")}${esc(dayPlaces(k))}</span>` : ""}` : `${tag}<b>當日位置</b>`;
     if (c.dataset.k !== k || !c.querySelector(".smca")) {
       c.dataset.k = k;
-      c.innerHTML = `<div class="smct">${txt}</div><div class="smca"><button type="button" data-ov="map" aria-label="展開完整旅程地圖" title="展開完整旅程地圖">${I("full")}</button><button type="button" data-smapx aria-label="收起側邊地圖" title="收起側邊地圖">${I("x")}</button></div>`;
+      c.innerHTML = `<div class="smct">${txt}</div><div class="smca"><button type="button" data-ov="map" aria-label="展開整趟旅程地圖" title="展開整趟旅程地圖">${I("full")}</button><button type="button" data-smapx aria-label="收起同步足跡" title="收起同步足跡">${I("x")}</button></div>`;
       const tx = c.querySelector(".smct");
       if (tx && anim()) tx.animate([{opacity:0, transform:"translateY(5px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC});
     }
