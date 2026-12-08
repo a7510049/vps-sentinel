@@ -1,7 +1,7 @@
 "use strict";
 /* 相簿分享：朋友打開 /a/十碼 看到的照片牆、看大圖、照片資訊、地圖。只跟這台主機要資料（地圖底圖例外） */
 const T = {fast:160, mid:300, slow:420, long:680};
-const EASE = "cubic-bezier(.32,.72,0,1)", DEC = "cubic-bezier(.23,1,.32,1)", EXIT = "cubic-bezier(.23,1,.32,1)";
+const EASE = "cubic-bezier(.32,.72,0,1)", DEC = "cubic-bezier(.23,1,.32,1)", EXIT = "cubic-bezier(.23,1,.32,1)", FADE = "cubic-bezier(.22,.61,.36,1)";
 const CODE = location.pathname.split("/")[2] || "", BASE = `/a/${CODE}`;
 const NMK = "vsa-name-" + CODE;                                  // 名字每本相簿各記各的（使用者要求：開新的相簿要重新填，不帶上一本的名字）
 /* iPhone、iPad：點到不是按鈕的東西時，Safari 只在「上面有人在聽點擊」才送 click，掛在 document 上的不算；body 下每個區塊掛一個空的 */
@@ -1005,60 +1005,68 @@ function morphFrame(r0, r1, rads1, minK){
   const rd0 = (Math.min(r0.rad, r0.w / 2, r0.h / 2) / k).toFixed(2);
   return {
     t:`translate3d(${(px - r1.left).toFixed(2)}px,${(py - r1.top).toFixed(2)}px,0) scale(${k.toFixed(4)})`,
-    c:`inset(${c(r0.t - py)}px ${c(px + sw - r0.l - r0.w)}px ${c(py + sh - r0.t - r0.h)}px ${c(r0.l - px)}px round ${rd0}px)`,
+    c:`inset(${c(r0.t - py)}px ${c(px + sw - r0.l - r0.w)}px ${c(py + sh - r0.t - r0.h)}px ${c(r0.l - px)}px round ${rd0}px ${rd0}px ${rd0}px ${rd0}px)`,
     end:`inset(0px 0px 0px 0px round ${rads1.map(v => v.toFixed(2) + "px").join(" ")})`
   };
 }
+const morphEls = x => !x ? [] : Array.isArray(x) ? x.filter(Boolean) : [x];
 function morphOpen(panel, origin, scrim, inner, opts = {}){
   const dur = opts.dur || T.mid, r0 = visRect(origin), r1 = panel.getBoundingClientRect();
-  const st = {origin:r0 ? origin : null, an:null, sc:null, inA:null, on:1};
+  const hideO = opts.hideOrigin !== false;
+  const st = {origin:r0 ? origin : null, hideO, an:null, opA:null, sc:null, inA:[], on:1};
   panel._mst = st;
-  if (st.origin) st.origin.classList.add("morph-src");
+  if (st.origin && hideO) st.origin.classList.add("morph-src");
   if (!anim()) { if (scrim) scrim.style.opacity = "1"; st.on = 0; return st; }
   if (scrim) { scrim.style.opacity = "1"; st.sc = runAn(scrim, [{opacity:0}, {opacity:1}], {duration:Math.round(dur * .78), easing:DEC}); }
   if (r0 && r1.width && r1.height) {
     const f = morphFrame(r0, r1, boxRads(panel, r1), opts.minK);
-    st.an = runAn(panel, [{transform:f.t, clipPath:f.c, opacity:.88}, {opacity:1, offset:.28}, {transform:"translate3d(0,0,0) scale(1)", clipPath:f.end, opacity:1}], {duration:dur, easing:EASE});
+    st.an = runAn(panel, [{transform:f.t, clipPath:f.c}, {transform:"translate3d(0,0,0) scale(1)", clipPath:f.end}], {duration:dur, easing:EASE});
+    st.opA = runAn(panel, [{opacity:hideO ? .88 : 0}, {opacity:1}], {duration:Math.min(110, Math.round(dur * .3)), easing:FADE});
   } else {
     st.an = runAn(panel, [{opacity:0, transform:`translate3d(0,${opts.dy ?? 16}px,0) scale(.96)`}, {opacity:1, transform:"translate3d(0,0,0) scale(1)"}], {duration:dur, easing:DEC});
   }
-  if (inner) st.inA = runAn(inner, [{opacity:0}, {opacity:1}], {duration:Math.min(220, Math.round(dur * .65)), delay:Math.round(dur * .14), easing:DEC, fill:"backwards"});
+  st.inA = morphEls(inner).map(el => runAn(el, [{opacity:0}, {opacity:1}], {duration:Math.min(220, Math.round(dur * .65)), delay:Math.round(dur * .14), easing:DEC, fill:"backwards"}));
   const fin = () => { if (!st.an || st.an.playbackRate > 0) st.on = 0; };
   st.an.finished.then(fin, fin);
   return st;
 }
 function morphClose(panel, origin, scrim, inner, done, opts = {}){
-  const st = panel._mst || {}, dur = opts.dur || 230, mode = opts.mode;
+  const st = panel._mst || {}, dur = opts.dur || 230, mode = opts.mode, hideO = opts.hideOrigin !== undefined ? opts.hideOrigin : st.hideO !== false;
   let fin = 0, revT = 0;
   const end = () => { if (fin) return; fin = 1; clearTimeout(revT); if (st.origin) st.origin.classList.remove("morph-src"); if (origin && origin !== st.origin) origin.classList.remove("morph-src"); done(); };
   if (!anim()) return end();
   if (mode !== "jump" && !opts.from && st.on && st.an && st.an.playState === "running") {   // 展開到一半就關閉：直接反轉回到原位，零跳幀
     setTimeout(end, dur + 200);
     st.an.playbackRate = -1.35;
-    if (st.origin) revT = setTimeout(() => { if (!fin && st.origin) st.origin.classList.remove("morph-src"); }, Math.max(40, Math.round((st.an.currentTime || dur * .4) / 1.35 * .55)));
+    const rem = Math.max(80, Math.round((st.an.currentTime || dur * .4) / 1.35));
+    if (st.origin && hideO) revT = setTimeout(() => { if (!fin && st.origin) st.origin.classList.remove("morph-src"); }, Math.round(rem * .32));
+    if (st.opA) st.opA.cancel();
+    runAn(panel, [{opacity:parseFloat(getComputedStyle(panel).opacity) || 1}, {opacity:0}], {duration:Math.round(rem * .65), delay:Math.round(rem * .35), easing:FADE, fill:"forwards"});
     if (st.sc && st.sc.playState === "running") st.sc.playbackRate = -1.35;
-    else if (scrim) runAn(scrim, [{opacity:parseFloat(getComputedStyle(scrim).opacity) || 1}, {opacity:0}], {duration:Math.round(dur * .75), easing:EXIT, fill:"forwards"});
-    if (st.inA && st.inA.playState === "running") st.inA.playbackRate = -1.6;
+    else if (scrim) runAn(scrim, [{opacity:parseFloat(getComputedStyle(scrim).opacity) || 1}, {opacity:0}], {duration:Math.round(rem * .8), easing:EXIT, fill:"forwards"});
+    (st.inA || []).forEach(a => { if (a && a.playState === "running") a.playbackRate = -1.6; });
     st.an.finished.then(end, end);
     return;
   }
-  [st.an, st.sc, st.inA].forEach(a => a && a.cancel());
+  [st.an, st.opA, st.sc, ...(st.inA || [])].forEach(a => a && a.cancel());
   const tgtEl = mode === "jump" ? null : (visRect(origin) ? origin : visRect(st.origin) ? st.origin : (opts.fallback && opts.fallback()));
   if (st.origin && st.origin !== tgtEl) st.origin.classList.remove("morph-src");
-  if (tgtEl) tgtEl.classList.add("morph-src");
+  if (tgtEl && hideO) tgtEl.classList.add("morph-src");
   st.origin = tgtEl || null;
   const r0 = tgtEl && visRect(tgtEl), fromT = opts.from || "translate3d(0,0,0) scale(1)";
   panel.style.transform = "";
   const r1 = panel.getBoundingClientRect(), rads1 = boxRads(panel, r1);
   const scOp = scrim ? parseFloat(getComputedStyle(scrim).opacity) : 0;
   if (scrim && scOp > .01) runAn(scrim, [{opacity:scOp}, {opacity:0}], {duration:Math.round(dur * .85), easing:EXIT, fill:"forwards"});
-  if (inner) runAn(inner, [{opacity:1}, {opacity:0}], {duration:Math.min(120, Math.round(dur * .45)), easing:EXIT, fill:"forwards"});
+  morphEls(inner).forEach(el => runAn(el, [{opacity:1}, {opacity:0}], {duration:Math.min(115, Math.round(dur * .42)), easing:FADE, fill:"forwards"}));
   const cd = r0 && r1.width && r1.height ? dur : 190;
   setTimeout(end, cd + 180);
   if (r0 && r1.width && r1.height) {
     const f = morphFrame(r0, r1, rads1, opts.minK);
-    if (tgtEl) revT = setTimeout(() => { if (!fin && tgtEl) tgtEl.classList.remove("morph-src"); }, Math.round(cd * .52));
-    runAn(panel, [{transform:fromT, clipPath:f.end, opacity:1}, {opacity:1, offset:.52}, {transform:f.t, clipPath:f.c, opacity:0}], {duration:cd, easing:EASE, fill:"forwards"}).finished.then(end, end);
+    /* 先在實際時間 35% 仍完全不透明時露回原位（若有隱藏），再於 38%→100% 平滑淡出，杜絕 EASE 提前淡完造成的閃爍 */
+    if (tgtEl && hideO) revT = setTimeout(() => { if (!fin && tgtEl) tgtEl.classList.remove("morph-src"); }, Math.round(cd * .35));
+    runAn(panel, [{opacity:1}, {opacity:0}], {duration:Math.round(cd * .62), delay:Math.round(cd * .38), easing:FADE, fill:"forwards"});
+    runAn(panel, [{transform:fromT, clipPath:f.end}, {transform:f.t, clipPath:f.c}], {duration:cd, easing:EASE, fill:"forwards"}).finished.then(end, end);
   } else {
     runAn(panel, [{transform:fromT, opacity:1}, {transform:`${opts.from ? fromT + " " : ""}translate3d(0,10px,0) scale(.96)`, opacity:0}], {duration:cd, easing:EXIT, fill:"forwards"}).finished.then(end, end);
   }
@@ -1738,9 +1746,9 @@ function openStage(kind, trigger){
     el.style.pointerEvents = "none";
     const mode = typeof arg === "string" ? arg : arg && arg.mode;
     const from = arg && typeof arg === "object" ? arg.from : "";
-    morphClose(box, orig, scrim, sc, () => {
+    morphClose(box, orig, scrim, [bar, sc], () => {
       cleanup();
-    }, {dur:290, minK:.82, mode, from, fallback});
+    }, {dur:270, minK:.82, hideOrigin:false, mode, from, fallback});
   }};
   OV = S;
   dockSync();
@@ -1751,7 +1759,7 @@ function openStage(kind, trigger){
     if (tlb) tlb.textContent = hasG ? "器材與統計" : "相簿統計";
     if (tls) tls.textContent = cntTxt();
   }
-  morphOpen(box, orig, scrim, sc, {dur:380, minK:.82});
+  morphOpen(box, orig, scrim, sc, {dur:360, minK:.82, hideOrigin:false});
   histPush({ov:1});
   let downBg = false;
   el.addEventListener("pointerdown", e => { downBg = e.target === el; });
@@ -1947,13 +1955,14 @@ function left(exp){
 const IO = "IntersectionObserver" in window ? new IntersectionObserver(es => {
   let n = 0;
   es.forEach(e => { if (!e.isIntersecting) return; const t = e.target; IO.unobserve(t);
-    t.style.transitionDelay = anim() ? `${Math.min(n++ * 24, 160)}ms` : "0ms"; t.classList.add("in");
-    setTimeout(() => { t.style.transitionDelay = ""; }, T.mid + 200); });
-}, {rootMargin:"120px 0px 240px 0px"}) : null;
-const PIO = "IntersectionObserver" in window ? new IntersectionObserver(es => {   // 提前約兩個螢幕高就開始預抓縮圖，Mac 觸控板快速往下滑也不會突然空著跳出來
+    const fast = e.boundingClientRect.top < innerHeight * .85;
+    t.style.transitionDelay = anim() && !fast ? `${Math.min(n++ * 16, 80)}ms` : "0ms"; t.classList.add("in");
+    setTimeout(() => { t.style.transitionDelay = ""; }, T.mid + 140); });
+}, {rootMargin:"400px 0px 600px 0px"}) : null;
+const PIO = "IntersectionObserver" in window ? new IntersectionObserver(es => {   // 用 data-src 提前約三個螢幕高（2400px）實際預抓縮圖，Safari 與 Chrome 都會提前下載解碼
   es.forEach(e => { if (!e.isIntersecting) return; const t = e.target; PIO.unobserve(t);
-    const hi = t.querySelector("img.hi"); if (hi && hi.loading === "lazy") hi.loading = "eager"; });
-}, {rootMargin:"1400px 0px 2000px 0px"}) : null;
+    const hi = t.querySelector("img.hi[data-src]"); if (hi) { hi.src = hi.dataset.src; hi.removeAttribute("data-src"); } });
+}, {rootMargin:"1600px 0px 2400px 0px"}) : null;
 /* 格子顯示得比小圖（高 480）大很多時（每天的封面、放大的照片牆、大螢幕）換成大圖（長邊 2048，一樣是壓縮過的）：先在背景載好再換，不會閃 */
 function sharp(el, h){
   const hi = el.querySelector("img.hi"), p = PH[+el.dataset.i];
@@ -2003,15 +2012,16 @@ function tileRevive(el, p){                                  // 背景轉檔完�
   const hi = el.querySelector(".hi");
   if (hi && hi.classList.contains("ok")) return;
   phTint(el, p);
-  if (hi && !hi.naturalWidth) hi.src = src(p, "s") + `&rev=${Date.now() % 10000}`;
+  if (hi && !hi.naturalWidth) { hi.removeAttribute("data-src"); hi.src = src(p, "s") + `&rev=${Date.now() % 10000}`; }
 }
 function tile(p, i){
   const el = document.createElement("button");
   el.className = p.q ? "ph" : "ph wt"; el.dataset.i = i; el.setAttribute("aria-label", p.n.split("/").pop());   // wt：主機還在做小圖，先跑一道光
   TM.set(p.i, el);
-  const ld = i < 16 ? `loading="eager"${i < 4 ? ' fetchpriority="high"' : ""}` : `loading="lazy"`;
+  const eager = i < 24 || !PIO, u = src(p, "s");
+  const attr = eager ? `loading="eager"${i < 4 ? ' fetchpriority="high"' : ""} src="${u}"` : `data-src="${u}"`;
   phTint(el, p);
-  el.innerHTML = `<img class="hi" alt="" ${ld} decoding="async" draggable="false" src="${src(p, "s")}"><span class="bdg"></span><span class="ck">${I("ck")}</span>${hvTxt(p) ? `<span class="hv">${esc(hvTxt(p))}</span>` : ""}`;
+  el.innerHTML = `<img class="hi" alt="" ${attr} decoding="async" draggable="false"><span class="bdg"></span><span class="ck">${I("ck")}</span>${hvTxt(p) ? `<span class="hv">${esc(hvTxt(p))}</span>` : ""}`;
   badgeEl(el, p, i);
   const hi = el.querySelector(".hi");
   let retried = 0;
@@ -2019,8 +2029,9 @@ function tile(p, i){
     p.broken = 0; el.classList.remove("wt");
     const show = () => {
       if (!hi.isConnected) return;
+      void hi.offsetWidth;                                   // 確保 Safari 先認得 opacity:0 起始狀態，載入後必跑平滑淡入、不突然跳出
       hi.classList.add("ok");
-      setTimeout(() => el.classList.add("ld"), T.mid + 50); /* 底色等縮圖淡入完才拿掉（以前一載好就變透明，淡入那一下格子是空的，會閃） */
+      setTimeout(() => el.classList.add("ld"), T.mid + 50);  // 底色等縮圖淡入完才拿掉（以前一載好就變透明，淡入那一下格子是空的，會閃）
       setTimeout(() => { const q = el.querySelector(".lq"); if (q) q.remove(); }, T.slow * 2);
       sharp(el);
     };
@@ -2033,7 +2044,7 @@ function tile(p, i){
     p.broken = 1; el.classList.remove("wt"); if (PIO) PIO.unobserve(el); if (SIO) SIO.unobserve(el); if (FIO) FIO.unobserve(el); hi.remove(); el.insertAdjacentHTML("beforeend", `<span class="nope">${I("off")}</span>`);
   });
   if (IO) IO.observe(el); else el.classList.add("in");
-  if (PIO && i >= 16) PIO.observe(el);
+  if (PIO && !eager) PIO.observe(el);
   if (SIO) SIO.observe(el);
   return el;
 }
@@ -3179,10 +3190,12 @@ function openLb(i, from){
     if (h === (OV && OV.el)) return [...h.querySelectorAll(".mk")].find(m => +m.dataset.i === idx || (m.dataset.cl && m.dataset.cl.split(",").includes(String(idx)))) || null;
     return tileOf(idx);
   }
+  const covOf = ph => (ph && ph.closest && ph.closest(".row.feat") && ph.closest(".cov")) || null;
   function goneSet(){                                        // 照片牆或目前圖層上這張的格子空著（大圖蓋在上面）；還沒露出來前照常顯示
     const on = !S.pre, oh = overlayHost();
     if (oh) {
       if (S.gone) { S.gone.classList.remove("gone"); S.gone = null; }
+      if (S.cov) { S.cov.classList.remove("cov-hide"); S.cov = null; }
       const nxOb = on ? (S.i === S.fi && S.ob ? S.ob : hostTile(S.i)) : null;
       if (S.goneOb && S.goneOb !== nxOb) S.goneOb.classList.remove("lbo");
       if (S.ob && S.ob !== nxOb) S.ob.classList.remove("lbo");
@@ -3195,6 +3208,14 @@ function openLb(i, from){
     if (S.gone && S.gone !== nx) S.gone.classList.remove("gone");
     if (nx) nx.classList.add("gone");
     S.gone = nx;
+    const nxCov = covOf(nx);
+    if (S.cov && S.cov !== nxCov) S.cov.classList.remove("cov-hide");
+    if (nxCov && nxCov !== S.cov) {
+      nxCov.classList.add("cov-hide");
+      const dh = nxCov.querySelector(".dh");
+      if (dh && anim()) runAn(dh, [{opacity:1}, {opacity:0}], {duration:180, easing:FADE});
+    }
+    S.cov = nxCov;
     if (S.ob) S.ob.classList.toggle("lbo", on && fromOb);
   }
   S.hold = anim();                                           // 長大的動畫跑完才開始載大圖（iPhone 一邊解大圖一邊跑動畫會卡、一打開就跳到最大）
@@ -3205,7 +3226,7 @@ function openLb(i, from){
   /* 格子 ↔ 大圖：只動照片這一層（.zw 的 transform），同一層加 clip-path 裁成格子的形狀和圓角（裁過的格子不會先露出整張再突然變形，
      圓角從格子的大小慢慢變成方角）；格子是方角又沒裁過才只移動、縮放。
      以前試過外框、照片分兩層各自動（外框裁切、照片反著縮放），iPhone 實機上裡面那層不會跟著動，照片被壓成扁扁一條（使用者錄影） */
-  const NOCLIP = "inset(0px 0px 0px 0px round 0px)";
+  const NOCLIP = "inset(0px 0px 0px 0px round 0px 0px 0px 0px)";
   function toTile(g, f, tr){                                 // 格子的位置（相對照片框 tr）：照格子裡那張圖真正的大小、位置（封面那張比格子大、有視差）；crop：格子有沒有裁掉照片
     const ri = g.ri, rc = g.rc, k = Math.max(ri.width / f.w, ri.height / f.h);
     const L = ri.left + ri.width / 2 - f.w * k / 2, Tp = ri.top + ri.height / 2 - f.h * k / 2;
@@ -3314,7 +3335,8 @@ function openLb(i, from){
     /* 先一次讀完所有位置與樣式，再批次寫入與啟動動畫（避免收合第一格強制重排掉幀） */
     const r = tgt(to);
     const box = r && to ? (to.tagName === "IMG" ? to.closest(".ph,.hlc,.fmi,.mk,.tmb,[data-shi]") : to) : null;
-    const ovl = box ? [...box.querySelectorAll(".bdg,.hlc>i,.hlc>em"), ...(box.closest(".row.feat") && box.closest(".cov") ? [box.closest(".cov").querySelector(".dh")] : [])].filter(Boolean) : [];
+    const toCov = covOf(box);
+    const ovl = box ? [...box.querySelectorAll(".bdg,.hlc>i,.hlc>em")].filter(Boolean) : [];
     const bar = $(".bar.on"), br = box && box.classList.contains("ph") ? box.getBoundingClientRect() : null;
     const bq = bar && br ? bar.getBoundingClientRect().bottom - br.top : 0;
     const zw = cur(), f = box0(), now = getComputedStyle(zw).transform, bgOp = getComputedStyle(bg).opacity;
@@ -3323,7 +3345,8 @@ function openLb(i, from){
     const bi = !ANDR && box && box.querySelector("img.hi,.hlc>img"), toHd = !!(bi && bi.currentSrc && bi.currentSrc === new URL(src(p, "l"), location.href).href);
     const hb = p.hdr && !toHd && zw.querySelector(".s2.ok"), sm = zw.querySelectorAll("img.s1")[1];
     /* 批次寫入 */
-    ovl.forEach(x => { x.style.opacity = 0; });               // 格子上的字（封面的日期、愛心數）先藏著，照片縮回去之後再淡入，不會突然冒出來
+    if (toCov) toCov.classList.add("cov-hide");
+    ovl.forEach(x => { x.style.opacity = 0; });               // 格子上的字（愛心數、角標）先藏著，照片縮回去之後再柔滑淡入
     if (bq > 0) { box.style.clipPath = `inset(0 0 ${Math.max(0, br.height - bq).toFixed(1)}px 0)`; box.classList.remove("gone"); }   // 格子上半被毛玻璃蓋住：先露出被蓋住的那段，不會黑一塊
     stopAll();
     zw.querySelectorAll(".vbig,.vbuf,.vstat").forEach(x => { x.style.opacity = 0; });   // 影片中間的播放鈕跟著照片縮回去時淡掉（不然縮完才突然不見）
@@ -3331,7 +3354,11 @@ function openLb(i, from){
     const end = () => { if (gone) return; gone = true;
       el.querySelectorAll("video").forEach(v => { v.pause(); v.removeAttribute("src"); v.load(); });
       el.remove();
-      ovl.forEach(x => { x.style.opacity = ""; if (anim()) x.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:DEC}); }); if (S.gone) { S.gone.classList.remove("gone"); S.gone = null; } if (S.goneOb) { S.goneOb.classList.remove("lbo"); S.goneOb = null; } if (bq > 0) box.style.clipPath = ""; if (S.ob) S.ob.classList.remove("lbo"); if (LB === S) { LB = null; dockSync(); } darkChrome(false, true); onScroll(); };
+      ovl.forEach(x => { x.style.opacity = ""; if (anim()) runAn(x, [{opacity:0}, {opacity:1}], {duration:240, easing:FADE}); });
+      if (S.cov && S.cov !== toCov) S.cov.classList.remove("cov-hide");
+      if (toCov) { toCov.classList.remove("cov-hide"); const dh = toCov.querySelector(".dh"); if (dh && anim()) runAn(dh, [{opacity:0, transform:"translate3d(0,6px,0)"}, {opacity:1, transform:"none"}], {duration:300, easing:FADE}); }
+      S.cov = null;
+      if (S.gone) { S.gone.classList.remove("gone"); S.gone = null; } if (S.goneOb) { S.goneOb.classList.remove("lbo"); S.goneOb = null; } if (bq > 0) box.style.clipPath = ""; if (S.ob) S.ob.classList.remove("lbo"); if (LB === S) { LB = null; dockSync(); } darkChrome(false, true); onScroll(); };
     S.kill = end; el.style.pointerEvents = "none";
     if (!anim()) return end();
     const cd = jump ? 200 : flick ? 240 : 280;

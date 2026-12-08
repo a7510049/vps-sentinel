@@ -83,7 +83,7 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;-webkit-user-drag:none}
 .ph .lq{filter:blur(12px);transform:scale(1.12)}
 .ph,.day.cov .row.feat .ph.wt{background:color-mix(in oklab,var(--phc,var(--s2)) 32%,var(--s2))}   /* 還沒有縮圖：這張的平均色，調得很淡（album.js phTint）；封面那格平常是透明的，還在處理時也要有底色 */
-.ph .hi{opacity:0;transition:opacity var(--t-mid) var(--ease),transform .48s var(--dec)}
+.ph .hi{opacity:0;transition:opacity var(--t-mid) var(--dec),transform .48s var(--dec)}
 .ph .hi.ok{opacity:1}
 .ph.gone,.lbo{visibility:hidden}
 .ph.wt::before{content:"";position:absolute;top:0;bottom:0;left:0;width:60%;z-index:1;pointer-events:none;background:linear-gradient(100deg,transparent,color-mix(in oklab,var(--tx) 9%,transparent),transparent);transform:translateX(-100%);animation:wtshim 1.5s var(--ease) infinite}
@@ -141,7 +141,6 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 
 /* ═════════ 看大圖：全黑、左右滑、兩指放大、往下滑關掉 ═════════ */
 html.lbon,html.lbon body{background:#000}
-html.lbon #app{visibility:hidden}
 .lb{position:fixed;inset:0;z-index:var(--z-veil);touch-action:none;user-select:none;-webkit-user-select:none;color:#fff;overscroll-behavior:contain}
 .lb .bg{position:absolute;inset:-180px -24px;background:#000;opacity:0;pointer-events:none}
 .stage{position:absolute;inset:0}
@@ -828,6 +827,7 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
   border-radius:var(--r-sm);overflow:hidden;color:#fff;--a:calc(.44 + var(--cs,.5) * .28);
   background:linear-gradient(180deg,transparent 14%,rgba(0,0,0,calc(var(--a) * .48)) 52%,rgba(0,0,0,var(--a)) 100%),linear-gradient(90deg,rgba(0,0,0,calc(var(--a) * .38)),transparent 70%)}
 .day.cov .dh b,.day.cov .dh span,.day.cov .dh .dsum{animation:none}
+.day.cov.cov-hide .dh{opacity:0}
 @media (min-width:700px){.day.cov .dh{border-radius:var(--r-md)}}
 .day.cov .dh b{color:#fff;font-size:clamp(24px,3.8vw,58px);text-shadow:0 1px 3px rgba(0,0,0,.35),0 2px 18px rgba(0,0,0,.4)}
 .day.cov .dh span{color:rgba(255,255,255,.92);text-shadow:0 1px 3px rgba(0,0,0,.4)}
@@ -846,7 +846,7 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 
 /* 照片慢慢顯影：從淡淡、微放大俐落變清楚（只動合成層屬性，捲動不掉幀） */
 .ph .hi:not(.ok){transform:scale(1.025)}
-.ph .hi.ok{transition:opacity var(--t-mid) var(--ease),transform .48s var(--dec)}
+.ph .hi.ok{transition:opacity var(--t-mid) var(--dec),transform .48s var(--dec)}
 .selm .ph .hi,.selm .ph .lq{transition:opacity var(--t-mid) var(--ease),transform var(--sp-fast)}
 
 /* 看大圖：後面透出這張照片的顏色 */
@@ -860,7 +860,7 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .lb.strip .stage,.lb.strip.info .stage{bottom:70px}
 .lb.strip .lbb{bottom:70px}
 .lb.strip .lbb::before{bottom:-70px;background:linear-gradient(transparent 0%,rgba(0,0,0,.34) 52%,rgba(0,0,0,.64) 100%)}
-.lbs{position:absolute;left:0;right:0;bottom:0;height:70px;z-index:2;overflow-x:auto;padding:10px 20px 14px;opacity:.62;transition:opacity var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
+.lbs{position:absolute;left:0;right:0;bottom:0;height:70px;z-index:2;overflow-x:auto;padding:10px 20px 14px;opacity:.62;transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--ease)}
 @media (hover:hover) and (pointer:fine){.lbs:hover{opacity:1}}
 .lbsr{display:flex;gap:6px;width:max-content;margin:0 auto}
 .lbst{flex:none;width:46px;height:46px;border-radius:var(--r-xs);overflow:hidden;opacity:.46;transition:opacity var(--t-fast) var(--ease),transform var(--sp-fast)}
@@ -1902,6 +1902,7 @@ html.dock-off .hero .cv .hi{transition:none}
 .wall .empty b{font-size:var(--fs-l);color:var(--tx2);font-weight:650}
 
 @media (pointer:coarse){
+  html.lbon #app{visibility:hidden}
   .gorbs i{will-change:auto;animation:none}
   .lb .rb{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(14,16,20,.42);border:1px solid rgba(255,255,255,.1)}
   html.shy body::after{-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);background:color-mix(in oklab,var(--bg) 82%,transparent)}
