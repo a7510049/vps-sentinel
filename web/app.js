@@ -1418,8 +1418,8 @@ function notesModal(node, name){
           <ol class="ntsteps"><li><span><b>啟用加密</b>：到「加密」填入上面的「加密密碼」（先做這步）</span></li><li><span><b>設定同步</b>：到「同步」選 WebDAV，填入網址、帳號、同步密碼</span></li>${D.self_signed ? "<li><span><b>略過憑證</b>：同步進階選項勾選「忽略 TLS 憑證錯誤」</span></li>" : ""}</ol>
         </div>`);
     const fh = D.on ? `<button type="button" class="ubtn ghost warn" data-nt="new">換同步密碼</button><button type="button" class="ubtn ghost bad ntwipe" data-nt="wipe">${I("trash")}清除全部</button>` : "";
-    if (foot.innerHTML !== fh) foot.innerHTML = fh;
-    if (init) body.innerHTML = h; else swapHTML(body, h);
+    putHTML(foot, fh);
+    if (init) putHTML(body, h); else swapHTML(body, h);
   };
   if (D) draw(true);
   mountLate(v);
@@ -1606,8 +1606,9 @@ function albumModal(node, name){
     while (MK.length > d) histDrop(MK.pop());
     while (MK.length < d) { const m = {}; MK.push(m); histMark(m, () => { const i = MK.indexOf(m); if (i >= 0) MK.splice(i); if (!v._d) upLevel(); }); }
   };
+  let lastView = view;
   const listFoot = () => D && D.cloud ? `<div class="tfootbar"><button type="button" class="ubtn" data-alm="new">${I("plus")}新增相簿</button></div>` : "";
-  const draw = init => { if (view === "one" && !curA()) view = "list"; paintHead(); const h = pane[view]() + (view === "list" ? listFoot() : ""); if (init) body.innerHTML = h; else swapHTML(body, h); levelSync(); };
+  const draw = init => { if (view === "one" && !curA()) view = "list"; paintHead(); const h = pane[view]() + (view === "list" ? listFoot() : ""), diffView = view !== lastView; lastView = view; if (init) putHTML(body, h); else swapHTML(body, h, diffView); levelSync(); };
   const share = async a => {
     const url = link(a);
     if (navigator.share && matchMedia("(pointer:coarse)").matches) { try { await navigator.share({title:a.name, url}); } catch (e) { /* 取消分享 */ } return; }
@@ -1945,28 +1946,27 @@ function abModal(node, name){
     : "";
   const draw = init => {
     const al = alertOf(), h = view(), fh = footHTML();
-    if (foot.innerHTML !== fh) foot.innerHTML = fh;
+    putHTML(foot, fh);
     if (h === last && !init) return;
     last = h;
-    if (init) { lastAlert = al; body.innerHTML = h; return; }
+    if (init) { lastAlert = al; putHTML(body, h); return; }
     // 運作中局部更新：保留所有 .swgrid 分頁結構與當前滑動狀態，只更新變動的數字與清單，零重繪零閃爍
     if (D.on && !D.job && body.querySelector(".abmain") && al === lastAlert) {
       const conn = body.querySelector(".abconn");
-      if (conn) { conn.className = "abconn " + (D.down || D.pub || D.ext ? "bad" : D.ext === "" ? "ok" : ""); conn.innerHTML = connHTML(); }
+      if (conn) { conn.className = "abconn " + (D.down || D.pub || D.ext ? "bad" : D.ext === "" ? "ok" : ""); putHTML(conn, connHTML()); }
       const stp = body.querySelector('.abbody > [data-sw="stat"]');
       if (stp && D.stats) {
-        if (!stp.querySelector(".abls")) { stp.innerHTML = stats(D.stats); return; }
+        if (!stp.querySelector(".abls")) { putHTML(stp, stats(D.stats)); return; }
         const abn = stp.querySelector(".abn"), nh = `<div><b class="num">${num(D.stats.q)}</b><small>總查詢</small></div><div><b class="num">${num(D.stats.b)}</b><small>已擋掉</small></div><div><b class="num">${D.stats.pct}%</b><small>攔截率</small></div>`;
-        if (abn && abn.innerHTML !== nh) abn.innerHTML = nh;
+        if (abn) putHTML(abn, nh);
         const hb = stp.querySelector(".abhrbox"), bh = barsHTML(D.stats);
-        if (hb && bh && hb.innerHTML !== bh) hb.innerHTML = bh;
+        if (hb && bh) putHTML(hb, bh);
         const aln = (D.allow || []).length, alb = stp.querySelector('[data-ablt="allow"]');
         if (alb) txt(alb, `已放行${aln ? ` (${aln})` : ""}`);
         ["top", "new", "allow"].forEach(k => {
           const p = stp.querySelector(`.abls > [data-sw="${k}"]`);
           if (!p || (k === "allow" && document.activeElement === p.querySelector("[data-abdom]"))) return;
-          const lh = abls(D.stats, k);
-          if (p.innerHTML !== lh) p.innerHTML = lh;
+          putHTML(p, abls(D.stats, k));
         });
       }
       return;
@@ -2033,8 +2033,8 @@ function abModal(node, name){
           const x = await r.json().catch(() => ({}));
           if (!r.ok || !x.k) throw new Error(x.message || "失敗了，請再試一次");
           if (pq.dataset.abqr == null) { location.href = "/dns.mobileconfig?k=" + encodeURIComponent(x.k); return; }
-          qrk = x.k; const ip = v.querySelector('.abst > [data-sw="ios"]'); if (ip) swapHTML(ip, steps("ios"));
-          setTimeout(() => { if (qrk === x.k) { qrk = ""; const ip2 = !v._d && v.querySelector('.abst > [data-sw="ios"]'); if (ip2) swapHTML(ip2, steps("ios")); } }, 540000);
+          qrk = x.k; const ip = v.querySelector('.abst > [data-sw="ios"]'); if (ip) swapHTML(ip, steps("ios"), true);
+          setTimeout(() => { if (qrk === x.k) { qrk = ""; const ip2 = !v._d && v.querySelector('.abst > [data-sw="ios"]'); if (ip2) swapHTML(ip2, steps("ios"), true); } }, 540000);
         } catch (x) { sayTo(msg, x.message); }
         return;
       }
@@ -2537,21 +2537,35 @@ function txt(el, t){
   el.textContent = t;
   if (canAnim() && el.isConnected && FLYA(el)) el.animate([{opacity:0}, {opacity:1}], {duration:T.mid, easing:EASE, id:"ui"});
 }
-/* 整塊內容換掉：主畫面套 Sentinel Motion v2 sm-tab-in；機場起降維持原本細節淡入與高度過渡 */
-function swapHTML(el, html){
+/* 記錄寫入前的原始 HTML 再比對，避免 fbMark 自動加上 sm-feedback 後，背景重整被誤判內容有變而整塊重畫閃爍 */
+function putHTML(el, html){
+  if (!el) return false;
+  if (el._rawHtml === html) return false;
+  el._rawHtml = html;
+  el.innerHTML = html;
+  return true;
+}
+/* 整塊內容換掉：只在空→有、讀取中→內容、或明確切頁（anim=true）且對話框非進場中時套 sm-tab-in，避免開啟工具或背景重整時閃爍 */
+function swapHTML(el, html, anim = false){
   if (el._swT) { clearTimeout(el._swT); el._swT = 0; }
-  if (el.innerHTML === html) return;
-  if (!canAnim() || !el.isConnected) { el.innerHTML = html; return; }
+  if (el._rawHtml === html || el.innerHTML === html) { el._rawHtml = html; return; }
+  if (!canAnim() || !el.isConnected) { el._rawHtml = html; el.innerHTML = html; return; }
   const veil = el.closest(".veil");
   const hold = veil && veil._spinUntil && el.querySelector(".abjob") ? veil._spinUntil - performance.now() : 0;
   if (hold > 16) {
     veil._spinUntil = 0;
-    el._swT = setTimeout(() => { el._swT = 0; if (el.isConnected) swapHTML(el, html); }, hold);
+    el._swT = setTimeout(() => { el._swT = 0; if (el.isConnected) swapHTML(el, html, anim); }, hold);
     return;
   }
   if (veil && veil._spinUntil) veil._spinUntil = 0;
-  if (!FLYA(el)) { el.innerHTML = html; if (html.trim()) smOnce(el, "sm-tab-in", 110); return; }
-  const h0 = el.offsetHeight, olds = [...el.children]; el.innerHTML = html;
+  if (!FLYA(el)) {
+    const wasEmpty = !el.innerHTML.trim(), wasSpin = !!el.querySelector(".abjob");
+    const opening = !!(veil && veil._openAt && performance.now() - veil._openAt < 260);
+    el._rawHtml = html; el.innerHTML = html;
+    if (html.trim() && !opening && (wasEmpty || wasSpin || anim)) smOnce(el, "sm-tab-in", 110);
+    return;
+  }
+  const h0 = el.offsetHeight, olds = [...el.children]; el._rawHtml = html; el.innerHTML = html;
   if (!html.trim()) return;
   if (!h0) return enterBlock(el, 0);
   const h1 = el.offsetHeight, o = {duration:T.mid, easing:EASE, id:"ui"};
@@ -2563,13 +2577,13 @@ function swapHTML(el, html){
   fade(olds, [...el.children]);
   if (Math.abs(h1 - h0) > 1) el.animate([{height:h0 + "px", overflow:"hidden"}, {height:h1 + "px", overflow:"hidden"}], o);
 }
-/* 工具視窗：資料很快就讀到的話，一次帶著內容開出來；讀得慢才先開「讀取中」，一旦顯示至少留 220ms 免得只閃一幀 */
+/* 工具視窗：資料很快就讀到的話，一次帶著內容開出來；讀得慢才先開「讀取中」，一旦顯示至少留 260ms 等進場完再換內容 */
 function mountLate(v, ms = 250){
   const put = () => { if (!v.isConnected && !v._d) $("#layer").appendChild(v); }, sp = v.querySelector(".abjob");
   if (!sp || !canAnim()) return put();
   const mo = new MutationObserver(() => { if (!v.contains(sp)) { mo.disconnect(); clearTimeout(t); put(); } });
   mo.observe(v, {childList:true, subtree:true});
-  const t = setTimeout(() => { mo.disconnect(); v._spinUntil = performance.now() + 220; put(); }, ms);
+  const t = setTimeout(() => { mo.disconnect(); v._spinUntil = performance.now() + 260; put(); }, ms);
 }
 /* 彈窗分頁切換（每日備份、擋廣告、相簿詳細設定）：隱藏分頁 display:none 讓視窗高度自適應目前分頁，切頁套用 sm-tab-in */
 function slidePane(wrap, nextKey){
@@ -2581,7 +2595,7 @@ function slidePane(wrap, nextKey){
   panes.forEach(p => { const off = p !== next; p.classList.toggle("off", off); p.setAttribute("aria-hidden", off ? "true" : "false"); });
   if (diff) smOnce(next, "sm-tab-in", 110);
 }
-/* 顯示／收起一塊（取代直接改 hidden）：主畫面走 Sentinel Motion v2 展開 sm-reveal-in、收起 sm-fade-out；機場起降維持原過渡 */
+/* 顯示／收起一塊（取代直接改 hidden）：主畫面走 Sentinel Motion v2 展開 sm-reveal-in、收起 sm-fade-out；對話框剛開時靜默顯示避免雙重閃爍 */
 function reveal(el, on){
   if (!el) return;
   if (on === (!el.hidden && !el._hiding)) return;
@@ -2589,8 +2603,9 @@ function reveal(el, on){
   el.getAnimations().forEach(a => a.cancel()); el._hiding = false; el.style.overflow = "";
   if (!canAnim() || !el.isConnected) { el.hidden = !on; return; }
   if (!FLYA(el)) {
-    if (on) { el.hidden = false; smOnce(el, "sm-reveal-in", 220); return; }
-    if (el.matches("button,a") || !el.offsetHeight) { el.hidden = true; return; }
+    const veil = el.closest(".veil"), opening = !!(veil && veil._openAt && performance.now() - veil._openAt < 260);
+    if (on) { el.hidden = false; if (!opening) smOnce(el, "sm-reveal-in", 220); return; }
+    if (opening || el.matches("button,a") || !el.offsetHeight) { el.hidden = true; return; }
     el._hiding = true; el.classList.add("sm-fade-out");
     el._ht = setTimeout(() => { el._ht = 0; if (el._hiding) { el.hidden = true; el._hiding = false; el.classList.remove("sm-fade-out"); } }, 115);
     return;
@@ -2601,8 +2616,8 @@ function reveal(el, on){
     {height:"0px", opacity:0, paddingTop:"0px", paddingBottom:"0px", marginTop:"0px", marginBottom:"0px"}], {duration:T.mid, easing:"linear", id:"ui"})
     .finished.then(() => { if (el._hiding) { el.hidden = true; el._hiding = false; } el.style.overflow = ""; }, () => {});
 }
-/* 視窗裡的提示字：新的字淡入，從沒有字變成有字時慢慢撐開 */
-function sayTo(msg, t){ t ? swapHTML(msg, `<span>${esc(t)}</span>`) : msg.textContent = ""; }
+/* 視窗裡的提示字：新的字淡入，清空時同步清掉 _rawHtml 快取 */
+function sayTo(msg, t){ t ? swapHTML(msg, `<span>${esc(t)}</span>`) : (msg._rawHtml = "", msg.textContent = ""); }
 /* 哨站、雲端硬碟：跟其他設定列一樣的共用列（標題＋一行小字，按鈕在右邊）；data-sig 是內容的指紋，背景讀完只換有變的那列 */
 const sigOf = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
 function selfRowHtml(h){
@@ -2993,6 +3008,7 @@ addEventListener("keydown", e => { if (/^(Tab|Escape|Arrow)/.test(e.key) || /^(E
 addEventListener("pointerdown", () => { KBD = false; }, true);
 function dlgIn(v){
   const d = v.querySelector(".dialog"); if (!d) return;
+  v._openAt = performance.now();
   v._ret = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
   d.setAttribute("role", v.classList.contains("dlga") || d.classList.contains("dlga") ? "alertdialog" : "dialog"); d.setAttribute("aria-modal", "true");
   const h = d.querySelector("h3"); if (h) { h.id = h.id || "dlgt" + (++DLGID); d.setAttribute("aria-labelledby", h.id); }
@@ -3177,7 +3193,7 @@ async function pkModal(){
   const draw = init => {
     const h = keys.map(k => `<div class="pkrow"><span>${esc(k.name)}<small>${day(k.added)} 登記${k.used ? `・${day(k.used)} 用過` : "・還沒用過"}</small></span>
       <button type="button" class="iconbtn" data-del="${esc(k.id)}" data-name="${esc(k.name)}" title="刪掉這支">${I("x")}</button></div>`).join("");
-    if (init) list.innerHTML = h; else swapHTML(list, h);
+    if (init) putHTML(list, h); else swapHTML(list, h);
     const full = keys.length >= max;
     lab.style.display = full ? "none" : "";
     add.disabled = full; add.textContent = full ? `已經登記滿 ${max} 支` : `登記${me}`;
@@ -3240,7 +3256,7 @@ async function sessModal(){
   const draw = init => {
     const h = rows.map(x => `<div class="pkrow dvrow">${devIcon(x)}<span>${devRow(x)}</span>
       ${x.me ? `<span class="dvme">這台</span>` : `<button type="button" class="iconbtn" data-del="${esc(x.id)}" data-name="${esc(x.dev)}" title="登出這台">${I("x")}</button>`}</div>`).join("");
-    if (init) list.innerHTML = h; else swapHTML(list, h);
+    if (init) putHTML(list, h); else swapHTML(list, h);
   };
   if (RAWCACHE.sess) draw(true);
   $("#layer").appendChild(v);
@@ -3396,7 +3412,7 @@ function pairModal(){
       <button type="button" class="iconbtn" data-del="${esc(k.id)}" data-name="${esc(k.name)}" title="解除配對">${I("x")}</button></div>`).join("");
     const bh = code ? `<div class="codebox" data-x><code>${esc(code)}</code><button type="button" class="ubtn sm" data-cp>複製</button></div>
       <small>24 小時內有效，用一次就失效</small>` : "";
-    if (init) { list.innerHTML = lh; box.innerHTML = bh; } else { swapHTML(list, lh); swapHTML(box, bh); }
+    if (init) { putHTML(list, lh); putHTML(box, bh); } else { swapHTML(list, lh); swapHTML(box, bh); }
     gen.textContent = code ? "重新產生" : "產生暗號";
   };
   if (keys.length) draw(true);
@@ -4176,13 +4192,13 @@ function rswRunning(body, pg){
 }
 function rswEnd(body, pg, msg){
   clearTimeout(RSW.poll);
-  if (!pg) { swapHTML(body, `<small class="rswtip">${esc(msg)}</small><button class="ubtn" data-rswdone>前往登入</button>`); }
+  if (!pg) { swapHTML(body, `<small class="rswtip">${esc(msg)}</small><button class="ubtn" data-rswdone>前往登入</button>`, true); }
   else {
     const res = (pg.result || []).map(x => `<li class="${x.ok ? "ok" : "bad"}">${I(x.ok ? "ok" : "warn")}<span>${esc(x.label)}${x.ok ? "" : " 沒有跑起來"}</span></li>`).join("");
     swapHTML(body, `<div class="rswnow ${pg.ok ? "ok" : "bad"}">${pg.error ? "沒有還原成功" : pg.ok ? "還原完成" : "還原完成，但有地方沒跑起來"}</div>
       ${pg.error ? `<small class="rswtip">${esc(pg.error)}</small>` : `<ul class="bkrows">${res || "<li>（這份備份裡沒有需要啟動的服務）</li>"}</ul>`}
       <small class="rswtip">${pg.error ? "可以在主機上執行 sudo bash install.sh --restore 重新產生代碼再試一次" : "登入時用原本那台的密碼、PIN 碼或手機金鑰"}</small>
-      <button class="ubtn" data-rswdone>前往登入</button>`);
+      <button class="ubtn" data-rswdone>前往登入</button>`, true);
   }
   body.querySelector("[data-rswdone]").onclick = () => {
     sessionStorage.removeItem("vs-rsw"); RSW.code = ""; setTok("");

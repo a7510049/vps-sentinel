@@ -923,9 +923,10 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 /* ═════════ 對話框 ═════════ */
 .veil{position:fixed;inset:0;z-index:var(--z-veil);display:flex;align-items:center;justify-content:center;padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom));touch-action:none}
 /* 遮罩與對話框進退場已統一收斂至 design-system/motion.presets.css */
-.veil::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--scrim)}
+.veil::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--scrim);will-change:opacity}
 .veil.closing{pointer-events:none}
 .dialog{position:relative;width:100%;max-width:380px;max-height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;isolation:isolate;
+  transform:translate3d(0,0,0);will-change:transform,opacity;-webkit-backface-visibility:hidden;backface-visibility:hidden;
   background:var(--s1);box-shadow:var(--sh-float);border-radius:var(--r-2xl);padding:24px;text-align:center;
   --card:var(--s2);--chip:var(--s2);--cs:0 0 0 0 transparent;--cseg:none}
 /* 手機：只剩一顆鈕就撐滿整排；一般表單對話框稍微收緊邊距 */
@@ -1172,6 +1173,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 
 /* ═════════ 選單 ═════════ */
 .lmenu{position:fixed;z-index:var(--z-menu);min-width:216px;max-width:290px;padding:4px 0;gap:0;border-radius:var(--r-lg);display:flex;flex-direction:column;
+  transform:translate3d(0,0,0);will-change:transform,opacity;-webkit-backface-visibility:hidden;backface-visibility:hidden;
   background:var(--glass-bg);-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop);box-shadow:var(--sh-float)}
 .hmenu button{position:relative;display:flex;align-items:center;gap:20px;min-height:36px;margin:2px 4px;padding:4px 12px 4px 12px;border-radius:var(--r-md);color:var(--tx);text-decoration:none;font-size:var(--fs-m);font-weight:500;text-align:left;overflow:hidden}
 @media (pointer:coarse){.hmenu button{min-height:44px}}
