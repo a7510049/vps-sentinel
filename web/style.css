@@ -9,11 +9,9 @@
   --fs-2xs:10px; --fs-m2:15px; --fs-l2:17px; --fs-l3:18px;   /* 平台介面用：Android 清單名字 17、標題 18 */
   --r-box:8px; --r-ico:7px; --r-alert:14px; --r-glass:26px; --r-and:28px;   /* Android 設定圖示 8、選單 28 */
   --fs-input:16px;                                       /* 手機輸入框最小字級：小於這個 iPhone 一點輸入框就會自己放大畫面 */
-  /* 時間：.15s 淡入淡出（.opacity-transition）、.3s 換頁滑動（--slide-transition）、.45s 疊層（--top-stack-transition） */
+  /* 舊動畫變數（僅保留給機場起降 fly.* 與更新進度視窗；主畫面與未來所有新功能一律只用 design-system/motion.tokens.css 的 --sm-* 與 motion.presets.css 的 sm-*） */
   --t-fast:.15s; --t-mid:.3s; --t-slow:.45s; --t-long:.65s;
-  /* 曲線：--ease＝telegram-tt --slide-transition、--dec＝--layer-transition、--std＝tweb 標準曲線、--exit＝選單收起的 ease-in */
   --ease:cubic-bezier(.25,1,.5,1); --dec:cubic-bezier(.33,1,.68,1); --std:cubic-bezier(.4,0,.2,1); --exit:cubic-bezier(.42,0,1,1);
-  /* 彈簧：只留給開關、進度條這類「東西被推動」的地方 */
   --sp-fast:.32s cubic-bezier(.32,1.18,.6,1); --sp:.44s cubic-bezier(.24,1.08,.52,1); --sp-slow:.6s cubic-bezier(.2,1.04,.5,1);
   --z-bar:5; --z-det:20; --z-fade:45; --z-veil:50; --z-toast:60; --z-menu:70;
   --zoom:1;
@@ -187,7 +185,6 @@ b,strong{font-weight:500}
 .wrap{position:relative;z-index:1;overflow-x:clip}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes fadeIn{from{opacity:0}}
-@keyframes fadeOut{to{opacity:0}}
 
 /* 按下去的水波紋：從按下的點長出來（tweb .c-ripple），所有能按的列、按鈕、分頁都有 */
 :is(.li,.ubtn,.iconbtn,.icbtn,.hmenu button,.rh,.backbtn,.addhost,.trf,.chats button,.tbx,.lbl button,.side-icbtn){position:relative}
@@ -200,8 +197,7 @@ b,strong{font-weight:500}
 /* 滑鼠指著（只有電腦）：文字變亮，不鋪實色底蓋掉滑動玻璃氣泡 */
 @media (hover:hover){:is(.seg button,.rng button):not(.on,:disabled):hover{color:var(--tx)}}
 @media (hover:hover){.chats button:not(.on,:disabled):hover{background-color:color-mix(in oklab,var(--chip) 90%,var(--tx))}}
-/* 按下瞬間快速收緊、放開時由各自元件的彈簧曲線自然回彈 */
-:is(.hcard,.li,.ubtn,.iconbtn,.icbtn,.hmenu button,.addhost,.trf,.sw button,.fapc,.tbx,.rh,.backbtn,.side-icbtn).prs{transition:none}   /* 按下去馬上有反應（Telegram 按鈕按下時關掉過渡） */
+/* 觸控按壓 .prs 取消過渡已收斂至 design-system/motion.presets.css */
 
 /* 小圖示按鈕 */
 .iconbtn{width:40px;height:40px;border-radius:50%;display:inline-grid;place-items:center;color:var(--tx3);flex:none;position:relative;text-decoration:none;overflow:hidden}
@@ -256,7 +252,7 @@ img.flag{width:28px;height:21px;object-fit:cover;border-radius:var(--r-xs);flex:
 .tile .wv{flex:none;width:100%;margin:4px 0 2px}
 /* 一般進度條（下載清單用） */
 .track{height:6px;background:var(--s3);border-radius:var(--r-pill);overflow:hidden;width:100%}
-.fill{height:100%;border-radius:var(--r-pill);background:var(--p);min-width:4px;transition:width var(--sp-slow)}
+.fill{height:100%;width:100%;border-radius:var(--r-pill);background:var(--p);transform-origin:left center;transform:scaleX(var(--k,0))}
 .fill.w{background:var(--warn)}.fill.b{background:var(--bad)}
 
 /* ═════════ 整體版面與過場 ═════════ */
@@ -276,7 +272,7 @@ html.lost :is(.view>:not(.hbanner,.dhome,.mtop),.det .dscroll>:not(.dtop)){filte
 .hb .lbl{margin:16px 16px 6px}
 .aside .lbl{margin:18px 16px 8px}
 .aside .lbl:first-child,.aside .wxw:empty+.lbl{margin-top:0}
-.lbl:not(.form .lbl) button{color:var(--p);font-weight:500;padding:6px 10px;margin:-6px -10px;border-radius:var(--r-pill);transition:background-color var(--t-fast) var(--ease),opacity var(--t-fast) var(--ease)}
+.lbl:not(.form .lbl) button{color:var(--p);font-weight:500;padding:6px 10px;margin:-6px -10px;border-radius:var(--r-pill)}
 @media (hover:hover){.lbl:not(.form .lbl) button:not([disabled]):hover{background:var(--pc)}}
 .lbl:not(.form .lbl) button[disabled]{opacity:.45;cursor:default}
 .empty{color:var(--tx3);padding:28px 8px;text-align:center}
@@ -350,8 +346,8 @@ html.lost :is(.view>:not(.hbanner,.dhome,.mtop),.det .dscroll>:not(.dtop)){filte
 /* ═════════ 全螢幕液態玻璃視圖（主機整頁、機場起降、整頁雷達）：先在不可見首幀完成排版與毛玻璃準備，再由 GPU 彈簧 60/120fps 滑入 ═════════ */
 .det{position:fixed;inset:0;z-index:var(--z-det);background-color:var(--bg);
   --gz:var(--zoom);isolation:isolate;contain:layout style paint}
-.det.pre,.flyv.pre,.frad.pre{opacity:0;transform:translate3d(0,18px,0) scale(.988);will-change:transform,opacity;pointer-events:none}
-.det.closing,.flyv.closing,.frad.closing{opacity:0;transform:translate3d(0,12px,0) scale(.988);will-change:transform,opacity;pointer-events:none;
+.flyv.pre,.frad.pre{opacity:0;transform:translate3d(0,18px,0) scale(.988);will-change:transform,opacity;pointer-events:none}
+.flyv.closing,.frad.closing{opacity:0;transform:translate3d(0,12px,0) scale(.988);will-change:transform,opacity;pointer-events:none;
   transition:transform var(--t-fast) var(--exit),opacity var(--t-fast) var(--exit)}
 /* 整頁完全蓋住之後，後面那一頁先不畫（動畫、更新都停下來，捲動只要顧整頁）；收起前先恢復繪製再淡出 */
 html.dhid .dash>.view,html.dhid .dash.m>.stage{content-visibility:hidden;contain-intrinsic-size:auto none}
@@ -505,8 +501,7 @@ html.dhid .dash>.view,html.dhid .dash.m>.stage{content-visibility:hidden;contain
 /* ═════════ 列表（工具、設定、連結）：一整塊區段，列跟列之間一條細線，線從文字開頭畫起（telegram-tt ListItem 的分隔線跟著文字） ═════════ */
 .group{display:flex;flex-direction:column;gap:0;background:var(--card);border-radius:var(--r-xl);box-shadow:var(--cs);overflow:hidden;overflow:clip}
 .group>*{flex-shrink:0}
-.li{position:relative;display:flex;align-items:center;gap:16px;width:100%;background:transparent;padding:8px 16px;min-height:56px;border-radius:0;text-align:left;text-decoration:none;overflow:hidden;
-  transition:background-color var(--t-fast) var(--ease)}
+.li{position:relative;display:flex;align-items:center;gap:16px;width:100%;background:transparent;padding:8px 16px;min-height:56px;border-radius:0;text-align:left;text-decoration:none;overflow:hidden}
 .group:not(.pane)>*+*::before{content:"";position:absolute;z-index:1;top:0;left:var(--dx,16px);right:0;height:1px;background:var(--div);pointer-events:none}
 .group:not(.pane)>:has(>.ico)+*,.group:not(.pane)>*+:has(>.ico){--dx:70px}
 button.li.prs,a.li.prs{background:var(--hov)}
@@ -525,8 +520,7 @@ button.li.prs,a.li.prs{background:var(--hov)}
 .li .val{font-size:var(--fs-s);color:var(--tx3);text-align:right;white-space:nowrap}
 .foot-note{text-align:center;color:var(--tx3);font-size:var(--fs-s);margin:16px 0 0}
 /* 選主機、機場航廈：一排膠囊，選到的主題色淡底 */
-.fchip{position:relative;height:34px;padding:0 14px;border-radius:var(--r-pill);background:var(--glass-sub);color:var(--tx2);font-size:var(--fs-s);font-weight:500;white-space:nowrap;overflow:hidden;
-  transition:background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease)}
+.fchip{position:relative;height:34px;padding:0 14px;border-radius:var(--r-pill);background:var(--glass-sub);color:var(--tx2);font-size:var(--fs-s);font-weight:500;white-space:nowrap;overflow:hidden}
 .fchip.on{background:var(--pc);color:var(--on-pc)}
 @media (hover:hover){.fchip:not(.on,.hsel.set,:disabled):hover{background:var(--act);color:var(--tx)}}
 .fchips,.hpick,.ftermg{display:inline-flex;flex-wrap:nowrap;gap:6px;margin:0 0 14px;max-width:100%}
@@ -574,7 +568,7 @@ button.li.prs,a.li.prs{background:var(--hov)}
 .lkb.on small{color:var(--p);font-weight:500}
 .lkf{position:relative;display:flex;width:100%;height:64px;border-radius:var(--r-md);background:var(--chip);box-shadow:0 0 0 1px var(--line)}
 .lkb.on .lkf{box-shadow:0 0 0 2px var(--p)}
-.lkc{position:absolute;top:-6px;right:-6px;display:grid;place-items:center;width:20px;height:20px;border-radius:var(--r-pill);background:var(--pf);color:var(--on-p);opacity:0;transform:scale(.4)}
+.lkc{position:absolute;top:-6px;right:-6px;display:grid;place-items:center;width:20px;height:20px;border-radius:var(--r-pill);background:var(--pf);color:var(--on-p);opacity:0;transform:scale(.8)}
 .lkc svg{width:12px;height:12px;stroke-width:3}
 .lkb.on .lkc{opacity:1;transform:none}
 /* 選到的框（圈）左右滑過去：由 [data-slide] 的 .slide 接手畫，滑的時候新選到的那個先不畫框、勾勾等滑完再出現 */
@@ -598,8 +592,7 @@ button.li.prs,a.li.prs{background:var(--hov)}
 @media (max-width:599px){.tgrid>:last-child:nth-child(odd){grid-column:1/-1}}   /* 單數個時最後一塊撐滿，不留空 */
 @media (min-width:600px){.tgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:353px),(min-width:1024px) and (max-width:1179px){.tgrid{grid-template-columns:minmax(0,1fr)}}   /* 放工具的那欄不到 354 寬（很窄的手機、左欄只有 340 多的平板寬度）：一排一塊，狀態膠囊和箭頭才放得下 */
-.tbx{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:10px;min-height:148px;padding:16px;border-radius:var(--r-xl);background:var(--card);box-shadow:var(--cs);color:var(--tx);text-align:left;text-decoration:none;overflow:hidden;
-  transition:background-color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease)}
+.tbx{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:10px;min-height:148px;padding:16px;border-radius:var(--r-xl);background:var(--card);box-shadow:var(--cs);color:var(--tx);text-align:left;text-decoration:none;overflow:hidden}
 .tbx .ttop{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%}
 .tbx .trgt{display:inline-flex;align-items:center;gap:6px;min-width:0;margin-left:auto}
 .tbx .ttop>.svi{flex:none}
@@ -663,7 +656,7 @@ button.li.prs,a.li.prs{background:var(--hov)}
 @container (max-width:287px){.sw{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 8px;padding:14px 10px}}
 .sw button{width:44px;max-width:100%;aspect-ratio:1;padding:5px;background-clip:content-box!important;border-radius:50%;position:relative;display:grid;place-items:center;overflow:hidden;
   background:var(--seed)}
-.sw button svg{width:16px;height:16px;stroke-width:3.2;color:#fff;opacity:0;transform:scale(.4);}
+.sw button svg{width:16px;height:16px;stroke-width:3.2;color:#fff;opacity:0;transform:scale(.8)}
 .sw button.on{box-shadow:inset 0 0 0 2px var(--seed)}   /* 按鈕 44（手指好點）、色塊 34：選到的圈畫在按鈕裡面 */
 .sw button.on svg{opacity:1;transform:none}
 .sw .rbsw{background:var(--pride)}
@@ -707,7 +700,7 @@ body:has(.dash.d) .fwrap{max-width:var(--pw)}
 .sbt b{font-size:var(--fs-xl);font-weight:700;line-height:1.2}
 .sbl,.sbf{display:flex;flex-direction:column;gap:2px}
 .sbf{margin-top:auto;padding-top:10px;box-shadow:0 -1px 0 var(--line)}
-.sbi{position:relative;z-index:1;display:flex;align-items:center;gap:14px;min-height:44px;padding:0 12px;border-radius:var(--r-md);color:var(--tx2);font-size:var(--fs-m);font-weight:500;text-align:left;transition:color var(--t-fast) var(--ease)}
+.sbi{position:relative;z-index:1;display:flex;align-items:center;gap:14px;min-height:44px;padding:0 12px;border-radius:var(--r-md);color:var(--tx2);font-size:var(--fs-m);font-weight:500;text-align:left}
 .sbi::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--pc);opacity:0;pointer-events:none}
 .sbi.on{color:var(--on-pc)}
 .sbi.on::before{opacity:1}
@@ -758,7 +751,7 @@ body:has(.app2) .flyv{--pw:1280px}
 @media (hover:hover){.lfc:not(.on):hover{background:var(--hov)}}
 .lfc:focus-visible{outline:2px solid var(--p);outline-offset:2px}
 .ltabs{display:flex;padding:0 8px;box-shadow:inset 0 -1px 0 var(--line);position:sticky;top:0;z-index:1;background:var(--s1)}
-.ltb{position:relative;z-index:1;display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 14px;color:var(--tx3);font-weight:500;overflow:hidden;transition:color var(--t-fast) var(--ease)}
+.ltb{position:relative;z-index:1;display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 14px;color:var(--tx3);font-weight:500;overflow:hidden}
 .ltb .tbu{position:absolute;z-index:-1;left:10px;right:10px;bottom:0;height:3px;border-radius:var(--r-xs) var(--r-xs) 0 0;background:var(--p);opacity:0;pointer-events:none}
 .ltb.on{color:var(--p)}
 .ltb.on .tbu{opacity:1}
@@ -811,8 +804,7 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .crow.on .cdot{box-shadow:0 0 0 2px var(--pf)}
 .dcol .cdot,.tav .cdot{box-shadow:0 0 0 2px var(--s1)}
 /* 右下角的圓形按鈕（Telegram 的新增鈕） */
-.fab{position:absolute;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:2;display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--pf);color:var(--on-p);box-shadow:var(--sh-3);overflow:hidden;
-  transition:background-color var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
+.fab{position:absolute;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:2;display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--pf);color:var(--on-p);box-shadow:var(--sh-3);overflow:hidden}
 .fab svg{width:26px;height:26px}
 @media (hover:hover){.fab:hover{background:var(--p-sh)}}
 /* 中間：置頂的狀況（像 Telegram 置頂訊息那一條） */
@@ -839,7 +831,7 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 /* 網頁選單裡的名字不拆行 */
 .hmenu.hlist button span{white-space:nowrap}
 /* 紀錄：不在最下面（最新的）時右下角「↓」跳回最新 */
-.tldn{position:sticky;bottom:16px;margin:-60px 16px 16px auto;z-index:var(--z-bar);width:44px;height:44px;border-radius:var(--r-pill);display:grid;place-items:center;background:var(--s1);color:var(--tx2);box-shadow:var(--sh-2);opacity:0;transform:scale(.8);pointer-events:none}
+.tldn{position:sticky;bottom:16px;margin:-60px 16px 16px auto;z-index:var(--z-bar);width:44px;height:44px;border-radius:var(--r-pill);display:grid;place-items:center;background:var(--s1);color:var(--tx2);box-shadow:var(--sh-2);opacity:0;transform:scale(.92);pointer-events:none}
 .tldn svg{width:22px;height:22px}
 .tlup .tldn{opacity:1;transform:none;pointer-events:auto}
 .scr.root .tldn{bottom:calc(var(--tabh) + env(safe-area-inset-bottom) + 12px)}   /* 分頁列蓋在捲動區上面：鈕放在它上方 */
@@ -942,18 +934,14 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 
 /* ═════════ 對話框 ═════════ */
 .veil{position:fixed;inset:0;z-index:var(--z-veil);display:flex;align-items:center;justify-content:center;padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom));touch-action:none}
-/* 後面那層暗色淡入淡出；視窗本身落下來＋淡入，關掉時往下一點淡出 */
-.veil::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--scrim);animation:fadeIn var(--t-fast) var(--dec) backwards}
+/* 遮罩與對話框進退場已統一收斂至 design-system/motion.presets.css */
+.veil::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--scrim)}
 .veil.closing{pointer-events:none}
-.veil.closing::before{animation:fadeOut var(--t-fast) var(--ease) forwards}   /* 要在 360ms 移除前跑完 */
 .dialog{width:100%;max-width:380px;max-height:calc((100dvh - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / var(--zoom));overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;isolation:isolate;
-  background:var(--s1);box-shadow:var(--sh-float);border-radius:var(--r-2xl);padding:24px;text-align:center;animation:dlgin var(--t-fast) var(--std) backwards;
+  background:var(--s1);box-shadow:var(--sh-float);border-radius:var(--r-2xl);padding:24px;text-align:center;
   --card:var(--s2);--chip:var(--s2);--cs:0 0 0 0 transparent;--cseg:none}
-.closing .dialog{animation:dlgout var(--t-fast) var(--std) forwards}
-@keyframes dlgin{from{opacity:0;transform:translate3d(0,-16px,0)}}
 /* 手機：只剩一顆鈕就撐滿整排 */
 @media (max-width:599px){.dialog .btns>.ubtn:only-child{flex:1}}
-@keyframes dlgout{to{opacity:0;transform:translate3d(0,16px,0)}}
 .dialog .ico.big{margin:0 auto 14px}
 .dialog h3{font-size:var(--fs-xl);font-weight:500;line-height:1.3}
 .dialog p{color:var(--tx3);font-size:var(--fs-l);line-height:1.4;margin-top:8px;white-space:pre-line}
@@ -980,7 +968,7 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .form .seg button{padding:0 6px;min-width:0;white-space:normal;line-height:1.15}   /* 擠不下時字換行，不超出按鈕 */
 .form select.field{appearance:none;-webkit-appearance:none}
 .field{display:block;width:100%;height:48px;padding:0 16px;border:0;border-radius:var(--r-lg);font:inherit;font-size:var(--fs-l);color:var(--tx);caret-color:var(--p);
-  background:var(--s1);box-shadow:inset 0 0 0 1px var(--in-b);outline:none;transition:box-shadow var(--t-fast) var(--ease)}
+  background:var(--s1);box-shadow:inset 0 0 0 1px var(--in-b);outline:none}
 @media (hover:hover){.field:hover{box-shadow:inset 0 0 0 1px var(--p)}}
 textarea.field{height:auto;padding:12px 16px;resize:none}
 .field:focus{box-shadow:inset 0 0 0 2px var(--p)}
@@ -994,8 +982,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .tgd .find{align-self:flex-start}
 .tgd .chats{display:flex;flex-wrap:wrap;gap:6px}
 .tgd .chats:empty{display:none}
-.tgd .chats button{height:34px;padding:0 14px;border-radius:var(--r-pill);background:var(--chip);font-size:var(--fs-s);
-  transition:background-color var(--t-fast) var(--ease)}
+.tgd .chats button{height:34px;padding:0 14px;border-radius:var(--r-pill);background:var(--chip);font-size:var(--fs-s)}
 .tgd .chats button.on{color:var(--on-pc)}
 /* 手機金鑰、PIN 碼、配對暗號 */
 .pkd,.pindlg{max-width:420px}
@@ -1042,7 +1029,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .dlempty small{max-width:300px;color:var(--tx3)}
 .dlempty .ubtn{margin-top:8px}
 @keyframes indet{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
-.track.indet .fill{width:35%;animation:indet 1.4s ease-in-out infinite}
+.track.indet .fill{width:35%;transform:none;animation:indet 1.4s ease-in-out infinite}
 @media (max-width:599px){.dialog.tdlg{padding:24px 16px}}
 /* 遠端下載 */
 .dld{max-width:540px}
@@ -1211,12 +1198,9 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 @media (min-width:1024px){.toasts{bottom:28px}}
 @media (max-width:599px){.toasts{left:16px;right:16px;width:auto;max-width:none;transform:none;align-items:stretch}}
 .toast{border-radius:var(--r-lg);padding:12px 16px 12px 14px;font-size:var(--fs-m);line-height:1.4;display:flex;align-items:center;gap:12px;
-  background:var(--inv);color:var(--on-inv);-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop);animation:toastin var(--t-fast) var(--std) backwards}
-.toast.out{animation:toastOut var(--t-fast) var(--std) forwards}
+  background:var(--inv);color:var(--on-inv);-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop)}
 .toast svg{width:20px;height:20px;flex:none}
 .toast.ok svg{color:var(--inv-ok)}.toast.bad svg{color:var(--inv-bad)}
-@keyframes toastin{from{opacity:0;transform:translateY(8px)}}
-@keyframes toastOut{to{opacity:0}}
 #ctip{position:fixed;z-index:var(--z-toast);pointer-events:none;min-width:140px;padding:10px 12px;border-radius:var(--r-md);font-size:var(--fs-s);
   background:var(--glass-bg);-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop);box-shadow:var(--sh-float);opacity:0}
 #ctip .tt{color:var(--tx3);font-size:var(--fs-xs);margin-bottom:4px}
@@ -1235,9 +1219,9 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .remember{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--tx2);cursor:pointer;margin-bottom:8px;user-select:none}
 .remember input{appearance:none;-webkit-appearance:none;width:20px;height:20px;margin:0;border-radius:var(--r-xs);box-shadow:inset 0 0 0 2px var(--in-b);
   display:grid;place-items:center;cursor:pointer}
-.remember input::after{content:"";width:10px;height:6px;border:solid var(--on-p);border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg) scale(0)}
+.remember input::after{content:"";width:10px;height:6px;border:solid var(--on-p);border-width:0 0 2.5px 2.5px;opacity:0;transform:translateY(-1px) rotate(-45deg) scale(.75)}
 .remember input:checked{background:var(--pf);box-shadow:none}
-.remember input:checked::after{transform:translateY(-1px) rotate(-45deg) scale(1)}
+.remember input:checked::after{opacity:1;transform:translateY(-1px) rotate(-45deg) scale(1)}
 .login .err{min-height:22px;margin-bottom:8px;color:var(--bad);font-size:var(--fs-s)}
 .login .ubtn{width:100%;--h:48px;font-size:var(--fs-m)}
 .login .pkbtn{margin-top:10px}.login .pkbtn svg{color:var(--p)}
@@ -1265,9 +1249,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .sp-msg{color:var(--tx3);min-height:22px}
 .sp-msg span{display:inline-block}
 
-/* ═════════ 關閉動畫 ═════════ */
-[data-motion="off"] *,[data-motion="off"] *::before,[data-motion="off"] *::after{animation:none!important;transition:none!important}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* 關閉動畫與系統減少動態已統一收斂至 design-system/motion.presets.css */
 
 /* ═════════ 機場起降：Apple Liquid Glass × 機械翻牌看板 ═════════ */
 /*@fly.css*/
@@ -1283,13 +1265,13 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
   [data-mode]{--glass-bg:var(--s1);--glass-bg0:var(--bg);--inv:oklch(.3 0 0)}
 }
 /* PIN 碼數字鍵盤（web/pin.js）：每次打開數字位置都打亂；圓點顯示打了幾碼 */
-.ppad{display:flex;flex-direction:column;align-items:center;gap:22px;margin:14px auto 0;transition:opacity var(--t-fast) var(--ease)}
+.ppad{display:flex;flex-direction:column;align-items:center;gap:22px;margin:14px auto 0}
 .ppad.ppwait{opacity:.55;pointer-events:none}
 .ppdots{display:flex;gap:14px;min-height:12px}
-.ppdots i{width:12px;height:12px;border-radius:50%;background:var(--s4);transition:background var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
+.ppdots i{width:12px;height:12px;border-radius:50%;background:var(--s4)}
 .ppdots i.on{background:var(--p);transform:scale(1.15)}
 .ppkeys{display:grid;grid-template-columns:repeat(3,minmax(0,64px));gap:14px 22px;max-width:100%}   /* 很窄的手機＋大字：鍵縮小，不會超出視窗 */
-.ppkeys button{height:auto;aspect-ratio:1;border-radius:var(--r-pill);background:var(--s2);color:var(--tx);font-size:var(--fs-2xl);font-weight:400;font-variant-numeric:tabular-nums;display:grid;place-items:center;transition:transform var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
+.ppkeys button{height:auto;aspect-ratio:1;border-radius:var(--r-pill);background:var(--s2);color:var(--tx);font-size:var(--fs-2xl);font-weight:400;font-variant-numeric:tabular-nums;display:grid;place-items:center}
 .ppkeys button:active{background:var(--s3)}
 .ppkeys .ppfn{background:none}
 .ppkeys .ppfn{color:var(--tx2)}.ppkeys .ppl{color:var(--p)}   /* 左下：手機金鑰；右下：刪除 */
@@ -1487,7 +1469,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .abn b{font-size:var(--fs-xl);font-weight:500;color:var(--tx);font-variant-numeric:tabular-nums}
 .abn small{font-size:var(--fs-xs);color:var(--tx3)}
 .abh{display:flex;align-items:flex-end;gap:3px;height:48px;padding-top:4px}
-.abh i{flex:1;height:var(--h);min-height:3px;border-radius:var(--r-xs) var(--r-xs) 0 0;background:var(--p);opacity:.6;transition:opacity var(--t-fast) var(--ease)}
+.abh i{flex:1;height:var(--h);min-height:3px;border-radius:var(--r-xs) var(--r-xs) 0 0;background:var(--p);opacity:.6}
 @media (hover:hover){.abh i:hover{opacity:1}}
 .abhaxis{display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--tx3)}
 .abadd{display:flex;gap:8px;align-items:center;margin-bottom:8px}
@@ -1522,7 +1504,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 /* ═════════ 介面：只有一套（2026-12-03 使用者要求電腦手機一樣，照 Telegram for Android；數值出處見 DESIGN.md 第 15 節）。螢幕寬度只決定幾欄，不准再分平台寫 ═════════ */
 /* 共用：分頁列（Android 的主機／紀錄／設定）、設定那一層、主選單側欄 */
 .tabbar{position:absolute;z-index:2;display:flex}
-.tbi{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;color:var(--tx3);overflow:hidden;transition:color var(--t-fast) var(--ease)}
+.tbi{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;color:var(--tx3);overflow:hidden}
 .tbi.on{color:var(--p)}
 .tbg{position:relative;display:grid;place-items:center}
 .tbg svg{width:26px;height:26px}
@@ -1584,7 +1566,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 :root .tabbar{left:max(8px, calc(50% - 240px));right:max(8px, calc(50% - 240px))}   /* 平板直的、視窗拉窄：分頁列最寬 480 置中，不拉成一整條 */
 :root .pcol.tabs .tabbar{bottom:calc(8px + env(safe-area-inset-bottom))}
 :root .tbi{border-radius:var(--r-pill);color:var(--tx2);gap:0}
-:root .tbi::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--pc);opacity:0;transform:scale(.7)}
+:root .tbi::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--pc);opacity:0;transform:scale(.92)}
 :root .tbi.on{color:var(--on-pc);--tbar-bg:var(--pc)}
 :root .tbi.on::before{opacity:1;transform:none}
 :root .tbi>*{position:relative}
@@ -1761,7 +1743,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 /* 主機列：名字、下載速度，下面處理器／記憶體／磁碟三條（不知道的寫「—」，條是空的） */
 .crow.hrw{align-items:flex-start;padding-top:10px;padding-bottom:10px}
 .hrw .cbd{gap:3px}
-/* 主機卡（2026-12-03 方案一）：點那一列原地展開，下面接快捷鍵、要留意的事、四格數字、圖表、流量；箭頭朝下、展開了朝上（直接換，不轉） */
+/* 主機卡：點那一列原地展開，下面接快捷鍵、要留意的事、四格數字、圖表、流量；箭頭旋轉與展開進場走 Sentinel Motion v2 */
 .hbx{display:flex;flex-direction:column}
 .hrw>.hxc{flex:none;align-self:center;display:grid;place-items:center;width:24px;height:24px;color:var(--tx3)}
 .hrw>.hxc svg{width:20px;height:20px}

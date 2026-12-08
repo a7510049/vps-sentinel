@@ -11,8 +11,8 @@
   "web/album.js|inline-style-motion": 15,
   "web/album.js|motion-api": 129,
   "web/album.js|utility-or-framework-motion": 1,
-  "web/app.js|inline-style-motion": 2,
-  "web/app.js|motion-api": 23,
+  "web/app.js|inline-style-motion": 1,
+  "web/app.js|motion-api": 21,
   "web/app.js|motion-library": 1,
   "web/app.js|utility-or-framework-motion": 1,
   "web/fly.css|css-motion": 49,
@@ -21,12 +21,12 @@
   "web/fly.css|utility-or-framework-motion": 1,
   "web/fly.js|inline-style-motion": 1,
   "web/fly.js|motion-api": 45,
-  "web/style.css|css-motion": 52,
-  "web/style.css|inline-style-motion": 50,
-  "web/style.css|keyframes": 12,
-  "web/style.css|utility-or-framework-motion": 5
+  "web/style.css|css-motion": 26,
+  "web/style.css|inline-style-motion": 24,
+  "web/style.css|keyframes": 7,
+  "web/style.css|utility-or-framework-motion": 4
  },
- "合計": 889,
+ "合計": 828,
  "調高紀錄": [
   {
    "日期": "2026-12-02",

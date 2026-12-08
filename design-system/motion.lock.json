@@ -1,10 +1,10 @@
 {
-  "design-system/motion.tokens.css": "8a1485d378c7ec54f294f02fe5da45b73bed56a39cde676085a97322a1b8e3f1",
-  "design-system/motion.presets.css": "2805d93b1bb8d41d34488b0a7b28fd9f470c599e6e2f772f6999848cefe13250",
-  "design-system/motion.policy.json": "d9d62eba47cb7e38557868f36763bfc25270893e0232e3828c1303d6da126df6",
+  "design-system/motion.tokens.css": "0bd48ecd2a93890a5fab27b89600985b58ffad1256788e9d0b2da95c4d359770",
+  "design-system/motion.presets.css": "540a38dab96874e812af3abbad4dbd67f5ea395a0dd50f05c0c57d0e1672674c",
+  "design-system/motion.policy.json": "f289b7cdfd2ac0e76e60aaa9844bbe051908c2fee065ce4cccbad6f9dd8e1713",
   "tools/check_motion.py": "43da0301c1994ea95fb73e12421ae8228fc5a28bd97815e02170bca70e151965",
   "tests/test_motion_guard.py": "e03f663191fb3672dd14eb1a9151798ef5ba341c763d7e39d88aeeccfb207b1d",
-  ".claude/skills/sentinel-motion/SKILL.md": "5e8748ea92929e85a63f095022705a2e9044528f7ac8b09c1a06aee69b3d99cf",
+  ".claude/skills/sentinel-motion/SKILL.md": "372c6e142aca9d3bc374763c17d71edd96705f4063c65b1fe41bf2a59f044be3",
   "SKILL_ROUTING.md": "137ecd9b0d10cea88de2b483f1bbd346752f7a8e52453d6ed4a46928617e459f",
-  "MOTION_SPEC.md": "8fdae18819cb591e970b79a04f99d5eda1405e3eeba2d46dd5adc4335a291e14"
+  "MOTION_SPEC.md": "035ceb9155dfd666d09f308f5d54bc47d5931cb8505551a4161d67ac4bcfacce"
 }

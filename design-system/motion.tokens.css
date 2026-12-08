@@ -1,10 +1,11 @@
-/* IBM Carbon Productive Motion values; source: SOURCES.md. Sentinel aliases. */
+/* Sentinel Motion v2 — 全站唯一動畫數值來源（Carbon 時長階梯 × Emil Kowalski / Material 3 強 ease-out 曲線）
+   主畫面與所有未來新功能一律只能引用這裡的變數與 design-system/motion.presets.css 的 sm-* 類別，禁止另起一套。 */
 :root {
-  --sm-fast-01: 70ms;
-  --sm-fast-02: 110ms;
-  --sm-moderate-01: 150ms;
-  --sm-moderate-02: 240ms;
-  --sm-standard: cubic-bezier(0.2, 0, 0.38, 0.9);
-  --sm-enter: cubic-bezier(0, 0, 0.38, 0.9);
-  --sm-exit: cubic-bezier(0.2, 0, 1, 0.9);
+  --sm-fast-01: 70ms;      /* 按壓／顏色／邊框微回饋（sm-feedback） */
+  --sm-fast-02: 110ms;     /* 淡入淡出、分頁切換、選單收起、通知收起、提示框 */
+  --sm-moderate-01: 150ms; /* 選單展開、開關滑動、通知進場、按鈕返回、彈窗關閉、箭頭旋轉 */
+  --sm-moderate-02: 220ms; /* 對話框開啟、階層推頁、抽屜、內容展開、折疊、進度條 */
+  --sm-standard: cubic-bezier(0.2, 0, 0, 1);    /* 畫面內移動／變形（開關、箭頭、折疊、抽屜、進度條） */
+  --sm-enter: cubic-bezier(0.23, 1, 0.32, 1);   /* 進場（強 ease-out：起手即時、落點平穩） */
+  --sm-exit: cubic-bezier(0.23, 1, 0.32, 1);    /* 離場（同樣用強 ease-out＋較短時長，禁用 ease-in） */
 }

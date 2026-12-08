@@ -1,25 +1,28 @@
-# Sentinel 動態效果規範 v1
+# Sentinel 動態效果規範 v2（單一標準）
 
 ## 核心
-單一來源：IBM Carbon Productive Motion 的公開數值。禁止因 iOS/Android/桌面主題切換而任意替換動畫時間、曲線或增加裝飾。平台差異僅保留必要的原生互動、滑鼠/觸控與無障礙邏輯。既有 TG 風格、版面、圖示、欄位和功能不是本次重構範圍。
+全站唯一來源：`design-system/motion.tokens.css` 與 `design-system/motion.presets.css`（IBM Carbon 時長階梯 `70 / 110 / 150 / 220ms` × Emil Kowalski / Material 3 現代強 `ease-out` 曲線）。
+**單一標準鐵律**：主畫面與所有未來新功能一律只能複用既有的 `--sm-*` 變數、`sm-*` 預設類別與共用入口（`smOnce`、`veilBye`、`FBSEL`），禁止在元件 CSS/JS 另寫新的 `transition`、`@keyframes` 或另起第二套動畫系統。機場起降（E1）與相簿朋友頁（E2）屬既有例外，不動。
 
-|元件/行為|允許|時長|
-|---|---|---|
-|按鈕/切換|sm-feedback，顏色/邊框變化|70ms|
-|簡單顯示/隱藏|sm-fade-in / sm-fade-out|110ms|
-|選單/Popover|sm-menu-in；退出即時或 sm-fade-out|150/110ms|
-|Modal/Toast|sm-dialog-in/out、sm-toast-in/out|240/110ms|
-|側欄|sm-drawer，位移不改佈局|240ms|
-|頁面切換|預設即時；必要時 sm-fade-in|0/110ms|
-|即時監控、圖表輪詢、數字更新|即時更新，不重播入場|0ms|
-|載入/同步|靜態文字、進度、靜態 skeleton；不添加循環|0ms|
+|元件／行為|唯一核准寫法|時長|曲線|
+|---|---|---|---|
+|按鈕／列／分頁／膠囊微回饋|`sm-feedback`（由 `FBSEL` 集中套用）；觸控按下 `.prs` 取消過渡|70ms|`--sm-standard`|
+|簡單淡入淡出（啟動遮罩等）|`sm-fade-in` / `sm-fade-out`|110ms|`--sm-enter` / `--sm-exit`|
+|選單／Popover|`sm-menu-in` / `sm-menu-out`（從 `transform-origin` 微縮放 `0.94`）|150 / 110ms|`--sm-enter` / `--sm-exit`|
+|對話框與遮罩|`sm-dialog-in` / `sm-dialog-out`、`sm-scrim-in` / `sm-scrim-out`（`.veil` 自動套用，關閉走 `veilBye`）|220 / 150ms|`--sm-enter` / `--sm-exit`|
+|通知 Toast|`sm-toast-in` / `sm-toast-out`|150 / 110ms|`--sm-enter` / `--sm-exit`|
+|階層推頁／按鈕返回／分頁切換|`sm-page-push` / `sm-page-pop` / `sm-tab-in`（透過 `smOnce` 單次套在新層，不殘留舊層）|220 / 150 / 110ms|`--sm-enter`|
+|內容區塊展開（主機卡／收合區）|`sm-reveal-in`（點擊觸發單次進場，輪詢不重播）；CSS Grid 折疊用 `sm-collapse`|220ms|`--sm-enter` / `--sm-standard`|
+|開關滑動／箭頭旋轉|`sm-switch`（`.tog::after`）、`sm-chevron`（`.hxc svg`、`.dlyth .chev`）|150ms|`--sm-standard`|
+|選中指示器／提示框／解模糊|`sm-indicator`、`sm-tip`、`sm-unblur`|110–150ms|`--sm-enter`|
+|進度條（確定進度）|`sm-progress`（僅動 GPU `transform: scaleX(--k)`，禁動 `width`）|220ms|`--sm-standard`|
+|側欄抽屜|`sm-drawer`（外層維持定位與佈局，內層位移）|220ms|`--sm-standard`|
+|即時監控、每 5 秒輪詢、圖表、數字|即時更新，不重播入場|0ms|—|
+|載入／同步|靜態文字、進度、既有轉圈／更新進度視窗；不新加裝飾循環|0ms|—|
 
-禁止：transition: all、自訂 keyframes/動畫時間/曲線、彈跳、呼吸、閃光、裝飾性 blur、視差、滾動平滑動畫、自動重播、任意 scale、動畫套件新增。靜態既有 blur/陰影不在本次移除範圍，需另做效能評估。不得以特效控制業務狀態或阻塞點擊；不依賴 animationend/transitionend 才能關閉、解鎖或顯示內容。進出場動畫只有在既有元件生命週期正確時使用；無法安全支援退出動畫就即時關閉。抽屜外層維持定位與佈局，內層負責移動；既有框架管理 hidden/inert/aria/focus、背景點擊及滾動鎖。選單如已有 transform 定位，另包內層，不能覆蓋定位 transform。不要將 transform 套到 fixed 定位祖先。不得因導入新 CSS 造成焦點遺失或動畫重啟。
+禁止：`transition: all`、`ease-in` 用於 UI 互動、`scale(0)`、動畫 `width`/`height`/`top`/`left`/`box-shadow`、自訂 keyframes／時間／曲線、彈跳、呼吸、水波紋、裝飾性 blur、視差、滾動平滑動畫、自動重播、新增動畫套件（GSAP／Motion 等）。不得以動畫控制業務狀態或阻塞點擊；不得依賴 `animationend` / `transitionend` 才能關閉、解鎖或顯示內容；進出場動畫必須用 `:not(.closing)` 或先移除進場類別再套退場，防止 WebKit / iOS Safari 閃爍。`[data-motion="off"]` 與 `@media (prefers-reduced-motion: reduce)` 統一收斂在 `design-system/motion.presets.css`。
 
 ## 測試門檻
-- 基準盤點：記錄所有現有特效、元件、使用原因、保留/移除/遷移決策；不要盲刪進度、圖表或第三方交互。
-- 對 iOS Safari/WebKit、Android Chrome、Windows Chrome/Edge，覆蓋兩種既有 UI 模式、各自寬度/旋轉、快速反覆開關、返回、鍵盤、觸控、焦點、即時更新、正常及 reduced motion。
-- Playwright WebKit/Chromium 是代理驗證，不等於實體 iPhone/Android。未測實機就明列未測。
-- 用 getAnimations() 觀測 UI 範圍；輪詢與背景閒置不應反覆動畫；截圖確認無跳動。性能用 DevTools trace 驗證，勿以單張截圖聲稱流暢。
-- 檢查 CSS/JS 之外的 framework directives、第三方套件、SVG、Canvas、Web Animations API、CSS 動態注入；靜態檢查只是一層，不可宣稱全覆蓋。
-- 不得為通過檢查而修改規則、排除來源、隱藏功能或更新雜湊。例外由擁有者批准後才能加入具名規則。
+- 每次改動必跑 `python3 tools/check_motion.py --root .`、`python3 -m unittest tests/test_motion_guard.py tests/test_motion_baseline.py tests/test_motion_exceptions.py tests/test_webkit_guard.py tests/test_webjs.py` 及相關 UI E2E（R03、R04、R05、R06、N01）。
+- Playwright WebKit/Chromium 是代理驗證，不等於實體 iPhone/Android；未測實機須明列未測。
+- 不得為通過檢查而修改規則、排除來源、隱藏功能或偷改雜湊；修改受保護檔案或新增 preset 須經擁有者核准。

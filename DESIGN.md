@@ -262,43 +262,36 @@
 
 ---
 
-## 9. 動畫規範（含按鈕動畫）
+## 9. 動畫規範（Sentinel Motion v2 單一標準）
 
-### 時間與曲線
+> **全站唯一標準（2026-12-08 使用者核准）**：所有主畫面與未來新功能一律使用 `design-system/motion.tokens.css` 與 `design-system/motion.presets.css`（IBM Carbon 時長階梯 × Emil Kowalski / Material 3 現代強 `ease-out` 曲線），禁止在元件中另起第二套動畫系統。機場起降（E1）、相簿朋友頁（E2）屬既有例外，不動。
+
+### 時間與曲線（唯一來源：`design-system/motion.tokens.css`）
 
 | 變數 | 值 | 用在 |
 |---|---|---|
-| `--t-fast`／`T.fast` | .15 秒 | 淡入淡出、選單、對話框、通知、顏色變化 |
-| `--t-mid`／`T.mid` | .3 秒 | 手勢放開後滑完、機場起降的分頁底線 |
-| `--t-slow`／`T.slow` | .45 秒 | 機場起降 |
-| `--t-long`／`T.long` | .65 秒 | 長距離、轉圈 |
-| `--ease`／`EASE` | cubic-bezier(.25,1,.5,1) | 換頁、滑動（快出慢停，不回彈） |
-| `--dec`／`DEC` | cubic-bezier(.33,1,.68,1) | 整頁疊上來、手機面板滑上來 |
-| `--std`／`STD` | cubic-bezier(.4,0,.2,1) | 選單、對話框、通知 |
-| `--exit`／`EXIT` | cubic-bezier(.42,0,1,1) | 收起來（先慢後快離開） |
-| 彈簧 `--sp*`／`SPRING*` | | 只給「被推動」的東西：更新進度視窗的進度條、拖曳放手彈回（每 5 秒更新的使用量條、儀表指針不用） |
+| `--sm-fast-01` | `70ms` | 按壓／顏色／邊框微回饋（`sm-feedback`） |
+| `--sm-fast-02` | `110ms` | 啟動淡入淡出、分頁切換（`sm-tab-in`）、選單與通知收起、提示框、選中膠囊淡入 |
+| `--sm-moderate-01` | `150ms` | 選單展開（`sm-menu-in`）、開關滑動（`sm-switch`）、通知進場（`sm-toast-in`）、按鈕返回（`sm-page-pop`）、彈窗關閉（`sm-dialog-out`）、箭頭旋轉（`sm-chevron`） |
+| `--sm-moderate-02` | `220ms` | 對話框開啟（`sm-dialog-in`）、階層推頁（`sm-page-push`）、內容展開（`sm-reveal-in`）、折疊（`sm-collapse`）、抽屜（`sm-drawer`）、進度條（`sm-progress`） |
+| `--sm-standard` | `cubic-bezier(0.2, 0, 0, 1)` | 畫面內移動／變形（開關、箭頭、折疊、進度條、抽屜） |
+| `--sm-enter`／`--sm-exit` | `cubic-bezier(0.23, 1, 0.32, 1)` | 進場與離場一律用強 `ease-out`（禁用 `ease-in`；退場以較短時長收尾） |
 
-### 每一種動畫
+### 每一種動畫（全部收斂在 `design-system/motion.presets.css` 與共用入口）
 
-> **2026-12-03 使用者同意：主畫面的裝飾動畫先全部拿掉，等新版面定案再一件一件設計**（每加一件先給使用者看、同意才加；筆數基準只准往下調）。機場起降（E1）、相簿（E2）不受影響。現在主畫面只留下面這幾種：
+- **按下與微回饋**：按鈕、列、開關、分頁、膠囊統一由 `FBSEL` 套用 `sm-feedback`（70ms 只動顏色與邊框）；觸控按下 `.prs` 取消過渡立即反應；無水波紋、無按鈕縮放。
+- **對話框**：遮罩純 `opacity` 淡入淡出（150ms）；本體 `.dialog` 以 `scale(0.96) translate3d(0, 8px, 0)` 進場（220ms）、`scale(0.97) translate3d(0, 4px, 0)` 退場（150ms），以 `:not(.closing)` 隔離防 WebKit 閃爍；所有關閉統一走 `veilBye()`（170ms 移除，停用動畫時 0ms）。
+- **選單**：沿 `placeMenu()` 算出的觸發點 `transform-origin`，套用 `sm-menu-in`（`scale(0.94)` + `-4px`，150ms）與 `sm-menu-out`（110ms）。
+- **通知（Toast）**：`sm-toast-in`（上移 10px 微縮放 `0.98`，150ms）與 `sm-toast-out`（110ms）。
+- **頁面切換與返回**：一般推進／返回／切分頁立即替換舊層（不殘留 DOM、不阻擋點擊），對新層以 `smOnce()` 套用 `sm-page-push`（右進 20px，220ms）、`sm-page-pop`（左進 16px，150ms）或 `sm-tab-in`（上移 4px，110ms）；視窗內分頁（`slidePane`）同樣套用 `sm-tab-in`。手機往右滑返回手勢仍跟手並依速度滑完。
+- **展開與折疊**：主機卡展開（`.hxp`）與顯示區塊（`reveal`）在點擊時以 `smOnce()` 套用 `sm-reveal-in`（220ms，每 5 秒輪詢不重播）；箭頭（`.hxc svg`、`.dlyth .chev`）走 `sm-chevron`（150ms）；CSS Grid 折疊（`.eb .ehs`）走 `sm-collapse`（220ms）。
+- **開關與指示器**：開關圓球 `.tog::after` 走 `sm-switch`（150ms 滑動），`.tog` 本身維持 `sm-feedback` 70ms；底欄／側欄／分段選中底色、外觀／主題色勾勾、跳回最新鈕走 `sm-indicator`（110–150ms，無 `scale(0)`）。
+- **進度與等待**：下載進度條 `.fill` 改用 GPU `transform: scaleX(--k)`（`sm-progress` 220ms，禁動 `width`）；轉圈、不定進度條、更新進度視窗照舊。
+- **即時監控維持 0ms**：每 5 秒輪詢更新的數字、曲線圖、使用量條、儀表指針維持直接替換、不播動畫（守住 R04）。
 
-- **按下**：手指按下的那一顆換成按下的顏色（`.prs`，等 60 毫秒確定不是要捲動）；滑鼠用 `:hover`、`:active`。按鈕、開關、列、選單項目的顏色變化用核准類別 `sm-feedback`（70 毫秒）。水波紋拿掉了。
-- **手勢**：往右滑退回一層，畫面跟著手指走；放開後剩下的距離照手指的速度滑完（`NAVVEL`），甩得越快越快，不低於 .15 秒；沒滑夠就彈回原位。
-- **選單**：從按鈕那一角 .85 倍放大＋淡入（.15 秒）；收起來反過來，用 `--exit`。
-- **對話框**：從上面 16px 落下＋淡入；關掉往下 16px 淡出。手機和電腦一樣是置中的浮動卡片、四周留邊（2026-11-30 使用者要求：不用底部面板、不用往下拉關掉）；內容多時卡片裡面自己捲。
-- **通知**：往上 8px＋淡入，關掉只淡出。
-- **等待中**：轉圈、下載的來回條、更新進度視窗照舊（它們是進度，不是裝飾）。
-- **其他一律直接換**：換頁、換分頁、推進一層、選到的底色（分頁、時間範圍、側欄、設定分類）、展開收起、整塊內容換掉、深淺模式、配色、文字大小、每 5 秒的數字、條、儀表、圖表，都直接變成新的樣子，不淡入、不滑動、不滾動數字。
+### 少動畫與無障礙
 
-### 按鈕動畫（使用者要求）
-
-- 選到的底色、框直接出現（`::before`），不滑、不淡入（2026-12-03 拿掉 `slideSel` 在主畫面的滑動；機場起降裡的分頁、時段、遠近照舊滑過去）。
-- 漸層不能直接切換。
-- **按壓只改顏色**（2026-11-28 使用者同意）：按鈕、開關、列、選單項目沒有縮放和彈簧，只用核准類別 `sm-feedback`（70 毫秒、只動顏色與邊框；`design-system/motion.presets.css`）。類別由 `fbMark`／`FBSEL` 統一加上；新的按鈕種類加進 `FBSEL`，不要自己寫 transition。
-
-### 少動畫
-
-設定裡關掉動畫（`data-motion="off"`）或系統要求減少動態（`prefers-reduced-motion`）時，剩下的動畫（手勢放開後滑完、選單、對話框、通知）也不跑，狀態直接換好。系統要求減少透明（`prefers-reduced-transparency`）時，選單、通知改成實色。
+設定關掉動畫（`[data-motion="off"]`）或系統要求減少動態（`@media (prefers-reduced-motion: reduce)`）由 `design-system/motion.presets.css` 統一停用所有過渡與動畫（退場層維持 `opacity: 0`），狀態直接到位。系統要求減少透明（`prefers-reduced-transparency`）時，選單、通知改成實色。
 
 ---
 

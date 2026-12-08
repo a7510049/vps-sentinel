@@ -1,19 +1,155 @@
-/* Sentinel-specific presets. Import tokens before this file. */
-.sm-feedback { transition: background-color var(--sm-fast-01) var(--sm-standard), color var(--sm-fast-01) var(--sm-standard), border-color var(--sm-fast-01) var(--sm-standard); }
+/* Sentinel Motion v2 — 全站唯一核准動態類別（先載入 motion.tokens.css）
+   只動 GPU 合成屬性（transform、opacity）與微回饋顏色；手風琴折疊例外允許 grid-template-rows。
+   遵守 WebKit / iOS Safari Guard：禁用 transition: all、禁用 scale(0)、進場套 :not(.closing) 避免與退場打架。 */
+
+/* 1. 按鈕／列／分頁／膠囊微回饋（70ms，只動顏色與邊框；觸控按下 .prs 立即反應） */
+.sm-feedback {
+  transition: background-color var(--sm-fast-01) var(--sm-standard),
+              color var(--sm-fast-01) var(--sm-standard),
+              border-color var(--sm-fast-01) var(--sm-standard);
+}
+.sm-feedback.prs,
+.prs { transition: none; }
+
+/* 2. 簡單淡入淡出（啟動遮罩、背景遮罩、輕量顯隱） */
 .sm-fade-in { animation: sm-fade-in var(--sm-fast-02) var(--sm-enter) both; }
 .sm-fade-out { animation: sm-fade-out var(--sm-fast-02) var(--sm-exit) both; }
+
+/* 3. 選單／Popover（沿 transform-origin 從觸發按鈕長出與收起） */
 .sm-menu-in { animation: sm-menu-in var(--sm-moderate-01) var(--sm-enter) both; }
-.sm-dialog-in, .sm-toast-in { animation: sm-fade-in var(--sm-moderate-02) var(--sm-enter) both; }
-.sm-dialog-out, .sm-toast-out { animation: sm-fade-out var(--sm-fast-02) var(--sm-exit) both; }
-/* Drawer state belongs to existing component logic. Set data-motion-state on an inner surface only. */
+.sm-menu-out { animation: sm-menu-out var(--sm-fast-02) var(--sm-exit) both; pointer-events: none; }
+
+/* 4. 對話框與背景遮罩（:not(.closing) 隔離進退場 keyframes，防止 WebKit 閃爍） */
+.sm-scrim-in,
+.veil:not(.closing)::before { animation: sm-fade-in var(--sm-moderate-01) var(--sm-enter) both; }
+.sm-scrim-out,
+.veil.closing::before { animation: sm-fade-out var(--sm-moderate-01) var(--sm-exit) both; }
+.sm-dialog-in,
+.veil:not(.closing) > .dialog { animation: sm-dialog-in var(--sm-moderate-02) var(--sm-enter) both; }
+.sm-dialog-out,
+.veil.closing > .dialog { animation: sm-dialog-out var(--sm-moderate-01) var(--sm-exit) both; }
+
+/* 5. 通知 Toast */
+.sm-toast-in { animation: sm-toast-in var(--sm-moderate-01) var(--sm-enter) both; }
+.sm-toast-out { animation: sm-toast-out var(--sm-fast-02) var(--sm-exit) both; pointer-events: none; }
+
+/* 6. 頁面階層推頁、按鈕返回、分頁與視窗內分頁切換（只動新進層，不殘留舊層、不阻擋點擊） */
+.sm-page-push { animation: sm-page-push var(--sm-moderate-02) var(--sm-enter) both; }
+.sm-page-pop { animation: sm-page-pop var(--sm-moderate-01) var(--sm-enter) both; }
+.sm-tab-in { animation: sm-tab-in var(--sm-fast-02) var(--sm-enter) both; }
+
+/* 7. 內容區塊展開進場（主機卡展開 .hxp、收合區顯示等，由使用者點擊觸發，輪詢不重播） */
+.sm-reveal-in { animation: sm-reveal-in var(--sm-moderate-02) var(--sm-enter) both; }
+
+/* 8. 側欄抽屜（外層維持佈局與定位，內層負責位移） */
 .sm-drawer { transition: transform var(--sm-moderate-02) var(--sm-standard); }
 .sm-drawer[data-motion-state="closed"] { transform: translateX(var(--sm-drawer-offset, 100%)); }
 .sm-drawer[data-motion-state="open"] { transform: translateX(0); }
+
+/* 9. 開關圓球滑動與核取方塊勾勾（.tog 本身維持 sm-feedback 70ms，滑動只在 ::after） */
+.sm-switch::after,
+.tog::after {
+  transition: transform var(--sm-moderate-01) var(--sm-standard),
+              border-color var(--sm-moderate-01) var(--sm-standard);
+}
+.remember input::after {
+  transition: opacity var(--sm-fast-02) var(--sm-enter),
+              transform var(--sm-fast-02) var(--sm-enter);
+}
+
+/* 10. 展開箭頭旋轉與 CSS Grid 折疊區 */
+.sm-chevron,
+.hxc svg,
+.dlyth .chev { transition: transform var(--sm-moderate-01) var(--sm-standard); }
+.sm-collapse,
+.eb .ehs {
+  transition: grid-template-rows var(--sm-moderate-02) var(--sm-standard),
+              opacity var(--sm-moderate-01) var(--sm-enter);
+}
+
+/* 11. 選中膠囊／勾勾指示器、浮動跳回鈕、提示框、點按解模糊、PIN 鍵盤 */
+.sm-indicator,
+:root .tbi::before,
+.sbi::before,
+:is(.hpick, .ftermg) .fchip::before,
+:is(.seg button, .rng button, .chats button)::before,
+.lkc,
+.sw button svg,
+.tldn {
+  transition: opacity var(--sm-fast-02) var(--sm-enter),
+              transform var(--sm-moderate-01) var(--sm-enter);
+}
+.sm-tip,
+#ctip,
+#cline,
+.abh i,
+.ppad { transition: opacity var(--sm-fast-02) var(--sm-enter); }
+.sm-unblur,
+.ipb,
+.bkkey { transition: filter var(--sm-moderate-01) var(--sm-enter); }
+.ppdots i {
+  transition: background-color var(--sm-fast-02) var(--sm-standard),
+              transform var(--sm-fast-02) var(--sm-standard);
+}
+.ppkeys button {
+  transition: background-color var(--sm-fast-01) var(--sm-standard),
+              transform var(--sm-fast-02) var(--sm-standard);
+}
+
+/* 12. 進度條 GPU 合成（以 scaleX 取代 width，避免觸發 layout） */
+.sm-progress,
+.track:not(.indet) .fill { transition: transform var(--sm-moderate-02) var(--sm-standard); }
+
+/* ═════════ Keyframes（統一合成屬性，無 scale(0)） ═════════ */
 @keyframes sm-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sm-fade-out { from { opacity: 1; } to { opacity: 0; } }
-@keyframes sm-menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes sm-menu-in {
+  from { opacity: 0; transform: scale(0.94) translate3d(0, -4px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sm-menu-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(0.95) translate3d(0, -2px, 0); }
+}
+@keyframes sm-dialog-in {
+  from { opacity: 0; transform: scale(0.96) translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sm-dialog-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(0.97) translate3d(0, 4px, 0); }
+}
+@keyframes sm-toast-in {
+  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sm-toast-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.98); }
+}
+@keyframes sm-page-push {
+  from { opacity: 0; transform: translate3d(20px, 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sm-page-pop {
+  from { opacity: 0; transform: translate3d(-16px, 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sm-tab-in {
+  from { opacity: 0; transform: translate3d(0, 4px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sm-reveal-in {
+  from { opacity: 0; transform: translate3d(0, -6px, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ═════════ 全站停用動畫與系統減少動態（單一來源） ═════════ */
+[data-motion="off"] *,
+[data-motion="off"] *::before,
+[data-motion="off"] *::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .sm-feedback, .sm-drawer { transition: none; }
-  .sm-fade-in, .sm-fade-out, .sm-menu-in, .sm-dialog-in, .sm-dialog-out, .sm-toast-in, .sm-toast-out { animation: none; }
-  .sm-fade-out, .sm-dialog-out, .sm-toast-out { opacity: 0; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .sm-fade-out, .sm-menu-out, .sm-scrim-out, .sm-dialog-out, .sm-toast-out,
+  .veil.closing::before, .veil.closing > .dialog { opacity: 0; }
 }
