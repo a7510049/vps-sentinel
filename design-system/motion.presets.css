@@ -60,19 +60,21 @@
 /* 10. 展開箭頭旋轉與 CSS Grid 折疊區 */
 .sm-chevron,
 .hxc svg,
-.dlyth .chev { transition: transform var(--sm-moderate-01) var(--sm-standard); }
+.dlyth .chev,
+.ev button.eh i { transition: transform var(--sm-moderate-01) var(--sm-standard); }
 .sm-collapse,
-.eb .ehs {
+.eb .ehs,
+.ev .ehs {
   transition: grid-template-rows var(--sm-moderate-02) var(--sm-standard),
               opacity var(--sm-moderate-01) var(--sm-enter);
 }
 
-/* 11. 選中膠囊／勾勾指示器、浮動跳回鈕、提示框、點按解模糊、PIN 鍵盤 */
+/* 11. 選中膠囊／勾勾指示器、浮動跳回鈕、提示框、點按解模糊、PIN 鍵盤（[data-slide] 的滑動底色由 slideSel 走 220ms --sm-standard） */
 .sm-indicator,
-:root .tbi::before,
-.sbi::before,
 :is(.hpick, .ftermg) .fchip::before,
-:is(.seg button, .rng button, .chats button)::before,
+.chats button::before,
+.ltb .tbu,
+.lft .fchip .tbu,
 .lkc,
 .sw button svg,
 .tldn {

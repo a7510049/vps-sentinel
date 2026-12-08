@@ -12,8 +12,9 @@
 |對話框與遮罩|`sm-dialog-in` / `sm-dialog-out`、`sm-scrim-in` / `sm-scrim-out`（`.veil` 自動套用，關閉走 `veilBye`）|220 / 150ms|`--sm-enter` / `--sm-exit`|
 |通知 Toast|`sm-toast-in` / `sm-toast-out`|150 / 110ms|`--sm-enter` / `--sm-exit`|
 |階層推頁／按鈕返回／分頁切換|`sm-page-push` / `sm-page-pop` / `sm-tab-in`（透過 `smOnce` 單次套在新層，不殘留舊層）|220 / 150 / 110ms|`--sm-enter`|
-|內容區塊展開（主機卡／收合區）|`sm-reveal-in`（點擊觸發單次進場，輪詢不重播）；CSS Grid 折疊用 `sm-collapse`|220ms|`--sm-enter` / `--sm-standard`|
-|開關滑動／箭頭旋轉|`sm-switch`（`.tog::after`）、`sm-chevron`（`.hxc svg`、`.dlyth .chev`）|150ms|`--sm-standard`|
+|內容區塊展開（主機卡／收合區）|`sm-reveal-in`（點擊觸發單次進場，輪詢不重播）；CSS Grid 折疊（`.eb .ehs`、`.ev .ehs`）用 `sm-collapse`|220ms|`--sm-enter` / `--sm-standard`|
+|開關滑動／箭頭旋轉|`sm-switch`（`.tog::after`）、`sm-chevron`（`.hxc svg`、`.dlyth .chev`、`.ev button.eh i`）|150ms|`--sm-standard`|
+|單選滑動指示器（底部分頁列／側欄／分段／外觀）|`[data-slide]` 透過 `slideSel` GPU 平滑滑動（支援中途轉向與 R05 取消保底）|220ms|`--sm-standard`|
 |選中指示器／提示框／解模糊|`sm-indicator`、`sm-tip`、`sm-unblur`|110–150ms|`--sm-enter`|
 |進度條（確定進度）|`sm-progress`（僅動 GPU `transform: scaleX(--k)`，禁動 `width`）|220ms|`--sm-standard`|
 |側欄抽屜|`sm-drawer`（外層維持定位與佈局，內層位移）|220ms|`--sm-standard`|

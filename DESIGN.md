@@ -283,9 +283,9 @@
 - **對話框**：遮罩純 `opacity` 淡入淡出（150ms）；本體 `.dialog` 以 `scale(0.96) translate3d(0, 8px, 0)` 進場（220ms）、`scale(0.97) translate3d(0, 4px, 0)` 退場（150ms），以 `:not(.closing)` 隔離防 WebKit 閃爍；所有關閉統一走 `veilBye()`（170ms 移除，停用動畫時 0ms）。
 - **選單**：沿 `placeMenu()` 算出的觸發點 `transform-origin`，套用 `sm-menu-in`（`scale(0.94)` + `-4px`，150ms）與 `sm-menu-out`（110ms）。
 - **通知（Toast）**：`sm-toast-in`（上移 10px 微縮放 `0.98`，150ms）與 `sm-toast-out`（110ms）。
-- **頁面切換與返回**：一般推進／返回／切分頁立即替換舊層（不殘留 DOM、不阻擋點擊），對新層以 `smOnce()` 套用 `sm-page-push`（右進 20px，220ms）、`sm-page-pop`（左進 16px，150ms）或 `sm-tab-in`（上移 4px，110ms）；視窗內分頁（`slidePane`）同樣套用 `sm-tab-in`。手機往右滑返回手勢仍跟手並依速度滑完。
-- **展開與折疊**：主機卡展開（`.hxp`）與顯示區塊（`reveal`）在點擊時以 `smOnce()` 套用 `sm-reveal-in`（220ms，每 5 秒輪詢不重播）；箭頭（`.hxc svg`、`.dlyth .chev`）走 `sm-chevron`（150ms）；CSS Grid 折疊（`.eb .ehs`）走 `sm-collapse`（220ms）。
-- **開關與指示器**：開關圓球 `.tog::after` 走 `sm-switch`（150ms 滑動），`.tog` 本身維持 `sm-feedback` 70ms；底欄／側欄／分段選中底色、外觀／主題色勾勾、跳回最新鈕走 `sm-indicator`（110–150ms，無 `scale(0)`）。
+- **頁面切換與返回**：一般推進／返回立即替換舊層（不殘留 DOM、不阻擋點擊），對新層以 `smOnce()` 套用 `sm-page-push`（右進 20px，220ms）或 `sm-page-pop`（左進 16px，150ms）；切換底部分頁時底欄與標題列釘在原地不動、僅內容捲動區以 `sm-tab-in`（上移 4px，110ms）柔和淡入；視窗內分頁（`slidePane`）與膠囊篩選切換內容同樣套用 `sm-tab-in`。手機往右滑返回手勢仍跟手並依速度滑完。
+- **展開與折疊**：主機卡展開（`.hxp`）與顯示區塊（`reveal`）在點擊時以 `smOnce()` 套用 `sm-reveal-in`（220ms，每 5 秒輪詢不重播）；箭頭（`.hxc svg`、`.dlyth .chev`、`.ev button.eh i`）走 `sm-chevron`（150ms）；CSS Grid 折疊（`.eb .ehs`、`.ev .ehs`）走 `sm-collapse`（220ms）。
+- **開關、底部分頁列與單選滑動**：開關圓球 `.tog::after` 走 `sm-switch`（150ms 滑動），`.tog` 本身維持 `sm-feedback` 70ms；底部分頁列（`.tabbar`）、電腦側欄（`.sbl`）、時間範圍（`.rng`）、分段選項（`.seg`）與外觀／主題色（`.lks`／`.sw`）的 `[data-slide]` 統一透過 `slideSel` 以 GPU 位移滑動（`220ms` `--sm-standard`，支援中途轉向與取消保底）；非滑動類選中底色、勾勾與跳回最新鈕走 `sm-indicator`（110–150ms，無 `scale(0)`）。
 - **進度與等待**：下載進度條 `.fill` 改用 GPU `transform: scaleX(--k)`（`sm-progress` 220ms，禁動 `width`）；轉圈、不定進度條、更新進度視窗照舊。
 - **即時監控維持 0ms**：每 5 秒輪詢更新的數字、曲線圖、使用量條、儀表指針維持直接替換、不播動畫（守住 R04）。
 

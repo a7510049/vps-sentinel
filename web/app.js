@@ -715,7 +715,10 @@ function scrSwap(a, b){
   /* 一般換頁／分頁：立即替換舊層（不殘留 DOM、不阻塞點擊），新進層套 Sentinel Motion v2 單次 preset；手指往右滑返回則從放手位置接續滑完 */
   if (!canAnim() || !a.isConnected || !(dir < 0 && sx > 0)) {
     a.replaceWith(b);
-    if (canAnim()) smOnce(b, dir === 1 ? "sm-page-push" : dir === -1 ? "sm-page-pop" : "sm-tab-in", dir === 1 ? 220 : dir === -1 ? 150 : 110);
+    if (canAnim()) {
+      const tab = dir !== 1 && dir !== -1, target = tab && b.classList.contains("root") ? (b.querySelector(":scope > :is(.lscroll,.mscroll,.rscroll)") || b) : b;
+      smOnce(target, dir === 1 ? "sm-page-push" : dir === -1 ? "sm-page-pop" : "sm-tab-in", dir === 1 ? 220 : dir === -1 ? 150 : 110);
+    }
     return;
   }
   if (a._out && a._out.playState !== "idle") {   // 放手時已經開始滑出去：不把它拿下來再放回去（會從頭滑），上一層放在它底下，滑完再拿掉
@@ -1227,36 +1230,40 @@ function dlTileState(s){
   return {st: ["", ""], sub: "檔案直連・影音網站", foot: "存到雲端硬碟「下載」"};   // 沒事不放膠囊
 }
 
-/* 單選的指示器滑過去（data-slide）：只剩機場起降裡的分頁、時段、遠近（主畫面 2026-12-03 改成直接換）
-   照 Telegram 分頁底線：.3s、slide 曲線；圖示與文字不動，途中再按別顆從當下位置轉向 */
+/* 單選指示器滑動（data-slide）：全站（底部分頁列、側欄、時間範圍、分段選單、外觀／主題色）統一走 Sentinel Motion v2（220ms --sm-standard）；機場起降維持原參數。途中再按可從當下位置無縫轉向 */
 function slideSel(change){
-  const z = ZM(), was = canAnim() ? [...document.querySelectorAll("[data-slide]")].filter(FLYA).map(b => {
+  const z = ZM(), was = canAnim() ? [...document.querySelectorAll("[data-slide]")].map(b => {
     if (!b.offsetWidth || !b.offsetHeight) return null;
     const g = b.querySelector(":scope>.slide"), on = selOf(b);
     return [b, b.dataset.key, g ? g._now : on && boxIn(b, on, z)];
   }).filter(Boolean) : [];
   change();
   was.forEach(([b0, k, from]) => {
-    const alive = e => e.isConnected && !(e.closest("[data-scr]") || {})._leaving;   // 換畫面時舊的那一層還留著淡出：要滑的是新畫面裡同一個位置的那一個
+    const alive = e => e.isConnected && !(e.closest("[data-scr]") || {})._leaving;   // 換畫面時找新畫面裡同一個 data-key 的容器（例如手機底部分頁列）
     const b = alive(b0) ? b0 : k && [...document.querySelectorAll(`[data-slide][data-key="${CSS.escape(k)}"]`)].find(alive), on = b && selOf(b);
     if (!from || !on || !b.offsetWidth) return;
     const old = b.querySelector(":scope>.slide"); if (old) { old._stop = 1; old.remove(); }
     const to0 = boxIn(b, on, z);
     if (Math.abs(to0.x - from.x) < 1 && Math.abs(to0.y - from.y) < 1) { if (old) b.classList.remove("sliding"); return; }   // 停在原地：換回它自己的底色
     const g = document.createElement("i"); g.className = "slide"; g._leaving = 1; b.prepend(g); b.classList.add("sliding");   // _leaving：重畫時不要把它當成內容
-    const dur = T.mid, t0 = performance.now(), lerp = (a, c, p) => a + (c - a) * p;   // Telegram 分頁底線：.3s、slide 曲線，不回彈
+    const rs = getComputedStyle(document.documentElement), fly = FLYA(b);
+    const dur = fly ? T.mid : (parseFloat(rs.getPropertyValue("--sm-moderate-02")) || 220);
+    const ez = fly ? EASE : (rs.getPropertyValue("--sm-standard").trim() || STD);
+    const t0 = performance.now(), lerp = (a, c, p) => a + (c - a) * p;
     g.animate([{opacity:1}, {opacity:1}], {duration:dur, id:"ui"});              // 滑完之前，自動更新先等一下
     const done = () => {
       if (g._stop) return;
+      g._stop = 1;
       b.classList.remove("sliding");
       g.remove();                                                                // 同幀切換：不疊雙層氣泡也不留空白幀
     };
     const tr = c => `translate(${c.x}px,${c.y}px)`;
     if (Math.abs(to0.w - from.w) < 1 && Math.abs(to0.h - from.h) < 1 && to0.r.every((r, i) => Math.abs(r - from.r[i]) < 1)) {
-      // 大小一樣（例如分頁列、側欄、設定分類）：先就位再交給 GPU 滑動，不閃到原點也不抖動
+      // 大小一樣（分頁列、側欄、等寬分段）：先就位再交給 GPU 滑動，不閃到原點也不抖動
       Object.assign(g.style, {width:to0.w + "px", height:to0.h + "px", borderRadius:to0.r.map(r => r + "px").join(" "), transform:tr(from)});
-      const a = g.animate([{transform:tr(from)}, {transform:tr(to0)}], {duration:dur, easing:EASE, fill:"forwards"});
-      a.onfinish = done;
+      const a = g.animate([{transform:tr(from)}, {transform:tr(to0)}], {duration:dur, easing:ez, fill:"forwards"});
+      a.onfinish = a.oncancel = done;
+      setTimeout(done, dur + 80);                                                // 保底（R05）：動畫取消或背景停頓也不殘留
       Object.defineProperty(g, "_now", {get(){ const m = new DOMMatrix(getComputedStyle(g).transform); return {x:m.e, y:m.f, w:to0.w, h:to0.h, r:to0.r}; }});
       return;
     }
@@ -2180,7 +2187,7 @@ function keyedPatch(a, b, attrs){
 }
 /* 按鈕、開關、列按下去只改顏色：套用核准類別 sm-feedback（Motion Guard：70 毫秒、只動顏色與邊框，design-system/motion.presets.css）。
    統一在這裡加（畫面上新出現的元素），各個畫面的樣板不用各寫一份；新的按鈕種類加進 FBSEL，不要再寫自己的 transition */
-const FBSEL = ".ubtn,.iconbtn,.icbtn,.crow,.qa,.lfc,.tog,.trf,.hmenu button,.remember input,.almcpy,.almnew,.almacts>*,.li,.fchip,.tbx,.sbi,.ltb,.fab,.tbi,.hxb,.hsb,.dlyth,.seg button,.rng button,.tgd .chats button,.lbl:not(.form .lbl) button";
+const FBSEL = ".ubtn,.iconbtn,.icbtn,.crow,.qa,.lfc,.tog,.trf,.hmenu button,.remember input,.almcpy,.almnew,.almacts>*,.li,.fchip,.tbx,.sbi,.ltb,.fab,.tbi,.hxb,.hsb,.dlyth,.seg button,.rng button,.tgd .chats button,.lbl:not(.form .lbl) button,.fpill,.ev button.eh";
 const fbMark = root => {
   if (!root || (root.nodeType !== 1 && root.nodeType !== 11)) return;
   if (root.nodeType === 1 && root.matches(FBSEL)) root.classList.add("sm-feedback");
@@ -4222,7 +4229,7 @@ async function pageClick(e){
   if (t.closest("[data-settings]")) return navGo("set");
   if (t.closest("[data-back],[data-navback]")) { const nb = t.closest("[data-navback]"); return navBack(nb && nb.dataset.navback); }
   if (t.closest("[data-logmenu]")) { const b = t.closest("[data-logmenu]"); if (window._menu && window._menu._by === b) return closeMenu(); return logMenu(b); }
-  if (t.closest("[data-logclear]")) { LOGH = ""; return render(LIST); }   // 主機的小標籤：只拿掉「哪一台」，種類留著（種類用上面那排切換）
+  if (t.closest("[data-logclear]")) { LOGH = ""; render(LIST); smOnce($("#app .scr:not(.gone,.under) .mscroll.tlb .mwrap"), "sm-tab-in", 110); return; }   // 主機的小標籤：只拿掉「哪一台」，種類留著（種類用上面那排切換）
   const la = t.closest("[data-logall]");
   if (la) {
     LOGH = la.dataset.logall; LOGF = "";
@@ -4230,7 +4237,7 @@ async function pageClick(e){
     return navGo("all");
   }
   const qf = t.closest("[data-qf]");
-  if (qf) { if (QF !== qf.dataset.qf) { QF = qf.dataset.qf; slideSel(() => render(LIST)); } return; }
+  if (qf) { if (QF !== qf.dataset.qf) { QF = qf.dataset.qf; slideSel(() => render(LIST)); smOnce($("#app .scr:not(.gone,.under) .hcl"), "sm-tab-in", 110); } return; }
   if (t.closest("[data-tlend]")) { const sc = $("#app .scr:not(.gone) .mscroll.tlb"); if (sc) sc.scrollTop = sc.scrollHeight; return; }
   const hx = t.closest("[data-exp]");
   if (hx) {
@@ -4268,20 +4275,20 @@ async function pageClick(e){
     return;
   }
   const mh = t.closest("[data-mnth]");
-  if (mh) { if (MNTH !== mh.dataset.mnth) { MNTH = mh.dataset.mnth; store("vs-mnth", MNTH); render(LIST); const r = view(); if (r) { selfStatus(r); pairStatus(r); } } return; }
+  if (mh) { if (MNTH !== mh.dataset.mnth) { MNTH = mh.dataset.mnth; store("vs-mnth", MNTH); render(LIST); smOnce($("#app .scr:not(.gone,.under) .settings-scroll"), "sm-tab-in", 110); const r = view(); if (r) { selfStatus(r); pairStatus(r); } } return; }
   const th = t.closest("[data-toolh]");
-  if (th) { if (TOOLH !== th.dataset.toolh) { TOOLH = th.dataset.toolh; store("vs-toolh", TOOLH); slideSel(() => render(LIST)); } return; }
+  if (th) { if (TOOLH !== th.dataset.toolh) { TOOLH = th.dataset.toolh; store("vs-toolh", TOOLH); slideSel(() => render(LIST)); smOnce($("#app .scr:not(.gone,.under) .tgrid"), "sm-tab-in", 110); } return; }
   const scg = t.closest("[data-setc]");
   if (scg) { if (SETC !== scg.dataset.setc) { SETC = scg.dataset.setc; store("vs-setc", SETC); slideSel(() => render(LIST)); } return; }
   const lf = t.closest("[data-logf]");
-  if (lf) { if (LOGF !== lf.dataset.logf) { LOGF = lf.dataset.logf; render(LIST); } return; }
+  if (lf) { if (LOGF !== lf.dataset.logf) { LOGF = lf.dataset.logf; render(LIST); smOnce($("#app .scr:not(.gone,.under) .mscroll.tlb .mwrap"), "sm-tab-in", 110); } return; }
   const ex = t.closest("[data-evx]");
   if (ex) { const k = ex.dataset.evx, on = !EVOPEN.has(k); on ? EVOPEN.add(k) : EVOPEN.delete(k);
     document.querySelectorAll("[data-evx]").forEach(b => { if (b.dataset.evx === k) { b.closest(".ev").classList.toggle("open", on); b.setAttribute("aria-expanded", on); } }); return; }
   const lhm = t.closest("[data-loghm]");
   if (lhm) return logHostMenu(lhm);
   const lh = t.closest("[data-logh]");
-  if (lh) { if (LOGH !== lh.dataset.logh) { LOGH = lh.dataset.logh; render(LIST); } return; }
+  if (lh) { if (LOGH !== lh.dataset.logh) { LOGH = lh.dataset.logh; render(LIST); smOnce($("#app .scr:not(.gone,.under) .mscroll.tlb .mwrap"), "sm-tab-in", 110); } return; }
 
   const pe = t.closest("[data-peeredit]");
   if (pe) { const s = LIST.find(x => (x.node || "") === pe.dataset.peeredit); return s && peerModal(s); }

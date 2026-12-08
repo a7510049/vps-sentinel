@@ -1,10 +1,10 @@
 {
   "design-system/motion.tokens.css": "0bd48ecd2a93890a5fab27b89600985b58ffad1256788e9d0b2da95c4d359770",
-  "design-system/motion.presets.css": "540a38dab96874e812af3abbad4dbd67f5ea395a0dd50f05c0c57d0e1672674c",
+  "design-system/motion.presets.css": "974bac1b289471620ce78a344dec78f33375cc466fb5d997a2e8e095ac92a336",
   "design-system/motion.policy.json": "f289b7cdfd2ac0e76e60aaa9844bbe051908c2fee065ce4cccbad6f9dd8e1713",
   "tools/check_motion.py": "43da0301c1994ea95fb73e12421ae8228fc5a28bd97815e02170bca70e151965",
   "tests/test_motion_guard.py": "e03f663191fb3672dd14eb1a9151798ef5ba341c763d7e39d88aeeccfb207b1d",
   ".claude/skills/sentinel-motion/SKILL.md": "372c6e142aca9d3bc374763c17d71edd96705f4063c65b1fe41bf2a59f044be3",
   "SKILL_ROUTING.md": "137ecd9b0d10cea88de2b483f1bbd346752f7a8e52453d6ed4a46928617e459f",
-  "MOTION_SPEC.md": "035ceb9155dfd666d09f308f5d54bc47d5931cb8505551a4161d67ac4bcfacce"
+  "MOTION_SPEC.md": "96a1bd976cdca3205f5d6f08aecf2392582638578f32dd57869ca02b3c9211fd"
 }
