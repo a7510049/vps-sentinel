@@ -1480,7 +1480,8 @@ const almAgo = t => { const s = Date.now() / 1000 - t; return s < 120 ? "剛剛"
 function albumModal(node, name){
   const q = node ? `?node=${encodeURIComponent(node)}` : "", ck = "alm:" + (node || "");
   let D = TOOLCACHE[ck] || null, view = "list", cur = null, dir = "", F = null, busy = false, PK = null, DV = null, TK = null, tab = "basic";
-  const o = {secs:604800, loc:true, dl:2, dev:0, talk:true, shy:true, snap:false, up:0, uq:1};
+  const defaults = {secs:86400, private:true, loc:false, dl:0, dev:0, talk:true, shy:true, snap:false, up:0, uq:1};
+  const o = {...defaults};
   const v = document.createElement("div"); v.className = "veil";
   v.innerHTML = `<div class="dialog tdlg wide almd"><div class="thead almhead">${IC("album", "")}<div class="thead-t"><h3>相簿分享</h3><p>${esc(name)}</p></div></div>
     <div class="form"><div class="almb">${tLoad()}</div><div class="msg"></div></div></div>`;
@@ -1510,7 +1511,7 @@ function albumModal(node, name){
   const cover = a => a.cv ? `<img alt="" src="${esc(a.cv)}">` : `<i class="almph">${I("album")}</i>`;
   const chipsHTML = a => `${a.pw ? `<span>${I("lock")}有密碼</span>` : ""}${a.dev ? `<span>${I("devices")}限 ${a.dev} 台</span>` : ""}${a.wm ? `<span>${I("edit")}浮水印</span>` : ""}<span>${I("dl")}${["不可下載", "壓縮圖", "原圖"][a.dl]}</span>`;
   const meta = a => `${[a.n - (a.nv || 0) ? `${a.n - (a.nv || 0)} 張` : "", a.nv ? `${a.nv} 段影片` : ""].filter(Boolean).join("・")}${a.all > a.n ? `（共 ${a.all}）` : ""}・${a.pp ? `處理中 ${a.pp[0]}／${a.pp[1]}` : a.vp ? `影片處理中 ${a.vp[0]}／${a.vp[1]}` : almLeft(a)}`;   // 主機還在做：先顯示做到哪
-  const dlSide = d => ["朋友只能看", "長邊 2048 的 JPEG", "跟雲端硬碟裡一樣"][d];
+  const dlSide = (d, loc) => ["朋友只能看", "可下載壓縮版", loc ? "跟雲端硬碟裡一樣" : "關閉定位時只提供壓縮版"][d];
   const upSide = u => ["", "你確認了才出現", "朋友放了馬上出現"][u] || "";
   const curA = () => D && D.list.find(x => x.id === cur);
   const paintHead = () => {
@@ -1537,10 +1538,10 @@ function albumModal(node, name){
         <div class="almrw col"><div class="almrh">${I("edit")}<span>相簿名稱</span></div><input class="field" data-almk="name" maxlength="40" value="${esc(a.name)}"></div>
         <div class="almrw col"><div class="almrh">${I("quote")}<span>封面介紹</span><small class="alms">選填・最多 300 字</small></div><textarea class="field" data-almk="intro" rows="2" maxlength="300" placeholder="寫幾句話，放在封面下面">${esc(a.intro || "")}</textarea>
           <div class="almin end"><button type="button" class="ubtn sm" data-alm="meta">儲存文字</button></div></div></div>
-      <div class="almsec"><h4>誰能看</h4>${srow("clock", "能看多久", "secs", ALMT, -1, almLeft(a))}${srow("devices", "幾台設備", "dev", ALMD, a.dev, a.dev ? `${a.ndev} 台在看` : "不限")}
+      <div class="almsec"><h4>誰能看</h4>${tg("private", a.private, "私人分享", "lock")}${srow("clock", "能看多久", "secs", ALMT, -1, almLeft(a))}${srow("devices", "幾台設備", "dev", ALMD, a.dev, a.dev ? `${a.ndev} 台在看` : "不限")}
         <div class="almrw col"><div class="almrh">${I("lock")}<span>存取密碼</span><small class="alms">${a.pw ? "已設定" : "沒有"}</small></div>
-          <div class="almin"><input class="field" data-almk="pw" type="password" maxlength="64" autocomplete="new-password" placeholder="${a.pw ? "輸入新密碼更換" : "不設密碼"}"><button type="button" class="ubtn sm" data-alm="pw">${a.pw ? "更換" : "設定"}</button>${a.pw ? `<button type="button" class="ubtn sm ghost" data-alm="nopw">拿掉</button>` : ""}</div></div></div>`
-    : `<div class="almsec"><h4>下載與協作</h4>${srow("dl", "允許下載", "dl", ALMDL, a.dl, dlSide(a.dl))}${srow("upl", "朋友放照片", "up", ALMUP, a.up || 0, upSide(a.up || 0))}${srow("disk", "朋友最多放", "uq", ALMUQ, a.uq || 1, `已放 ${almGB(a.uused || 0)}`, a.up ? ' data-almuq' : ' data-almuq hidden')}${tg("talk", a.talk, "朋友可以按愛心、留言", "chat")}</div>
+          <div class="almin"><input class="field" data-almk="pw" type="password" maxlength="64" autocomplete="new-password" placeholder="${a.private ? "至少 12 個字" : a.pw ? "輸入新密碼更換" : "不設密碼"}"><button type="button" class="ubtn sm" data-alm="pw">${a.pw ? "更換" : "設定"}</button>${a.pw && !a.private ? `<button type="button" class="ubtn sm ghost" data-alm="nopw">拿掉</button>` : ""}</div></div></div>`
+    : `<div class="almsec"><h4>下載與協作</h4>${srow("dl", "允許下載", "dl", a.private ? ALMDL.slice(0, 2) : ALMDL, a.dl, dlSide(a.dl, a.loc))}${srow("upl", "朋友放照片", "up", ALMUP, a.up || 0, upSide(a.up || 0))}${srow("disk", "朋友最多放", "uq", ALMUQ, a.uq || 1, `已放 ${almGB(a.uused || 0)}`, a.up ? ' data-almuq' : ' data-almuq hidden')}${tg("talk", a.talk, "朋友可以按愛心、留言", "chat")}</div>
       <div class="almsec"><h4>隱私與呈現</h4>${tg("loc", a.loc, "顯示拍攝地點和地圖", "mpin")}${tg("shy", a.shy !== false, "離開畫面、截圖時照片變糊", "shield")}${tg("snap", a.snap, "按截圖鍵就鎖住那台設備", "lock")}
         <div class="almrw">${I("music")}<span>幻燈片配樂</span><small class="alms">${a.mu ? esc(a.mu) : "放一首歌進資料夾就有"}</small></div>
         <div class="almrw col"><div class="almrh">${I("edit")}<span>浮水印</span><small class="alms">${a.wm ? (a.wmok ? "印在照片上" : "只蓋在畫面上") : "沒有"}</small></div>
@@ -1556,9 +1557,9 @@ function albumModal(node, name){
         : `<div class="pkrow"><span><small>沒有其他子資料夾</small></span></div>`}</div>
       <div class="tfootbar"><button type="button" class="ubtn" data-alm="use"${F.n ? "" : " disabled"}>${F.n ? `用這個資料夾（${F.n} 張）` : "這個資料夾裡沒有照片"}</button></div>`,
     opts: () => `<div class="almsec"><h4>相簿資訊</h4><div class="almrw col"><div class="almrh">${I("edit")}<span>相簿名稱</span></div><input class="field" data-almk="name" maxlength="40" value="${esc(dir.split("/").pop() || "相簿")}"></div></div>
-      <div class="almsec"><h4>誰能看</h4>${srow("clock", "能看多久", "secs", ALMT, o.secs)}${srow("devices", "幾台設備", "dev", ALMD, o.dev)}
-        <div class="almrw col"><div class="almrh">${I("lock")}<span>存取密碼</span></div><input class="field" data-almk="pw" type="password" maxlength="64" autocomplete="new-password" placeholder="留空表示不設密碼"></div></div>
-      <div class="almsec"><h4>能做什麼</h4>${srow("dl", "允許下載", "dl", ALMDL, o.dl, dlSide(o.dl))}${srow("upl", "朋友放照片", "up", ALMUP, o.up, upSide(o.up))}${srow("disk", "朋友最多放", "uq", ALMUQ, o.uq, "一個人最多四分之一", o.up ? ' data-almuq' : ' data-almuq hidden')}${tg("loc", o.loc, "顯示拍攝地點和地圖", "mpin")}${tg("talk", o.talk, "朋友可以按愛心、留言", "chat")}${tg("shy", o.shy, "離開畫面、截圖時照片變糊", "shield")}${tg("snap", o.snap, "按截圖鍵就鎖住那台設備", "lock")}</div>
+      <div class="almsec"><h4>誰能看</h4>${tg("private", o.private, "私人分享", "lock")}${srow("clock", "能看多久", "secs", ALMT, o.secs)}${srow("devices", "幾台設備", "dev", ALMD, o.dev)}
+        <div class="almrw col"><div class="almrh">${I("lock")}<span>存取密碼</span></div><input class="field" data-almk="pw" type="password" maxlength="64" autocomplete="new-password" placeholder="${o.private ? "至少 12 個字" : "留空表示不設密碼"}"></div></div>
+      <div class="almsec"><h4>能做什麼</h4>${srow("dl", "允許下載", "dl", o.private ? ALMDL.slice(0, 2) : ALMDL, o.dl, dlSide(o.dl, o.loc))}${srow("upl", "朋友放照片", "up", ALMUP, o.up, upSide(o.up))}${srow("disk", "朋友最多放", "uq", ALMUQ, o.uq, "一個人最多四分之一", o.up ? ' data-almuq' : ' data-almuq hidden')}${tg("loc", o.loc, "顯示拍攝地點和地圖", "mpin")}${tg("talk", o.talk, "朋友可以按愛心、留言", "chat")}${tg("shy", o.shy, "離開畫面、截圖時照片變糊", "shield")}${tg("snap", o.snap, "按截圖鍵就鎖住那台設備", "lock")}</div>
       <div class="tfootbar"><button type="button" class="ubtn" data-alm="make">建立分享連結</button></div>`,
     one: () => { const a = curA(); if (!a) return pane.list();
       const shareTxt = navigator.share && matchMedia("(pointer:coarse)").matches ? "分享" : "複製";
@@ -1649,11 +1650,37 @@ function albumModal(node, name){
     });
     v.addEventListener("change", async e => {
       const t = e.target.closest("[data-almo]"); if (!t) return;
-      if (view === "opts") { o[t.dataset.almo] = t.checked; return; }
-      const k = t.dataset.almo, x = await run({action:"edit", id:cur, [k]:t.checked});
+      const k = t.dataset.almo;
+      if (view === "opts") {
+        o[k] = t.checked;
+        if (k === "loc") side("dl", dlSide(o.dl, o.loc));
+        if (k === "private") {
+          const pw = v.querySelector('[data-almk="pw"]');
+          pw.placeholder = o.private ? "至少 12 個字" : "留空表示不設密碼";
+          if (o.private && o.dl === 2) o.dl = 0;
+          const seg = v.querySelector('[data-alms="dl"]');
+          seg.outerHTML = sg("dl", o.private ? ALMDL.slice(0, 2) : ALMDL, o.dl);
+          side("dl", dlSide(o.dl, o.loc));
+        }
+        return;
+      }
+      const edit = {action:"edit", id:cur, [k]:t.checked};
+      if (k === "private" && t.checked) {
+        if (!D.private_supported) { t.checked = false; return sayTo(msg, "請先更新這台主機，才能開啟私人分享"); }
+        const field = v.querySelector('[data-almk="pw"]');
+        if (field.value.trim().length < 12) {
+          t.checked = false; field.focus(); return sayTo(msg, "請先輸入至少 12 個字的新密碼");
+        }
+        Object.assign(edit, {pw:field.value, dl:0, loc:false});
+      }
+      const x = await run(edit);
       if (!x) t.checked = !t.checked;
-      else toast({talk:["朋友可以按愛心、留言", "關掉了，之前的留言還留著"], loc:["朋友看得到地點", "地點藏起來了，下載的照片也拿掉定位"],
-        shy:["離開畫面、截圖時照片會變糊", "照片不會變糊了"], snap:["按截圖鍵就鎖住那台設備", "按截圖鍵不會鎖住了"]}[k]?.[t.checked ? 0 : 1] || "改好了");
+      else {
+        if (k === "private") { toast(t.checked ? "已開啟私人分享" : "已關閉私人分享"); return draw(); }
+        if (k === "loc") side("dl", dlSide(curA().dl, t.checked));
+        toast({talk:["朋友可以按愛心、留言", "關掉了，之前的留言還留著"], loc:["朋友看得到地點", "地點藏起來了，下載只提供壓縮版"],
+          shy:["離開畫面、截圖時照片會變糊", "照片不會變糊了"], snap:["按截圖鍵就鎖住那台設備", "按截圖鍵不會鎖住了"]}[k]?.[t.checked ? 0 : 1] || "改好了");
+      }
     });
     v.addEventListener("click", async e => {
       if (e.target === v) return done();
@@ -1675,7 +1702,7 @@ function albumModal(node, name){
         const prev = sb.parentNode.querySelector("button.on"), prevSide = (v.querySelector(`[data-side="${k}"]`) || {}).textContent || "";
         const uq = k === "up" ? v.querySelector("[data-almuq]") : null, prevUq = uq ? !uq.hidden : false;
         slideSel(() => sb.parentNode.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === sb)));
-        if (k === "dl") side("dl", dlSide(val));
+        if (k === "dl") side("dl", dlSide(val, view === "opts" ? o.loc : curA().loc));
         if (k === "up") { side("up", upSide(val)); if (uq) reveal(uq, val > 0); }
         if (view === "opts") { o[k] = val; return; }
         const x = await run({action:"edit", id:cur, [k]:val});
@@ -1741,16 +1768,18 @@ function albumModal(node, name){
       const act = b.dataset.alm, a = curA();
       if (act === "list") { view = "list"; return draw(); }
       if (act === "back") { if (view === "talk" || view === "devs" || view === "pend") await run({action:"list"}); view = "one"; return draw(); }
-      if (act === "new" || act === "pick") return goDir(act === "pick" ? dir.split("/").slice(0, -1).join("/") : "");
+      if (act === "new") { Object.assign(o, defaults); return goDir(""); }
+      if (act === "pick") return goDir(dir.split("/").slice(0, -1).join("/"));
       if (act === "use") { view = "opts"; return draw(); }
       if (act === "make") {
         const nm = v.querySelector('[data-almk="name"]').value.trim(), pw = v.querySelector('[data-almk="pw"]').value;
-        if (pw && pw.length < 4) return sayTo(msg, "密碼要 4 個字以上");
+        if (o.private && !D.private_supported) return sayTo(msg, "請先更新這台主機，才能開啟私人分享");
+        if (o.private ? pw.trim().length < 12 : pw && pw.length < 4) return sayTo(msg, o.private ? "私人分享的密碼要至少 12 個字" : "密碼要 4 個字以上");
         if (busy) return;
         const bt = b.innerHTML; b.disabled = true;
         if (!await run({action:"precheck"})) { if (b.isConnected) b.disabled = false; return; }   // 先確認是你：確認視窗馬上關，不跟著等建立
         b.innerHTML = `<span class="spin"></span>建立中…`;   // 照片多時要讀幾秒：先讓人知道按到了
-        const x = await run({action:"add", dir, name:nm, pw, secs:o.secs, loc:o.loc, dl:o.dl, dev:o.dev, talk:o.talk, shy:o.shy, snap:o.snap, up:o.up, uq:o.uq});
+        const x = await run({action:"add", dir, name:nm, pw, ...o});
         if (!x) { if (b.isConnected) { b.disabled = false; b.innerHTML = bt; } return; }
         cur = x.id; view = "one"; tab = "basic"; draw();
         const na = curA(); if (na) share(na);
@@ -1784,7 +1813,7 @@ function albumModal(node, name){
       if (act === "pksave") { if (await run({action:"edit", id:cur, hide:PK.photos.filter(p => p.hid).map(p => p.i)})) { toast("存好了"); view = "one"; draw(); } return; }
       if (act === "pw" || act === "nopw") {
         const pw = act === "pw" ? v.querySelector('[data-almk="pw"]').value : "";
-        if (act === "pw" && pw.length < 4) return sayTo(msg, "密碼要 4 個字以上");
+        if (act === "pw" && (a.private ? pw.trim().length < 12 : pw.length < 4)) return sayTo(msg, a.private ? "私人分享的密碼要至少 12 個字" : "密碼要 4 個字以上");
         if (await run({action:"edit", id:cur, pw})) { toast(pw ? "密碼換好了，舊的立刻失效" : "拿掉密碼了"); draw(); }
         return;
       }

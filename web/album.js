@@ -56,7 +56,7 @@ const P = {
 const I = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
 /* 安卓完全不用 HDR（使用者決定）：HDR 照片一律拿不帶增益圖的大圖（d／y）。Chrome 畫面上一出現增益圖，整頁就重畫、閃一下 */
 const SDRK = /Android/i.test(navigator.userAgent) ? {l:"d", x:"y"} : {};
-const src = (p, k) => `${BASE}/i/${encodeURIComponent(p.i)}/${p.hdr && SDRK[k] || k}?v=${encodeURIComponent(p.v ?? "")}`;
+const src = (p, k) => `${BASE}/i/${encodeURIComponent(p.i)}/${p.hdr && SDRK[k] || k}?v=${encodeURIComponent(p.v ?? "")}&access=${encodeURIComponent(D?.access || "1")}`;
 const sdr = p => `${BASE}/i/${encodeURIComponent(p.i)}/${p.hdr ? "d" : "l"}?v=${encodeURIComponent(p.v ?? "")}`;   // 首頁封面、精選、照片牆一律用 SDR 大圖，點開大圖才進 HDR
 const qurl = q => typeof q === "string" && /^[A-Za-z0-9+/=]+$/.test(q) ? `data:image/${q.startsWith("UklGR") ? "webp" : "jpeg"};base64,${q}` : "";
 const ctx2d = (c, freq) => {
@@ -360,8 +360,48 @@ async function swOn(){                                       // 照片加密送�
       sw.addEventListener("controllerchange", () => { clearTimeout(t); res(true); }, {once:true}); });
   } catch (e) { return false; }
 }
-const swClear = () => { try { navigator.serviceWorker?.controller?.postMessage({type:"clear", code:CODE}); } catch (e) {} };
-let SWOK = false;
+const swClear = revision => { try { navigator.serviceWorker?.controller?.postMessage({type:"clear", code:CODE, revision}); } catch (e) {} };
+let SWOK = false, accessAt = 0, accessCheck = null, accessEnded = false;
+function closeAccess(changed = false){
+  if (accessEnded) return;
+  accessEnded = true;
+  document.body.style.visibility = "hidden";
+  SS?.close(true);
+  document.querySelectorAll("video,audio").forEach(m => { m.pause(); m.removeAttribute("src"); m.load(); });
+  swClear(changed ? D.access || "1" : undefined);
+  location.reload();
+}
+function checkAccess(){
+  if (!D || accessEnded || document.hidden) return;
+  if (accessCheck) return accessCheck;
+  const stop = new AbortController();
+  const timeout = setTimeout(() => stop.abort(), 4000);
+  accessCheck = (async () => {
+    try {
+      const r = await fetch(BASE + "/access", {credentials:"same-origin", cache:"no-store", signal:stop.signal});
+      if ([401, 403, 404, 410].includes(r.status)) return closeAccess();
+      if (r.ok) {
+        const d = await r.json();
+        if (d.access !== D.access) return closeAccess(true);
+        accessAt = performance.now();
+        document.body.style.visibility = "";
+      }
+    } catch (e) {} finally {
+      clearTimeout(timeout);
+      accessCheck = null;
+      if (D?.private && performance.now() - accessAt > 20000) closeAccess();
+    }
+  })();
+  return accessCheck;
+}
+setInterval(checkAccess, 10000);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (D?.private && performance.now() - accessAt > 10000) document.body.style.visibility = "hidden";
+  checkAccess();
+});
+addEventListener("pagehide", () => { if (D) document.body.style.visibility = "hidden"; });
+addEventListener("pageshow", e => { if (e.persisted) checkAccess(); });
 async function boot(){
   if (!/^[A-Za-z0-9]{10}$/.test(CODE)) return gate("off", "相簿連結不正確", "", "請確認分享網址是否完整");
   let r;
@@ -370,11 +410,14 @@ async function boot(){
   catch (e) { return gate("off", "連不上，等一下再試", `<button type="button" class="btn" data-retry>再試一次</button>`); }
   if (r.status === 401) { swClear(); return askPw(); }
   if (r.status === 403) { swClear(); const x = await r.json().catch(() => ({}));
+    if (x.browser) return gate("lock", "請用瀏覽器開啟私人相簿", "", "請在 Safari、Chrome 或其他支援背景解密的瀏覽器開啟連結");
     if (x.lock) return gate("phone", "這台裝置已被停用", "", "偵測到截圖，請待主人解除");
     return gate("phone", x.ban ? "這台裝置無法觀看這本相簿" : "名額已經滿了", "", x.ban ? "" : "這本相簿僅限指定裝置觀看"); }
+  if (r.status === 503) return gate("off", "相簿暫時無法開啟", `<button type="button" class="btn" data-retry>再試一次</button>`);
   if (!r.ok) { if (r.status === 404 || r.status === 410) { swClear(); [NMK, "vsa-di-" + CODE].forEach(store.del); }   // 收回、過期：這台留下的名字與背景快取一起清掉
     return gate("off", "這本相簿已經看不到了", "", "連結已經收回或過期"); }
   D = await r.json();
+  accessAt = performance.now();
   splStep();
   devInfo();
   ALL = D.photos || [];
@@ -498,8 +541,10 @@ async function refresh(){                                  // 地名、首次轉
   if (document.hidden) { document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); }, {once:true}); return; }
   try {
     const r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store"});
+    if ([401, 403, 404, 410].includes(r.status)) return closeAccess();
     if (!r.ok) return;
     const d = await r.json(), by = Object.fromEntries((d.photos || []).map(p => [p.i, p]));
+    if (d.access !== D.access) return closeAccess(true);
     const wasPrep = !!D.prep;
     D.prep = d.prep || null;
     D.vprep = d.vprep || null;
@@ -507,9 +552,9 @@ async function refresh(){                                  // 地名、首次轉
     ALL.forEach(p => { const n = by[p.i]; if (!n) return;
       n._nor = p._nor; n._nol = p._nol; vnorm(n); p._vr0 = n._vr0; p._lv0 = n._lv0;
       if (n.p !== p.p) { p.p = n.p; p._st = ""; }
-      const gotQ = !p.q && n.q;
-      if (gotQ) p.q = n.q;
-      if (gotQ || (wasPrep && !D.prep)) { const el = TM.get(p.i); if (el) tileRevive(el, p); const hh = $(".hero .hi"); if (hh && !hh.naturalWidth && hh.dataset.i === p.i) hh.src = sdr(p) + `&rev=${Date.now() % 10000}`; }   // 封面主機剛做好：重新抓（在忙時先回了「等一下」）
+      const becameReady = !p.q && !p.ready && (n.q || n.ready);
+      if (becameReady) { p.q = n.q; p.ready = n.ready; }
+      if (becameReady || (wasPrep && !D.prep)) { const el = TM.get(p.i); if (el) tileRevive(el, p); const hh = $(".hero .hi"); if (hh && !hh.naturalWidth && hh.dataset.i === p.i) hh.src = sdr(p) + `&rev=${Date.now() % 10000}`; }   // 封面主機剛做好：重新抓（在忙時先回了「等一下」）
       if (n.vr !== p.vr || n.lv !== p.lv || n.gf !== p.gf || n.vk !== p.vk || n.nk !== p.nk) { p.vr = n.vr; p.lv = n.lv; p.gf = n.gf; p.rr = n.rr; p.lr = n.lr; p.vk = n.vk; p.nk = n.nk; const k = PH.indexOf(p); if (k >= 0) { badge(k); if (LB && LB.i === k) LB.chrome(); } } });
     if (wasPrep && !D.prep) finRevive();
     sFill();
@@ -1528,7 +1573,7 @@ function finMarq(){
 let HEROSTOP = null;
 function heroCover(){
   const all = PH.filter(p => !p.broken && !p.raw && !p.o && !isVid(p));
-  const ok = D && D.prep ? all.filter(p => p.q) : all;          // 主機還在做小圖：只挑做好的（隨機挑到還在排隊的，封面會黑很久）
+  const ok = D && D.prep ? all.filter(p => p.q || p.ready) : all;          // 主機還在做小圖：只挑做好的（隨機挑到還在排隊的，封面會黑很久）
   if (all.length && !ok.length) return all.find(p => p.w > p.h * 1.15) || all[0];   // 一張都還沒好：挑主機最先做的那張（第一張橫的）
   const wide = ok.filter(p => p.w > p.h * 1.15);
   const pool = wide.length ? wide : ok.length ? ok : PH.filter(p => !p.o);
@@ -1539,7 +1584,7 @@ function heroCover(){
 }
 function heroPicks(cover){
   const out = [cover], seen = new Set([cover.i]);
-  const pool = PH.filter(p => !p.broken && !p.raw && !p.o && !isVid(p) && !seen.has(p.i) && (p.q || !(D && D.prep)));   // 輪播也只放做好的
+  const pool = PH.filter(p => !p.broken && !p.raw && !p.o && !isVid(p) && !seen.has(p.i) && (p.q || p.ready || !(D && D.prep)));   // 輪播也只放做好的
   const wide = pool.filter(p => p.w > p.h * 1.1), srcPool = wide.length >= 4 ? wide : pool;
   if (srcPool.length <= 5) return out.concat(shuf(srcPool));
   const sharp = srcPool.filter(p => (p.qs ?? 50) >= 35);
@@ -2227,7 +2272,7 @@ function phTint(el, p){
 }
 const notReady = el => !!(el && el.classList.contains("wt"));   // 主機還在做這張的縮圖：不能點開，看大圖時左右滑也跳過
 /* 主機還在做這張的小圖（相簿剛建立）：小圖的位置先空著、不放網址（不然是破圖），refresh 拿到時 sFill 補上；挑照片的清單直接不列 */
-const phOk = p => !!(p && (p.q || !D.prep));
+const phOk = p => !!(p && (p.q || p.ready || !D.prep));
 const sAt = p => phOk(p) ? `src="${src(p, "s")}"` : `data-sw="${esc(p.i)}"`;
 function sFill(){
   const ims = document.querySelectorAll("img[data-sw]"); if (!ims.length) return;
@@ -2243,7 +2288,7 @@ function tileRevive(el, p){                                  // 背景轉檔完�
 }
 function tile(p, i){
   const el = document.createElement("button");
-  el.className = p.q ? "ph" : "ph wt"; el.dataset.i = i; el.setAttribute("aria-label", p.n.split("/").pop());   // wt：主機還在做小圖，先跑一道光
+  el.className = p.q || p.ready ? "ph" : "ph wt"; el.dataset.i = i; el.setAttribute("aria-label", p.n.split("/").pop());   // wt：主機還在做小圖，先跑一道光
   TM.set(p.i, el);
   const eager = i < 24 || !PIO, u = src(p, "s");
   const attr = eager ? `loading="eager"${i < 4 ? ' fetchpriority="high"' : ""} src="${u}"` : `data-src="${u}"`;
@@ -3100,7 +3145,7 @@ function openLb(i, from){
       }
     }
     const aw = zw.querySelector(".awp"); if (aw) aw.complete && aw.naturalWidth ? aw.classList.add("ok") : aw.addEventListener("load", () => aw.classList.add("ok"), {once:true});
-    if (!p.q) {                                              // 主機還在做這張：中間轉圈，等超過 0.9 秒才顯示溫和提示，任何一張圖好了就拿掉
+    if (!p.q && !p.ready) {                                  // 主機還在做這張：中間轉圈，等超過 0.9 秒才顯示溫和提示，任何一張圖好了就拿掉
       const w = document.createElement("i"); w.className = "spin lbw"; zw.appendChild(w);
       const msg = document.createElement("span"); msg.className = "lbmsg"; msg.textContent = isVid(p) ? "影片準備中…" : "解碼高畫質中…"; zw.appendChild(msg);
       const mt = setTimeout(() => { if (zw.isConnected && !w.classList.contains("off")) msg.classList.add("on"); }, 900);
@@ -3160,7 +3205,7 @@ function openLb(i, from){
     else { const n = inf.querySelector("[data-zbn]"); if (n) n.textContent = ""; }   // 關掉：數字一起拿掉，換下一張也不寫
   }
   /* 大螢幕（或放大看）：大圖 2048 不夠清楚時，停在這張一下才跟主機要長邊 3840 的清晰版，好了再換上（滑過去的那幾張不做） */
-  function xlSoon(){ clearTimeout(S.xlT); S.xlT = setTimeout(xlGo, 450); }
+  function xlSoon(){ if (D.private) return; clearTimeout(S.xlT); S.xlT = setTimeout(xlGo, 450); }
   function xlGo(){
     const zw = cur(), p = PH[S.i];
     if (!zw || !p || zw.dataset.xl === String(S.i) || isVid(p) || p.gf || p.raw || p.broken || Math.max(p.w, p.h) < 2700) return;
@@ -4555,7 +4600,13 @@ async function upDel(i){
 /* 照片有增減：重拿清單，原本的格子留著、新的長出來、沒了的淡掉，其他的滑到新位置 */
 async function reload(){
   let d;
-  try { const r = await fetch(BASE + "/m", {credentials:"same-origin", cache:"no-store"}); if (!r.ok) return; d = await r.json(); } catch (e) { return; }
+  try {
+    const r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store"});
+    if ([401, 403, 404, 410].includes(r.status)) return closeAccess();
+    if (!r.ok) return;
+    d = await r.json();
+  } catch (e) { return; }
+  if (d.access !== D.access) return closeAccess(true);
   if (LB || SS) return setTimeout(reload, 1500);
   if (SEL.on) popBack();
   const old = new Map(PH.map((p, k) => [p.i, TILES[k]]));
@@ -4714,17 +4765,18 @@ function show(start, day){
   const iv = iosVeil("lb");
   let ivT = 0;
   if (iv) { iv.show(T.mid, DEC); ivT = setTimeout(() => { if (SS === S && !S.closing) iv.solid(true); }, anim() ? T.mid : 0); }
-  function close(){
+  function close(immediate = false){
     if (S.closing) return; S.closing = 1;
     clearTimeout(timer); clearTimeout(hideT); clearTimeout(ivT);
     if (iv) iv.solid(false);
     try { wake && wake.release(); wake = null; } catch (e) {}
     try { document.fullscreenElement && document.exitFullscreen(); } catch (e) {}
-    if (audio) fade(audio, 0, () => audio.pause());
+    if (audio && immediate) { ++fadeTk; audio.pause(); audio.removeAttribute("src"); audio.load(); }
+    else if (audio) fade(audio, 0, () => audio.pause());
     let done = false;
     const fin = () => { if (done) return; done = true; relVids(el); el.remove(); if (iv) iv.kill(); if (SS === S) { SS = null; dockSync(); } };
     el.style.pointerEvents = "none";
-    if (!anim()) return fin();
+    if (immediate || !anim()) return fin();
     setTimeout(fin, T.mid + 200);
     if (iv) iv.fade(1, 0, T.mid, EXIT);
     const t0 = getComputedStyle(el).transform;
