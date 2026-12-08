@@ -115,7 +115,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 - 安裝來源：使用者把專案 clone 在 `~/vps-sentinel`，設定檔的 `SRC_DIR` 會記錄位置
 - **各功能的細部說明在 `docs/功能/`**（內容原封不動；改那塊功能前先讀，沒碰到就不用讀）：
   - `docs/功能/機場起降.md`：機場起降（fly.py、web/fly.js、web/fly.css、tools/fly_*.py、data/*.tsv）
-  - `docs/功能/相簿分享.md`：相簿分享（album.py、photo.py、web/album.*）
+  - `docs/功能/相簿分享.md`：相簿分享、私人分享與失效處理（album.py、photo.py、web/album.*）
   - `docs/功能/擋廣告DNS.md`：擋廣告 DNS（AdGuard Home）（adblock.py）
   - `docs/功能/登入與安全.md`：登入、PIN 碼、加密、SSH 與安全檢查（guard.py、sentinel.py 的登入／加密／TLS 段）
   - `docs/功能/加密筆記.md`：加密筆記（Joplin 同步）（notes.py）
