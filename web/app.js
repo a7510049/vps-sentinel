@@ -109,7 +109,7 @@ function flag(cc){
   if (!/^[A-Z]{2}$/.test(cc||"")) return "";
   const emo = String.fromCodePoint(...[...cc].map(c=>127397+c.charCodeAt(0)));
   if (FLAGFAIL[cc]) return `<span class="emoji">${emo}</span>`;
-  return `<img class="flag" src="/flag/${cc.toLowerCase()}.png" alt="${emo}" title="${esc(regionOf(cc))}" data-cc="${cc}">`;  /* 外層 .fw 會留著，發光不會跑掉 */
+  return `<img class="flag" src="/flag/${cc.toLowerCase()}.png" alt="${emo}" title="${esc(regionOf(cc))}" data-cc="${cc}" decoding="async">`;  /* 外層 .fw 會留著，發光不會跑掉 */
 }
 /* 國旗抓不到：換成表情符號（網頁只跑登記過的程式，標籤上不能直接寫程式） */
 document.addEventListener("error", e => {
@@ -2571,6 +2571,28 @@ function selfPaint(root){
   if (olds.length === news.length && olds.every((o, i) => o.dataset.sig === news[i].dataset.sig)) return;   // 沒變就不動
   first.before(...news); olds.forEach(o => o.remove());
 }
+/* 背景預先讀取設定頁狀態：第一次滑到設定或點開設定視窗時已就緒，不慢半拍、整頁不跳動 */
+function prewarmSet(){
+  if (window._pw || SHARE || !getTok() || !LIST.length) return;
+  window._pw = 1;
+  const on = LIST.filter(x => x.online), self = on.some(x => !x.node);
+  if (on.length && on.some(h => !SELFST[keyOf(h)])) {
+    Promise.all(on.map(h => selfCall(h.node || "", "status").then(d => [h, d]).catch(e => [h, {err:e.message, old:true}]))).then(res => {
+      const n = upCount(LIST);
+      res.forEach(([h, d]) => SELFST[keyOf(h)] = d); SELFT = Date.now();
+      upRecount(n);
+      const r = view(); if (r && r.querySelector("[data-selfrow]")) selfPaint(r);
+    });
+  }
+  tgCall({action:"status"}).then(d => { RAWCACHE.tg = d; STCACHE.tgst = {t: d.on ? "" : d.has_token ? "還沒選要傳到哪裡" : "還沒設定", b: !!d.on, on: !!d.on}; }, () => {});
+  if (self) {
+    if (PK_OK) pkCall("/api/passkey", {action:"list"}, 1).then(d => { RAWCACHE.pk = d; const n = d.keys && d.keys.length; STCACHE.pkst = {t: n ? "" : "還沒登記", b: n || false, on: !!n}; }, () => {});
+    pinCall({action:"status"}).then(d => { RAWCACHE.pin = d; const ok = !!(d.on && !d.locked); STCACHE.pinst = {t: !d.on ? "還沒設定" : d.locked ? `輸錯太多次，暫停中（還有 ${Math.ceil(d.locked / 60)} 分鐘）` : "", b: ok, on: ok}; }, () => {});
+    sessCall({action:"list"}).then(d => { RAWCACHE.sess = d; STCACHE.sessst = {t: "", b: (d.list || []).length || 1, on: false}; }, () => {});
+    pairCall({action:"status"}).then(d => { RAWCACHE.pair = d; const n = (d.keys || []).length; STCACHE.pairst = {t: n ? "" : "還沒配對", b: n || false, on: n > 0}; }, () => {});
+    skyCall({action:"status"}).then(d => { RAWCACHE.sky = d; STCACHE.skyst = {t: skyLine(d), b: false, on: !!d.on && !d.err}; }, () => {});
+  }
+}
 /* jobs：[{node, kind:"self"|"cloud"}]；不給就是「全部更新」。順序（先一台別的、確定好了再其他台、這台最後）由這台主機負責跑完，
    網頁只顯示（upall_：網頁關掉、手機鎖屏也會繼續，全部有結果主機記一筆事件、傳一則 Telegram） */
 async function selfUpdate(root, jobs){
@@ -3995,9 +4017,10 @@ function rswApi(path, opt = {}){
   return fetch(path, {...opt, cache:"no-store", headers:{...(opt.headers || {}), "X-Restore-Code": RSW.code}});
 }
 async function restoreScreen(){
-  endSplash(); clearTimeout(timer);
+  clearTimeout(timer);
   $("#app").innerHTML = `<div class="login rsw">${LOGO}<h1>從備份還原</h1>
     <p>上傳備份檔，主機就會回到備份時的樣子</p><div class="rswbody"></div></div>`;
+  endSplash(true);
   rswShow();
 }
 async function rswShow(){
@@ -4330,13 +4353,26 @@ function flyEnter(btn){ return typeof flyOpen === "function" ? flyOpen(btn) : fl
 /* ═════════ 定時抓資料 ═════════ */
 let timer;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-let BOOTED = false, REFRESHING = false;
+let BOOTED = false, REFRESHING = false, SPLASH_AT = 0;
+const SPLASH_DELAY = 200, SPLASH_HOLD = 300, SPLASH_FADE = 140;
+const splashT = setTimeout(() => {
+  if (BOOTED) return;
+  const sp = $("#splash"); if (!sp) return;
+  SPLASH_AT = performance.now();
+  sp.classList.add("show");
+  const inn = sp.querySelector(".sp-in");
+  if (inn && canAnim()) inn.classList.add("sm-fade-in");
+}, SPLASH_DELAY);
 function splashMsg(t){ const m = document.querySelector(".sp-msg"); if (m && m.textContent !== t) m.innerHTML = `<span>${esc(t)}</span>`; }
-function endSplash(){
+function endSplash(fade){
   if (BOOTED) return; BOOTED = true;
+  clearTimeout(splashT);
   const sp = $("#splash"); document.documentElement.classList.remove("booting");
   if (!sp) return;
-  sp.remove();
+  if (!fade || !canAnim()) { sp.remove(); return; }
+  void sp.offsetWidth;
+  sp.classList.add("sm-fade-out");
+  setTimeout(() => sp.remove(), SPLASH_FADE);
 }
 /* 背景讀到的資料（24 小時／7 天的曲線）：等畫面空下來再換上去 */
 async function whenIdle(){ await settle(); if (LIST.length) render(LIST); }
@@ -4394,7 +4430,7 @@ async function upgradeTok(){
   if (/^vss_/.test(cur)) {
     try { r = await fetch("/api/session-cookie", {method:"POST", headers:{"X-Token":cur, "Content-Type":"application/json"}, cache:"no-store", body:"{}"}); }
     catch(e) { return true; }
-    if (r.status === 401) { setTok(""); endSplash(); login("請重新登入"); return false; }
+    if (r.status === 401) { setTok(""); login("請重新登入"); endSplash(true); return false; }
     if (r.ok) setTok("cookie", keep);
     return true;
   }
@@ -4402,7 +4438,7 @@ async function upgradeTok(){
   try { r = await fetch("/api/login", {method:"POST", headers:{"Content-Type":"application/json"}, cache:"no-store",
     body:JSON.stringify({pw:cur, keep, dev:devLabel(), os:devOs()})}); }
   catch(e) { return true; }                                     // 連不上：照舊用，等一下 tick 自己會處理
-  if (r.status === 401) { setTok(""); endSplash(); login("密碼不對，再試一次"); return false; }
+  if (r.status === 401) { setTok(""); login("密碼不對，再試一次"); endSplash(true); return false; }
   const d = await r.json().catch(() => ({}));
   if (d.ok && d.token) setTok("cookie", keep);
   return true;
@@ -4413,7 +4449,7 @@ async function tick(){
   const rq = new URLSearchParams(location.search).get("restore");
   if (rq) { RSW.code = rq.trim().toUpperCase(); sessionStorage.setItem("vs-rsw", RSW.code); history.replaceState(null, "", location.pathname); }
   if (RSW.code) return restoreScreen();
-  if (!getTok()) { endSplash(); return login(); }
+  if (!getTok()) { login(); endSplash(true); return; }
   if (getTok() !== "cookie" && !await upgradeTok()) return;
   if (document.hidden && LIST.length) return true;   // 已經切到背景：不抓也不畫，回來時馬上更新
   try {
@@ -4421,7 +4457,7 @@ async function tick(){
     const since = Object.fromEntries(Object.entries(HIST).map(([k, h]) => [k, h.t[h.t.length - 1]]).filter(x => x[1]));
     const r = await fetch("/api/all" + (Object.keys(since).length ? "?since=" + encodeURIComponent(JSON.stringify(since)) : ""), {headers:{"X-Token":getTok()}, cache:"no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined});   // 網路卡住最多等 20 秒，不會一直轉
     if (id !== TICKID || !getTok()) return true;
-    if (r.status === 401) { const was = getTok(); setTok(""); LIST = []; for (const k in HIST) delete HIST[k]; endSplash(); return login(was === "cookie" || /^vss_/.test(was) ? "請重新登入" : "密碼不對，再試一次"); }
+    if (r.status === 401) { const was = getTok(); setTok(""); LIST = []; for (const k in HIST) delete HIST[k]; login(was === "cookie" || /^vss_/.test(was) ? "請重新登入" : "密碼不對，再試一次"); endSplash(true); return; }
     if (r.status === 403 && (await r.clone().json().catch(() => ({}))).mustpin) {   // 還在用臨時 PIN 碼：先換掉
       endSplash(); if (window._mustPin) return true;
       window._mustPin = 1; await pinModal(true); window._mustPin = 0; return tick();
@@ -4448,17 +4484,25 @@ async function tick(){
         window._build = me.build;
       } else if (me.build !== window._build) upwReload("哨站已更新 ✨");   // 這台的哨兵剛更新好：重新載入換上新畫面
     }
-    if (!BOOTED) {
-      endSplash();
-      if ((me && me.upall) || UPW.id || UPW.rows.length || sstore("vs-upmsg")) setTimeout(upwResume, 600);   // 主機那邊還在更新：進度視窗接著開
-      setTimeout(wxRun, 1200);                   // 畫面出來後再問位置、抓天氣，不拖慢開啟
-    }
+    const firstBoot = !BOOTED;
     if (LIST.length) await settle();
     if (id !== TICKID || !getTok()) return true;  // 等的時候登出了，或已經有更新的一次
     if (document.hidden && BOOTED) return true;    // 抓到一半切到背景：先不畫（資料留到回來那次一起畫）
     lastStatusTime = receivedAt.toLocaleTimeString("zh-TW", {hour12:false});
     resumingStatus = false;
     render(data);
+    if (firstBoot) {
+      if (SPLASH_AT) {                             // 轉圈已經露臉：至少停 0.3 秒再淡出，不閃一下就滅
+        const left = SPLASH_HOLD - (performance.now() - SPLASH_AT);
+        if (left > 0) await sleep(left);
+      }
+      endSplash(true);
+      if (getTok()) {
+        if ((me && me.upall) || UPW.id || UPW.rows.length || sstore("vs-upmsg")) setTimeout(upwResume, 600);   // 主機那邊還在更新：進度視窗接著開
+        setTimeout(wxRun, 1200);                   // 畫面出來後再問位置、抓天氣，不拖慢開啟
+      }
+    }
+    if (!window._pw && getTok()) setTimeout(prewarmSet, 450);   // 畫面穩定後背景預先抓好設定頁狀態，切過去不跳一下
   } catch(e) {
     if (id !== TICKID) return false;
     if (resumingStatus) { resumingStatus = false; if (LIST.length) render(LIST); }
