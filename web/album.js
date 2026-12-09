@@ -252,6 +252,20 @@ function zoomOf(x){
     r = m && [+m[1], +m[2]]; }
   return r && r[0] > 0 && r[1] / r[0] >= 1.15 && r[1] < 2000 && x.fl >= r[0] * .95 && x.fl <= r[1] * 1.05 ? r : null;
 }
+/* 變焦環（2026-12-09 使用者選的）：像從上面看鏡頭的變焦環，印著鏡頭上常見的焦段，數字跟著焦距轉、藍色指標固定在中間；只當示意，精確焦距看下面的拍攝設定
+   數字照對數放（e 倍 ZPX 寬），太擠的不印；兩頭一定印 */
+const ZMK = [8, 10, 12, 14, 16, 18, 20, 24, 28, 35, 50, 70, 85, 100, 135, 150, 200, 300, 400, 500, 600, 800], ZPX = 150, ZPAD = 0;
+function zoomRing([a, b], fl){
+  const L = m => ZPAD + Math.log(m / a) * ZPX, ms = [a];
+  ZMK.forEach(m => { if (m > a && m < b && L(m) - L(ms[ms.length - 1]) >= 40 && L(b) - L(m) >= 40) ms.push(m); });
+  ms.push(b);
+  const on = ms.reduce((c, m) => Math.abs(Math.log(m / fl)) < Math.abs(Math.log(c / fl)) ? m : c), o = L(Math.min(b, Math.max(a, fl)));
+  return `<div class="izr num" aria-label="變焦範圍 ${+a}–${+b} mm，這張 ${+fl.toFixed(1)} mm"><span class="zw"><span class="zs" data-r="${a}-${b}" data-o="${o.toFixed(1)}" style="transform:translate3d(${(-o).toFixed(1)}px,0,0)">${ms.map(m => `<b${m === on && Math.abs(Math.log(m / fl)) < .06 ? ' class="on"' : ""} style="left:${L(m).toFixed(1)}px">${+m}</b>`).join("")}</span></span></div>`;
+}
+/* 白平衡刻度（2026-12-09 使用者選的）：相機上的燈泡、日光、陰影，兩頭暖、冷；三角形指著這張（2000–12000 K 照對數放） */
+const KMK = [[2000, "暖"], [3200, "燈泡"], [5500, "日光"], [7500, "陰影"], [12000, "冷"]];
+const kPos = k => Math.max(0, Math.min(100, (Math.log(k) - Math.log(2000)) / (Math.log(12000) - Math.log(2000)) * 100));
+const kWord = k => k < 2800 ? "很暖" : k < 3700 ? "接近燈泡" : k < 4800 ? "偏暖" : k < 6200 ? "接近日光" : k < 7000 ? "偏冷" : k < 8500 ? "接近陰影" : "很冷";
 /* 沒有接點的手動鏡頭：相機記不到鏡頭和光圈（Sony 寫「----」） */
 const manLens = x => !!(x.mk && x.et && !x.f && !/[^-\s]/.test(x.ln || "") && !PHONES.test(x.mk));
 /* 松下的相機只寫鏡頭簡稱（「LUMIX S 24-70/F2.8」「LEICA DG NOCTICRON 42.5/F1.2」）：改成松下官方的叫法「LUMIX S PRO 24-70mm F2.8」「LEICA DG 42.5mm F1.2」
@@ -3846,7 +3860,7 @@ function openLb(i, from){
   }
   function infSet(p, dir, q){
     const y = isc().scrollTop, om = inf.querySelector(".imap"), old = om && om._c ? {c:om._c, t:[...om.querySelectorAll(".tl.ok")]} : null;
-    const kl = inf.querySelector(".kbar i"), k0 = kl ? kl.style.left : "", tx0 = dir ? leafText(inf) : null, zk = inf.querySelector(".izr .zk"), z0 = zk ? zk.style.left : "";
+    const kl = inf.querySelector(".kbar i"), k0 = kl ? kl.style.left : "", tx0 = dir ? leafText(inf) : null, zs0 = inf.querySelector(".izr .zs"), z0 = zs0 ? [zs0.dataset.r, +zs0.dataset.o] : null;
     S.pb0 = dir ? [...inf.querySelectorAll(".pbar i")].map(i => [i.getBoundingClientRect().width, getComputedStyle(i).backgroundColor]) : null;
     infFlip(() => { inf.innerHTML = infoHTML(p); isc().scrollTop = y; }, dir);   // 換張時停在原本看的地方
     nearInit(inf);
@@ -3941,13 +3955,10 @@ function openLb(i, from){
       const kw = kl.parentNode.clientWidth, dx = (parseFloat(k0) - parseFloat(kl.style.left)) / 100 * kw;
       if (Math.abs(dx) > .5) kl.animate([{transform:`translate3d(${dx.toFixed(1)}px,0,0)`}, {transform:"none"}], {duration:T.slow, easing:DEC});
     }
-    const zk = inf.querySelector(".izr .zk"), zf = inf.querySelector(".izr .zf");   // 變焦範圍：純合成層滑動與縮放
-    if (zk && zf && z0 && z0 !== zk.style.left) {
-      const o = {duration:T.slow, easing:DEC}, zw2 = zk.parentNode.clientWidth, dx = (parseFloat(z0) - parseFloat(zk.style.left)) / 100 * zw2;
-      if (Math.abs(dx) > .5) zk.animate([{transform:`translate3d(${dx.toFixed(1)}px,0,0)`}, {transform:"none"}], o);
-      const w0 = parseFloat(z0) || 0, w1 = parseFloat(zf.style.width) || 0;
-      if (w1 > 0) zf.animate([{transformOrigin:"0 50%", transform:`scaleX(${(w0 / w1).toFixed(4)})`}, {transformOrigin:"0 50%", transform:"scaleX(1)"}], o);
-      keep.add(box(zk));
+    const zs = inf.querySelector(".izr .zs");   // 變焦環：同一支鏡頭換張時數字轉到這張的焦距（指標不動，只動合成層）
+    if (zs && z0 && z0[0] === zs.dataset.r && Math.abs(z0[1] - +zs.dataset.o) > .5) {
+      zs.animate([{transform:`translate3d(${(-z0[1]).toFixed(1)}px,0,0)`}, {transform:zs.style.transform}], {duration:T.slow, easing:DEC});
+      keep.add(box(zs));
     }
     const ga = inf.querySelector(".gar"), gw = (w, h) => Math.min(28, 16 * w / h);   // 照片橫豎的小框：純合成層縮放
     if (ga && q.w && q.h && p.w && p.h) {
@@ -5641,8 +5652,7 @@ function infoHTML(p){
       <a class="ipl" href="${mu}"${mapTgt(p.p && p.p.cc)}><span class="pi">${I("pin")}</span><span><b>${esc(nm)}</b><span>${esc(sub)}</span></span><span class="go">${I("ext")}</span></a>${nearHTML(p)}</div>`;
   }
   const fe = f35 || (fl ? Math.round(fl) : 0);
-  const zr = zoomOf(x), zp = zr ? Math.max(0, Math.min(1, Math.log(fl / zr[0]) / Math.log(zr[1] / zr[0]))) : 0;   // 變焦環照對數放（跟鏡頭上的刻度一樣，廣角那頭比較寬）
-  const zh = zr ? `<div class="izr num" aria-label="變焦範圍 ${+zr[0]}–${+zr[1]} mm，這張 ${+fl.toFixed(1)} mm"><small>${+zr[0]}</small><span class="zt"><i class="zf" style="width:${(zp * 100).toFixed(1)}%"></i><i class="zk" style="left:${(zp * 100).toFixed(1)}%"></i></span><small>${+zr[1]} mm</small></div>` : "";
+  const zr = zoomOf(x), zh = zr ? zoomRing(zr, fl) : "";
   const cells = [["光圈", x.f ? `ƒ${+x.f.toFixed(2)}` : manLens(x) ? "手動" : "", x.f ? gIris(x.f) : "", "f"], ["快門", shutter(x.et).replace(" 秒", " s"), x.et ? gShut(x.et) : "", "et"],
     ["ISO", x.iso || "", x.iso ? gIso(x.iso) : "", "iso"], ["焦距", fe ? `${fe} mm` : "", f35 ? gFov(f35) : "", "fl"], ["曝光", x.ev != null ? `${x.ev > 0 ? "+" : x.ev < 0 ? "−" : ""}${+Math.abs(x.ev).toFixed(1)} EV` : "", x.ev != null ? gEv(x.ev) : "", "ev"]];
   const hasCells = cells.filter(c => c[1]);
@@ -5657,9 +5667,9 @@ function infoHTML(p){
   h += hm;
   const ms = x.ms, msk = ms && Number.isFinite(Number(ms.k)) && Number(ms.k) > 0 ? Math.round(Number(ms.k)) : 0;
   if (ms && (ms.st || ms.lut || msk || ms.ws)) {
-    const mono = /單色|ACROS|黑白|棕褐/.test(ms.st || ""), kp = msk ? Math.max(0, Math.min(100, (Math.log(msk) - Math.log(2000)) / (Math.log(12000) - Math.log(2000)) * 100)) : 0;
+    const mono = /單色|ACROS|黑白|棕褐/.test(ms.st || "");
     h += `<div class="ibox isty">${ms.st || ms.lut ? `<i class="${mono ? "mono" : ""}"></i><div><small>${esc(ms.sl || "風格")}</small><b>${esc(ms.st || ms.lut)}</b></div>${[...(ms.fx || []), ...(ms.st && ms.lut ? [`LUT ${ms.lut}`] : [])].map(t => `<span class="tag">${esc(t)}</span>`).join("")}` : ""}
-      ${msk ? `<div class="kel"><small>白平衡</small><b class="num">${msk} K</b><span class="kbar"><i style="left:${kp.toFixed(1)}%"></i></span></div>` : ""}${ms.ws ? wbsHTML(ms.ws) : ""}</div>`;
+      ${msk ? `<div class="kel"><small>白平衡</small><div class="kh"><b class="num">${msk} K</b><span>${kWord(msk)}</span></div><span class="kbar"><span class="kg"></span>${KMK.map(([k, t], j) => `<s style="left:${kPos(k).toFixed(1)}%"></s><em${j === 0 ? ' class="k0"' : j === KMK.length - 1 ? ' class="k1"' : ""} style="left:${kPos(k).toFixed(1)}%">${t}</em>`).join("")}<i style="left:${kPos(msk).toFixed(1)}%"></i></span></div>` : ""}${ms.ws ? wbsHTML(ms.ws) : ""}</div>`;
   }
   if (!isVid(p)) h += `<div class="ibox ipal"><div class="ipw" data-pal aria-label="直方圖和主要顏色">${palHTML(p)}</div><button class="ngb" data-ng aria-pressed="${!!NG}">${I("ng")}<span>中性灰背景</span><i class="sw"></i></button><button class="ngb" data-zb aria-pressed="${!!ZEB}">${I("zeb")}<span>過曝／死黑</span><small class="num" data-zbn>${ZEB ? zbTxt(p) : ""}</small><i class="sw"></i></button></div>`;
   const kv = [];

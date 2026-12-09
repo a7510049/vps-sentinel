@@ -311,11 +311,18 @@ html.ios-dark,html.ios-dark body{background:#000}
 .isty .tag{flex:none}
 .icam .l{color:var(--tx2);margin-top:3px;font-size:var(--fs-s)}
 .icam .l2{color:var(--tx3);margin-top:8px;font-size:var(--fs-s)}
-.izr{display:flex;align-items:center;gap:8px;margin-top:8px;max-width:260px;color:var(--tx3)}
-.izr small{font-size:var(--fs-xs);font-weight:650}
-.izr .zt{position:relative;flex:1;height:4px;border-radius:var(--r-pill);background:var(--line)}
-.izr .zf{position:absolute;inset:0 auto 0 0;border-radius:inherit;background:var(--grad)}
-.izr .zk{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--tx);box-shadow:0 0 0 2px var(--s1)}
+.izr{position:relative;height:32px;margin-top:8px}
+/* 變焦環：環本身跟卡片的字對齊、整條寬；裡面的數字（.zs）跟著焦距左右移、指標固定在中間；兩頭用環的顏色蓋淡，像環轉到後面 */
+.izr::before,.izr::after{content:"";position:absolute;left:50%;z-index:2;width:2px;height:7px;margin-left:-1px;border-radius:var(--r-pill);background:var(--p)}
+.izr::before{top:0}
+.izr::after{bottom:0}
+.izr .zw{--ring:color-mix(in oklab,var(--tx) 9.5%,var(--s1));position:absolute;inset:4px 0;overflow:hidden;border-radius:var(--r-xs);background:repeating-linear-gradient(90deg,transparent 0 5px,color-mix(in oklab,var(--tx) 8%,transparent) 5px 6px),var(--ring)}
+.izr .zw::before,.izr .zw::after{content:"";position:absolute;top:0;bottom:0;z-index:1;width:22%;pointer-events:none}
+.izr .zw::before{left:0;background:linear-gradient(90deg,var(--ring),transparent)}
+.izr .zw::after{right:0;background:linear-gradient(270deg,var(--ring),transparent)}
+.izr .zs{position:absolute;top:0;bottom:0;left:50%}
+.izr b{position:absolute;top:50%;transform:translate(-50%,-50%);padding:0 5px;border-radius:var(--r-xs);background:var(--ring);font-size:var(--fs-xs);font-weight:650;line-height:1.5;color:var(--tx3);white-space:nowrap}
+.izr b.on{color:var(--tx);font-weight:750}
 .iex{display:grid;grid-template-columns:repeat(60,minmax(0,1fr));border-top:1px solid var(--line)}
 .iex div{min-width:0;padding:12px 6px 10px;text-align:center;font-size:var(--fs-s);font-weight:650;white-space:nowrap;box-shadow:-1px 0 0 var(--line)}
 .iex div[data-r2]{box-shadow:-1px 0 0 var(--line),0 -1px 0 var(--line)}
@@ -1282,12 +1289,20 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .scr.no{color:var(--tx3)}
 .scr svg{width:15px;height:15px;flex:none}
 .iscr{margin-top:6px}
-.kel{flex-basis:100%;display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:12px}
+.kel{flex-basis:100%}
 .isty>i+div~.kel{margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
-.kel small{grid-column:1/3}
+.kh{display:flex;align-items:baseline;gap:8px}
+.kh span{font-size:var(--fs-s);font-weight:650;color:var(--tx2)}
 .kel b{font-size:var(--fs-m);font-weight:750}
-.kbar{position:relative;height:8px;border-radius:var(--r-pill);background:linear-gradient(90deg,#ff8a2a,#ffc27a 28%,#fff4e0 52%,#dfe9ff 70%,#9cc0ff)}
-.kbar i{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;box-shadow:var(--sh-pop),0 0 0 2px var(--tx2)}
+.kbar{position:relative;display:block;height:38px;margin-top:6px}   /* 白平衡刻度：上面三角形 0–7、色溫條 11–16、刻度 8–19、下面字 23 開始 */
+.kbar .kg{position:absolute;left:0;right:0;top:11px;height:5px;border-radius:var(--r-pill);background:linear-gradient(90deg,#ff8a2a,#ffc27a 28%,#fff4e0 52%,#dfe9ff 70%,#9cc0ff)}
+.kbar s{position:absolute;top:8px;width:1.5px;height:11px;margin-left:-.75px;border-radius:var(--r-pill);background:var(--tx3)}
+.kbar s:first-of-type{margin-left:0}
+.kbar s:nth-last-of-type(1){margin-left:-1.5px}
+.kbar em{position:absolute;top:23px;width:max-content;transform:translateX(-50%);font-style:normal;font-size:var(--fs-2xs);font-weight:650;line-height:1.5;color:var(--tx3);white-space:nowrap}
+.kbar em.k0{transform:none}
+.kbar em.k1{transform:translateX(-100%)}
+.kbar i{position:absolute;top:0;width:0;height:0;margin-left:-5px;border:5px solid transparent;border-top:7px solid var(--p);border-bottom:0}
 .isty>.kel{flex:1 1 100%}
 /* 白平衡微調方格 */
 .wbs{flex:1 1 100%;display:flex;align-items:center;gap:12px}
