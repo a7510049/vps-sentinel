@@ -168,6 +168,10 @@ function series(x){
   if (mk.startsWith("ricoh") && /^GR\b/i.test(md)) return {m:"GR", c:"gr", n:md.replace(/^GR\s*/i, "") || "GR"};
   return null;
 }
+/* 有品牌標誌時名稱拿掉前面的品牌（標誌已經寫了）：照片資訊、看大圖下面共用 */
+function camRest(x, cam){
+  return brandSvg(x) ? cam.replace(new RegExp("^" + (ownGet(MKS, (x.mk || "").toLowerCase()) || x.mk || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\\s_]+", "i"), "") : cam;
+}
 const CAM_C = new Map();
 function camName(x){
   const k = `${x.mk || ""}\0${x.md || ""}`;
@@ -983,10 +987,10 @@ function capLine(p){
 }
 
 /* 第一行時間、光線、天氣、風格，放不下就從最後一段拿掉（不在字中間切、不留一個點在行尾）；第二行固定是相機，每台設備排法一樣 */
-function capSet(el, parts, cam){
+function capSet(el, parts, cam, x){
   el.innerHTML = `<em class="c1"></em><em class="c2"></em>`;
   const c1 = el.firstChild, c2 = el.lastChild, ps = parts.slice();
-  c1.textContent = ps.join("・"); c2.textContent = cam || "";
+  c1.textContent = ps.join("・"); c2.innerHTML = cam ? brandSvg(x || {}) + esc(camRest(x || {}, cam)) : "";   // 相機跟照片資訊一樣：有標誌放標誌，後面只寫型號
   while (ps.length > 1 && c1.scrollWidth > c1.clientWidth + 1) { ps.pop(); c1.textContent = ps.join("・"); }
   c1.hidden = !ps.length; c2.hidden = !cam;
 }
@@ -2366,6 +2370,29 @@ function rxBadge(p){                                        // 愛心＋其他�
   return `<span class="lkt num">${p.lk ? I("heart") : ""}${rx.slice(0, p.lk ? 1 : 2).map(r => `<i class="rxe">${esc(r[0])}</i>`).join("")}${n}</span>`;
 }
 let LW = 0;
+/* 一段照片分成幾排：整段一起算，每排都剛好排滿寬度、高度盡量接近 rh（學 Google 相簿、Flickr），最後一排不會剩一兩張留一大塊空白；
+   整段加起來還排不滿一排（只有一兩張）才照原本大小靠左放 */
+function jrows(items, W, rh, gap){
+  const n = items.length;
+  if (!n) return [];
+  const all = items.reduce((s, [, ar]) => s + ar, 0);
+  if (all * rh + gap * (n - 1) < W * .7) return [[items, Math.min(rh * 1.1, (W - gap * (n - 1)) / all)]];
+  const cost = new Array(n + 1).fill(Infinity), from = new Array(n + 1).fill(0);
+  cost[0] = 0;
+  for (let j = 1; j <= n; j++) {
+    let sum = 0;
+    for (let i = j - 1; i >= 0; i--) {
+      sum += items[i][1];
+      const h = (W - gap * (j - i - 1)) / sum, d = h / rh - 1;
+      if (h < rh * .5 && i < j - 1) break;                  // 再多放就太矮了
+      const c = cost[i] + d * d + (h > rh * 1.6 ? 4 + d * d * 4 : 0);   // 太高（一排只有一兩張被拉大）重罰
+      if (c < cost[j]) { cost[j] = c; from[j] = i; }
+    }
+  }
+  const out = [];
+  for (let j = n; j > 0; j = from[j]) { const r = items.slice(from[j], j), s = r.reduce((a, [, ar]) => a + ar, 0); out.unshift([r, (W - gap * (r.length - 1)) / s]); }
+  return out;
+}
 function layout(force){
   const wall = $(".wall"); if (!wall) return;
   const rbox = wall.querySelector(".rows"); if (!rbox) return;
@@ -2376,7 +2403,6 @@ function layout(force){
   LW = W;
   GROUPS.forEach((g, gi) => {
     const box = wall.querySelector(`[data-g="${gi}"] .rows`), rows = [];
-    let cur = [], sum = 0;
     box.parentNode.classList.remove("cov");
     const list = g.list.filter(i => !stkHid(i));
     if (ZL >= 2) {                                           // 小方格：一排固定幾張
@@ -2397,14 +2423,7 @@ function layout(force){
     const scs = g.d && !g.m ? scenesOf(list) : null;            // 一天分成幾段：每段上面一行「下午 3:40・烏菲茲美術館」
     (scs || [{list}]).forEach((sc, k) => {
       if (scs) rows.push([sceneHead(sc, k)]);
-      sc.list.forEach(i => {
-        if (i === big) return;
-        const p = PH[i], ar = Math.min(3, Math.max(.4, p.w / p.h));
-        cur.push([i, ar]); sum += ar;
-        if (sum * rh + gap * (cur.length - 1) >= W) { rows.push([cur, (W - gap * (cur.length - 1)) / sum]); cur = []; sum = 0; }
-      });
-      if (cur.length) rows.push([cur, Math.min(rh * 1.1, (W - gap * (cur.length - 1)) / sum)]);
-      cur = []; sum = 0;
+      jrows(sc.list.filter(i => i !== big).map(i => [i, Math.min(3, Math.max(.4, PH[i].w / PH[i].h))]), W, rh, gap).forEach(r => rows.push(r));
     });
     const frag = document.createDocumentFragment();
     rows.forEach(([list, h, feat]) => {
@@ -3142,8 +3161,8 @@ function openLb(i, from){
     const off = (e, top) => { let y = 0; while (e && e !== top) { y += e.offsetTop; e = e.offsetParent; } return y; };
     const col = getComputedStyle(bar.parentNode).flexDirection === "column";
     const capH = col && cb && cs ? (parseFloat(getComputedStyle(cb).fontSize) + 2 * parseFloat(getComputedStyle(cs).fontSize)) * 1.25 + 6 : 0;
-    const t0 = stage.offsetTop, b0 = el.clientHeight - t0 - H();
-    return {t:Math.max(0, lbt.offsetTop + off(tb, lbt) + tb.offsetHeight + 8 - t0), b:Math.max(0, lbb.offsetHeight - off(bar, lbb) + capH + 8 - b0)}; }
+    const t0 = stage.offsetTop;
+    return {t:Math.max(0, lbt.offsetTop + off(tb, lbt) + tb.offsetHeight + 8 - t0), b:Math.max(0, t0 + H() - (lbb.offsetTop + off(bar, lbb)) + capH + 8)}; }   // 下面量到工具列上緣（電腦版下面還有縮圖列，工具列在縮圖列上面）
   function fit(p){ const w = W(), h = H(), k = Math.min(w / p.w, h / p.h);
     let fw = p.w * k, fh = p.h * k, t = (h - fh) / 2;
     const r = !S.info && !isVid(p) && !el.classList.contains("bare") && room();
@@ -3401,7 +3420,7 @@ function openLb(i, from){
     $("[data-lv]", el).classList.toggle("show", !!p.lv && !p.gf);
     if (isVid(p) ? p.vr === -1 && p.rr && p.vk === "v" : !p.lv && p.lr && p.nk === "m") vWant(p, isVid(p) ? "v" : "m");
     social(); vSync();
-    const tb = $(".ttl b", el), ts = $(".ttl small", el), t1 = p.o ? "其他圖片" : d ? `${YR ? d.y + "年" : ""}${d.mo}月${d.d}日 星期${WD[d.wd]}` : "", t2 = p.o || !d ? "" : p.x.dtf ? "檔案時間" : ftod(p, d);   // 上面中間：日期、時間（學 iOS／Google，取代張數）
+    const tb = $(".ttl b", el), ts = $(".ttl small", el), t1 = p.o ? "其他圖片" : d ? fday(d, YR) : "", t2 = p.o || !d ? "" : p.x.dtf ? "檔案時間" : ftod(p, d);   // 上面中間：日期、時間（學 iOS／Google，取代張數）
     [[tb, t1, 1], [ts, t2, 2]].forEach(([e, t, row]) => {       // 日期、時間：變了的那行舊字往滑走的方向淡出、新字從另一邊滑進來（沒變的那行不動）
       if (e.textContent === t) return;
       const go = moved && was && dir && anim(), w = e.parentNode;
@@ -3413,7 +3432,7 @@ function openLb(i, from){
     });
     const cam = camName(p.x);
     $(".cap b", el).textContent = p.o ? "" : p.p ? p.p.n : "";   // 下面只寫地點（日期已經在上面）
-    capSet($(".cap span", el), capLine(p), cam);
+    capSet($(".cap span", el), capLine(p), cam, p.x);
     if (moved && S.at0 && anim()) $(".cap", el).animate([{opacity:.25, transform:"translateY(3px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC});
     const del = $("[data-del]", el); del.hidden = !p.um; if (moved) del.classList.remove("arm");
     { const c = STKOF.get(S.i), l = c != null && STK.get(c); $("[data-cmpb]", el).hidden = !(l && l.length > 1 && l.every(k => !isVid(PH[k]))); }   // 在一疊裡的才能比較
@@ -5504,7 +5523,7 @@ function infoHTML(p){
   const vb = Number(x.vb), lit = !isVid(p) ? lightOf(p) : "";
   const dim = [isVid(p) ? (p.vd ? `影片 ${dur(p.vd)}` : "影片") : "", isVid(p) && x.fps ? `${+x.fps.toFixed(2)} fps` : "", isVid(p) && Number.isFinite(vb) && vb > 0 ? `${vb >= 10 ? Math.round(vb) : +vb.toFixed(1)} Mbps` : "", !isVid(p) && mp >= .1 ? `${mp >= 10 ? Math.round(mp) : mp.toFixed(1)} MP` : "", pw && ph ? `${Math.round(pw)} × ${Math.round(ph)}` : "", p.sz ? size(p.sz) : ""].filter(Boolean).join("・");
   const exN = hasCells.length, exTop = exN <= 4 ? exN : Math.ceil(exN / 2);   // 4 格以內一排；5 格分為上 3（光圈／快門／ISO 曝光三要素）下 2（焦距／曝光），破萬 ISO 與高速快門絕不截斷成「...」
-  h += `<div class="ibox"><div class="icam"><div class="t">${cam && !isVid(p) ? `<button class="igear" data-gear="c:${esc(cam)}">${brandSvg(x)}<b>${esc(brandSvg(x) ? cam.replace(new RegExp("^" + (ownGet(MKS, (x.mk || "").toLowerCase()) || x.mk || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\\s_]+", "i"), "") : cam)}</b>${I("r")}</button>` : `<b>${esc(cam || (isVid(p) ? "影片" : "照片資訊"))}</b>`}${hd}</div>
+  h += `<div class="ibox"><div class="icam"><div class="t">${cam && !isVid(p) ? `<button class="igear" data-gear="c:${esc(cam)}">${brandSvg(x)}<b>${esc(camRest(x, cam))}</b>${I("r")}</button>` : `<b>${esc(cam || (isVid(p) ? "影片" : "照片資訊"))}</b>`}${hd}</div>
       ${appleLens(x) || phoneLens(x) ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button>${f35 ? `・${esc(f35)} mm` : ""}</div>`
         : lens || f35 ? `<div class="l">${esc(f35 ? `${lensKind(f35)}・等效${x.f35e ? "約" : ""} ${f35} mm` : "")}${lens ? `${f35 ? "　" : ""}<button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button>` : ""}</div>` : ""}${zh}
       <div class="l2 num">${pw && ph ? `<i class="gar" style="aspect-ratio:${pw} / ${ph}"></i>` : ""}<span>${esc(dim)}</span><span class="tgs"><span class="tag">${esc(ext)}</span>${p.rw && p.rw !== ext ? `<span class="tag">+${esc(p.rw)}</span>` : ""}${p.cs ? `<span class="tag">${esc(p.cs.replace("Display ", ""))}</span>` : ""}${p.hdr && !isVid(p) ? `<span class="tag hdr">HDR</span>` : ""}${isVid(p) && x.vc ? `<span class="tag">${esc(x.vc)}</span>` : ""}${isVid(p) && (x.gm || p.hdr) ? `<span class="tag hdr">${esc(x.gm || (p.hdr === "pq" ? "HDR PQ" : "HLG"))}</span>` : ""}${lit ? `<span class="tag ${lit === "黃金時刻" ? "gold" : "blue"}">${lit}</span>` : ""}</span></div></div>
