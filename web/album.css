@@ -998,6 +998,9 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 @media (hover:hover) and (pointer:fine){.wall:not([data-z="2"]):not([data-z="3"]) .ph:hover .hv{opacity:1;transform:none}
   .ph:hover .bdg .lkt,.ph:hover .bdg .vt{opacity:0}}
 @media not ((hover:hover) and (pointer:fine)){.ph .hv{display:none}}
+/* 每天封面那張：自己已經寫了日期、地點，指著不再冒出這條（以前疊在封面字下面，多一塊深色帶子、左邊也沒對齊，像破圖） */
+.day.cov .row.feat .ph .hv{display:none}
+@media (hover:hover) and (pointer:fine){.day.cov .row.feat .ph:hover .bdg .lkt,.day.cov .row.feat .ph:hover .bdg .vt{opacity:1}}
 .selm .ph .hv{display:none}
 
 /* 右邊的日期捲軸（拉桿直接用 JS 設定 translate3d，避免每格更新父層變數造成整區樣式重算） */
