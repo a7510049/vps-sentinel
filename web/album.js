@@ -5260,7 +5260,7 @@ function gSunState(h){                   // 靜態繪製與逐幀動畫共用同
   const raw = day ? (hm - 6) / 12 : (hm >= 18 ? hm - 18 : hm + 6) / 12;
   const ang = Math.PI * (1 - raw), x = 28 + 20 * Math.cos(ang), y = 24.2 - 16.2 * Math.sin(ang);
   const edge = Math.min(1, Math.min(raw, 1 - raw) / .085);
-  const progOp = .86 * Math.min(1, (1 - raw) / .085);
+  const progOp = .86 * Math.min(1, (1 - raw) / .085) * Math.max(0, Math.min(1, (Math.hypot(x - 8, y - 24.2) - 6) / 3));   // 太陽剛升起、離起點不到一個光圈：走過的那段幾乎全被太陽周圍的空隙吃掉，只剩一小截像斷掉，先淡掉
   const stBase = day ? 0 : Math.min(.82, Math.min(raw, 1 - raw) / .09 * .82);
   const near = (sx, sy) => Math.max(0, Math.min(1, (Math.hypot(x - sx, y - sy) - 6.8) / 4.5));
   return {
@@ -5268,6 +5268,7 @@ function gSunState(h){                   // 靜態繪製與逐幀動畫共用同
     progD:raw > .004 ? `M8 24.2A20 16.2 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}` : "",
     progOp:progOp.toFixed(3), orbOp:edge.toFixed(3),
     sunOp:day ? "1" : "0", moonOp:day ? "0" : "1",
+    d1:(.42 * (1 - edge * (1 - near(8, 24.2)))).toFixed(3), d2:(.42 * (1 - edge * (1 - near(48, 24.2)))).toFixed(3),   // 太陽或月亮壓在兩端的點上：點淡掉，不會被挖剩一小片
     s1:(stBase * near(18, 14)).toFixed(3), s2:(stBase * near(36.5, 13)).toFixed(3), s3:(stBase * near(41.5, 18.2)).toFixed(3),
   };
 }
@@ -5279,6 +5280,7 @@ function gSunUp(sn, h){
   if (mc) { mc.setAttribute("cx", s.sx); mc.setAttribute("cy", s.sy); mc.style.opacity = s.orbOp; }
   if (ob) { ob.setAttribute("transform", `translate(${s.sx} ${s.sy})`); ob.style.opacity = s.orbOp; }
   if (sb) sb.style.opacity = s.sunOp;
+  const dl = sn.querySelector(".gdl"), dr = sn.querySelector(".gdr"); if (dl) dl.style.opacity = s.d1; if (dr) dr.style.opacity = s.d2;
   if (mb) mb.style.opacity = s.moonOp;
   if (sa) sa.style.opacity = s.s1;
   if (sc) sc.style.opacity = s.s2;
@@ -5300,7 +5302,7 @@ function gSun(d, p){                     // 拍攝時間在天空弧線的位置
     + `<g class="gorb" transform="translate(${s.sx} ${s.sy})" style="opacity:${s.orbOp}"><circle r="8.4" fill="url(#${id}g)"/>`
     + `<g class="gsunb" style="opacity:${s.sunOp}"><circle r="3.4" class="gd"/><circle cx="-1" cy="-1" r="1.1" class="ghi"/></g>`
     + `<g class="gmoonb" style="opacity:${s.moonOp}"><path d="M.12-3.4A3.4 3.4 0 1 0 3.2 1.15A2.75 2.75 0 0 1 .12-3.4Z" class="gd"/></g></g></g>`
-    + `<path d="M1 24.2h54" stroke="url(#${id}h)" class="ghor"/><circle cx="8" cy="24.2" r="1.05" class="gdot"/><circle cx="48" cy="24.2" r="1.05" class="gdot"/></svg>`;
+    + `<g mask="url(#${id}m)"><path d="M1 24.2h54" stroke="url(#${id}h)" class="ghor"/><circle cx="8" cy="24.2" r="1.05" class="gdot gdl" style="opacity:${s.d1}"/><circle cx="48" cy="24.2" r="1.05" class="gdot gdr" style="opacity:${s.d2}"/></g></svg>`;   // 地平線和兩端的點也挖掉太陽周圍一圈：太陽低的時候不會壓在線上
 }
 const gArrow = deg => `<svg class="gin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" class="gt"/><path d="M12 4.5l4.5 13L12 14.5l-4.5 3Z" class="gd" transform="rotate(${deg} 12 12)"/></svg>`;
 const EPL = {1:"M", 2:"P", 3:"A", 4:"S", 5:"P"};
