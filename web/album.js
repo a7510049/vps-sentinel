@@ -181,7 +181,7 @@ function series(x){
     return {m:"α", c:"alpha", n:q ? `${q[1]}${q[2] || ""}${q[3] ? " " + ROM[q[3]] : ""}` : md.replace(/^(ILCE|ILCA|SLT)-/i, "")};
   }
   if (mk.startsWith("sony") && /^DSC-RX/i.test(md)) return {m:"Cyber-shot", c:"cs", n:md.replace(/^DSC-/i, "").replace(/M(\d)$/, (a, d) => " " + ROM[d])};
-  if (mk.startsWith("canon") && /\bEOS\b/i.test(md)) return {m:"EOS", c:"eos", n:md.replace(/^canon\s+/i, "").replace(/^EOS\s*/i, "")};
+  if (mk.startsWith("canon") && /\bEOS\b/i.test(md)) return {m:"EOS", c:"eos", n:md.replace(/^canon\s+/i, "").replace(/^EOS\s*/i, "").replace(/^(R\d+)m([2-8])$/i, (a, b, d) => `${b} Mark ${ROM[d]}`)};   // 新的無反寫「EOS R5m2」：照官方叫 R5 Mark II
   if ((mk.startsWith("om") || mk.startsWith("olympus")) && /^OM-\d/i.test(md)) return {m:"OM SYSTEM", c:"om", n:md};
   if (mk.startsWith("ricoh") && /^GR\b/i.test(md)) return {m:"GR", c:"gr", n:md.replace(/^GR\s*/i, "") || "GR"};
   return null;

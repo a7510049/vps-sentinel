@@ -425,6 +425,15 @@ class PhotoUnit(unittest.TestCase):
         self.assertAlmostEqual(cf[4], 1200 / 4000)
         w[1] = 0
         self.assertIsNone(P["pic_canon_af"](struct.pack("<%dh" % len(w), *w), "<"))   # 手動對焦
+        # R 系列新機（R8 Mark II、R5 Mark II 的真實資料）：「對準的點」全是 0，只寫「有效的點」1 個＝自己選的那個對焦框
+        n = 1053                                        # R8 Mark II、R5 Mark II 有 1053 個點（超過 1024）
+        z = [0] * (n - 1)
+        w = [0, 2, n, 1, 6000, 4000, 6000, 4000, 300, *z, 300, *z, 36, *z, 462, *z, *[0] * ((n + 15) // 16)]
+        cf = P["pic_canon_af"](struct.pack("<%dh" % len(w), *w), "<")
+        self.assertEqual(cf[:4], (3036, 1538, 6000, 4000))
+        self.assertAlmostEqual(cf[4], 300 / 4000)
+        w[3] = 0
+        self.assertIsNone(P["pic_canon_af"](struct.pack("<%dh" % len(w), *w), "<"))   # 沒有有效的點
         d = bytearray(0x50)
         d[:4], d[7] = b"0400", 1
         struct.pack_into(">6H", d, 0x3E, 8256, 5504, 2064, 4128, 500, 500)

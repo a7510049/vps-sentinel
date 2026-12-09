@@ -58,6 +58,12 @@ class CamName(unittest.TestCase):
                                      {"mk": "DJI", "md": "FC4370"}, {"mk": "DJI", "md": "FC9184"}, {"mk": "DJI", "md": "FC8482"}]),
                          ["DJI Mavic 4 Pro", "DJI Mavic 4 Pro", "DJI Mavic 4 Pro", "DJI Mavic 3 Pro", "DJI Air 3S", "DJI Mini 4 Pro"])
 
+    def test_canon_mark(self):
+        """Canon 新的無反寫「EOS R5m2」：照官方叫 EOS R5 Mark II；本來就寫 Mark II 的不動"""
+        self.assertEqual(self.names([{"mk": "Canon", "md": "Canon EOS R5m2"}, {"mk": "Canon", "md": "Canon EOS R6m3"},
+                                     {"mk": "Canon", "md": "Canon EOS R8 Mark II"}, {"mk": "Canon", "md": "Canon EOS R1"}]),
+                         ["Canon EOS R5 Mark II", "Canon EOS R6 Mark III", "Canon EOS R8 Mark II", "Canon EOS R1"])
+
     def test_nikon_gen(self):
         """Nikon 第二、三代寫「Z 6_2」：換成 Z 6II，廠商名不要全大寫"""
         self.assertEqual(self.names([{"mk": "NIKON CORPORATION", "md": "NIKON Z 6_2"}, {"mk": "NIKON CORPORATION", "md": "NIKON Z6_3"},

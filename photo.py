@@ -676,11 +676,13 @@ def pic_canon_af(d, e):
         return None
     w = list(struct.unpack_from(e + "%dh" % (len(d) // 2), d))
     n, aw, ah = w[2], w[6], w[7]
-    if w[1] == 0 or not 0 < n <= 1024 or aw <= 0 or ah <= 0 or len(w) < 8 + 4 * n + (n + 15) // 16:
+    if w[1] == 0 or not 0 < n <= 4096 or aw <= 0 or ah <= 0 or len(w) < 8 + 4 * n + (n + 15) // 16:
         return None                                    # 手動對焦
     ws, hs, xs, ys = (w[8 + k * n:8 + (k + 1) * n] for k in range(4))
     bits = w[8 + 4 * n:8 + 4 * n + (n + 15) // 16]
     on = [i for i in range(n) if (bits[i // 16] >> (i % 16)) & 1 and ws[i] > 0]
+    if not on and 0 < w[3] <= 9:                       # R 系列新機（R8 Mark II、R5 Mark II）：「對準的點」全是 0，前面 w[3] 個「有效的點」就是自己選的對焦框
+        on = [i for i in range(min(w[3], n)) if ws[i] > 0]
     if not on:
         return None
     x0 = min(xs[i] - ws[i] / 2 for i in on) + aw / 2
