@@ -2320,7 +2320,9 @@ const IO = "IntersectionObserver" in window ? new IntersectionObserver(es => {
     setTimeout(() => { t.style.transitionDelay = ""; }, T.mid + 140); });
 }, {rootMargin:"400px 0px 600px 0px"}) : null;
 const PIO = "IntersectionObserver" in window ? new IntersectionObserver(es => {   // 用 data-src 提前約三個螢幕高（2400px）實際預抓縮圖，Safari 與 Chrome 都會提前下載解碼
-  es.forEach(e => { if (!e.isIntersecting) return; const t = e.target; PIO.unobserve(t);
+  /* 從畫面中間往外抓（以前照牆上的順序從上往下：直接滑到中間點開大圖，下面那些、也就是這張後面的縮圖排在最後才出來） */
+  const c = innerHeight / 2, d = e => Math.abs(e.boundingClientRect.top + e.boundingClientRect.height / 2 - c);
+  es.filter(e => e.isIntersecting).sort((a, b) => d(a) - d(b)).forEach(e => { const t = e.target; PIO.unobserve(t);
     const hi = t.querySelector("img.hi[data-src]"); if (hi) { hi.src = hi.dataset.src; hi.removeAttribute("data-src"); } });
 }, {rootMargin:"1600px 0px 2400px 0px"}) : null;
 /* 格子顯示得比小圖（高 480）大很多時（每天的封面、放大的照片牆、大螢幕）換成大圖（長邊 2048，一樣是壓縮過的）：先在背景載好再換，不會閃 */
