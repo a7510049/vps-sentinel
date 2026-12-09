@@ -775,7 +775,11 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 @media (min-width:900px){.gx,.iset .gin.gb{width:34px;height:34px}}   /* 電腦上資訊欄比較寬，28px 的小圖看起來偏小 */
 .gin .gs.gsr{stroke-width:2.6}
 .iset .gin.off .gd{fill:var(--tx3)}
-.iset .iaf{cursor:pointer;transition:background var(--t-fast)}
+.iset .iaf{position:relative;cursor:pointer;transition:background var(--t-fast)}
+.ibox .ipl{position:relative}
+.iset .iaf:focus-visible,.ibox .ipl:focus-visible,.ibox .imap:focus-visible{outline:0}
+.iset .iaf:focus-visible::after,.ibox .ipl:focus-visible::after,.ibox .imap:focus-visible::after{content:"";position:absolute;inset:4px;border-radius:calc(var(--r-lg) - 4px);box-shadow:inset 0 0 0 2px var(--g2);pointer-events:none;z-index:2}
+.ikv [data-copy]:focus-visible,.ipal .ngb:focus-visible,.icam .igear:focus-visible{outline:2px solid var(--g2);outline-offset:2px;border-radius:var(--r-sm)}
 .iset .iaf .gaf{stroke:var(--tx2);stroke-width:1.6;fill:none}
 .iset .iaf .gafr{fill:none;stroke:var(--tx3);stroke-width:1.2}
 .iset .iaf.miss .gaf{stroke:var(--bad)}
@@ -987,7 +991,7 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 /* 照片的主要顏色 */
 .ipal{padding:15px 16px 5px;display:grid}   /* 看得到的東西離卡片上下都 16（下面開關一列 44 高、內容 24，上下各多 10，所以底部只留 5） */
 .ipal:empty{display:none}
-.pbar{display:flex;height:40px;border-radius:var(--r-sm);gap:4px}
+.pbar{display:flex;height:40px;border-radius:var(--r-sm);gap:4px;overflow:hidden}
 /* 一個顏色一塊色票（2026-12-09 使用者選的）：黑色、白色不會跟縫隙、底色連在一起；淡框讓跟底色很像的顏色也看得出邊 */
 .pbar i{min-width:10px;transform-origin:left;border-radius:var(--r-xs);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--tx) 18%,transparent)}
 .pbar.wait{background:linear-gradient(90deg,var(--s2),var(--s3),var(--s2));background-size:200% 100%;animation:pw 1.2s linear infinite}
@@ -1270,7 +1274,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .igam .gsr{fill:none;stroke:var(--tx2);stroke-width:.6}
 .igam .gp3{fill:none;stroke:var(--p);stroke-width:.6;stroke-dasharray:1.6 1.2}
 
-.igt{min-width:0;line-height:1.35}
+.igt{flex:0 1 186px;min-width:0;line-height:1.35}
 .igt small,.kel small{display:block;font-size:var(--fs-2xs);font-weight:600;color:var(--tx3);letter-spacing:.05em}
 .igt b{display:block;font-size:var(--fs-s);font-weight:700;margin:2px 0 6px}
 .gk{display:flex;align-items:center;gap:5px;font-size:var(--fs-xs);color:var(--tx3)}

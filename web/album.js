@@ -3533,7 +3533,7 @@ function openLb(i, from){
     if (S.info === "info" && (moved || !inf.firstChild)) infSet(p, moved ? dir : 0, moved ? was : null);
     if (S.info === "cm" && moved) cmSet(p, dir);                     // 同一張不重畫：安卓跳出鍵盤會改畫面大小，重畫會把正在打字的留言收掉
     goneSet();
-    if (moved) { stripAt(); [-1, 1].forEach(k => tintWarm(PH[S.i + k])); }
+    if (moved) { stripAt(); if (!p.pal && !p.broken && !isVid(p)) palette(p); [-1, 1].forEach(k => tintWarm(PH[S.i + k])); }
   }
   function afSet(on){                                       // 對焦框：在照片上標出相機對焦的位置
     AFON = on; store.set("vsa-af", on ? "1" : ""); el.classList.toggle("afon", on);
@@ -3854,6 +3854,7 @@ function openLb(i, from){
     infFlip(() => {
       inf.innerHTML = infoHTML(p);
       if (oldPal) { const npb = $("[data-pal]", inf); if (npb) npb.innerHTML = oldPal; }
+      pbSnap(inf);
       isc().scrollTop = y;
     }, dir);   // 換張時停在原本看的地方
     nearInit(inf);
@@ -3981,7 +3982,7 @@ function openLb(i, from){
     const palAnim = (sw) => {
       if (!pb || !anim()) return;
       const hd = pb.querySelector(".ihist .hdat");
-      if (hd) hd.animate(sw ? [{opacity:.45, transform:"scaleY(.72)"}, {opacity:1, transform:"none"}] : [{opacity:0, transform:"scaleY(.25)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC});
+      if (hd) hd.animate(sw ? [{opacity:.35}, {opacity:1}] : [{opacity:0, transform:"scaleY(.25)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC});
       pbMorph(pb, sw ? S.pb0 : null); gamIn(pb, sw);
     };
     pbSnap(inf);
@@ -5570,9 +5571,9 @@ const LOCD = (() => {
   return d + "Z";
 })();
 const gTri = pr => pr.map(([x, y]) => `${GX(x)},${GY(y)}`).join(" ");
-function gamIn(pb, swap){                                   // 色域圖的顏色點從白點（D65）往外散開（換張時不歸零變空白）
+function gamIn(pb, swap){                                   // 色域圖的顏色點從白點（D65）往外散開（換張時改純淡入，不縮放拉扯）
   const g = pb.querySelector(".igam .gpts"); if (!g || !anim()) return;
-  g.animate(swap ? [{opacity:.35, transform:"scale(.92)"}, {opacity:1, transform:"none"}] : [{opacity:0, transform:"scale(.85)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC});
+  g.animate(swap ? [{opacity:.35}, {opacity:1}] : [{opacity:0, transform:"scale(.85)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC});
 }
 function gamSvg(p){
   const G = p.gam; if (!G || !G.pts.length) return "";
@@ -5607,11 +5608,14 @@ function pbSnap(root){
     let acc = 0, at = 0; it.forEach((e, k) => { acc += W * f[k] / t; const w = k === it.length - 1 ? W - at : px(acc) - at; at += w; e.style.flex = `0 0 ${w}px`; });
   });
 }
-function pbMorph(root, old){                                  // 顏色條：新的每一段從上一張同一個位置的寬度、顏色變過去（多出來的從 0 長出來）
+function pbMorph(root, old){                                  // 顏色條：先將起點總寬正規化為目標總寬，讓整條左右兩端完全鎖死不拉扯，只有中間分界平滑滑移
   const it = [...root.querySelectorAll(".pbar i")]; if (!it.length) return;
   if (!old || !old.length) return it.forEach((x, k) => x.animate([{opacity:0}, {opacity:1}], {duration:T.slow, delay:k * 40, easing:DEC, fill:"backwards"}));
-  it.forEach((x, k) => { const o = old[k], w = x.style.flexBasis || x.getBoundingClientRect().width + "px";
-    x.animate([{flexBasis:(o ? o[0] : 0) + "px", backgroundColor:o ? o[1] : getComputedStyle(x).backgroundColor, minWidth:0}, {flexBasis:w, backgroundColor:getComputedStyle(x).backgroundColor, minWidth:0}], {duration:T.slow, easing:DEC}); });
+  const ws = it.map(x => parseFloat(x.style.flexBasis) || x.getBoundingClientRect().width), W = ws.reduce((a, b) => a + b, 0);
+  const raw = it.map((_, k) => old[k] ? Math.max(0, old[k][0]) : 0), S0 = raw.reduce((a, b) => a + b, 0);
+  const os = S0 > 0 ? raw.map(v => v * W / S0) : ws.slice();
+  it.forEach((x, k) => { const o = old[k], c1 = getComputedStyle(x).backgroundColor;
+    x.animate([{flexBasis:os[k].toFixed(2) + "px", backgroundColor:o ? o[1] : c1, minWidth:0}, {flexBasis:ws[k].toFixed(2) + "px", backgroundColor:c1, minWidth:0}], {duration:T.slow, easing:DEC}); });
 }
 function palHTML(p){
   const pl = p.pal; if (!pl) return `<div class="pbar wait"></div>`;
