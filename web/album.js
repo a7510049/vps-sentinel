@@ -3545,16 +3545,23 @@ function openLb(i, from){
     pr.onerror = () => show(raw);
     pr.src = raw;
   }
-  let sLo = -1, sHi = -1;
-  function stripDraw(c){                                     // 只畫目前前後 40 張，上千張的大相簿開大圖也瞬間就出來
+  let sLo = -1, sHi = -1, sPH = null;
+  function stripDraw(c){                                     // 只畫目前前後一段（上千張的大相簿開大圖也瞬間就出來）；範圍跟著螢幕寬度
     const r = $(".lbsr", el); if (!r) return;
-    const lo = Math.max(0, c - 40), hi = Math.min(PH.length - 1, c + 40);
-    if (sLo >= 0 && c >= sLo + 12 && c <= sHi - 12 && !(lo === 0 && sLo > 0) && !(hi === PH.length - 1 && sHi < hi)) return;
-    sLo = lo; sHi = hi;
-    let h = "";
-    for (let k = lo; k <= hi; k++) h += `<button class="lbst${k === S.i ? " on" : ""}" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" loading="lazy" draggable="false" ${sAt(PH[k])}></button>`;
+    const half = Math.ceil((r.parentNode.clientWidth || innerWidth) / 52 / 2), N = half + 30, M = half + 10;
+    const lo = Math.max(0, c - N), hi = Math.min(PH.length - 1, c + N);
+    if (sPH !== PH) sLo = -1;                                 // 相簿更新過（有人放新照片）：順序可能變了，整排重畫一次
+    if (sLo >= 0 && c - M >= sLo && c + M <= sHi && !(lo === 0 && sLo > 0) && !(hi === PH.length - 1 && sHi < hi)) return;
+    const html = (a, b) => { let h = ""; for (let k = a; k <= b; k++) h += `<button class="lbst${k === S.i ? " on" : ""}" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" draggable="false" decoding="async" ${sAt(PH[k])}></button>`; return h; };
+    if (sLo < 0 || hi < sLo || lo > sHi || !r.firstElementChild) r.innerHTML = html(lo, hi);
+    else {                                                   // 往前後挪：只補新的、拿掉遠的，已經在的小圖不動（以前整排重畫，看得到的小圖全部重新出來會閃）
+      while (r.firstElementChild && +r.firstElementChild.dataset.go < lo) r.firstElementChild.remove();
+      while (r.lastElementChild && +r.lastElementChild.dataset.go > hi) r.lastElementChild.remove();
+      if (lo < sLo) r.insertAdjacentHTML("afterbegin", html(lo, sLo - 1));
+      if (hi > sHi) r.insertAdjacentHTML("beforeend", html(sHi + 1, hi));
+    }
+    sLo = lo; sHi = hi; sPH = PH;
     r.style.paddingLeft = `${lo * 52}px`; r.style.paddingRight = `${(PH.length - 1 - hi) * 52}px`;
-    r.innerHTML = h;
   }
   if (STRIP) {
     const lbs = $(".lbs", el);
