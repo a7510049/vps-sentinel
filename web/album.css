@@ -127,7 +127,7 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .card .ic svg{width:28px;height:28px}
 .card h2{margin:0 0 6px;font-size:var(--fs-2xl);font-weight:750}
 .card p{margin:0 0 20px;color:var(--tx2)}
-.field{width:100%;height:52px;border-radius:var(--r-md);border:1.5px solid var(--line);background:var(--s1);color:var(--tx);padding:0 16px;font:500 var(--fs-input,16px)/1 var(--font);outline:0;text-align:center;letter-spacing:.06em;
+.field{width:100%;height:52px;border-radius:var(--r-md);border:1.5px solid var(--line);background:var(--s1);color:var(--tx);padding:0 16px;font:500 var(--fs-input,16px)/normal var(--font);outline:0;text-align:center;letter-spacing:.06em;
   transition:border-color var(--t-fast) var(--ease)}
 .field:focus{border-color:var(--p)}
 .btn{width:100%;height:52px;margin-top:12px;border-radius:var(--r-pill);background:var(--p);color:var(--on-p);font-weight:700;font-size:var(--fs-l);transition:transform var(--sp-fast),opacity var(--t-fast)}
@@ -349,9 +349,6 @@ html.ios-dark,html.ios-dark body{background:#000}
 .card .ic svg{width:24px;height:24px;stroke-width:1.6}
 .card h2{font-family:var(--serif);font-weight:700;font-size:clamp(22px,5.2vw,28px);letter-spacing:.02em;margin-bottom:6px}
 .card p{color:var(--tx3);font-size:var(--fs-s);letter-spacing:.02em;margin-bottom:0}
-.card .field{margin-top:24px;height:50px;border:0;border-bottom:1px solid color-mix(in oklab,var(--tx) 24%,transparent);border-radius:0;background:transparent;font-size:var(--fs-input,16px);letter-spacing:.2em}
-.card .field::placeholder{color:var(--tx3);letter-spacing:.08em;font-size:var(--fs-m)}
-.card .field:focus{border-color:var(--tx)}
 .card .btn{margin-top:20px;background:var(--tx);color:var(--bg);letter-spacing:.06em}
 
 /* 照片不能長按另存；主機印不了浮水印時，畫面上蓋一層字 */
@@ -438,7 +435,7 @@ img,video,.ph img,.zw img,.mk img,.hero img{-webkit-touch-callout:none;-webkit-u
 .cx svg{width:14px;height:14px}
 .cform{margin-top:8px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}   /* 欄寬不跟著輸入框的預設寬度撐開（安卓會超出右邊） */
 .crow{display:flex;gap:8px}
-.cin{flex:1;min-width:0;width:100%;box-sizing:border-box;height:44px;border-radius:var(--r-pill);border:1.5px solid transparent;background:var(--s2);color:var(--tx);padding:0 16px;font:500 16px/1 var(--font);outline:0;transition:border-color var(--t-fast) var(--dec)}
+.cin{flex:1;min-width:0;width:100%;box-sizing:border-box;height:44px;border-radius:var(--r-pill);border:1.5px solid transparent;background:var(--s2);color:var(--tx);padding:0 16px;font:500 16px/normal var(--font);outline:0;transition:border-color var(--t-fast) var(--dec)}
 .cin:focus{border-color:var(--p)}
 .csend{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--tx);color:var(--bg);flex:none;transition:transform var(--sp-fast),opacity var(--t-fast)}
 .csend svg{width:20px;height:20px}
@@ -548,7 +545,7 @@ html,body{touch-action:pan-x pan-y}
 /* ── 朋友一起放照片、地圖泡泡清單、搜尋：由共用形變引擎從點擊原點展開與縮回 ── */
 .shbg{position:fixed;inset:0;z-index:calc(var(--z-veil) - 2);display:grid;place-items:end center;background:none;overscroll-behavior:contain}
 .shbg .sqshade{position:absolute;inset:0;background:rgba(0,0,0,.54);pointer-events:none;opacity:0}
-.sh{position:relative;z-index:1;width:min(420px,100%);padding:26px 22px calc(22px + env(safe-area-inset-bottom));border-radius:var(--r-xl) var(--r-xl) 0 0;background:var(--s1);box-shadow:var(--sh-card);text-align:center;transform-origin:0 0}
+.sh{position:relative;z-index:1;width:min(420px,100%);padding:26px 22px calc(22px + env(safe-area-inset-bottom));border-radius:var(--r-xl) var(--r-xl) 0 0;background:var(--s1);box-shadow:var(--sh-card);text-align:center;transform:translate3d(0,0,0);backface-visibility:hidden;transform-origin:0 0}
 @media (min-width:600px){.shbg{place-items:center}.sh{border-radius:var(--r-xl);padding-bottom:22px}}
 .sh .ic{width:48px;height:48px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;background:color-mix(in oklab,var(--p) 18%,transparent);color:var(--p)}
 .sh .ic svg{width:24px;height:24px}
@@ -1538,7 +1535,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .ov{position:fixed;inset:0;z-index:calc(var(--z-veil) - 6);display:grid;place-items:center;overscroll-behavior:contain}
 .ov-scrim{position:fixed;inset:0;background:rgba(0,0,0,.54);pointer-events:none;opacity:0}
 .ov-box{position:relative;z-index:1;width:100%;height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--tx);
-  transform-origin:0 0;overflow:hidden;isolation:isolate}
+  transform:translate3d(0,0,0);backface-visibility:hidden;transform-origin:0 0;overflow:hidden;isolation:isolate}
 .ov-bar{flex:none;position:relative;z-index:2;padding:calc(env(safe-area-inset-top) + 6px) max(var(--pad),env(safe-area-inset-right)) 10px max(var(--pad),env(safe-area-inset-left));
   background:var(--bg);border-bottom:1px solid var(--line);touch-action:none}
 .ov-handle{display:flex;justify-content:center;padding:2px 0 8px}
@@ -1678,8 +1675,6 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .gate .card .pwgo svg{width:18px;height:18px}
 .gate .card .pwgo:active{transform:scale(.92)}
 .gate .card .pwgo:disabled{opacity:.45}
-.gate .card .field{margin-top:24px;height:50px;padding:0 20px;border-radius:var(--r-pill);border:1px solid var(--line);background:color-mix(in oklab,var(--s1) 76%,transparent);letter-spacing:.18em;transition:border-color var(--t-fast) var(--dec)}
-.gate .card .field:focus{border-color:var(--g2);box-shadow:0 0 0 3px color-mix(in oklab,var(--g2) 24%,transparent)}
 .gate .card .btn{margin-top:16px;height:50px}
 
 /* ── 捲動頂部安全漸層遮罩 ── */
