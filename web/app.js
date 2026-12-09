@@ -1546,12 +1546,13 @@ function albumModal(node, name){
         <div class="almrw">${I("music")}<span>幻燈片配樂</span><small class="alms">${a.mu ? esc(a.mu) : "放一首歌進資料夾就有"}</small></div>
         <div class="almrw col"><div class="almrh">${I("edit")}<span>浮水印</span><small class="alms">${a.wm ? (a.wmok ? "印在照片上" : "只蓋在畫面上") : "沒有"}</small></div>
           <div class="almin"><input class="field" data-almk="wm" maxlength="24" value="${esc(a.wm)}" placeholder="例如 © 你的名字"><button type="button" class="ubtn sm" data-alm="wm">${a.wm ? "更換" : "加上"}</button>${a.wm ? `<button type="button" class="ubtn sm ghost" data-alm="nowm">拿掉</button>` : ""}</div></div></div>`;
+  const mobShare = () => typeof navigator.share === "function" && matchMedia("(pointer:coarse)").matches;
   const pane = {
-    list: () => D.list.length
+    list: () => { const ms = mobShare(), lbl = ms ? "分享連結" : "複製連結", ic = I(ms ? "share" : "copy"); return D.list.length
       ? `<div class="almgrid">${D.list.map(a => `<div class="almcard" data-almid="${esc(a.id)}" role="button" tabindex="0"><span class="almcv">${cover(a)}</span>
-          <button type="button" class="almcpy" data-almcp="${esc(a.id)}" title="複製連結" aria-label="複製連結">${I("copy")}</button>
+          <button type="button" class="almcpy" data-almcp="${esc(a.id)}" title="${lbl}" aria-label="${lbl}">${ic}</button>
           <span class="almcap"><b>${esc(a.name)}</b><small>${meta(a)}</small></span>${a.pw || a.dev || a.npend ? `<span class="almbdg${a.npend ? " pend" : ""}">${a.npend ? `${I("upl")}<em>${a.npend}</em>` : ""}${a.pw ? I("lock") : ""}${a.dev ? `<em>${a.ndev}／${a.dev}</em>` : ""}</span>` : ""}</div>`).join("")}</div>`
-      : tNone("還沒有分享的相簿；選一個雲端硬碟的資料夾就能分享"),
+      : tNone("還沒有分享的相簿；選一個雲端硬碟的資料夾就能分享"); },
     pick: () => `<div class="almcrumb"><button type="button" data-almdir="">雲端硬碟</button>${dir ? dir.split("/").map((p, i, a) => `<span>/</span><button type="button" data-almdir="${esc(a.slice(0, i + 1).join("/"))}">${esc(p)}</button>`).join("") : ""}</div>
       <div class="pklist almdirs">${F.subs.length ? F.subs.map(x => `<button type="button" class="pkrow" data-almdir="${esc((dir ? dir + "/" : "") + x.name)}">${I("folder")}<span><b>${esc(x.name)}</b><small>${x.n ? `${x.n} 張照片` : "沒有照片"}</small></span>${CHEV}</button>`).join("")
         : `<div class="pkrow"><span><small>沒有其他子資料夾</small></span></div>`}</div>
@@ -1562,9 +1563,9 @@ function albumModal(node, name){
       <div class="almsec"><h4>能做什麼</h4>${srow("dl", "允許下載", "dl", o.private ? ALMDL.slice(0, 2) : ALMDL, o.dl, dlSide(o.dl, o.loc))}${srow("upl", "朋友放照片", "up", ALMUP, o.up, upSide(o.up))}${srow("disk", "朋友最多放", "uq", ALMUQ, o.uq, "一個人最多四分之一", o.up ? ' data-almuq' : ' data-almuq hidden')}${tg("loc", o.loc, "顯示拍攝地點和地圖", "mpin")}${tg("talk", o.talk, "朋友可以按愛心、留言", "chat")}${tg("shy", o.shy, "離開畫面、截圖時照片變糊", "shield")}${tg("snap", o.snap, "按截圖鍵就鎖住那台設備", "lock")}</div>
       <div class="tfootbar"><button type="button" class="ubtn" data-alm="make">建立分享連結</button></div>`,
     one: () => { const a = curA(); if (!a) return pane.list();
-      const shareTxt = navigator.share && matchMedia("(pointer:coarse)").matches ? "分享" : "複製";
+      const ms = mobShare();
       return `<div class="almhero2"><span class="almcv">${cover(a)}</span><div class="almhinfo">
-          <div class="codebox almurl"><code>${esc(link(a))}</code><button type="button" class="ubtn sm ghost copybtn" data-alm="copy">${I("copy")}${shareTxt}</button></div>
+          <div class="codebox almurl"><code data-alm="cp" title="點一下複製連結">${esc(link(a))}</code><button type="button" class="ubtn sm ghost copybtn" data-alm="copy">${I(ms ? "share" : "copy")}${ms ? "分享" : "複製"}</button></div>
           <div class="almchips">${chipsHTML(a)}</div>
         </div></div>
       ${a.nup ? `<button type="button" class="almnew${a.npend ? " hot" : ""}" data-alm="pend">${I("upl")}<span>朋友放的照片</span><small>${a.npend ? `${a.npend} 個等你確認` : `共 ${a.nup} 個`}</small>${CHEV}</button>` : ""}
@@ -1612,7 +1613,13 @@ function albumModal(node, name){
   const draw = init => { if (view === "one" && !curA()) view = "list"; paintHead(); const h = pane[view]() + (view === "list" ? listFoot() : ""), diffView = view !== lastView; lastView = view; if (init) putHTML(body, h); else swapHTML(body, h, diffView); levelSync(); };
   const share = async a => {
     const url = link(a);
-    if (navigator.share && matchMedia("(pointer:coarse)").matches) { try { await navigator.share({title:a.name, url}); } catch (e) { /* 取消分享 */ } return; }
+    if (mobShare()) {
+      const data = {title:a.name || "相簿分享", url};
+      if (!navigator.canShare || navigator.canShare(data)) {
+        try { await navigator.share(data); return; }
+        catch (e) { if (e && e.name === "AbortError") return; }
+      }
+    }
     await copyText(url, "連結");
   };
   const goDir = async d => { const x = await run({action:"folders", dir:d}); if (x) { F = x; dir = x.dir; view = "pick"; draw(); } };
@@ -1776,16 +1783,32 @@ function albumModal(node, name){
         if (o.private && !D.private_supported) return sayTo(msg, "請先更新這台主機，才能開啟私人分享");
         if (o.private ? pw.trim().length < 12 : pw && pw.length < 4) return sayTo(msg, o.private ? "私人分享的密碼要至少 12 個字" : "密碼要 4 個字以上");
         if (busy) return;
+        // 點擊當下先預約剪貼簿寫入，等確認與建立完成再填入連結（跨非同步驗證與掃描才不會被瀏覽器擋下）
+        let resUrl, rejUrl, preCopy = null;
+        if (navigator.clipboard?.write && typeof ClipboardItem === "function") {
+          const blobP = new Promise((res, rej) => { resUrl = res; rejUrl = rej; });
+          blobP.catch(() => {});
+          preCopy = navigator.clipboard.write([new ClipboardItem({"text/plain": blobP})]).then(() => true, () => false);
+        }
+        const abortCopy = () => { if (rejUrl) { rejUrl(new Error("cancel")); resUrl = rejUrl = null; } };
         const bt = b.innerHTML; b.disabled = true;
-        if (!await run({action:"precheck"})) { if (b.isConnected) b.disabled = false; return; }   // 先確認是你：確認視窗馬上關，不跟著等建立
+        if (!await run({action:"precheck"})) { abortCopy(); if (b.isConnected) b.disabled = false; return; }   // 先確認是你：確認視窗馬上關，不跟著等建立
         b.innerHTML = `<span class="spin"></span>建立中…`;   // 照片多時要讀幾秒：先讓人知道按到了
         const x = await run({action:"add", dir, name:nm, pw, ...o});
-        if (!x) { if (b.isConnected) { b.disabled = false; b.innerHTML = bt; } return; }
+        if (!x) { abortCopy(); if (b.isConnected) { b.disabled = false; b.innerHTML = bt; } return; }
         cur = x.id; view = "one"; tab = "basic"; draw();
-        const na = curA(); if (na) share(na);
+        const na = curA();
+        if (na) {
+          const url = link(na);
+          let ok = false;
+          if (resUrl) { resUrl(new Blob([url], {type:"text/plain"})); resUrl = rejUrl = null; ok = await preCopy; }
+          if (!ok) ok = await copyRaw(url);
+          toast(ok ? "已建立相簿，並複製連結" : (mobShare() ? "已建立相簿，點上方按鈕即可分享或複製" : "已建立相簿，點一下複製按鈕即可複製"));
+        } else { abortCopy(); }
         return;
       }
       if (!a) return;
+      if (act === "cp") return copyText(link(a), "連結");
       if (act === "copy") return share(a);
       if (act === "photos" || act === "pend") { const x = await run({action:"photos", id:cur}); if (!x) return;
         PK = {...x, photos:x.photos.filter(p => !p.u), pend:x.photos.filter(p => p.u).map(p => ({...p, sel:!!p.pend}))};
@@ -2380,9 +2403,27 @@ function toast(msg, type="ok"){
 const tNone = t => `<div class="ntst">${I("info")}<span>${t}</span></div>`;
 const tLoad = (t = "讀取中…") => `<div class="abjob"><span class="spin"></span><span>${t}</span></div>`;
 const tSwitch = (ic, t, sub, attrs, on, off = false) => `<div class="tcard bksch"><label class="bkon"><span class="bkat">${I(ic)}<span><b>${t}</b><small>${sub}</small></span></span><input type="checkbox" class="tog" ${attrs}${on ? " checked" : ""}${off ? " disabled" : ""}></label></div>`;
+async function copyRaw(txt){
+  if (navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(txt); return true; } catch (_) {}
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = txt;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;font-size:16px";
+    document.body.appendChild(ta);
+    ta.focus({preventScroll:true});
+    ta.select();
+    ta.setSelectionRange(0, txt.length);
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return !!ok;
+  } catch (_) { return false; }
+}
 async function copyText(txt, what){
-  try { await navigator.clipboard.writeText(txt); toast(`已複製${what}`); return true; }
-  catch(e) { toast("複製不了，請長按自己選取", "bad"); return false; }
+  if (await copyRaw(txt)) { toast(`已複製${what}`); return true; }
+  toast("複製不了，請長按自己選取", "bad"); return false;
 }
 
 /* ═════════ 分頁、主機整頁 ═════════ */
