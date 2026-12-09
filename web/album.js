@@ -254,11 +254,35 @@ function zoomOf(x){
 }
 /* 沒有接點的手動鏡頭：相機記不到鏡頭和光圈（Sony 寫「----」） */
 const manLens = x => !!(x.mk && x.et && !x.f && !/[^-\s]/.test(x.ln || "") && !PHONES.test(x.mk));
+/* 松下的相機只寫鏡頭簡稱（「LUMIX S 24-70/F2.8」「LEICA DG NOCTICRON 42.5/F1.2」）：改成松下官方的叫法「LUMIX S PRO 24-70mm F2.8」「LEICA DG 42.5mm F1.2」
+   （對照松下官方韌體下載頁的鏡頭表；S PRO 只有這幾支） */
+const PANA_PRO = /^(16-35mm F4|24-70mm F2\.8|70-200mm F2\.8|70-200mm F4|50mm F1\.4)$/;
+function panaLens(l){
+  const m = l.trim().match(/^(LUMIX|LEICA)\s+(S|G|DG)\s+((?:[A-Z][A-Z.-]*\s+)*?)(\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?)\s*(?:mm)?\s*\/?\s*F\s*(\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?)\s*(II)?((?:\s+[A-Z][A-Z.-]*)*)$/i);
+  if (!m || (m[1].toUpperCase() === "LEICA") !== (m[2].toUpperCase() === "DG")) return l;
+  const w = (m[3] + " " + m[7]).toUpperCase(), fa = `${m[4]}mm F${m[5]}`, s = m[2].toUpperCase() === "S";
+  return `${m[1].toUpperCase()} ${m[2].toUpperCase()}${s && (/\bPRO\b/.test(w) || PANA_PRO.test(fa)) ? " PRO" : ""} ${fa}${m[6] || /\bII\b/.test(w) ? " II" : ""}${/\bPZ\b/.test(w) ? " PZ" : ""}${/MACRO/.test(w) ? " MACRO" : ""}`;
+}
+/* OM／Olympus 的相機寫「OLYMPUS M.45mm F1.2」：改成 OM 官方的全名（只放焦段、光圈認得出是哪一支的；14-42、14-150、75-300 這類有好幾代的不改） */
+const OM_LENS = {"9-18mm f4-5.6": "ED 9-18mm F4.0-5.6", "12mm f2": "ED 12mm F2.0", "12-50mm f3.5-6.3": "ED 12-50mm F3.5-6.3 EZ", "17mm f2.8": "17mm F2.8",
+  "45mm f1.8": "45mm F1.8", "60mm f2.8": "ED 60mm F2.8 Macro", "75mm f1.8": "ED 75mm F1.8", "17mm f1.8": "17mm F1.8", "25mm f1.8": "25mm F1.8",
+  "12-40mm f2.8": "ED 12-40mm F2.8 PRO", "12-40mm f2.8 ii": "ED 12-40mm F2.8 PRO II", "40-150mm f2.8": "ED 40-150mm F2.8 PRO", "7-14mm f2.8": "ED 7-14mm F2.8 PRO",
+  "300mm f4": "ED 300mm F4.0 IS PRO", "8mm f1.8": "ED 8mm F1.8 Fisheye PRO", "12-100mm f4": "ED 12-100mm F4.0 IS PRO", "30mm f3.5": "ED 30mm F3.5 Macro",
+  "25mm f1.2": "ED 25mm F1.2 PRO", "17mm f1.2": "ED 17mm F1.2 PRO", "45mm f1.2": "ED 45mm F1.2 PRO", "12-200mm f3.5-6.3": "ED 12-200mm F3.5-6.3",
+  "150-400mm f4.5": "ED 150-400mm F4.5 TC1.25X IS PRO", "12-45mm f4": "ED 12-45mm F4.0 PRO", "8-25mm f4": "ED 8-25mm F4.0 PRO", "40-150mm f4": "ED 40-150mm F4.0 PRO",
+  "20mm f1.4": "ED 20mm F1.4 PRO", "90mm f3.5": "ED 90mm F3.5 Macro IS PRO", "150-600mm f5-6.3": "ED 150-600mm F5.0-6.3 IS", "50-200mm f2.8": "ED 50-200mm F2.8 IS PRO"};
+function omLens(l){
+  const m = l.trim().match(/^(?:OLYMPUS|OM SYSTEM|OM)\s+M\.\s*(\d.*)$/i);
+  const n = m && ownGet(OM_LENS, m[1].toLowerCase().replace(/\s+/g, " ").replace(/\.0(?=\D|$)/g, ""));
+  return n ? `M.Zuiko Digital ${n}` : l;
+}
+const lensStd = l => omLens(panaLens(l));
 function lensName(x){
   const ap = appleLens(x) || phoneLens(x); if (ap) return ap;
   let l = x.ln || "";
   if (!/[^-\s]/.test(l)) return manLens(x) ? "手動鏡頭" : "";
   if (x.md && l.toLowerCase().startsWith(x.md.toLowerCase())) l = l.slice(x.md.length).trim();
+  l = lensStd(l);
   return l.replace(/^back /i, "後").replace(/^front /i, "前").replace(/triple camera/i, "三鏡頭").replace(/dual wide camera/i, "雙廣角鏡頭")
     .replace(/dual camera/i, "雙鏡頭").replace(/ultra wide camera/i, "超廣角鏡頭").replace(/telephoto camera/i, "望遠鏡頭").replace(/wide camera/i, "廣角鏡頭").replace(/camera/i, "鏡頭");
 }
@@ -5638,7 +5662,7 @@ function infoHTML(p){
   if (!isVid(p)) h += `<div class="ibox ipal"><div class="ipw" data-pal aria-label="直方圖和主要顏色">${palHTML(p)}</div><button class="ngb" data-ng aria-pressed="${!!NG}">${I("ng")}<span>中性灰背景</span><i class="sw"></i></button><button class="ngb" data-zb aria-pressed="${!!ZEB}">${I("zeb")}<span>過曝／死黑</span><small class="num" data-zbn>${ZEB ? zbTxt(p) : ""}</small><i class="sw"></i></button></div>`;
   const kv = [];
   if (x.ln && !(appleLens(x) || phoneLens(x))) {
-    const lnFull = x.lmk && !x.ln.startsWith(x.lmk) ? `${x.lmk} ${x.ln}` : x.ln;
+    const ls = lensStd(x.ln), lnFull = x.lmk && !ls.startsWith(x.lmk) ? `${x.lmk} ${ls}` : ls;
     if (lnFull !== lens) kv.push(["鏡頭", lnFull]);
   }
   if (fl && f35 && Math.round(fl) !== f35) kv.push(["實際焦距", `${+fl.toFixed(2)} mm`]);
