@@ -3170,6 +3170,7 @@ function openLb(i, from){
     Object.assign(zw.style, {left:f.l + "px", top:f.t + "px", width:f.w + "px", height:f.h + "px"});
     if (zw.dataset.i === String(idx)) return;
     freeVids(zw);
+    zw.classList.remove("s2ok");
     zw.dataset.i = idx;
     if (p.broken) { zw.innerHTML = `<div class="nope">${I("off")}</div>`; return; }
     zw.innerHTML = `<img class="s1" alt="" draggable="false" src="${p.q ? qurl(p.q) : src(p, "s")}"><img class="s1 s1b" alt="" draggable="false" src="${src(p, "s")}"><img class="s2" alt="" draggable="false" decoding="async" data-src="${src(p, "l")}">`
@@ -3211,15 +3212,36 @@ function openLb(i, from){
       const zw = order.shift(); if (!zw) return;
       const m = zw.querySelector("img.s2[data-src]"); if (!m) return next();
       const base = m.dataset.src; m.removeAttribute("data-src");
-      let done = 0, tries = 0;
-      const ok = good => { if (done++) return; if (good && m.isConnected) m.classList.add("ok"); if (tk === S.bq) S.bqT = setTimeout(next, T.fast); };
+      let done = 0, tries = 0, gl = null, glA = null, glT = 0;
+      const glOff = () => {
+        clearTimeout(glT);
+        if (!gl) return;
+        const g = gl, a = glA; gl = null; glA = null;
+        if (anim() && g.isConnected) runAn(g, [{opacity:parseFloat(getComputedStyle(g).opacity) || .6}, {opacity:0}], {duration:220, easing:FADE, fill:"forwards"}).finished.then(() => { if (a) a.cancel(); g.remove(); }, () => { if (a) a.cancel(); g.remove(); });
+        else { if (a) a.cancel(); g.remove(); }
+      };
+      if (anim()) glT = setTimeout(() => {
+        if (done || !zw.isConnected || m.classList.contains("ok") || S.closing || LB !== S) return;
+        gl = document.createElement("i"); gl.className = "lbglow"; zw.appendChild(gl);
+        runAn(gl, [{opacity:0}, {opacity:1}], {duration:260, easing:FADE, fill:"forwards"});
+        glA = runAn(gl, [{transform:"translate3d(-115%,0,0)"}, {transform:"translate3d(115%,0,0)"}], {duration:1450, iterations:Infinity, easing:EASE});
+      }, 180);
+      const ok = good => {
+        if (done++) return;
+        glOff();
+        if (good && m.isConnected) {
+          m.classList.add("ok");
+          setTimeout(() => { if (zw.isConnected && m.classList.contains("ok")) zw.classList.add("s2ok"); }, anim() ? T.slow : 0);
+        }
+        if (tk === S.bq) S.bqT = setTimeout(next, T.fast);
+      };
       const retry = () => {
         const wait = [1500, 3000, 5000][tries++];
         if (!wait) return ok(0);
         ok(0);
         setTimeout(() => {
           if (!m.isConnected || m.classList.contains("ok") || S.closing || LB !== S) return;
-          m.addEventListener("load", () => { if (m.isConnected && m.naturalWidth) m.classList.add("ok"); }, {once:true});
+          m.addEventListener("load", () => { if (m.isConnected && m.naturalWidth) { m.classList.add("ok"); setTimeout(() => { if (zw.isConnected && m.classList.contains("ok")) zw.classList.add("s2ok"); }, anim() ? T.slow : 0); } }, {once:true});
           m.addEventListener("error", retry, {once:true});
           m.src = base + `&r=${tries}`;
         }, wait);
