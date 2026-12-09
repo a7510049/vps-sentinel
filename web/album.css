@@ -848,14 +848,17 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .day.cov .dh{position:absolute;left:0;right:0;top:0;height:var(--fh);margin:0;padding:clamp(18px,3.2vw,40px);z-index:2;pointer-events:none;align-content:end;
   border-radius:var(--r-sm);overflow:hidden;color:#fff;background:none}
 .day.cov .dh b,.day.cov .dh span,.day.cov .dh .dsum{animation:none}
-.day.cov.cov-hide .dh,.day.cov.cov-hide .row.feat .ph:not(.wt)::before{opacity:0}
+.day.cov.cov-hide .dh,.day.cov.cov-hide .row.feat .ph:not(.wt) .covs{opacity:0}
 @media (min-width:700px){.day.cov .dh{border-radius:var(--r-md)}}
 .day.cov .dh b{color:#fff;font-size:clamp(24px,3.8vw,58px);text-shadow:0 1px 3px rgba(0,0,0,.35),0 2px 18px rgba(0,0,0,.4)}
 .day.cov .dh span{color:rgba(255,255,255,.92);text-shadow:0 1px 3px rgba(0,0,0,.4)}
 .day.cov .dh span svg{color:#fff}
 .day.cov .dhr{color:rgba(255,255,255,.9);text-shadow:0 1px 3px rgba(0,0,0,.4)}
+.ph .covm{position:absolute;inset:0;pointer-events:none}
+.ph .covs{display:none}
 .day.cov .row.feat .ph{background:transparent;overflow:hidden;overflow:clip;transform:none}
-.day.cov .row.feat .ph:not(.wt)::before{content:"";position:absolute;inset:-1px;z-index:1;pointer-events:none;--a:calc(.44 + var(--cs,.5) * .28);
+.day.cov .row.feat .ph .covm{opacity:.9999}   /* 先把照片與暗底合在同一張矩形合成層，再由外層 .ph 統一裁切圓角，消除圓角邊緣未壓暗的亮邊 */
+.day.cov .row.feat .ph:not(.wt) .covs{display:block;position:absolute;inset:-1px;z-index:1;pointer-events:none;--a:calc(.44 + var(--cs,.5) * .28);
   background:linear-gradient(180deg,transparent 14%,rgba(0,0,0,calc(var(--a) * .48)) 52%,rgba(0,0,0,var(--a)) 100%),linear-gradient(90deg,rgba(0,0,0,calc(var(--a) * .38)),transparent 70%)}
 @media (hover:hover) and (pointer:fine){
   .day.cov .row.feat .ph.in:hover{transform:none}

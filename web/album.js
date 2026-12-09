@@ -865,7 +865,7 @@ function wallFlip(fn, dur = 340){                             // 照片牆寬度
   const a0 = anc >= 0 ? vis.get(anc) : null;
   const stopWA = el => el.getAnimations().forEach(a => { if (!a.animationName) a.cancel(); });
   const clearCov = h => { if (h._cov) { h._cov = 0; h.style.width = h.style.right = h.style.height = ""; } };
-  TILES.forEach(t => { stopWA(t); t.querySelectorAll("img,.bdg").forEach(stopWA); });
+  TILES.forEach(t => { stopWA(t); t.querySelectorAll("img,.bdg,.covs").forEach(stopWA); });
   const h0 = new Map(), c0 = new Map();
   document.querySelectorAll(".dh[data-k],.scn[data-k]").forEach(h => {
     stopWA(h); clearCov(h);
@@ -934,7 +934,7 @@ function zoomWall(z, fx, fy, pre){                            // 換大小：每
   let anc = -1, best = 1e9;                                   // 手指下面那張留在手指下面
   vis.forEach((r, i) => { const d = Math.hypot(r.left + r.width / 2 - fx, r.top + r.height / 2 - fy); if (d < best) { best = d; anc = i; } });
   const a0 = anc >= 0 ? vis.get(anc) : null;
-  TILES.forEach(t => { t.getAnimations().forEach(a => a.cancel()); t.querySelectorAll("img,.bdg").forEach(x => x.getAnimations().forEach(a => a.cancel())); });
+  TILES.forEach(t => { t.getAnimations().forEach(a => a.cancel()); t.querySelectorAll("img,.bdg,.covs").forEach(x => x.getAnimations().forEach(a => a.cancel())); });
   document.querySelectorAll(".dh,.scn").forEach(h => h.getAnimations().forEach(a => a.cancel()));
   const OUT = [".hl", ".gbk", ".foot"].map(q => $(q)).filter(Boolean);       // 照片牆上下的精選、留言簿、結尾也跟著滑
   OUT.forEach(e => e.getAnimations().forEach(a => a.cancel()));
@@ -952,8 +952,11 @@ function zoomWall(z, fx, fy, pre){                            // 換大小：每
     const y0 = h0.get(h.dataset.k), y1 = h.getBoundingClientRect().top;
     const t = h.classList.contains("dh") && h.parentElement.classList.contains("cov") && h.parentElement.querySelector(".row.feat .ph");
     if (t) {                                                   // 每天封面的字和暗影：照片縮放的時候先藏著，照片停好了才淡入（使用者說跟著長大還是會看到黑框）
-      const q = t.getBoundingClientRect();
-      if (q.bottom > -60 && q.top < innerHeight + 60) h.animate([{opacity:0}, {opacity:1}], {duration:T.mid, delay:ZDUR, easing:EASE, fill:"backwards"});
+      const q = t.getBoundingClientRect(), cs = t.querySelector(".covs");
+      if (q.bottom > -60 && q.top < innerHeight + 60) {
+        h.animate([{opacity:0}, {opacity:1}], {duration:T.mid, delay:ZDUR, easing:EASE, fill:"backwards"});
+        if (cs && !t.classList.contains("wt")) runAn(cs, [{opacity:0}, {opacity:1}], {duration:T.mid, delay:ZDUR, easing:EASE, fill:"backwards"});
+      }
     } else if (y0 != null) slide(h, y0 - y1);                  // 同一天的標題滑過去
     else h.animate([{opacity:0, transform:"translateY(6px)"}, {opacity:1, transform:"none"}], {duration:ZDUR, delay:ZDUR * .3, easing:DEC, fill:"backwards"});
   });
@@ -2526,7 +2529,13 @@ function layout(force){
     rows.forEach(([list, h, feat]) => {
       if (list instanceof HTMLElement) return frag.appendChild(list);
       const r = document.createElement("div"); r.className = feat ? "row feat" : "row"; r.style.height = h.toFixed(2) + "px";
-      list.forEach(([i, ar]) => { const t = TILES[i]; t.style.width = (ar * h).toFixed(2) + "px"; t.style.height = h.toFixed(2) + "px"; r.appendChild(t); });
+      list.forEach(([i, ar]) => { const t = TILES[i]; t.style.width = feat ? "100%" : (ar * h).toFixed(2) + "px"; t.style.height = h.toFixed(2) + "px";
+        if (feat && !t.querySelector(".covm")) {
+          const m = document.createElement("span"), cs = document.createElement("span"), hi = t.querySelector(".hi");
+          m.className = "covm"; cs.className = "covs"; cs.setAttribute("aria-hidden", "true");
+          if (hi) { hi.before(m); m.append(hi, cs); } else { m.append(cs); t.prepend(m); }
+        }
+        r.appendChild(t); });
       frag.appendChild(r);
     });
     box.replaceChildren(frag);
@@ -3621,11 +3630,17 @@ function openLb(i, from){
     return tileOf(idx);
   }
   const covOf = ph => (ph && ph.closest && ph.closest(".row.feat") && ph.closest(".cov")) || null;
+  const covClear = c => {
+    if (!c) return;
+    const dh = c.querySelector(".dh"), cs = c.querySelector(".row.feat .ph .covs");
+    if (dh) dh.getAnimations().forEach(a => a.cancel());
+    if (cs) cs.getAnimations().forEach(a => a.cancel());
+  };
   function goneSet(){                                        // 照片牆或目前圖層上這張的格子空著（大圖蓋在上面）；還沒露出來前照常顯示
     const on = !S.pre, oh = overlayHost();
     if (oh) {
       if (S.gone) { S.gone.classList.remove("gone"); S.gone = null; }
-      if (S.cov) { S.cov.classList.remove("cov-hide"); S.cov = null; }
+      if (S.cov) { covClear(S.cov); S.cov.classList.remove("cov-hide"); S.cov = null; }
       const nxOb = on ? (S.i === S.fi && S.ob ? S.ob : hostTile(S.i)) : null;
       if (S.goneOb && S.goneOb !== nxOb) S.goneOb.classList.remove("lbo");
       if (S.ob && S.ob !== nxOb) S.ob.classList.remove("lbo");
@@ -3639,8 +3654,9 @@ function openLb(i, from){
     if (nx) nx.classList.add("gone");
     S.gone = nx;
     const nxCov = covOf(nx);
-    if (S.cov && S.cov !== nxCov) S.cov.classList.remove("cov-hide");
+    if (S.cov && S.cov !== nxCov) { covClear(S.cov); S.cov.classList.remove("cov-hide"); }
     if (nxCov && nxCov !== S.cov) {
+      covClear(nxCov);
       nxCov.classList.add("cov-hide");
       const dh = nxCov.querySelector(".dh");
       if (dh && anim()) runAn(dh, [{opacity:1}, {opacity:0}], {duration:180, easing:FADE});
@@ -3776,7 +3792,7 @@ function openLb(i, from){
     const bi = !ANDR && box && box.querySelector("img.hi,.hlc>img"), toHd = !!(bi && bi.currentSrc && bi.currentSrc === new URL(src(p, "l"), location.href).href);
     const hb = p.hdr && !toHd && zw.querySelector(".s2.ok"), sm = zw.querySelectorAll("img.s1")[1];
     /* 批次寫入 */
-    if (toCov) toCov.classList.add("cov-hide");
+    if (toCov) { covClear(toCov); toCov.classList.add("cov-hide"); }
     ovl.forEach(x => { x.style.opacity = 0; });               // 格子上的字（愛心數、角標）先藏著，照片縮回去之後再柔滑淡入
     if (bq > 0) { box.style.clipPath = `inset(0 0 ${Math.max(0, br.height - bq).toFixed(1)}px 0)`; box.classList.remove("gone"); }   // 格子上半被毛玻璃蓋住：先露出被蓋住的那段，不會黑一塊
     stopAll();
@@ -3788,8 +3804,15 @@ function openLb(i, from){
       el.remove();
       if (iv) iv.kill();
       ovl.forEach(x => { x.style.opacity = ""; if (anim()) runAn(x, [{opacity:0}, {opacity:1}], {duration:240, easing:FADE}); });
-      if (S.cov && S.cov !== toCov) S.cov.classList.remove("cov-hide");
-      if (toCov) { toCov.classList.remove("cov-hide"); const dh = toCov.querySelector(".dh"); if (dh && anim()) runAn(dh, [{opacity:0, transform:"translate3d(0,6px,0)"}, {opacity:1, transform:"none"}], {duration:300, easing:FADE}); }
+      if (S.cov && S.cov !== toCov) { covClear(S.cov); S.cov.classList.remove("cov-hide"); }
+      if (toCov) {
+        covClear(toCov); toCov.classList.remove("cov-hide");
+        const dh = toCov.querySelector(".dh"), cs = toCov.querySelector(".row.feat .ph:not(.wt) .covs");
+        if (anim()) {
+          if (dh) runAn(dh, [{opacity:0, transform:"translate3d(0,6px,0)"}, {opacity:1, transform:"none"}], {duration:300, easing:FADE});
+          if (cs) runAn(cs, [{opacity:0}, {opacity:1}], {duration:300, easing:FADE});
+        }
+      }
       S.cov = null;
       if (LB === S) { LB = null; dockSync(); } onScroll(); };
     S.kill = end; el.style.pointerEvents = "none";
