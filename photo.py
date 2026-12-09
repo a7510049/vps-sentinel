@@ -8,6 +8,7 @@ sentinel.py 用 include("photo.py") 載入（在 album.py 前面），跟它共�
 
 import math as _pm
 import struct
+import threading
 import zlib as _pz
 
 # ── 色彩描述檔（ICC） ──
@@ -454,37 +455,50 @@ PIC_MKN_TAGS = {
 }
 
 
-def pic_maker(b, more):
-    """回傳 {"sl": 這家怎麼叫, "st": 風格, "fx": [效果], "lut": LUT, "is": 防手震, "af": 對焦, "sub": 辨識, "ln": 鏡頭}；讀不到的不放"""
+def pic_mkn_walk(b, more):
+    """製造商資料從哪裡開始走：回傳 (哪一家, 走法, 偏移的基準)；認不得的回 None"""
     mk = more.get("mkn")
     make = (more.get("make") or "").upper()
     if not mk or len(b) < 8:
+        return None
+    s = mk[0]
+    e0 = "<" if b[:2] == b"II" else ">"
+    if b[s:s + 9] == b"Panasonic":
+        return "pana", pic_tiff_walk(b, 0, e0, s + 12, 1, "m"), (0, e0)
+    if b[s:s + 8] == b"FUJIFILM":
+        return "fuji", pic_tiff_walk(b, s, "<", struct.unpack_from("<I", b, s + 8)[0], 1, "m"), (s, "<")
+    if b[s:s + 6] == b"Nikon\0" and b[s + 10:s + 12] in (b"II", b"MM"):
+        e = "<" if b[s + 10:s + 12] == b"II" else ">"
+        return "nikon", pic_tiff_walk(b, s + 10, e, struct.unpack_from(e + "I", b, s + 14)[0], 1, "m"), (s + 10, e)
+    if b[s:s + 9] in (b"SONY DSC ", b"SONY CAM "):
+        return "sony", pic_tiff_walk(b, 0, e0, s + 12, 1, "m"), (0, e0)
+    if b[s:s + 6] == b"RICOH\0" and b[s + 6:s + 8] in (b"II", b"MM"):   # GR III／IV：「RICOH\0」＋位元組順序，IFD 從開頭算第 8 個位元組
+        e = "<" if b[s + 6:s + 8] == b"II" else ">"
+        return "ricoh", pic_tiff_walk(b, s, e, 8, 1, "m"), (s, e)
+    if b[s:s + 8] == b"OLYMPUS\0" and b[s + 8:s + 10] in (b"II", b"MM"):   # Olympus／OM：偏移從製造商資料開頭算
+        e = "<" if b[s + 8:s + 10] == b"II" else ">"
+        return "olympus", pic_tiff_walk(b, s, e, 12, 1, "m"), (s, e)
+    if b[s:s + 12] == b"OM SYSTEM\0\0\0" and b[s + 12:s + 14] in (b"II", b"MM"):
+        e = "<" if b[s + 12:s + 14] == b"II" else ">"
+        return "olympus", pic_tiff_walk(b, s, e, 16, 1, "m"), (s, e)
+    if make.startswith("CANON"):
+        return "canon", pic_tiff_walk(b, 0, e0, s, 1, "m"), (0, e0)
+    return None
+
+
+def pic_maker(b, more):
+    """回傳 {"sl": 這家怎麼叫, "st": 風格, "fx": [效果], "lut": LUT, "is": 防手震, "af": 對焦, "sub": 辨識, "ln": 鏡頭}；讀不到的不放"""
+    mk = more.get("mkn")
+    if not mk or len(b) < 8:
         return {}
     s, n = mk
-    e0 = "<" if b[:2] == b"II" else ">"
     v, raw = {}, {}
     try:
-        if b[s:s + 9] == b"Panasonic":
-            walk = pic_tiff_walk(b, 0, e0, s + 12, 1, "m")
-            name = "pana"
-        elif b[s:s + 8] == b"FUJIFILM":
-            walk = pic_tiff_walk(b, s, "<", struct.unpack_from("<I", b, s + 8)[0], 1, "m")
-            name = "fuji"
-        elif b[s:s + 6] == b"Nikon\0" and b[s + 10:s + 12] in (b"II", b"MM"):
-            e = "<" if b[s + 10:s + 12] == b"II" else ">"
-            walk = pic_tiff_walk(b, s + 10, e, struct.unpack_from(e + "I", b, s + 14)[0], 1, "m")
-            name = "nikon"
-        elif b[s:s + 9] in (b"SONY DSC ", b"SONY CAM "):
-            walk = pic_tiff_walk(b, 0, e0, s + 12, 1, "m")
-            name = "sony"
-        elif b[s:s + 6] == b"RICOH\0" and b[s + 6:s + 8] in (b"II", b"MM"):   # GR III／IV：「RICOH\0」＋位元組順序，IFD 從開頭算第 8 個位元組
-            walk = pic_tiff_walk(b, s, "<" if b[s + 6:s + 8] == b"II" else ">", 8, 1, "m")
-            name = "ricoh"
-        elif make.startswith("CANON"):
-            walk = pic_tiff_walk(b, 0, e0, s, 1, "m")
-            name = "canon"
-        else:
+        got = pic_mkn_walk(b, more)
+        if not got or got[0] not in PIC_MKN_TAGS:
             return {}
+        name, walk, _ = got
+        e0 = "<" if b[:2] == b"II" else ">"
         want = PIC_MKN_TAGS[name]
         tot_b = 0
         for kind, tag, typ, cnt, vo, e in walk:
@@ -1483,3 +1497,329 @@ def pic_jpeg_hdr(path, apple_stops=None):
     except (OSError, struct.error, OverflowError):
         pass
     return None
+
+
+# ── 朋友下載原圖：把認得出是哪台相機、誰的相機的欄位蓋掉（序號、擁有者姓名）；長度不變，照片其他內容一個位元組都不動 ──
+# Sony 的內部序號是加密存的（要專門工具才讀得出來），位置隨機型不同，不動
+PIC_PRIV_EXIF = {0xA430, 0xA431, 0xA435, 0xC62F}            # 擁有者姓名、機身序號、鏡頭序號、DNG 的相機序號
+PIC_PRIV_MKN = {"canon": {0x09, 0x0C, 0x96, 0x4019}, "nikon": {0x1D}, "fuji": {0x10}, "pana": {0x25}, "olympus": {0x0209}}
+PIC_PRIV_OLY = {0x0101, 0x0102, 0x0202, 0x0302, 0x1003}     # Olympus／OM 的 Equipment：機身、內部、鏡頭、增距鏡、閃光燈序號
+_PIC_PRIV_K = rb"(?:aux:SerialNumber|aux:LensSerialNumber|aux:OwnerName|exifEX:BodySerialNumber|exifEX:LensSerialNumber|exifEX:CameraOwnerName)"
+PIC_PRIV_XA = re.compile(_PIC_PRIV_K + rb'\s*=\s*"([^"<>]{1,200})"')   # XMP 寫成屬性
+PIC_PRIV_XE = re.compile(rb"<(" + _PIC_PRIV_K + rb")>([^<]{1,200})</\1>")   # XMP 寫成元素
+PIC_PRIV_EX = re.compile(rb"Exif\x00\x00(?:II\*\x00|MM\x00\*)")
+
+
+def pic_priv_tiff(b, base, canon=False):
+    """一段 TIFF（b 從 TIFF 開頭）裡要蓋掉的 [(位置, 長度, 填的字)]，位置加上 base；canon：整段就是 Canon 的製造商資料（CR3 的 CMT3）"""
+    out = []
+    try:
+        more = pic_exif_more(b)
+        if canon and b[:2] in (b"II", b"MM"):
+            more = {"mkn": (struct.unpack_from(("<" if b[:2] == b"II" else ">") + "I", b, 4)[0], len(b)), "make": "Canon"}
+        for kind, tag, typ, cnt, vo, e in pic_tiff_walk(b):
+            if tag in PIC_PRIV_EXIF and kind in ("0", "x"):
+                out.append((base + vo, min(TIFF_SZ.get(typ, 1) * cnt, 256), 0))
+        got = pic_mkn_walk(b, more)
+        if got and got[0] in PIC_PRIV_MKN:
+            name, walk, (mb, me) = got
+            want = PIC_PRIV_MKN[name]
+            for kind, tag, typ, cnt, vo, e in walk:
+                sz = TIFF_SZ.get(typ, 1) * cnt
+                if name == "olympus" and tag == 0x2010:       # Equipment 子目錄：偏移從製造商資料開頭算
+                    off = struct.unpack_from(e + "I", b, vo)[0] if typ in (4, 13) else vo - mb
+                    for _k, t2, ty2, c2, v2, _e in pic_tiff_walk(b, mb, me, off, 2, "q"):
+                        if t2 in PIC_PRIV_OLY:
+                            out.append((base + v2, min(TIFF_SZ.get(ty2, 1) * c2, 256), 0))
+                    continue
+                if tag in want:
+                    out.append((base + vo, 5 if name == "canon" and tag == 0x4019 else min(sz, 256), 0))   # Canon LensInfo：前 5 個位元組是鏡頭序號
+    except (struct.error, IndexError, ValueError, OverflowError):
+        pass
+    return out
+
+
+def pic_priv_spans(f):
+    """朋友下載原圖前：這個檔案（開好的，看完會回到開頭）裡要蓋掉的地方 [(位置, 長度, 填的字)]（EXIF 0、XMP 空白）"""
+    out = set()
+    try:
+        size = os.fstat(f.fileno()).st_size
+        f.seek(0)
+        head = f.read(16 << 20)
+        if head[:2] in (b"II", b"MM"):                     # TIFF 類的原始檔（NEF、ARW、DNG、RW2、ORF…）
+            out.update(pic_priv_tiff(head, 0))
+        if head[4:12] == b"ftypcrx ":                      # Canon CR3
+            for k, (p0, d) in alb_cr3_cmt(f, size, pos=True).items():
+                if k in ("CMT1", "CMT2", "CMT3"):
+                    out.update(pic_priv_tiff(d, p0, canon=k == "CMT3"))
+        hits, pos, tail = [], 0, b""
+        f.seek(0)
+        while pos < size and len(hits) < 64:              # 整個檔案找 EXIF（JPEG 裡的預覽、MPF 第二張也有一份）和 XMP
+            ch = f.read(8 << 20)
+            if not ch:
+                break
+            buf, b0 = tail + ch, pos - len(tail)
+            for m in PIC_PRIV_EX.finditer(buf):
+                if b0 + m.start() not in hits:
+                    hits.append(b0 + m.start())
+            for rx, g in ((PIC_PRIV_XA, 1), (PIC_PRIV_XE, 2)):
+                for m in rx.finditer(buf):
+                    out.add((b0 + m.start(g), m.end(g) - m.start(g), 0x20))
+            pos += len(ch)
+            tail = buf[-1024:]
+        for q in hits[:64]:
+            f.seek(q + 6)
+            out.update(pic_priv_tiff(f.read(1 << 20), q + 6))
+    except (OSError, struct.error, ValueError, OverflowError):
+        pass
+    try:
+        f.seek(0)
+    except OSError:
+        pass
+    return sorted(s for s in out if s[1] > 0)
+
+
+def pic_priv_patch(buf, at, spans):
+    """buf 是檔案從 at 開始的一段：蓋掉落在裡面的部分（回傳同長度）"""
+    if not spans:
+        return buf
+    b, end = None, at + len(buf)
+    for p, n, fill in spans:
+        if p >= end or p + n <= at:
+            continue
+        if b is None:
+            b = bytearray(buf)
+        s0, s1 = max(p, at) - at, min(p + n, end) - at
+        b[s0:s1] = bytes([fill]) * (s1 - s0)
+    return bytes(b) if b is not None else buf
+
+
+def pic_priv_copy(f, w, spans):
+    """從 f 現在的位置讀到底、蓋掉後寫進 w（一次 1 MB）"""
+    at = f.tell()
+    while True:
+        ch = f.read(1 << 20)
+        if not ch:
+            return
+        w.write(pic_priv_patch(ch, at, spans))
+        at += len(ch)
+
+
+# ── ExifTool（2026-12-09 使用者同意）：官方的程式，讀各家製造商資料比自己寫完整；只拿防手震、對焦方式、偵測到的主體、快門種類，
+#    其他（序號、姓名、定位）一律不拿。裝在 PIC_ET_DIR（跟哨兵分開，更新哨兵不會蓋掉），每天跟官網對版本，SHA2-256 對過、試跑過才換上；
+#    跑的時候只從標準輸入給照片開頭一段、不准寫檔、限記憶體和時間、root 跑的哨兵換成 nobody；沒裝、沒 Perl、出錯一律照舊用自己讀的 ──
+PIC_ET_DIR = os.environ.get("SENTINEL_EXIFTOOL_DIR") or "/opt/vps-sentinel-exiftool"
+PIC_ET_VER = "https://exiftool.org/ver.txt"
+PIC_ET_SUM = "https://exiftool.org/checksums.txt"
+PIC_ET_TGZ = "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-{v}.tar.gz/download"
+PIC_ET_TAGS = ("ImageStabilization", "VibrationReduction", "FocusMode", "AFAreaMode", "AFDetectedSubject", "SubjectDetection",
+               "AISubjectTrackingMode", "ShutterMode", "ShutterType", "ElectronicFrontCurtainShutter")
+PIC_ET_MAKES = re.compile(r"SONY|CANON|NIKON|OLYMPUS|OM DIGITAL|OM SYSTEM|FUJIFILM|PENTAX|RICOH|PANASONIC|LEICA", re.I)
+PIC_ET_SEM = threading.Semaphore(2)                          # 同時最多兩個，建相簿時不吃光處理器
+PIC_ET_ST = {"v": "", "t": 0, "err": ""}
+
+
+def pic_et_bin():
+    """(perl, exiftool) 或 None"""
+    perl, et = shutil.which("perl"), os.path.join(PIC_ET_DIR, "cur", "exiftool")
+    return (perl, et) if perl and os.path.isfile(et) else None
+
+
+def pic_et_run(args, data=b"", bins=None, timeout=20):
+    """跑 ExifTool（照片從標準輸入給）；回傳 CompletedProcess 或 None"""
+    bins = bins or pic_et_bin()
+    if not bins:
+        return None
+    cmd = ["/bin/sh", "-c", 'ulimit -v 1048576 2>/dev/null; ulimit -t 30 2>/dev/null; ulimit -f 0 2>/dev/null; exec "$@"', "sh",
+           bins[0], bins[1], "-config", "", *args]
+    kw = {"user": 65534, "group": 65534, "extra_groups": []} if hasattr(os, "geteuid") and os.geteuid() == 0 else {}
+    try:
+        with PIC_ET_SEM:
+            return subprocess.run(cmd, input=data, capture_output=True, timeout=timeout, cwd="/",   # noqa: S603
+                                  env={"PATH": "/usr/bin:/bin", "LC_ALL": "C", "HOME": "/nonexistent"}, **kw)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def pic_et_map(d):
+    """ExifTool 給的英文值 → {is 防手震, af 對焦方式, sub 偵測到的主體, sh 快門種類}；認不得的不寫（不會冒出英文）"""
+    out = {}
+    v = lambda k: str(d.get(k) if d.get(k) is not None else "").strip().lower()
+    for k in ("ImageStabilization", "VibrationReduction"):
+        s = v(k)
+        if not s or s in ("n/a", "unknown"):
+            continue
+        if re.search(r"\boff\b|^none\b", s) and not re.search(r"\bon\b", s):
+            out["is"] = "關"
+        elif "pan" in s:
+            out["is"] = "開・追焦"
+        elif re.search(r"^(on|shoot only|dynamic|optical|sensor-shift|normal|sport|active)\b|\bon\b|s-is", s):
+            out["is"] = "開"
+        break
+    s = v("FocusMode").split(";")[0]
+    for rx, t in ((r"manual|^mf\b|^m$", "手動對焦"), (r"af-c|ai servo|continuous|c-af|servo", "連續對焦"),
+                  (r"af-s|one-shot|single|s-af|dmf", "單次對焦"), (r"af-a|ai focus", "自動對焦"), (r"af-f", "彈性對焦")):
+        if s and re.search(rx, s):
+            out["af"] = t
+            break
+
+    def subj(s):
+        for rx, t in ((r"human|person|people|face", "人"), (r"bird", "鳥"), (r"insect", "昆蟲"), (r"animal|dog|cat", "動物"),
+                      (r"airplane|aircraft|plane", "飛機"), (r"train", "火車"), (r"motorsport|car\b|vehicle|motorcycle", "交通工具")):
+            if re.search(rx, s):
+                return t + ("（眼）" if "eye" in s else "")
+        return None
+    oly = v("AISubjectTrackingMode")
+    for s in (v("AFDetectedSubject"), oly.split(";")[0] if "found" in oly and "not found" not in oly else "", v("AFAreaMode"), v("SubjectDetection")):
+        t = subj(s) if s else None
+        if t:
+            out["sub"] = t
+            break
+    else:
+        if v("SubjectDetection") == "auto":
+            out["sub"] = "自動辨識"
+    for s in (v("ShutterType"), v("ShutterMode")):
+        if not s:
+            continue
+        if re.search(r"first curtain|front curtain|efc", s):
+            out["sh"] = "efc"
+        elif "electronic" in s or "silent" in s:
+            out["sh"] = "e"
+        elif "mechanical" in s:
+            out["sh"] = "m"
+        if "sh" in out:
+            break
+    if "sh" not in out and v("ElectronicFrontCurtainShutter") == "on":
+        out["sh"] = "efc"
+    return out
+
+
+def pic_et_maker(path, make, raw=False):
+    """用 ExifTool 補自己讀不到的製造商資料（只給照片開頭：JPEG 2 MB、原始檔 16 MB）"""
+    if not PIC_ET_MAKES.search(str(make or "")) or not pic_et_bin():
+        return {}
+    try:
+        with open(path, "rb") as f:
+            data = f.read((16 if raw else 2) << 20)
+    except OSError:
+        return {}
+    r = pic_et_run(["-j", "-G0", "-fast", "-q", "-q", *[f"-{t}" for t in PIC_ET_TAGS], "-"], data)
+    if not r or not r.stdout:
+        return {}
+    try:
+        j = json.loads(r.stdout.decode("utf-8", "replace"))[0]
+    except (ValueError, IndexError, KeyError, TypeError):
+        return {}
+    if not isinstance(j, dict):
+        return {}
+    return pic_et_map({k.split(":", 1)[1]: x for k, x in j.items() if k.startswith("MakerNotes:") and k.split(":", 1)[1] in PIC_ET_TAGS})
+
+
+def pic_et_get(url, cap):
+    req = urllib.request.Request(url, headers={"User-Agent": "vps-sentinel"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        b = r.read(cap + 1)
+    if len(b) > cap:
+        raise ValueError("檔案太大")
+    return b
+
+
+def pic_et_sum(text, v):
+    """官網 checksums.txt 裡這一版的 SHA2-256"""
+    m = re.search(rf"^SHA2-256\(Image-ExifTool-{re.escape(v)}\.tar\.gz\)=\s*([0-9a-f]{{64}})\s*$", text, re.M)
+    return m[1] if m else None
+
+
+def pic_et_untar(tgz, dst, v):
+    """安全解開：只收 Image-ExifTool-版本/ 底下的一般檔案和資料夾；連結、裝置不收；跑出去的路徑整包不要"""
+    top = f"Image-ExifTool-{v}"
+    total = 0
+    with tarfile.open(fileobj=io.BytesIO(tgz), mode="r:gz") as t:
+        for k, m in enumerate(t):
+            if k > 5000:
+                raise ValueError("檔案太多")
+            parts = m.name.split("/")
+            if parts[0] != top or ".." in parts or "\\" in m.name or m.name.startswith("/"):
+                raise ValueError("壓縮檔裡有不該有的路徑")
+            rel = "/".join(x for x in parts[1:] if x)
+            if not rel:
+                continue
+            p = os.path.join(dst, rel)
+            if m.isdir():
+                os.makedirs(p, mode=0o755, exist_ok=True)
+                os.chmod(p, 0o755)
+            elif m.isfile():
+                total += m.size
+                if total > 128 << 20:
+                    raise ValueError("解開太大")
+                os.makedirs(os.path.dirname(p), mode=0o755, exist_ok=True)
+                with t.extractfile(m) as src, open(p, "wb") as o:
+                    shutil.copyfileobj(src, o)
+                os.chmod(p, 0o644)
+
+
+def pic_et_cur():
+    try:
+        return os.readlink(os.path.join(PIC_ET_DIR, "cur")).removeprefix("Image-ExifTool-")
+    except OSError:
+        return ""
+
+
+def pic_et_update():
+    """跟官網對版本：新版下載下來、跟官網公布的 SHA2-256 對過、試跑過才換上；任何一步失敗就留舊版"""
+    perl = shutil.which("perl")
+    if not perl:
+        return "主機沒有 Perl，不裝"
+    v = pic_et_get(PIC_ET_VER, 64).decode("ascii", "replace").strip()
+    if not re.fullmatch(r"\d{1,3}\.\d{1,3}", v):
+        raise ValueError("官網的版本號看不懂")
+    if pic_et_cur() == v and pic_et_bin():
+        return f"已是最新（{v}）"
+    want = pic_et_sum(pic_et_get(PIC_ET_SUM, 1 << 16).decode("utf-8", "replace"), v)
+    if not want:
+        raise ValueError("官網沒有這一版的雜湊值")
+    tgz = pic_et_get(PIC_ET_TGZ.format(v=v), 64 << 20)
+    if hashlib.sha256(tgz).hexdigest() != want:
+        raise ValueError("下載的檔案跟官網公布的雜湊值對不上")
+    os.makedirs(PIC_ET_DIR, mode=0o755, exist_ok=True)
+    os.chmod(PIC_ET_DIR, 0o755)
+    tmp = os.path.join(PIC_ET_DIR, f".new-{v}")
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp, mode=0o755)
+    os.chmod(tmp, 0o755)
+    try:
+        pic_et_untar(tgz, tmp, v)
+        r = pic_et_run(["-ver"], b"", (perl, os.path.join(tmp, "exiftool")))
+        if not r or r.returncode or r.stdout.decode("ascii", "replace").strip() != v:
+            raise ValueError("新版試跑不起來")
+        final = os.path.join(PIC_ET_DIR, f"Image-ExifTool-{v}")
+        shutil.rmtree(final, ignore_errors=True)
+        os.rename(tmp, final)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    old = pic_et_cur()
+    ln = os.path.join(PIC_ET_DIR, "cur.new")
+    if os.path.lexists(ln):
+        os.remove(ln)
+    os.symlink(f"Image-ExifTool-{v}", ln)
+    os.replace(ln, os.path.join(PIC_ET_DIR, "cur"))
+    for n in os.listdir(PIC_ET_DIR):                        # 留新版和上一版，其他的清掉
+        if n.startswith("Image-ExifTool-") and n not in (f"Image-ExifTool-{v}", f"Image-ExifTool-{old}"):
+            shutil.rmtree(os.path.join(PIC_ET_DIR, n), ignore_errors=True)
+    return f"更新到 {v}"
+
+
+def pic_et_loop():
+    """有用相簿、主機有 Perl 才做：開機 2 分鐘後、之後每天跟官網對一次"""
+    time.sleep(120)
+    while True:
+        if os.path.exists(ALB_FILE) and shutil.which("perl"):
+            try:
+                msg = pic_et_update()
+                PIC_ET_ST.update(v=pic_et_cur(), t=time.time(), err="")
+                if not msg.startswith("已是最新"):
+                    log(f"相簿讀相機資料的 ExifTool：{msg}")
+            except (OSError, ValueError, urllib.error.URLError, tarfile.TarError, subprocess.SubprocessError) as e:
+                PIC_ET_ST.update(t=time.time(), err=str(e)[:200])
+                log(f"相簿讀相機資料的 ExifTool 更新失敗：{e!r}"[:300])
+        time.sleep(86400)

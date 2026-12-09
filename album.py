@@ -16,7 +16,7 @@ ALB_HEIF = {".heic", ".heif", ".hif", ".avif"}
 ALB_RV = 1                                                        # 原檔直接播（只拿掉定位、不重新轉）的做法版本
 ALB_VV = 4                                                        # 舊的轉檔失敗記號失效，讓新做法再試一次
 ALB_XL = 3840                                                     # 大螢幕看大圖的清晰版：長邊幾點（有人在大螢幕打開才做）
-ALB_MV = 12                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距）
+ALB_MV = 13                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料）
 ALB_SHOW = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}    # 做不出小圖時，瀏覽器直接看得了原圖的
 ALB_VID = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv"}        # 影片（主機轉成 720p 的 H.264 給朋友看）
 ALB_AUD = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wav"}   # 資料夾裡放一首歌：幻燈片的背景音樂
@@ -1898,6 +1898,9 @@ def alb_meta(path):
         x["fd"] = round(fd, 2)
     if list(ms) == ["sl"]:
         ms = {}
+    if not all(k in ms for k in ("is", "af", "sub", "sh")):   # 有裝 ExifTool：補自己讀不到的防手震、對焦方式、偵測到的主體、快門種類
+        for k, v in pic_et_maker(path, x.get("mk"), raw=ext in PIC_RAW).items():
+            ms.setdefault(k, v)
     if raw and raw.get("rs"):
         x["rs"] = list(raw["rs"])                      # 原始檔感光元件的寬高（照片資訊的像素數）
     if re.match(r"(dji|hasselblad)\b", str(x.get("mk") or ""), re.I):   # 空拍機：離起飛點、鏡頭角度（XMP，在檔案開頭）
@@ -1941,9 +1944,9 @@ def alb_meta(path):
 CR3_UUID = bytes.fromhex("85c0b687820f11e08111f4ce462b6a48")
 
 
-def alb_cr3_cmt(f, size):
+def alb_cr3_cmt(f, size, pos=False):
     """Canon CR3：相機資料不在預覽 JPEG 裡，在 moov 裡 Canon 的 uuid 盒子，分成 CMT1（相機）、CMT2（拍攝參數）、
-    CMT3（製造商資料）、CMT4（定位）四段，每段都是一份 TIFF"""
+    CMT3（製造商資料）、CMT4（定位）四段，每段都是一份 TIFF；pos：連同在檔案裡的位置一起給 (位置, 內容)"""
     out = {}
     moov = next(((s, e) for t, s, e in alb_boxes(f, 0, size) if t == "moov"), None)
     if not moov or moov[1] - moov[0] > 64 << 20:
@@ -1957,7 +1960,7 @@ def alb_cr3_cmt(f, size):
         for t2, s2, e2 in alb_boxes(f, s + 16, e):
             if t2 in ("CMT1", "CMT2", "CMT3", "CMT4") and e2 - s2 <= 1 << 20:
                 f.seek(s2)
-                out[t2] = f.read(e2 - s2)
+                out[t2] = (s2, f.read(e2 - s2)) if pos else f.read(e2 - s2)
         break
     return out
 
@@ -5128,6 +5131,7 @@ def alb_http(h, method):
                 ct = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif",
                       ".heic": "image/heic", ".heif": "image/heif", ".avif": "image/avif", ".mp4": "video/mp4", ".m4v": "video/mp4",
                       ".mov": "video/quicktime", ".webm": "video/webm"}.get(ext, "application/octet-stream")
+                priv = [] if own or meta.get("vid") else pic_priv_spans(f)   # 給朋友的原檔：相機序號、擁有者姓名蓋掉（長度不變；影片不掃）
                 if kind != "o" and not own:
                     try:
                         b = f.read((64 << 20) + 1)
@@ -5135,7 +5139,7 @@ def alb_http(h, method):
                         return h.send(404, '{"error":"找不到"}') or True
                     if len(b) > 64 << 20:
                         return h.send(404, '{"error":"找不到"}') or True
-                    return alb_img_out(h, a, b, ct)
+                    return alb_img_out(h, a, pic_priv_patch(b, 0, priv), ct)
                 h.send_response(200)
                 h.send_header("Content-Type", ct)
                 h.send_header("Content-Length", str(st.st_size))
@@ -5145,7 +5149,7 @@ def alb_http(h, method):
                     h.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(os.path.basename(meta["n"])))
                 h.end_headers()
                 try:
-                    shutil.copyfileobj(f, h.wfile, 1 << 20)
+                    pic_priv_copy(f, h.wfile, priv)
                 except (BrokenPipeError, ConnectionResetError, OSError):
                     h.close_connection = True
             return True
@@ -5226,9 +5230,10 @@ def alb_http(h, method):
                             continue
                         try:
                             with alb_open_under(p, meta["n"]) as f:
+                                priv = [] if meta.get("vid") else pic_priv_spans(f)   # 相機序號、擁有者姓名蓋掉
                                 zi = zipfile.ZipInfo(_alb_zip_name(used, meta["n"]), dt6)
                                 with z.open(zi, "w", force_zip64=True) as w:
-                                    shutil.copyfileobj(f, w, 1 << 20)
+                                    pic_priv_copy(f, w, priv)
                         except (FileNotFoundError, PermissionError, OSError):
                             continue
             except (BrokenPipeError, ConnectionResetError, OSError, ValueError):

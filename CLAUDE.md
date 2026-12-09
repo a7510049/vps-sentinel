@@ -41,7 +41,7 @@
 ## 這是什麼
 
 單一主機就能跑的 VPS 監控網頁：處理器、記憶體、磁碟、網路、Docker、系統服務、流量、Telegram 通知、雲端硬碟。
-**只用 Python 內建模組，不能加任何第三方套件**（主機上不會 pip install）。
+**只用 Python 內建模組，不能加任何第三方套件**（主機上不會 pip install）。唯一例外是相簿讀相機資料的 ExifTool（2026-12-09 使用者同意）：官方的 Perl 程式，哨兵自己從官網裝到 `/opt/vps-sentinel-exiftool`、每天對版本，沒裝也照常運作（細節在 `docs/功能/相簿分享.md`）。
 
 ## 檔案結構
 
@@ -53,7 +53,7 @@ guard.py           安全檢查頁（`sec_`）、SSH 上鎖和金鑰（`ssh_`）
 backup.py          每日備份、網頁還原（`bk_`、`rsw_` 開頭；.vsbk 格式和 `--restore`／`--decrypt` 留在 sentinel.py，單獨一個檔就能解開、還原）
                    以上三個跟 fly.py 一樣用 include() 載入、共用同一組變數，位置照原本的順序（include 定義在 HERE 下面）；這三個出錯整個哨兵就起不來（安裝會自動換回舊版）
 notes.py           加密筆記（Joplin 同步，`note_` 開頭）：同樣用 include() 載入
-photo.py           照片的色彩描述檔（ICC）、自己拆 HEIC、HDR 增益圖（Apple → Ultra HDR／ISO 21496-1）、相機原始檔的內建預覽、製造商資料（`pic_` 開頭）：同樣用 include() 載入，在 album.py 前面
+photo.py           照片的色彩描述檔（ICC）、自己拆 HEIC、HDR 增益圖（Apple → Ultra HDR／ISO 21496-1）、相機原始檔的內建預覽、製造商資料、ExifTool 補資料和自動更新（`pic_et_`）、朋友下載原圖蓋掉序號和擁有者姓名（`pic_priv_`）（`pic_` 開頭）：同樣用 include() 載入，在 album.py 前面
 album.py           相簿分享（`alb_` 開頭，include() 載入）；朋友的頁面是 web/album.html／css／js 和 album-sw.js
 adblock.py         擋廣告 DNS（AdGuard Home，`ab_` 開頭）：同樣用 include() 載入
 fly.py             機場起降、分享的後端；sentinel.py 用 include("fly.py") 載入到自己裡面，兩邊共用同一組變數（不是獨立模組）

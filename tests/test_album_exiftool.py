@@ -1,0 +1,189 @@
+"""相簿：ExifTool 補製造商資料（只拿四樣、對照成中文）、自動更新（雜湊對過才換）、朋友下載原圖蓋掉序號和擁有者姓名"""
+import hashlib
+import io
+import os
+import shutil
+import struct
+import tarfile
+import tempfile
+import unittest
+
+from test_passkey import load_sentinel
+
+S = load_sentinel()
+
+
+def tiff(entries, mkn=None):
+    """小端 TIFF：IFD0 → ExifIFD（entries）；mkn 給了就當 MakerNote（0x927C）放進 ExifIFD"""
+    ents = list(entries) + ([(0x927C, 7, len(mkn), mkn)] if mkn else [])
+    ifd0 = 8
+    exif = ifd0 + 2 + 12 + 4
+    data = exif + 2 + 12 * len(ents) + 4
+    body, tail = b"", b""
+    for tag, typ, cnt, val in sorted(ents):
+        if len(val) <= 4:
+            body += struct.pack("<HHI", tag, typ, cnt) + val.ljust(4, b"\0")
+        else:
+            body += struct.pack("<HHII", tag, typ, cnt, data + len(tail))
+            tail += val + (b"\0" if len(val) & 1 else b"")
+    return (b"II*\0" + struct.pack("<I", ifd0) + struct.pack("<H", 1) + struct.pack("<HHII", 0x8769, 4, 1, exif) + struct.pack("<I", 0)
+            + struct.pack("<H", len(ents)) + body + struct.pack("<I", 0) + tail)
+
+
+def asc(s):
+    b = s.encode() + b"\0"
+    return (2, len(b), b)
+
+
+def jpeg(exif_tiff, xmp):
+    app1 = b"Exif\0\0" + exif_tiff
+    x = b"http://ns.adobe.com/xap/1.0/\0" + xmp
+    sof = b"\xff\xc0" + struct.pack(">HBHHB", 17, 8, 10, 10, 3) + b"\x01\x11\x00\x02\x11\x01\x03\x11\x01"
+    return (b"\xff\xd8" + b"\xff\xe1" + struct.pack(">H", len(app1) + 2) + app1 + b"\xff\xe1" + struct.pack(">H", len(x) + 2) + x
+            + sof + b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00" + b"\x12\x34\xff\x00\x56" + b"\xff\xd9")
+
+
+class MapTest(unittest.TestCase):
+    def test_real_values(self):
+        """你給的範例照片裡 ExifTool 讀到的值（13.67）→ 中文"""
+        self.assertEqual(S.pic_et_map({"ImageStabilization": "On", "FocusMode": "AF-C", "AFAreaMode": "Human Eye Tracking",
+                                       "ElectronicFrontCurtainShutter": "On"}),
+                         {"is": "開", "af": "連續對焦", "sub": "人（眼）", "sh": "efc"})                    # Sony A7 V
+        self.assertEqual(S.pic_et_map({"VibrationReduction": "On", "FocusMode": "AF-C", "SubjectDetection": "Auto",
+                                       "ShutterMode": "Electronic", "AFAreaMode": "3D-tracking"}),
+                         {"is": "開", "af": "連續對焦", "sub": "自動辨識", "sh": "e"})                     # Nikon Z6 III
+        self.assertEqual(S.pic_et_map({"ImageStabilization": "On (2)", "FocusMode": "AI Servo AF", "AFDetectedSubject": "Person",
+                                       "ShutterMode": "Electronic First Curtain", "AFAreaMode": "Flexizone Single"}),
+                         {"is": "開", "af": "連續對焦", "sub": "人", "sh": "efc"})                         # Canon R8 II
+        self.assertEqual(S.pic_et_map({"ImageStabilization": "On, S-IS Auto", "FocusMode": "Single AF; S-AF, Imager AF",
+                                       "AISubjectTrackingMode": "Human; Object Found"}),
+                         {"is": "開", "af": "單次對焦", "sub": "人"})                                      # OM PEN
+
+    def test_unknown_values_dropped(self):
+        """認不得的值不寫（網頁不會冒出英文）；關掉的、沒找到主體的不寫成有"""
+        self.assertEqual(S.pic_et_map({"FocusMode": "Something New", "AFAreaMode": "Wide", "ShutterMode": "Auto"}), {})
+        self.assertEqual(S.pic_et_map({"ImageStabilization": "Off"}), {"is": "關"})
+        self.assertEqual(S.pic_et_map({"AISubjectTrackingMode": "Birds; Object Not Found"}), {})
+        self.assertEqual(S.pic_et_map({"FocusMode": "Manual Focus (3)"}), {"af": "手動對焦"})
+        self.assertEqual(S.pic_et_map({"ImageStabilization": "Panning"}), {"is": "開・追焦"})
+
+    def test_only_safe_tags(self):
+        """只跟 ExifTool 要這幾樣：不拿序號、姓名、定位；照片從標準輸入給、不給路徑；不讀設定檔"""
+        bad = ("serial", "owner", "artist", "copyright", "gps", "name", "author", "comment")
+        for t in S.PIC_ET_TAGS:
+            self.assertFalse(any(b in t.lower() for b in bad), t)
+        seen = {}
+
+        def fake(args, data=b"", bins=None, timeout=20):
+            seen["args"], seen["data"] = args, data
+            return None
+        old_run, old_bin = S.pic_et_run, S.pic_et_bin
+        S.pic_et_run, S.pic_et_bin = fake, lambda: ("perl", "exiftool")
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as f:
+                f.write(b"\xff\xd8" + b"x" * 100)
+                p = f.name
+            self.assertEqual(S.pic_et_maker(p, "SONY"), {})
+            self.assertEqual(S.pic_et_maker(p, "Apple"), {})            # 手機不跑
+        finally:
+            S.pic_et_run, S.pic_et_bin = old_run, old_bin
+            os.remove(p)
+        self.assertEqual(seen["args"][-1], "-")
+        self.assertNotIn(p, seen["args"])
+        self.assertTrue(seen["data"].startswith(b"\xff\xd8"))
+
+
+class UpdateTest(unittest.TestCase):
+    def test_checksum_line(self):
+        text = ("SHA2-256(Image-ExifTool-13.67.tar.gz)= " + "a" * 64 + "\nSHA1(Image-ExifTool-13.67.tar.gz)= " + "b" * 40 + "\n")
+        self.assertEqual(S.pic_et_sum(text, "13.67"), "a" * 64)
+        self.assertIsNone(S.pic_et_sum(text, "13.68"))
+
+    def test_untar_rejects_escape(self):
+        """壓縮檔裡有跑出去的路徑、別的資料夾：整包不要"""
+        for bad in ("../evil", "Image-ExifTool-1.0/../../evil", "/etc/evil", "Other/exiftool"):
+            buf = io.BytesIO()
+            with tarfile.open(fileobj=buf, mode="w:gz") as t:
+                ti = tarfile.TarInfo(bad)
+                ti.size = 1
+                t.addfile(ti, io.BytesIO(b"x"))
+            d = tempfile.mkdtemp()
+            try:
+                with self.assertRaises(ValueError):
+                    S.pic_et_untar(buf.getvalue(), d, "1.0")
+            finally:
+                shutil.rmtree(d)
+
+    def _tgz(self, v, script):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as t:
+            for name, data in ((f"Image-ExifTool-{v}/exiftool", script), (f"Image-ExifTool-{v}/lib/x.pm", b"1;\n")):
+                ti = tarfile.TarInfo(name)
+                ti.size = len(data)
+                t.addfile(ti, io.BytesIO(data))
+            ln = tarfile.TarInfo(f"Image-ExifTool-{v}/link")      # 連結不收
+            ln.type, ln.linkname = tarfile.SYMTYPE, "/etc/passwd"
+            t.addfile(ln)
+        return buf.getvalue()
+
+    @unittest.skipUnless(shutil.which("perl"), "沒有 Perl")
+    def test_update_verifies_hash(self):
+        """新版要跟官網雜湊值對得上、試跑得起來才換上；對不上就留舊的"""
+        d = tempfile.mkdtemp()
+        os.chmod(d, 0o755)
+        tgz = self._tgz("9.99", b'print "9.99\\n";\n')
+        urls = {S.PIC_ET_VER: b"9.99\n", S.PIC_ET_SUM: f"SHA2-256(Image-ExifTool-9.99.tar.gz)= {hashlib.sha256(tgz).hexdigest()}\n".encode(),
+                S.PIC_ET_TGZ.format(v="9.99"): tgz}
+        old_dir, old_get = S.PIC_ET_DIR, S.pic_et_get
+        S.PIC_ET_DIR, S.pic_et_get = os.path.join(d, "et"), lambda u, cap: urls[u]
+        try:
+            self.assertEqual(S.pic_et_update(), "更新到 9.99")
+            self.assertEqual(S.pic_et_cur(), "9.99")
+            self.assertFalse(os.path.lexists(os.path.join(S.PIC_ET_DIR, "Image-ExifTool-9.99", "link")))
+            self.assertTrue(S.pic_et_update().startswith("已是最新"))
+            urls[S.PIC_ET_VER] = b"10.00\n"                         # 下一版被動過手腳：雜湊對不上
+            urls[S.PIC_ET_SUM] = b"SHA2-256(Image-ExifTool-10.00.tar.gz)= " + b"0" * 64 + b"\n"
+            urls[S.PIC_ET_TGZ.format(v="10.00")] = self._tgz("10.00", b'print "10.00\\n";\n')
+            with self.assertRaises(ValueError):
+                S.pic_et_update()
+            self.assertEqual(S.pic_et_cur(), "9.99")
+        finally:
+            S.PIC_ET_DIR, S.pic_et_get = old_dir, old_get
+            shutil.rmtree(d)
+
+
+class PrivacyTest(unittest.TestCase):
+    def test_serial_and_owner_blanked(self):
+        """朋友下載的原檔：機身序號、鏡頭序號、擁有者姓名（EXIF、Nikon 製造商資料、XMP）蓋掉；長度不變、其他位元組不動"""
+        nikon = b"Nikon\0\x02\x11\0\0" + b"II*\0" + struct.pack("<I", 8) + struct.pack("<H", 1) + struct.pack("<HHII", 0x1D, 2, 8, 26) + b"\0\0\0\0" + b"7777777\0"
+        t = tiff([(0x010F, *asc("NIKON CORPORATION")), (0xA431, *asc("1234567")), (0xA435, *asc("LENS98765")), (0xA430, *asc("Wang Xiao")),
+                  (0x829D, 5, 1, struct.pack("<II", 28, 10))], mkn=nikon)
+        xmp = b'<x:xmpmeta><rdf:Description aux:SerialNumber="1234567" aux:Lens="24-70"><aux:OwnerName>Wang Xiao</aux:OwnerName></rdf:Description></x:xmpmeta>'
+        src = jpeg(t, xmp)
+        with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as f:
+            f.write(src)
+            p = f.name
+        try:
+            with open(p, "rb") as f:
+                sp = S.pic_priv_spans(f)
+                out = io.BytesIO()
+                S.pic_priv_copy(f, out, sp)
+        finally:
+            os.remove(p)
+        b = out.getvalue()
+        self.assertEqual(len(b), len(src))
+        for secret in (b"1234567", b"LENS98765", b"Wang Xiao", b"7777777"):
+            self.assertNotIn(secret, b)
+        for keep in (b"NIKON CORPORATION", b'aux:Lens="24-70"', b"\x12\x34\xff\x00\x56"):
+            self.assertIn(keep, b)
+        changed = sum(x != y for x, y in zip(src, b))
+        self.assertLessEqual(changed, 7 + 9 + 9 + 7 + 7 + 9)          # 只動到那幾個值
+
+    def test_patch_chunks(self):
+        """分段送的時候，跨兩段的也要蓋到"""
+        sp = [(3, 4, 0)]
+        self.assertEqual(S.pic_priv_patch(b"abcde", 0, sp) + S.pic_priv_patch(b"fghij", 5, sp), b"abc\0\0\0\0hij")
+
+
+if __name__ == "__main__":
+    unittest.main()

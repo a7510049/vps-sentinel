@@ -6333,6 +6333,7 @@ def main():
     threading.Thread(target=guard_loop, daemon=True).start()      # SSH 錯太多次封鎖（要 root）
     threading.Thread(target=sec_watch_loop, daemon=True).start()  # 安全檢查哪一項變差就通知
     threading.Thread(target=ab_loop, daemon=True).start()         # 擋廣告 DNS：有打開才會真的做事
+    threading.Thread(target=pic_et_loop, daemon=True).start()     # 相簿讀相機資料的 ExifTool：有用相簿才裝，每天跟官網對版本
     dl_load()                                                     # 上次沒下載完的接著下載
     if FLY_OK:
         try:
