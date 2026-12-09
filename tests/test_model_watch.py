@@ -10,9 +10,10 @@ import model_watch as W  # noqa: E402
 
 class ModelWatch(unittest.TestCase):
     def test_play(self):
-        """Google Play 的表是 UTF-16；只留照片裡寫代碼的品牌型號"""
+        """Google Play 的表是 UTF-16；只留旗艦系列裡照片寫代碼的（平板、入門機、照片本來就寫名字的不列）"""
         raw = ('Retail Branding,Marketing Name,Device,Model\n"Samsung","Galaxy S25","pa1q","SM-S931B"\n'
-               '"Google","Pixel 9","tokay","Pixel 9"\n"Acme","Phone 1","x","AC-100"\n"Xiaomi","Xiaomi 13","fuxi","2211133G"\n').encode("utf-16")
+               '"Google","Pixel 9","tokay","Pixel 9"\n"Acme","Phone 1","x","AC-100"\n"Xiaomi","Xiaomi 13","fuxi","2211133G"\n'
+               '"Samsung","Galaxy Tab S9","gts9","SM-X710"\n"Samsung","Galaxy M15","m15","SM-M156B"\n"Redmi","Redmi Pad SE","xun","23073RPBFG"\n').encode("utf-16")
         self.assertEqual(W.parse_play(raw), {"Samsung\tSM-S931B": "Galaxy S25", "Xiaomi\t2211133G": "Xiaomi 13"})
 
     def test_exiftool(self):

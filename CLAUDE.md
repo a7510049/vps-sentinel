@@ -92,7 +92,7 @@ tools/fly_db_audit.py 用真實飛機訊號核對航空公司表、機型表，�
 tools/fly_perf.py     量機場起降會不會拖慢監控（GitHub Actions 手動執行 fly-perf，ARM 主機；2026-11-13 量的：整個程式處理器 1%、監控定時工作最多晚 7 毫秒，不用搬成獨立程式）
 tools/fly_audit.py    機場起降：用真實資料把四個機場跑一遍、列出不合理的地方（這台連不到，到 GitHub Actions 手動執行 fly-audit）
 tools/place_audit.py  相簿地名稽核：用真實地名伺服器把常去的景點跑一遍、列出抓錯的（GitHub Actions 的 place-audit 每週一自動跑，也可手動；看到抓錯的地點就加進 PLACES，只放公開景點）
-tools/model_watch.py  相機、手機新型號收集（GitHub Actions 的 model-watch 每月 2 號自動跑：Google Play 裝置表＋ExifTool 機型表，跟上個月比，新的寫在待辦單「相機、手機新型號（每月自動收集）」；使用者說「補型號」時讀那張單補進 album.js 的 CAM_ALIAS）
+tools/model_watch.py  相機、手機新型號收集（GitHub Actions 的 model-watch 每月 2 號自動跑：Google Play 裝置表（只看旗艦系列 `SERIES`）＋ExifTool 機型表，跟上個月比，新的寫在待辦單「相機、手機新型號（每月自動收集）」；使用者說「補型號」時讀那張單補進 album.js 的 CAM_ALIAS）
 tools/layout_audit.js 版面量測（開發用，要 Node＋Playwright；設定在 tools/layout_audit.json）
 tools/layout-baseline.json 版面正式基準（2026-11-28 鎖定）：`--lead`／`--svi`／`--qki`、主機資訊和主機頁最寬、layout_audit 的容差、量測的寬度、群組；tests/test_layout_baseline.py 比對，改要使用者同意
 tools/icon_guard.py   圖示快照（tools/icon-baseline.json，每個圖示一個 SHA-256）：`verify` 比對，test_webjs 也會跑；圖示改、刪、加都要使用者同意才重建

@@ -2,7 +2,7 @@
 
 GitHub 上的 model-watch 每月 1 號自動跑（也可以手動執行）；上一次的清單存在 GitHub 的附件（model-snapshot），比對後只列新的。
 來源（都公開、免金鑰）：
-  手機：Google Play 的支援裝置表（廠商、產品名、型號代碼），只留照片裡寫代碼的（像 SM-S928B、2211133G），CAM_ALIAS 已經有的不列
+  手機：Google Play 的支援裝置表（廠商、產品名、型號代碼），只留旗艦系列（SERIES）照片裡寫代碼的（像 SM-S928B、2211133G），CAM_ALIAS 已經有的不列
   相機：ExifTool 的機型表（Sony、Canon、Pentax／理光），相機照片多半直接寫看得懂的型號，這裡是看有沒有新的命名方式要加規則
 用法：model_watch.py 舊清單.json 新清單.json 報告.md（舊清單不存在＝第一次，只記下目前清單）。只用 Python 內建模組。"""
 import csv
@@ -16,9 +16,14 @@ import urllib.request
 PLAY = "https://storage.googleapis.com/play_public/supported_devices.csv"
 ET = "https://raw.githubusercontent.com/exiftool/exiftool/master/lib/Image/ExifTool/"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# 照片 EXIF 的廠商會寫這些（Google Play 表上的品牌名，小寫）
-BRANDS = {"samsung", "xiaomi", "redmi", "poco", "huawei", "honor", "oppo", "vivo", "realme", "oneplus", "google", "nothing",
-          "motorola", "sony", "asus", "meizu", "lenovo", "nokia", "lg", "hmd global"}
+# 只看旗艦、常見的系列（2026-12-09 使用者選的：全部列太長、大多用不到）；品牌是 Google Play 表上的寫法（小寫），產品名照這個開頭才列
+SERIES = {
+    "samsung": r"Galaxy (S\d|Z |A\d)",
+    "xiaomi": r"(Xiaomi |Mi )?\d", "redmi": r"(?!.*Pad)", "poco": r"(?!.*Pad)",
+    "huawei": r"(HUAWEI )?(Mate|P\d|Pura)", "honor": r"(HONOR )?Magic",
+    "oppo": r"(OPPO )?Find", "vivo": r"(vivo )?X", "oneplus": r"(OnePlus )?\d", "realme": r"(realme )?GT",
+    "google": r"Pixel", "nothing": r"", "sony": r"Xperia (1|5)", "motorola": r"(motorola )?(edge|razr)",
+}
 
 
 def get(url):
@@ -28,11 +33,12 @@ def get(url):
 
 
 def parse_play(raw):
-    """Google Play 的表（UTF-16）→ {"品牌\\t代碼": 產品名}；只留代碼跟產品名不一樣、有數字的"""
+    """Google Play 的表（UTF-16）→ {"品牌\\t代碼": 產品名}；只留旗艦系列（SERIES）裡代碼跟產品名不一樣、有數字的"""
     out = {}
     for r in csv.DictReader(io.StringIO(raw.decode("utf-16"))):
         b, m, n = (r.get("Retail Branding") or "").strip(), (r.get("Model") or "").strip(), (r.get("Marketing Name") or "").strip()
-        if b.lower() not in BRANDS or not m or not n or n.lower() in m.lower() or not re.search(r"\d", m):
+        pat = SERIES.get(b.lower())
+        if pat is None or not m or not n or n.lower() in m.lower() or not re.search(r"\d", m) or not re.match(pat, n, re.I):
             continue
         out[f"{b}\t{m}"] = n
     return out
@@ -103,7 +109,7 @@ def main():
     new = {"phone": parse_play(get(PLAY)), "camera": {}}
     for mk, mod in (("Sony", "Sony"), ("Canon", "Canon"), ("Pentax／理光", "Pentax")):
         new["camera"][mk] = parse_exiftool(mod, get(ET + mod + ".pm").decode("utf-8", "replace"))
-    if len(new["phone"]) < 1000 or any(len(v) < 20 for v in new["camera"].values()):
+    if len(new["phone"]) < 300 or any(len(v) < 20 for v in new["camera"].values()):
         sys.exit(f"來源看起來不完整（手機 {len(new['phone'])} 筆、相機 {[len(v) for v in new['camera'].values()]}），這次不更新")
     with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
         known = known_alias(f.read())
