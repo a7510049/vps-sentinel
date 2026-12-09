@@ -16,7 +16,7 @@ ALB_HEIF = {".heic", ".heif", ".hif", ".avif"}
 ALB_RV = 1                                                        # 原檔直接播（只拿掉定位、不重新轉）的做法版本
 ALB_VV = 4                                                        # 舊的轉檔失敗記號失效，讓新做法再試一次
 ALB_XL = 3840                                                     # 大螢幕看大圖的清晰版：長邊幾點（有人在大螢幕打開才做）
-ALB_MV = 13                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料）
+ALB_MV = 14                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度）
 ALB_SHOW = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}    # 做不出小圖時，瀏覽器直接看得了原圖的
 ALB_VID = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv"}        # 影片（主機轉成 720p 的 H.264 給朋友看）
 ALB_AUD = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wav"}   # 資料夾裡放一首歌：幻燈片的背景音樂
@@ -1903,7 +1903,7 @@ def alb_meta(path):
             ms.setdefault(k, v)
     if raw and raw.get("rs"):
         x["rs"] = list(raw["rs"])                      # 原始檔感光元件的寬高（照片資訊的像素數）
-    if re.match(r"(dji|hasselblad)\b", str(x.get("mk") or ""), re.I):   # 空拍機：離起飛點、鏡頭角度（XMP，在檔案開頭）
+    if re.match(r"(dji|hasselblad)\b", str(x.get("mk") or ""), re.I):   # 空拍機：離起飛點、鏡頭角度、飛行速度（XMP，在檔案開頭）
         try:
             with alb_safe_open(path) as f:
                 dr = pic_drone(f.read(1 << 20))

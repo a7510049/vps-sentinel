@@ -719,6 +719,15 @@ class PhotoRaw(unittest.TestCase):
         self.assertEqual(P["pic_drone"](b"nothing here"), {})
         self.assertEqual(P["pic_drone"](b'drone-dji:RelativeAltitude="+99999"'), {})     # 不合理的值不放
 
+    def test_drone_speed(self):
+        """DJI 的 FlightXSpeed／FlightYSpeed 是水平兩個方向（公尺／秒），合起來是水平速度 sp；只有一個方向或不合理就不放"""
+        xmp = (b'<rdf:Description drone-dji:FlightXSpeed="+3.0" drone-dji:FlightYSpeed="-4.0" drone-dji:FlightZSpeed="+1.2"'
+               b' drone-dji:RelativeAltitude="+31.965"/>')
+        self.assertEqual(P["pic_drone"](xmp), {"ra": 32.0, "sp": 5.0})
+        self.assertEqual(P["pic_drone"](b'<drone-dji:FlightXSpeed>0.0</drone-dji:FlightXSpeed><drone-dji:FlightYSpeed>-0.1</drone-dji:FlightYSpeed>'), {"sp": 0.1})
+        self.assertEqual(P["pic_drone"](b'drone-dji:FlightXSpeed="+3.0"'), {})
+        self.assertEqual(P["pic_drone"](b'drone-dji:FlightXSpeed="+300.0" drone-dji:FlightYSpeed="0"'), {})
+
 
 class PhotoAlbum(Server):
     ENV = {"SENTINEL_ALB_E": "0", "SENTINEL_ALB_DIR": ROOT_DIR, "SENTINEL_ALB_GEO": "http://127.0.0.1:9/none", "SENTINEL_ALB_WX": "http://127.0.0.1:9/none", "SENTINEL_ALB_WX2": "http://127.0.0.1:9/none"}

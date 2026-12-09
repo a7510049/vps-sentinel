@@ -194,10 +194,15 @@ function camRest(x, cam){
 const CAM_ALIAS = {
   samsung:{"SM-S911":"Galaxy S23", "SM-S916":"Galaxy S23+", "SM-S918":"Galaxy S23 Ultra", "SM-S921":"Galaxy S24", "SM-S926":"Galaxy S24+", "SM-S928":"Galaxy S24 Ultra",
     "SM-S931":"Galaxy S25", "SM-S936":"Galaxy S25+", "SM-S937":"Galaxy S25 Edge", "SM-S938":"Galaxy S25 Ultra", "SM-S942":"Galaxy S26", "SM-S947":"Galaxy S26+", "SM-S948":"Galaxy S26 Ultra"},
-  dji:{FC3582:"Mini 3 Pro", FC7303:"Mini 2", FC3170:"Mavic Air 2", FC3411:"Air 2S"},
+  dji:{FC3582:"Mini 3 Pro", FC7303:"Mini 2", FC3170:"Mavic Air 2", FC3411:"Air 2S",   // 大疆：每顆鏡頭一個代號（Wikimedia Commons 的 DJI camera model names）
+    FC9284:"Mavic 4 Pro", FC9287:"Mavic 4 Pro", FC4382:"Mavic 3 Pro", FC4370:"Mavic 3 Pro", FC4170:"Mavic 3", FC2220:"Mavic 2 Zoom", FC220:"Mavic Pro",
+    FC230:"Mavic Air", FC2103:"Mavic Air", FC8282:"Air 3", FC8284:"Air 3", FC9113:"Air 3S", FC9184:"Air 3S",
+    FC7203:"Mavic Mini", FC7503:"Mini 2 SE", FC7703:"Mini 4K", FC3682:"Mini 3", FC8482:"Mini 4 Pro", FC9313:"Mini 5 Pro",
+    FC8183:"Avata", FC8485:"Avata 2", FC3305:"FPV", FC8582:"Flip", FC8671:"Neo", FC9470:"Neo 2", FC1102:"Spark",
+    FC330:"Phantom 4", FC6310:"Phantom 4 Pro", FC6310S:"Phantom 4 Pro V2.0"},
   huawei:{VOG:"P30 Pro", ELE:"P30", LYA:"Mate 20 Pro"},
   xiaomi:{"2211133G":"13"},
-  hasselblad:{"L2D-20C":["DJI", "Mavic 3 系列"], "L1D-20C":["DJI", "Mavic 2 Pro"]},   // DJI 空拍機的哈蘇相機：廠商寫 Hasselblad（L2D-20c 是 Mavic 3／Classic／Pro 共用，只寫系列）
+  hasselblad:{"L3D-100C":["DJI", "Mavic 4 Pro"], "L2D-20C":["DJI", "Mavic 3 系列"], "L1D-20C":["DJI", "Mavic 2 Pro"]},   // DJI 空拍機的哈蘇相機：廠商寫 Hasselblad（L2D-20c 是 Mavic 3／Classic／Pro 共用，只寫系列）
 };
 function camAlias(x){
   const t = ownGet(CAM_ALIAS, (x.mk || "").toLowerCase().split(" ")[0]), md = (x.md || "").trim().toUpperCase();
@@ -5630,8 +5635,9 @@ function infoHTML(p){
     if (lnFull !== lens) kv.push(["鏡頭", lnFull]);
   }
   if (fl && f35 && Math.round(fl) !== f35) kv.push(["實際焦距", `${+fl.toFixed(2)} mm`]);
-  const dr = x.dr || {}, dnum = v => Number.isFinite(Number(v)) ? Number(v) : null;   // 空拍機：離起飛點、鏡頭角度（海拔在下面定位那行）
+  const dr = x.dr || {}, dnum = v => Number.isFinite(Number(v)) ? Number(v) : null;   // 空拍機：離起飛點、飛行速度、鏡頭角度（海拔在下面定位那行）
   if (dnum(dr.ra) != null) kv.push(["飛行高度", `離起飛點 ${Math.round(dnum(dr.ra)).toLocaleString()} 公尺`]);
+  if (dnum(dr.sp) != null) kv.push(["飛行速度", dnum(dr.sp) < .5 ? "停在空中" : `時速 ${Math.round(dnum(dr.sp) * 3.6)} 公里`]);
   if (dnum(dr.gp) != null) { const g = Math.round(dnum(dr.gp)); kv.push(["鏡頭角度", g <= -85 ? "正下方" : g < 0 ? `往下 ${-g}°` : g > 0 ? `往上 ${g}°` : "水平"]); }
   if (x.dtc) { const [sh, , oz0] = x.dtc, m = Math.round(Math.abs(sh) / 60);   // 相機時間照手機調過（主機 alb_clock）
     kv.push(["相機時間", [sh ? `相機${sh > 0 ? "慢" : "快"} ${m >= 60 ? `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ""}` : `${m} 分鐘`}` : "", oz0 && oz0 !== x.oz ? `相機設在 UTC${oz0.replace(":00", "")}` : ""].filter(Boolean).join("・") + "，已照手機調整"]); }

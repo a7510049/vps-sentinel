@@ -52,6 +52,12 @@ class CamName(unittest.TestCase):
                                      {"mk": "RICOH IMAGING COMPANY, LTD.", "md": "RICOH GR IV"}, {"mk": "RICOH IMAGING COMPANY, LTD.", "md": "GR III"}]),
                          ["DJI Mavic 3 系列", "DJI Mavic 2 Pro", "Ricoh GR IV", "Ricoh GR III"])
 
+    def test_dji_codes(self):
+        """大疆每顆鏡頭的代號不一樣（對照來源：Wikimedia Commons 的 DJI camera model names）：Mavic 4 Pro 主鏡頭寫 Hasselblad L3D-100c、兩顆望遠是 FC9284／FC9287"""
+        self.assertEqual(self.names([{"mk": "DJI", "md": "FC9287"}, {"mk": "DJI", "md": "FC9284"}, {"mk": "Hasselblad", "md": "L3D-100c"},
+                                     {"mk": "DJI", "md": "FC4370"}, {"mk": "DJI", "md": "FC9184"}, {"mk": "DJI", "md": "FC8482"}]),
+                         ["DJI Mavic 4 Pro", "DJI Mavic 4 Pro", "DJI Mavic 4 Pro", "DJI Mavic 3 Pro", "DJI Air 3S", "DJI Mini 4 Pro"])
+
     def test_nikon_gen(self):
         """Nikon 第二、三代寫「Z 6_2」：換成 Z 6II，廠商名不要全大寫"""
         self.assertEqual(self.names([{"mk": "NIKON CORPORATION", "md": "NIKON Z 6_2"}, {"mk": "NIKON CORPORATION", "md": "NIKON Z6_3"},
