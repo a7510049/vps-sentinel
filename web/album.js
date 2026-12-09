@@ -3202,23 +3202,23 @@ function openLb(i, from){
       const zw = order.shift(); if (!zw) return;
       const m = zw.querySelector("img.s2[data-src]"); if (!m) return next();
       const base = m.dataset.src; m.removeAttribute("data-src");
-      let done = 0, tries = 0, gl = null, glA = null, glT = 0;
-      const glOff = () => {
-        clearTimeout(glT);
-        if (!gl) return;
-        const g = gl, a = glA; gl = null; glA = null;
-        if (anim() && g.isConnected) runAn(g, [{opacity:parseFloat(getComputedStyle(g).opacity) || .6}, {opacity:0}], {duration:220, easing:FADE, fill:"forwards"}).finished.then(() => { if (a) a.cancel(); g.remove(); }, () => { if (a) a.cancel(); g.remove(); });
-        else { if (a) a.cancel(); g.remove(); }
+      let done = 0, tries = 0, gl = null, glT = 0;
+      const glSweep = () => {
+        if (!gl || !gl.isConnected || S.closing || LB !== S) { if (gl) gl.remove(); gl = null; return; }
+        runAn(gl, [{transform:"translate3d(-115%,0,0)"}, {transform:"translate3d(115%,0,0)"}], {duration:920, easing:EASE}).finished.then(() => {
+          if (!done && gl && gl.isConnected && !S.closing && LB === S) glSweep();
+          else { if (gl) gl.remove(); gl = null; }
+        }, () => { if (gl) gl.remove(); gl = null; });
       };
       if (anim()) glT = setTimeout(() => {
         if (done || !zw.isConnected || m.classList.contains("ok") || S.closing || LB !== S) return;
         gl = document.createElement("i"); gl.className = "lbglow"; zw.appendChild(gl);
-        runAn(gl, [{opacity:0}, {opacity:1}], {duration:260, easing:FADE, fill:"forwards"});
-        glA = runAn(gl, [{transform:"translate3d(-115%,0,0)"}, {transform:"translate3d(115%,0,0)"}], {duration:1450, iterations:Infinity, easing:EASE});
+        runAn(gl, [{opacity:0}, {opacity:1}], {duration:180, easing:FADE, fill:"forwards"});
+        glSweep();
       }, 180);
       const ok = good => {
         if (done++) return;
-        glOff();
+        clearTimeout(glT);
         if (good && m.isConnected) {
           m.classList.add("ok");
           setTimeout(() => { if (zw.isConnected && m.classList.contains("ok")) zw.classList.add("s2ok"); }, anim() ? T.slow : 0);
@@ -5125,10 +5125,31 @@ function gEv(ev){                        // 相機裡的曝光尺：−3 … 0 �
   const bar = Math.abs(v) > .05 ? `<rect x="${Math.min(16, x).toFixed(1)}" y="20.5" width="${Math.abs(x - 16).toFixed(1)}" height="3" rx="1.5" class="gd"/>` : "";
   return SV(`<path d="M1.5 4.5h4M26.5 4.5h4M28.5 2.5v4" class="gs"/>${tk}${bar}<path d="M${x.toFixed(1)} 24l3.4 5.5h-6.8Z" class="gd"/>`);
 }
-function gSun(d){                        // 拍攝時間在一天的哪裡：太陽沿弧線走，晚上是月亮
-  const hr = d.h + d.mi / 60, day = hr >= 6 && hr < 18;
-  const a = Math.PI * (1 - (hr - 6) / 12), x = 24 + 18 * Math.cos(a), y = 24 - 18 * Math.sin(a);
-  return `<svg class="gsun${day ? "" : " night"}" viewBox="0 0 48 28" aria-hidden="true"><path d="M6 24A18 18 0 0 1 42 24" class="gl"/><path d="M2 24.5h44" class="gl"/>${day ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" class="gd"/>` : `<path d="M27 8a6 6 0 1 0 5 9.5A5 5 0 0 1 27 8Z" class="gd"/>`}</svg>`;
+let GSU = 0;
+function gSun(d, p){                     // 拍攝時間在天空弧線的位置：分白天／黃金時刻／藍調時刻／夜晚四種氛圍，月亮也會沿夜弧移動
+  const hr = d.h + d.mi / 60, s = p ? sunAlt(p) : null;
+  const mood = s
+    ? (s.a > 6 ? "day" : s.a > -.83 ? "gold" : s.a > -6 ? "blue" : "night")
+    : (hr >= 7.2 && hr < 16.8 ? "day" : (hr >= 5.5 && hr < 7.2) || (hr >= 16.8 && hr < 18.5) ? "gold" : (hr >= 5 && hr < 5.5) || (hr >= 18.5 && hr < 19.2) ? "blue" : "night");
+  const isSun = mood === "day" || mood === "gold";
+  const t = isSun
+    ? Math.max(.06, Math.min(.94, (hr - 6) / 12))
+    : Math.max(.08, Math.min(.92, ((hr >= 18 ? hr - 18 : hr + 6)) / 12));
+  const a = Math.PI * (1 - t), x = 28 + 20 * Math.cos(a), y = 25 - 16 * Math.sin(a), id = `gs${++GSU}`;
+  const sx = x.toFixed(1), sy = y.toFixed(1);
+  const stars = isSun ? "" : (t < .5
+    ? `<circle cx="38.5" cy="14" r=".85" class="gst"/><circle cx="42.5" cy="18.5" r=".6" class="gst"/>`
+    : `<circle cx="17.5" cy="14" r=".85" class="gst"/><circle cx="13.5" cy="18.5" r=".6" class="gst"/>`);
+  const orb = isSun
+    ? `<circle cx="${sx}" cy="${sy}" r="7.5" fill="url(#${id}g)"/><circle cx="${sx}" cy="${sy}" r="4.1" class="gcut"/><circle cx="${sx}" cy="${sy}" r="3.3" class="gd"/><circle cx="${(x - .9).toFixed(1)}" cy="${(y - .9).toFixed(1)}" r="1.1" class="ghi"/>`
+    : `<circle cx="${sx}" cy="${sy}" r="7.5" fill="url(#${id}g)"/><circle cx="${sx}" cy="${sy}" r="4.3" class="gcut"/><g transform="translate(${sx} ${sy})"><path d="M1.2-3.4a3.7 3.7 0 1 0 2.9 6.1A3.1 3.1 0 0 1 1.2-3.4Z" class="gd"/></g>`;
+  return `<svg class="gsun ${mood}" viewBox="0 0 56 30" aria-hidden="true"><defs>`
+    + `<linearGradient id="${id}d" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="currentColor" stop-opacity=".22"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient>`
+    + `<linearGradient id="${id}h" gradientUnits="userSpaceOnUse" x1="3" y1="25.2" x2="53" y2="25.2"><stop offset="0%" stop-color="currentColor" stop-opacity="0"/><stop offset="16%" stop-color="currentColor" stop-opacity=".42"/><stop offset="84%" stop-color="currentColor" stop-opacity=".42"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient>`
+    + `<radialGradient id="${id}g"><stop offset="0%" stop-color="currentColor" stop-opacity=".48"/><stop offset="60%" stop-color="currentColor" stop-opacity=".16"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></radialGradient>`
+    + `</defs><path d="M8 25A20 16 0 0 1 48 25Z" fill="url(#${id}d)"/>`
+    + `<path d="M8 25A20 16 0 0 1 48 25" class="garc"/><path d="M8 25A20 16 0 0 1 ${sx} ${sy}" class="gprog"/>`
+    + `<path d="M3 25.2h50" stroke="url(#${id}h)" class="ghor"/>${stars}${orb}</svg>`;
 }
 const gArrow = deg => `<svg class="gin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" class="gt"/><path d="M12 4.5l4.5 13L12 14.5l-4.5 3Z" class="gd" transform="rotate(${deg} 12 12)"/></svg>`;
 const EPL = {1:"M", 2:"P", 3:"A", 4:"S", 5:"P", 6:"S", 7:"A", 8:"A"};
@@ -5374,7 +5395,7 @@ function infoHTML(p){
   const pw = Number(p.w) || 0, ph = Number(p.h) || 0;
   const mp = pw * ph / 1e6, f35 = Number(x.f35) || 0, fl = Number(x.fl) || 0;
   let hm = "", h = "";   // 照片資訊的順序（學 iOS／Google）：相機那張摘要先、再來地圖、拍攝時間（手機上先開一半時看得到前兩塊）
-  const hd = d && !p.o && !x.dtf && d.h != null ? gSun(d) : "";   // 太陽位置只放圖、在相機名稱那一排右邊（使用者說字太多；以前自己一排「太陽位置・UTC+08」，在卡片外面）      // 日期時間已經寫在最上面，這裡不重寫
+  const hd = d && !p.o && !x.dtf && d.h != null ? gSun(d, p) : "";   // 太陽位置只放圖、在相機名稱那一排右邊（使用者說字太多；以前自己一排「太陽位置・UTC+08」，在卡片外面）      // 日期時間已經寫在最上面，這裡不重寫
   if (p.g) {
     const [lat, lon, alt, dir0] = p.g, dir = dir0 != null && Number.isFinite(Number(dir0)) ? Number(dir0) : null;
     const nm = p.p ? p.p.n : "拍攝地點", sub = p.p && p.p.a ? p.p.a : `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
