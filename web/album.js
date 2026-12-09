@@ -262,8 +262,9 @@ function zoomRing([a, b], fl){
   const on = ms.reduce((c, m) => Math.abs(Math.log(m / fl)) < Math.abs(Math.log(c / fl)) ? m : c), o = L(Math.min(b, Math.max(a, fl)));
   return `<div class="izr num" aria-label="變焦範圍 ${+a}–${+b} mm，這張 ${+fl.toFixed(1)} mm"><span class="zw"><span class="zs" data-r="${a}-${b}" data-o="${o.toFixed(1)}" style="transform:translate3d(${(-o).toFixed(1)}px,0,0)">${ms.map(m => `<b${m === on && Math.abs(Math.log(m / fl)) < .06 ? ' class="on"' : ""} style="left:${L(m).toFixed(1)}px">${+m}</b>`).join("")}</span></span></div>`;
 }
-/* 白平衡刻度（2026-12-09 使用者選的）：相機上的燈泡、日光、陰影，兩頭暖、冷；三角形指著這張（2000–12000 K 照對數放） */
-const KMK = [[2000, "暖"], [3200, "燈泡"], [5500, "日光"], [7500, "陰影"], [12000, "冷"]];
+/* 白平衡刻度（2026-12-09 使用者選的）：相機上的燈泡、日光、陰影（兩頭不寫暖、冷，使用者說不用）；三角形指著這張（2000–12000 K 照對數放）
+   刻度線用 SVG 的 crispEdges 畫：對齊螢幕像素，每條一樣粗（以前 1.5px 的 div 落在半個像素上，粗細不一） */
+const KMK = [[3200, "燈泡"], [5500, "日光"], [7500, "陰影"]];
 const kPos = k => Math.max(0, Math.min(100, (Math.log(k) - Math.log(2000)) / (Math.log(12000) - Math.log(2000)) * 100));
 const kWord = k => k < 2800 ? "很暖" : k < 3700 ? "接近燈泡" : k < 4800 ? "偏暖" : k < 6200 ? "接近日光" : k < 7000 ? "偏冷" : k < 8500 ? "接近陰影" : "很冷";
 /* 沒有接點的手動鏡頭：相機記不到鏡頭和光圈（Sony 寫「----」） */
@@ -5669,7 +5670,7 @@ function infoHTML(p){
   if (ms && (ms.st || ms.lut || msk || ms.ws)) {
     const mono = /單色|ACROS|黑白|棕褐/.test(ms.st || "");
     h += `<div class="ibox isty">${ms.st || ms.lut ? `<i class="${mono ? "mono" : ""}"></i><div><small>${esc(ms.sl || "風格")}</small><b>${esc(ms.st || ms.lut)}</b></div>${[...(ms.fx || []), ...(ms.st && ms.lut ? [`LUT ${ms.lut}`] : [])].map(t => `<span class="tag">${esc(t)}</span>`).join("")}` : ""}
-      ${msk ? `<div class="kel"><small>白平衡</small><div class="kh"><b class="num">${msk} K</b><span>${kWord(msk)}</span></div><span class="kbar"><span class="kg"></span>${KMK.map(([k, t], j) => `<s style="left:${kPos(k).toFixed(1)}%"></s><em${j === 0 ? ' class="k0"' : j === KMK.length - 1 ? ' class="k1"' : ""} style="left:${kPos(k).toFixed(1)}%">${t}</em>`).join("")}<i style="left:${kPos(msk).toFixed(1)}%"></i></span></div>` : ""}${ms.ws ? wbsHTML(ms.ws) : ""}</div>`;
+      ${msk ? `<div class="kel"><small>白平衡</small><div class="kh"><b class="num">${msk} K</b><span>${kWord(msk)}</span></div><span class="kbar"><span class="kg"></span><svg class="kt" aria-hidden="true">${KMK.map(([k]) => `<line x1="${kPos(k).toFixed(2)}%" x2="${kPos(k).toFixed(2)}%" y1="0" y2="11"/>`).join("")}</svg>${KMK.map(([k, t]) => `<em style="left:${kPos(k).toFixed(2)}%">${t}</em>`).join("")}<i style="left:${kPos(msk).toFixed(1)}%"></i></span></div>` : ""}${ms.ws ? wbsHTML(ms.ws) : ""}</div>`;
   }
   if (!isVid(p)) h += `<div class="ibox ipal"><div class="ipw" data-pal aria-label="直方圖和主要顏色">${palHTML(p)}</div><button class="ngb" data-ng aria-pressed="${!!NG}">${I("ng")}<span>中性灰背景</span><i class="sw"></i></button><button class="ngb" data-zb aria-pressed="${!!ZEB}">${I("zeb")}<span>過曝／死黑</span><small class="num" data-zbn>${ZEB ? zbTxt(p) : ""}</small><i class="sw"></i></button></div>`;
   const kv = [];

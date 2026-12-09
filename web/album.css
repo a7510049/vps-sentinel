@@ -1294,14 +1294,11 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .kh{display:flex;align-items:baseline;gap:8px}
 .kh span{font-size:var(--fs-s);font-weight:650;color:var(--tx2)}
 .kel b{font-size:var(--fs-m);font-weight:750}
-.kbar{position:relative;display:block;height:38px;margin-top:6px}   /* 白平衡刻度：上面三角形 0–7、色溫條 11–16、刻度 8–19、下面字 23 開始 */
+.kbar{position:relative;display:block;height:38px;margin-top:6px}   /* 白平衡刻度：上面三角形 0–7、色溫條 11–16、刻度 8–19、下面字 23 開始；刻度線是 .kt 的 SVG */
 .kbar .kg{position:absolute;left:0;right:0;top:11px;height:5px;border-radius:var(--r-pill);background:linear-gradient(90deg,#ff8a2a,#ffc27a 28%,#fff4e0 52%,#dfe9ff 70%,#9cc0ff)}
-.kbar s{position:absolute;top:8px;width:1.5px;height:11px;margin-left:-.75px;border-radius:var(--r-pill);background:var(--tx3)}
-.kbar s:first-of-type{margin-left:0}
-.kbar s:nth-last-of-type(1){margin-left:-1.5px}
+.kbar .kt{position:absolute;left:0;top:8px;width:100%;height:11px;overflow:visible}
+.kbar .kt line{stroke:var(--tx3);stroke-width:2;shape-rendering:crispEdges}
 .kbar em{position:absolute;top:23px;width:max-content;transform:translateX(-50%);font-style:normal;font-size:var(--fs-2xs);font-weight:650;line-height:1.5;color:var(--tx3);white-space:nowrap}
-.kbar em.k0{transform:none}
-.kbar em.k1{transform:translateX(-100%)}
 .kbar i{position:absolute;top:0;width:0;height:0;margin-left:-5px;border:5px solid transparent;border-top:7px solid var(--p);border-bottom:0}
 .isty>.kel{flex:1 1 100%}
 /* 白平衡微調方格 */
