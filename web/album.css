@@ -756,6 +756,7 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .gin .gdial{fill:none;stroke:color-mix(in oklab,var(--g2) 56%,var(--tx3));stroke-width:1.45;stroke-dasharray:1.6 2.1;stroke-linecap:round}
 .gin .gtx{fill:var(--on-g);font:800 9.5px/1 var(--font)}
 .gin .gtx.sm{font-size:6px;letter-spacing:.01em}
+.gin .gtx.xs{font-size:4.9px;letter-spacing:-.02em}
 .gin.gb .gf{fill:color-mix(in oklab,var(--g2) 80%,transparent)}
 .gin.gb .gd{fill:var(--g1)}
 .iset .gin.off .gd{fill:var(--tx3)}

@@ -224,7 +224,7 @@ function shutter(et){
   const v = et[0] / et[1];
   return v >= 1 ? `${+v.toFixed(1)} 秒` : `1/${Math.round(et[1] / et[0])} 秒`;
 }
-const EP = ["", "手動", "自動", "光圈優先", "快門優先", "創意", "運動", "人像", "風景"];
+const EP = ["", "手動", "程式自動", "光圈優先", "快門優先", "創意", "運動", "人像", "風景"];
 const MM = {1:"平均測光", 2:"中央重點測光", 3:"點測光", 4:"多點測光", 5:"評價測光", 6:"局部測光"};
 const SC = ["標準", "風景", "人像", "夜景"];
 const DIR8 = ["北", "東北", "東", "東南", "南", "西南", "西", "西北"];
@@ -5204,7 +5204,7 @@ function gSun(d, p){                     // 拍攝時間在天空弧線的位置
 }
 const gArrow = deg => `<svg class="gin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" class="gt"/><path d="M12 4.5l4.5 13L12 14.5l-4.5 3Z" class="gd" transform="rotate(${deg} 12 12)"/></svg>`;
 const EPL = {1:"M", 2:"P", 3:"A", 4:"S", 5:"P", 6:"S", 7:"A", 8:"A"};
-const gDial = t => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.4" class="gdial"/><circle cx="12" cy="12" r="7.6" class="gf"/><text x="12" y="12" dy=".36em" text-anchor="middle" class="gtx${t.length > 1 ? " sm" : ""}">${t}</text></svg>`;
+const gDial = t => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.4" class="gdial"/><circle cx="12" cy="12" r="7.6" class="gf"/><text x="12" y="12" dy=".36em" text-anchor="middle" class="gtx${t.length > 3 ? " xs" : t.length > 1 ? " sm" : ""}">${t}</text></svg>`;
 function gMeter(m){                      // 相機上的測光符號：評價（框＋圈＋點）、中央重點（框＋圈）、點測光（一個點）、局部（小圈）、平均（整片）
   const fr = `<path d="M3 8V6.5A2 2 0 0 1 5 4.5h2.5M16.5 4.5H19A2 2 0 0 1 21 6.5V8M21 16v1.5a2 2 0 0 1-2 2h-2.5M7.5 19.5H5a2 2 0 0 1-2-2V16" class="gs"/>`;
   const in_ = m === 3 ? `<circle cx="12" cy="12" r="1.8" class="gd"/>` : m === 6 ? `<circle cx="12" cy="12" r="3.6" class="gf"/>`
@@ -5244,12 +5244,11 @@ const gAf = p => {                                           // 對焦點：清�
   };
   return `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${W.toFixed(1)}" height="${H.toFixed(1)}" rx="2" class="gafr"/>${fc.map(fbox).join("")}${a ? `<path d="${c(-1, -1)}${c(1, -1)}${c(-1, 1)}${c(1, 1)}" class="gl gaf"/>` : ""}</svg>`;
 };
-/* 景深：鏡頭焦距、光圈、感光元件大小（等效焦距換算）算清楚的範圍；相機沒記對焦距離就寫超焦距（對在那裡，一半距離到無限遠都清楚） */
+/* 景深：必須有真實對焦距離（x.fd）才用鏡頭焦距、光圈與等效焦距算清楚範圍；沒記對焦距離就不硬算超焦距 */
 function dofOf(p){
   const x = p.x, fl = x.fl, N = x.f, cr = x.f35 && fl ? x.f35 / fl : 0;
-  if (isVid(p) || !fl || !N || !(cr > .4 && cr < 12)) return null;
+  if (isVid(p) || !fl || !N || !x.fd || !(cr > .4 && cr < 12)) return null;
   const H = fl * fl / (N * .03 / cr) + fl;                   // 超焦距（mm）：容許模糊圈 0.03 mm（全片幅），小感光元件照比例縮小
-  if (!x.fd) return H < 2e5 ? {k:"超焦距", t:dofM(H / 1e3, 1), s:H, n:H / 2, f:Infinity} : null;
   const s = x.fd * 1e3; if (s < fl * 2) return null;
   const n = s * (H - fl) / (H + s - 2 * fl), f = s < H ? s * (H - fl) / (H - s) : Infinity;
   return {k:"景深", t:f === Infinity ? `${dofM(n / 1e3, 1)}～∞` : dofR(n / 1e3, f / 1e3), s, n, f};
@@ -5501,13 +5500,15 @@ function infoHTML(p){
     kv.push(["相機時間", [sh ? `相機${sh > 0 ? "慢" : "快"} ${m >= 60 ? `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ""}` : `${m} 分鐘`}` : "", oz0 && oz0 !== x.oz ? `相機設在 UTC${oz0.replace(":00", "")}` : ""].filter(Boolean).join("・") + "，已照手機調整"]); }
   if (x.fd && !isVid(p)) kv.push(["對焦距離", dofM(x.fd)]);
   if (ms && (ms.af || ms.sub)) kv.push(["對焦", [ownGet(AFZ, ms.af) || ms.af, ms.sub].filter(Boolean).join("・")]);   // 舊的資訊存的是 AF-S 這類英文，換成中文
-  if (ms && ms.is) kv.push(["防手震", ms.is]);
+  if (ms && ms.is && ms.is !== "關") kv.push(["防手震", ms.is]);
   // 拍攝設定：一格一個小圖（模式轉盤、測光方式、閃光燈、白平衡、場景），不再一行一行寫字
   const st = [];
-  if (x.ep && EP[x.ep]) st.push([gDial(EPL[x.ep] || "P"), EP[x.ep], "模式"]);
-  else if (x.em != null && x.em < 3) st.push([gDial(["A", "M", "B"][x.em]), ["自動曝光", "手動曝光", "自動包圍"][x.em], "模式"]);
+  const isPh = PHONES.test(x.mk || "");
+  if (x.ep === 2 && isPh) st.push([gDial("AUTO"), "自動", "模式"]);
+  else if (x.ep && EP[x.ep]) st.push([gDial(EPL[x.ep] || "P"), EP[x.ep], "模式"]);
+  else if (x.em != null && x.em < 3) st.push([gDial(["AUTO", "M", "BKT"][x.em]), [isPh ? "自動" : "全自動", "手動曝光", "自動包圍"][x.em], "模式"]);
   if (x.mm && MM[x.mm]) st.push([gMeter(x.mm), MM[x.mm], "測光"]);
-  if (x.fla != null) st.push([gBolt(x.fla & 1), x.fla & 1 ? "有閃" : "沒閃", "閃光燈"]);
+  if (x.fla & 1) st.push([gBolt(1), "開啟", "閃光燈"]);
   if (x.wb != null) st.push([gWb(x.wb), x.wb ? "手動" : "自動", "白平衡"]);
   if (x.sc && SC[x.sc]) st.push([gDial("SCN"), SC[x.sc], "場景"]);
   if ((x.afp || x.fcs) && !isVid(p)) st.push([gAf(p), x.afp ? p.fm ? "可能跑焦" : p.fs >= 60 ? "清楚" : "標出位置" : `${x.fcs.length} 張臉`, x.afp ? x.fcs ? `對焦點・${x.fcs.length} 張臉` : "對焦點" : "臉部", ` class="iaf${AFON ? " on" : ""}${p.fm ? " miss" : ""}" data-af role="button" tabindex="0" aria-pressed="${AFON}"`]);
