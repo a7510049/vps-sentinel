@@ -581,7 +581,26 @@ function gate(ic, title, form, sub, onReady){
   document.querySelectorAll(".gate.out").forEach(x => x.remove());
   document.title = title;
   $("#app").innerHTML = `<div class="gate"><div class="gorbs" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i><i class="o4"></i></div><div class="gvf" aria-hidden="true"><i></i><i></i><i></i><i></i></div><form class="card"><div class="ic">${I(ic)}</div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ""}${form || ""}</form></div>`;
-  const g = $(".gate");
+  const g = $(".gate"), card = g.querySelector(".card");
+  let gw = innerWidth;
+  const fitGate = () => {
+    if (!g.isConnected || innerWidth >= 700) {
+      g.style.removeProperty("--gt"); g.style.removeProperty("--gh"); g.style.removeProperty("--gu");
+      return;
+    }
+    const h = innerHeight, ch = card.offsetHeight, bar = card.querySelector(".pwbar");
+    const opt = Math.round((h - ch) * .44);                    // 視覺置中，並保留下方空間給手機鍵盤，開鍵盤不擠壓不抖動
+    const cap = bar ? Math.round(h * .58 - (bar.offsetTop + bar.offsetHeight) - 8) : opt;
+    g.style.setProperty("--gt", `${Math.max(56, Math.min(opt, cap))}px`);
+    g.style.setProperty("--gh", `${h}px`);                     // 鎖定極光背景與取景角高度，開鍵盤時不跟著縮放跳動
+    g.style.setProperty("--gu", `${(Math.max(innerWidth, h) / 100).toFixed(2)}px`);
+  };
+  fitGate();
+  const onRot = () => {
+    if (!g.isConnected) return removeEventListener("resize", onRot);
+    if (innerWidth !== gw && !g.contains(document.activeElement)) { gw = innerWidth; fitGate(); }
+  };
+  addEventListener("resize", onRot);
   splGo(() => {
     if (!g || !g.isConnected) return;
     setTimeout(() => {
@@ -590,7 +609,7 @@ function gate(ic, title, form, sub, onReady){
       if (onReady) setTimeout(() => { if (g.isConnected) onReady(); }, anim() ? T.fast : 0);
     }, anim() ? 80 : 0);
   }, true);
-  return $(".card");
+  return card;
 }
 function askPw(){
   let inp;
@@ -2607,9 +2626,9 @@ function scrubLabel(y){                                      // 那個位置的�
 })();
 addEventListener("contextmenu", e => { if (!(e.target.closest && e.target.closest("input,textarea,[contenteditable]"))) e.preventDefault(); });   // 整頁都不跳長按選單（精選、城市卡片、回憶…的照片都算）
 /* 離開畫面（切到別的程式、截圖工具）或按下截圖快速鍵時，照片先糊掉；回來馬上清楚（手機按鍵截圖網頁不會知道，擋不了） */
-let SHYT = 0;
+let SHYT = 0, SHARING = 0;
 function shy(on, ms){
-  if (on && !(D && D.shy !== false)) return;                // 主人在權限裡關掉了
+  if (on && (!(D && D.shy !== false) || SHARING)) return;   // 主人在權限裡關掉了，或正在開系統分享面板
   clearTimeout(SHYT);
   if (on && !document.getElementById("shyc")) document.body.insertAdjacentHTML("beforeend", `<div id="shyc" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c5 0 8.6 4.2 9.7 6.2a1.6 1.6 0 0 1 0 1.6 17 17 0 0 1-2.6 3.3M6.5 6.6A16.6 16.6 0 0 0 2.3 11.2a1.6 1.6 0 0 0 0 1.6C3.4 14.8 7 19 12 19a9.6 9.6 0 0 0 4.9-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg><b>照片先藏起來了</b><small>回到這個畫面就會清楚</small></div>`);
   document.documentElement.classList.toggle("shy", on); shyBlock(on);
@@ -4075,14 +4094,14 @@ function openLb(i, from){
     const ng = e.target.closest("[data-ingo]");
     if (ng) { const r = ng.closest(".inear").querySelector(".inr"); if (r) glideX(r, (r._tx != null ? r._tx : r.scrollLeft) + +ng.dataset.ingo * r.clientWidth * .75); return; }
     const cp = e.target.closest("[data-copy]");
-    if (cp) { navigator.clipboard?.writeText(cp.dataset.copy).then(() => toast("已複製座標"), () => toast("無法複製")); return; }
+    if (cp) { copyRaw(cp.dataset.copy).then(ok => toast(ok ? "已複製座標" : "無法複製")); return; }
     const gb = e.target.closest("[data-gear]");                // 點相機、鏡頭：收起大圖與底下舞台，照片牆只看那台拍的
     if (gb) { dropOverlays("jump"); setTimeout(() => gearSet(gb.dataset.gear, true), anim() ? 220 : 0); return; }
   });
   inf.addEventListener("keydown", e => {
     if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-af]")) { e.preventDefault(); afSet(!AFON); return; }
     const cp = (e.key === "Enter" || e.key === " ") && e.target.closest("[data-copy]");
-    if (cp) { e.preventDefault(); navigator.clipboard?.writeText(cp.dataset.copy).then(() => toast("已複製座標"), () => toast("無法複製")); }
+    if (cp) { e.preventDefault(); copyRaw(cp.dataset.copy).then(ok => toast(ok ? "已複製座標" : "無法複製")); }
   });
   cmp.addEventListener("click", e => {
     const f = $(".cform", cmp);
@@ -4691,7 +4710,7 @@ let TT;
 function toast(t){
   let el = $(".toast");
   if (!el) { el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite"); document.body.appendChild(el); }
-  const ok = /好了|刪掉了|開始下載/.test(t);                  // 做完的事打勾，其他（提醒、出錯）用 i 圖示
+  const ok = /好了|刪掉了|開始下載|已複製/.test(t);          // 做完的事打勾，其他（提醒、出錯）用 i 圖示
   el.innerHTML = `${I(ok ? "ck" : "info")}<span>${esc(t)}</span>`; el.classList.toggle("ok", ok); el.classList.add("on");
   clearTimeout(TT); TT = setTimeout(() => el.classList.remove("on"), 2400);
 }
@@ -4938,11 +4957,38 @@ function glideX(r, x){
 }
 
 /* ── 分享單張：連結打開就直接看那張（#p=編號） ── */
+async function copyRaw(txt){
+  if (navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(txt); return true; } catch (_) {}
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = txt;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;font-size:16px";
+    document.body.appendChild(ta);
+    ta.focus({preventScroll:true});
+    ta.select();
+    ta.setSelectionRange(0, txt.length);
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return !!ok;
+  } catch (_) { return false; }
+}
 async function shareOne(p){
+  if (!p) return;
   const url = `${location.origin}${BASE}#p=${encodeURIComponent(p.i)}`;
-  if (navigator.share && matchMedia("(pointer:coarse)").matches) { try { await navigator.share({title:D.name, url}); } catch (e) {} return; }
-  try { await navigator.clipboard.writeText(url); toast("已複製連結"); }
-  catch (e) { prompt("複製這個連結", url); }
+  if (typeof navigator.share === "function" && matchMedia("(pointer:coarse)").matches) {
+    const data = {title:D.name || "相簿分享", url};
+    if (!navigator.canShare || navigator.canShare(data)) {
+      SHARING++;
+      try { await navigator.share(data); return; }
+      catch (e) { if (e && e.name === "AbortError") return; }
+      finally { setTimeout(() => { SHARING = Math.max(0, SHARING - 1); if (!document.hidden) shy(false); }, 300); }
+    }
+  }
+  if (await copyRaw(url)) return toast("已複製連結");
+  toast("無法複製連結");
 }
 let DEEP = 1;
 function deepLink(){

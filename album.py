@@ -655,6 +655,24 @@ def alb_photos_in(p):
     return out
 
 
+def alb_photos_deep(p, cap=ALB_MAX, depth=6):
+    """資料夾和底下各層子資料夾的照片、影片（檔名帶著子資料夾路徑）；跳過隱藏的、朋友放的、捷徑"""
+    out, todo = [], [("", p, 0)]
+    while todo and len(out) < cap:
+        rel, d, lv = todo.pop(0)
+        out += [(rel + n, sz, mt) for n, sz, mt in alb_photos_in(d)]
+        if lv >= depth:
+            continue
+        try:
+            with os.scandir(d) as it:
+                subs = sorted((e.name for e in it if not e.name.startswith(".") and e.name != ALB_UPDIR
+                               and e.is_dir(follow_symlinks=False)), key=str.lower)
+        except OSError:
+            continue
+        todo += [(f"{rel}{n}/", os.path.join(d, n), lv + 1) for n in subs]
+    return out[:cap]
+
+
 def alb_up_files(p):
     """朋友放的：相簿資料夾裡「朋友放的／某人／」的照片、影片（檔名帶著這兩層）"""
     out, root = [], os.path.join(p, ALB_UPDIR)
@@ -721,7 +739,7 @@ def alb_folders(rel):
             for e in it:
                 if e.name.startswith(".") or not e.is_dir(follow_symlinks=False):
                     continue
-                n = len(alb_photos_in(e.path))
+                n = len(alb_photos_deep(e.path))
                 try:
                     with os.scandir(e.path) as it2:
                         more = any(x.is_dir(follow_symlinks=False) and not x.name.startswith(".") for x in it2)
@@ -732,7 +750,7 @@ def alb_folders(rel):
         pass
     subs.sort(key=lambda x: x["name"].lower())
     rel = os.path.relpath(p, root).replace(os.sep, "/")
-    return {"dir": "" if rel == "." else rel, "n": len(alb_photos_in(p)), "subs": subs[:500]}
+    return {"dir": "" if rel == "." else rel, "n": len(alb_photos_deep(p)), "subs": subs[:500]}
 
 
 def alb_new_code():
@@ -1093,7 +1111,7 @@ def alb_add(d):
     p = alb_path(d.get("dir"))
     if not p:
         return False, "找不到這個資料夾", {}
-    n = len(alb_photos_in(p))
+    n = len(alb_photos_deep(p))
     if not n:
         return False, "這個資料夾裡沒有照片", {}
     if "private" in d and not isinstance(d["private"], bool):
@@ -1998,7 +2016,7 @@ def alb_index(a, scan=True):
         with ALB_IDX_LOCK:
             idx = ALB["idx"].get(aid) or idx
         p = alb_path(a["dir"])
-        files = sorted((alb_photos_in(p) + alb_up_files(p)) if p else [], key=lambda x: x[0].lower())
+        files = sorted((alb_photos_deep(p) + alb_up_files(p)) if p else [], key=lambda x: x[0].lower())
         old = idx.get("ph") or {}
         ph, changed, need = {}, False, []
         for name, size, mt in files[:ALB_MAX]:

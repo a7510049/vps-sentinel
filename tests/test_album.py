@@ -526,6 +526,19 @@ class Album(Server):
         self.call({"action": "del", "id": aid})
         shutil.rmtree(reg_dir, ignore_errors=True)
 
+    def test_7_nested_folder(self):
+        """上層資料夾本身沒照片、子資料夾有：也能選，子資料夾的照片一起放進相簿（朋友放的不算）"""
+        s, d = self.call({"action": "folders", "dir": ""})
+        self.assertEqual({x["name"]: x["n"] for x in d["subs"]}, {"旅行": 3, "空的": 0})
+        self.assertEqual(self.call({"action": "folders", "dir": "旅行"})[1]["n"], 3)
+        s, d = self.call({"action": "add", "private": False, "dir": "旅行"})
+        self.assertEqual(s, 200, d)
+        a = next(x for x in d["list"] if x["id"] == d["id"])
+        self.assertEqual(a["n"], 3)
+        m = json.loads(self.req("GET", f"/a/{a['code']}/m")[1])
+        self.assertEqual(sorted(p["n"] for p in m["photos"]), ["台北/IMG_0.jpg", "台北/IMG_1.jpg", "台北/IMG_2.jpg"])
+        self.call({"action": "del", "id": a["id"]})
+
     def test_6_private_sharing_and_access(self):
         add = {"action": "add", "dir": "旅行/台北"}
         self.assertEqual(self.call(add)[0], 400)
