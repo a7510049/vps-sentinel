@@ -151,7 +151,7 @@ html.ios-dark,html.ios-dark body{background:#000}
 .zw img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;-webkit-user-drag:none}
 .zw .s1:not(.s1b){filter:blur(22px) saturate(1.22) brightness(.96);transform:scale(1.12)}
 .zw.s1ok .s1:not(.s1b),.zw.s2ok .s1:not(.s1b){visibility:hidden}
-.zw .lbglow{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(112deg,transparent 24%,rgba(255,255,255,.15) 50%,transparent 76%);mix-blend-mode:screen;opacity:0;will-change:transform,opacity}
+.zw .lbglow{position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(112deg,transparent 24%,rgba(255,255,255,.15) 50%,transparent 76%);mix-blend-mode:screen;opacity:0;will-change:transform,opacity}
 .zw .s2{opacity:0;transition:opacity var(--t-mid) var(--dec)}
 .zw .s2.ok{opacity:1}
 .zw .nope{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.5);text-align:center;font-size:var(--fs-m)}
@@ -726,9 +726,19 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .iex b.sm{font-size:var(--fs-xs);letter-spacing:-.02em}
 .iex small{margin:2px 0 0}
 .iex .no .gx{opacity:.35}
-.gsun{width:58px;height:34px;flex:none;overflow:visible}
-.gsun .gd{filter:drop-shadow(0 0 4px color-mix(in oklab,var(--g2) 70%,transparent))}
-.gsun.night .gd{fill:color-mix(in oklab,var(--g3) 70%,var(--tx2))}
+.gsun{width:64px;height:34px;flex:none;overflow:visible;color:var(--g2)}
+.gsun.day{color:#f2b63d}
+.gsun.gold{color:#ff8a3d}
+.gsun.blue{color:#6f93ff}
+.gsun.night{color:#9aaee8}
+.gsun .garc{fill:none;stroke:color-mix(in oklab,var(--tx3) 42%,transparent);stroke-width:1.25;stroke-linecap:round;stroke-dasharray:2 2.6}
+.gsun .gprog{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;opacity:.82}
+.gsun .ghor{fill:none;stroke-width:1.15;stroke-linecap:round}
+.gsun .gcut{fill:color-mix(in oklab,var(--tx) 4.5%,var(--s1))}
+.gsun .gd{fill:currentColor}
+.gsun .ghi{fill:#fff;opacity:.5}
+.gsun .gst{fill:currentColor;opacity:.72}
+@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .gsun.day{color:#d98a00}:root:not([data-mode="dark"]) .gsun.gold{color:#e06319}:root:not([data-mode="dark"]) .gsun.blue{color:#3f63d8}:root:not([data-mode="dark"]) .gsun.night{color:#5a6fb0}}
 .icam .l2{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
 .gar{display:block;height:16px;max-width:28px;border-radius:3px;border:1.5px solid color-mix(in oklab,var(--g2) 70%,transparent);background:color-mix(in oklab,var(--g2) 14%,transparent);flex:none}
 .ikv b{display:inline-flex;align-items:center;justify-content:flex-end;gap:6px}
