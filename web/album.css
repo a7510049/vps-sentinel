@@ -760,7 +760,7 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .iset b{display:block;font-size:var(--fs-s);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:20px}
 .iset b.sm{font-size:var(--fs-xs);letter-spacing:-.02em}
 .iset small{display:block;font-size:var(--fs-2xs);font-weight:600;color:var(--tx3);letter-spacing:.05em;margin-top:2px}
-.gin .gdial{fill:none;stroke:color-mix(in oklab,var(--g2) 56%,var(--tx3));stroke-width:1.45;stroke-dasharray:1.6 2.1;stroke-linecap:round}
+.gin .gdial{fill:none;stroke:color-mix(in oklab,var(--g2) 56%,var(--tx3));stroke-width:1.45;stroke-dasharray:1.84 2.2441;stroke-dashoffset:.92;stroke-linecap:round}   /* 圓周 2π×10.4 剛好切 16 段、每段的中心落在上下左右：左右上下都對稱，接縫不會擠在一起 */
 .gin .gtx{fill:var(--on-g);font:800 9.5px/1 var(--font)}
 .gin .gtx.sm{font-size:5.6px;letter-spacing:.01em}
 .gin .gtx.xs{font-size:4.3px;letter-spacing:-.02em}
