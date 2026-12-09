@@ -190,12 +190,13 @@ html.ios-dark,html.ios-dark body{background:#000}
 .tbar .sb[data-inf].on svg{fill:none;stroke:currentColor}
 .lbb .cap b:empty{display:none}
 .lbr{display:flex;align-items:center;gap:8px}
-@media (max-width:599px){.lbr{flex-direction:column;align-items:center;gap:6px}.lbr .tbar{align-self:center}.lbb .cap{width:100%;text-align:center;padding:0 12px}}
-.lbb .cap{flex:1;min-width:0;line-height:1.25;text-shadow:0 1px 6px rgba(0,0,0,.5)}
-.lbb .cap b{display:block;font-size:var(--fs-s);font-weight:650;color:rgba(255,255,255,.92);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lbb .cap span{display:block;font-size:var(--fs-xs);color:rgba(255,255,255,.58)}
-.lbb .cap span em{display:block;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:599px){.lbr{flex-direction:column;align-items:center;gap:6px}.lbr .tbar{align-self:center}.lbb .cap{width:100%;justify-items:center;text-align:center;padding:0 12px}}
+.lbb .cap{flex:1;min-width:0;display:grid;justify-items:start;line-height:1.25;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.lbb .cap b{display:block;max-width:100%;font-size:var(--fs-s);font-weight:650;color:rgba(255,255,255,.92);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lbb .cap span{display:grid;justify-items:inherit;max-width:100%;font-size:var(--fs-xs);color:rgba(255,255,255,.58)}
+.lbb .cap span em{display:block;max-width:100%;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lbb .cap span em[hidden]{display:none}
+.lbt .ttl .tgh,.lbb .cap .tgh{pointer-events:none}
 .lbb .cap .brd{display:inline-flex;vertical-align:-.145em;margin-right:.32em}
 .lbb .cap .brd svg{width:auto;height:1.05em;max-width:24px;fill:currentColor;stroke:none}
 .lbb .cap .brd.brd-w svg{height:.78em;max-width:80px;position:relative;top:-.13em}
