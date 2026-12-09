@@ -190,12 +190,13 @@ html.ios-dark,html.ios-dark body{background:#000}
 .tbar .sb[data-inf].on svg{fill:none;stroke:currentColor}
 .lbb .cap b:empty{display:none}
 .lbr{display:flex;align-items:center;gap:8px}
-@media (max-width:599px){.lbr{flex-direction:column;align-items:center;gap:6px}.lbr .tbar{align-self:center}.lbb .cap{width:100%;text-align:center;padding:0 12px}}
-.lbb .cap{flex:1;min-width:0;line-height:1.25;text-shadow:0 1px 6px rgba(0,0,0,.5)}
-.lbb .cap b{display:block;font-size:var(--fs-s);font-weight:650;color:rgba(255,255,255,.92);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lbb .cap span{display:block;font-size:var(--fs-xs);color:rgba(255,255,255,.58)}
-.lbb .cap span em{display:block;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:599px){.lbr{flex-direction:column;align-items:center;gap:6px}.lbr .tbar{align-self:center}.lbb .cap{width:100%;justify-items:center;text-align:center;padding:0 12px}}
+.lbb .cap{flex:1;min-width:0;display:grid;justify-items:start;line-height:1.25;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.lbb .cap b{display:block;max-width:100%;font-size:var(--fs-s);font-weight:650;color:rgba(255,255,255,.92);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lbb .cap span{display:grid;justify-items:inherit;max-width:100%;font-size:var(--fs-xs);color:rgba(255,255,255,.58)}
+.lbb .cap span em{display:block;max-width:100%;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lbb .cap span em[hidden]{display:none}
+.lbt .ttl .tgh,.lbb .cap .tgh{pointer-events:none}
 .lbb .cap .brd{display:inline-flex;vertical-align:-.145em;margin-right:.32em}
 .lbb .cap .brd svg{width:auto;height:1.05em;max-width:24px;fill:currentColor;stroke:none}
 .lbb .cap .brd.brd-w svg{height:.78em;max-width:80px;position:relative;top:-.13em}
@@ -781,7 +782,11 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 @media (min-width:900px){.gx,.iset .gin.gb{width:34px;height:34px}}   /* 電腦上資訊欄比較寬，28px 的小圖看起來偏小 */
 .gin .gs.gsr{stroke-width:2.6}
 .iset .gin.off .gd{fill:var(--tx3)}
-.iset .iaf{cursor:pointer;transition:background var(--t-fast)}
+.iset .iaf{position:relative;cursor:pointer;transition:background var(--t-fast)}
+.ibox .ipl{position:relative}
+.iset .iaf:focus-visible,.ibox .ipl:focus-visible,.ibox .imap:focus-visible{outline:0}
+.iset .iaf:focus-visible::after,.ibox .ipl:focus-visible::after,.ibox .imap:focus-visible::after{content:"";position:absolute;inset:4px;border-radius:calc(var(--r-lg) - 4px);box-shadow:inset 0 0 0 2px var(--g2);pointer-events:none;z-index:2}
+.ikv [data-copy]:focus-visible,.ipal .ngb:focus-visible,.icam .igear:focus-visible{outline:2px solid var(--g2);outline-offset:2px;border-radius:var(--r-sm)}
 .iset .iaf .gaf{stroke:var(--tx2);stroke-width:1.6;fill:none}
 .iset .iaf .gafr{fill:none;stroke:var(--tx3);stroke-width:1.2}
 .iset .iaf.miss .gaf{stroke:var(--bad)}
@@ -850,14 +855,17 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .day.cov .dh{position:absolute;left:0;right:0;top:0;height:var(--fh);margin:0;padding:clamp(18px,3.2vw,40px);z-index:2;pointer-events:none;align-content:end;
   border-radius:var(--r-sm);overflow:hidden;color:#fff;background:none}
 .day.cov .dh b,.day.cov .dh span,.day.cov .dh .dsum{animation:none}
-.day.cov.cov-hide .dh,.day.cov.cov-hide .row.feat .ph:not(.wt)::before{opacity:0}
+.day.cov.cov-hide .dh,.day.cov.cov-hide .row.feat .ph:not(.wt) .covs{opacity:0}
 @media (min-width:700px){.day.cov .dh{border-radius:var(--r-md)}}
 .day.cov .dh b{color:#fff;font-size:clamp(24px,3.8vw,58px);text-shadow:0 1px 3px rgba(0,0,0,.35),0 2px 18px rgba(0,0,0,.4)}
 .day.cov .dh span{color:rgba(255,255,255,.92);text-shadow:0 1px 3px rgba(0,0,0,.4)}
 .day.cov .dh span svg{color:#fff}
 .day.cov .dhr{color:rgba(255,255,255,.9);text-shadow:0 1px 3px rgba(0,0,0,.4)}
+.ph .covm{position:absolute;inset:0;pointer-events:none}
+.ph .covs{display:none}
 .day.cov .row.feat .ph{background:transparent;overflow:hidden;overflow:clip;transform:none}
-.day.cov .row.feat .ph:not(.wt)::before{content:"";position:absolute;inset:-1px;z-index:1;pointer-events:none;--a:calc(.44 + var(--cs,.5) * .28);
+.day.cov .row.feat .ph .covm{opacity:.9999}   /* 先把照片與暗底合在同一張矩形合成層，再由外層 .ph 統一裁切圓角，消除圓角邊緣未壓暗的亮邊 */
+.day.cov .row.feat .ph:not(.wt) .covs{display:block;position:absolute;inset:-1px;z-index:1;pointer-events:none;--a:calc(.44 + var(--cs,.5) * .28);
   background:linear-gradient(180deg,transparent 14%,rgba(0,0,0,calc(var(--a) * .48)) 52%,rgba(0,0,0,var(--a)) 100%),linear-gradient(90deg,rgba(0,0,0,calc(var(--a) * .38)),transparent 70%)}
 @media (hover:hover) and (pointer:fine){
   .day.cov .row.feat .ph.in:hover{transform:none}
@@ -993,7 +1001,7 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 /* 照片的主要顏色 */
 .ipal{padding:15px 16px 5px;display:grid}   /* 看得到的東西離卡片上下都 16（下面開關一列 44 高、內容 24，上下各多 10，所以底部只留 5） */
 .ipal:empty{display:none}
-.pbar{display:flex;height:40px;border-radius:var(--r-sm);gap:4px}
+.pbar{display:flex;height:40px;border-radius:var(--r-sm);gap:4px;overflow:hidden}
 /* 一個顏色一塊色票（2026-12-09 使用者選的）：黑色、白色不會跟縫隙、底色連在一起；淡框讓跟底色很像的顏色也看得出邊 */
 .pbar i{min-width:10px;transform-origin:left;border-radius:var(--r-xs)}
 .pbar i[data-e="d"]{box-shadow:inset 0 0 0 1px var(--line)}   /* 只有跟卡片底色差不多的那格加細線（跟卡片邊框一樣淡），以前每格都有一圈亮框 */
@@ -1128,11 +1136,15 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .ina .rb{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:color-mix(in oklab,var(--tx) 8%,transparent);color:var(--tx2);border:0;cursor:pointer;transition:opacity var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
 .ina .rb svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2}
 .ina .rb:disabled{opacity:.28;cursor:default}
-.inr{display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:0 16px;scroll-padding-inline:16px;scroll-snap-type:x proximity;scrollbar-width:none}
+.ina .rb:focus-visible{outline:2px solid var(--g2);outline-offset:2px}
+.inr{position:relative;display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:0 16px;scroll-padding-inline:16px;scroll-snap-type:x proximity;scrollbar-width:none}
 .inr::-webkit-scrollbar{display:none}
 @media (pointer:fine){.ina{display:inline-flex}.ina[hidden]{display:none}.inear .inr{cursor:grab;scroll-snap-type:none}.inear .inr.drag{cursor:grabbing;scroll-snap-type:none}.inear .inr.drag .inp{pointer-events:none}}
-.inp{flex:none;width:82px;display:grid;gap:6px;scroll-snap-align:start;transition:transform var(--sp-fast)}
+.inp{position:relative;z-index:1;flex:none;width:82px;display:grid;gap:6px;scroll-snap-align:start;transition:transform var(--sp-fast)}
+.inp.ngh{position:absolute;top:0;z-index:0;pointer-events:none}
 .inp img{width:82px;height:82px;object-fit:cover;border-radius:var(--r-sm);display:block;background:var(--s2)}
+.inp:focus-visible{outline:0}
+.inp:focus-visible img{outline:2px solid var(--g2);outline-offset:2px}
 .inp small{font-size:var(--fs-2xs);color:var(--tx3);font-weight:600;text-align:center;white-space:nowrap}
 .inp:active{transform:scale(.95)}
 
@@ -1278,7 +1290,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .igam .gsr{fill:none;stroke:var(--tx2);stroke-width:.6}
 .igam .gp3{fill:none;stroke:var(--p);stroke-width:.6;stroke-dasharray:1.6 1.2}
 
-.igt{min-width:0;line-height:1.35}
+.igt{flex:0 1 186px;min-width:0;line-height:1.35}
 .igt small,.kel small{display:block;font-size:var(--fs-2xs);font-weight:600;color:var(--tx3);letter-spacing:.05em}
 .igt b{display:block;font-size:var(--fs-s);font-weight:700;margin:2px 0 6px}
 .gk{display:flex;align-items:center;gap:5px;font-size:var(--fs-xs);color:var(--tx3)}
