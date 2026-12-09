@@ -1504,7 +1504,7 @@ def pic_jpeg_hdr(path, apple_stops=None):
 PIC_PRIV_EXIF = {0xA430, 0xA431, 0xA435, 0xC62F}            # 擁有者姓名、機身序號、鏡頭序號、DNG 的相機序號
 PIC_PRIV_MKN = {"canon": {0x09, 0x0C, 0x96, 0x4019}, "nikon": {0x1D}, "fuji": {0x10}, "pana": {0x25}, "olympus": {0x0209}}
 PIC_PRIV_OLY = {0x0101, 0x0102, 0x0202, 0x0302, 0x1003}     # Olympus／OM 的 Equipment：機身、內部、鏡頭、增距鏡、閃光燈序號
-_PIC_PRIV_K = rb"(?:aux:SerialNumber|aux:LensSerialNumber|aux:OwnerName|exifEX:BodySerialNumber|exifEX:LensSerialNumber|exifEX:CameraOwnerName)"
+_PIC_PRIV_K = rb"(?:aux:SerialNumber|aux:LensSerialNumber|aux:OwnerName|exifEX:BodySerialNumber|exifEX:LensSerialNumber|exifEX:CameraOwnerName|drone-dji:CameraSerialNumber)"
 PIC_PRIV_XA = re.compile(_PIC_PRIV_K + rb'\s*=\s*"([^"<>]{1,200})"')   # XMP 寫成屬性
 PIC_PRIV_XE = re.compile(rb"<(" + _PIC_PRIV_K + rb")>([^<]{1,200})</\1>")   # XMP 寫成元素
 PIC_PRIV_EX = re.compile(rb"Exif\x00\x00(?:II\*\x00|MM\x00\*)")
