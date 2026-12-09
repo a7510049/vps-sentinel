@@ -51,7 +51,7 @@ const P = {
   cam:'<path d="M3.5 8.5a2 2 0 0 1 2-2h2.3l1.5-2.2h5.4l1.5 2.2h2.3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/><circle cx="12" cy="13" r="3.6"/>',
   dial:'<circle cx="12" cy="12" r="8.5"/><path d="M12 12l4.5-4.5M12 3.5v2M20.5 12h-2M12 20.5v-2M3.5 12h2"/>',
   lens:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M8.6 10.2a4 4 0 0 1 1.6-1.7"/>',     // 鏡頭正面：外框、兩層玻璃、一道反光（使用者選的，以前的像光圈）
-  send:ICONS["send"], find:ICONS["search"], ng:'<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><rect x="8" y="8" width="8" height="8" rx="1.2"/>', hue:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6 6 18"/>', scr:ICONS["screen"], pen:ICONS["edit"], again:ICONS["reset"], zeb:'<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M3.5 13 13 3.5M7 20.5 20.5 7M13.5 20.5l7-7"/>', cmp:'<rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/><path d="M12 2.5v19"/>'
+  send:ICONS["send"], find:ICONS["search"], copy:ICONS["copy"], ng:'<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><rect x="8" y="8" width="8" height="8" rx="1.2"/>', hue:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6 6 18"/>', scr:ICONS["screen"], pen:ICONS["edit"], again:ICONS["reset"], zeb:'<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M3.5 13 13 3.5M7 20.5 20.5 7M13.5 20.5l7-7"/>', cmp:'<rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/><path d="M12 2.5v19"/>'
 };
 const I = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
 /* 安卓完全不用 HDR（使用者決定）：HDR 照片一律拿不帶增益圖的大圖（d／y）。Chrome 畫面上一出現增益圖，整頁就重畫、閃一下 */
@@ -3785,9 +3785,9 @@ function openLb(i, from){
     }, v => `ƒ${v.toFixed(1)}`, 1);
     const et = x => x.et ? x.et[0] / x.et[1] : null;
     add(G("et"), et(a), et(b), (sv, v) => {
-      const k = Math.max(.04, lg(v, 1 / 8000, 30)), an = k * 2 * Math.PI - Math.PI / 2, big = k > .5 ? 1 : 0;
+      const k = Math.min(.996, Math.max(.04, lg(v, 1 / 8000, 30))), an = k * 2 * Math.PI - Math.PI / 2, big = k > .5 ? 1 : 0;
       const gf = sv.querySelector("path.gf");
-      if (gf) gf.setAttribute("d", `M16 18V7.5A10.5 10.5 0 ${big} 1 ${(16 + 10.5 * Math.cos(an)).toFixed(1)} ${(18 + 10.5 * Math.sin(an)).toFixed(1)}Z`);
+      if (gf) gf.setAttribute("d", `M16 18V6.8A11.2 11.2 0 ${big} 1 ${(16 + 11.2 * Math.cos(an)).toFixed(2)} ${(18 + 11.2 * Math.sin(an)).toFixed(2)}Z`);
     }, v => v >= 1 ? `${v.toFixed(1)} s` : `1/${Math.round(1 / v)} s`, 1);
     add(G("iso"), a.iso, b.iso, (sv, v) => {
       const k = lg(v, 50, 12800), P = (u, r) => `${(16 + r * Math.cos(Math.PI * (1 + u))).toFixed(1)} ${(24 + r * Math.sin(Math.PI * (1 + u))).toFixed(1)}`;
@@ -3803,7 +3803,7 @@ function openLb(i, from){
       const x = 16 + Math.max(-3, Math.min(3, v)) * 4.3, tri = sv.querySelector("path.gd"), bar = sv.querySelector("rect.gd");
       if (tri) tri.setAttribute("d", `M${x.toFixed(1)} 24l3.4 5.5h-6.8Z`);
       if (bar) { bar.setAttribute("x", Math.min(16, x).toFixed(1)); bar.setAttribute("width", Math.abs(x - 16).toFixed(1)); }
-    }, v => `${v > 0 ? "+" : ""}${v.toFixed(1)} ev`, 0);
+    }, v => `${v > .04 ? "+" : v < -.04 ? "−" : ""}${Math.abs(v).toFixed(1)} EV`, 0);
     const l0 = lvOf(q), l1 = lvOf(p), lc = inf.querySelector('.iset [data-gk="lv"]');   // 光線：直接改三角形路徑，不重建 SVG DOM
     if (lc && l0 != null && l1 != null && l0 !== l1) { const tri = lc.querySelector("svg path.gd"), sm = lc.querySelector("small"), fin = sm.textContent;
       jobs.push(t => { const v = l0 + (l1 - l0) * t, x = 4 + Math.max(0, Math.min(1, (v + 2) / 18)) * 16;
@@ -4074,11 +4074,15 @@ function openLb(i, from){
   inf.addEventListener("click", e => {
     const ng = e.target.closest("[data-ingo]");
     if (ng) { const r = ng.closest(".inear").querySelector(".inr"); if (r) glideX(r, (r._tx != null ? r._tx : r.scrollLeft) + +ng.dataset.ingo * r.clientWidth * .75); return; }
+    const cp = e.target.closest("[data-copy]");
+    if (cp) { navigator.clipboard?.writeText(cp.dataset.copy).then(() => toast("已複製座標"), () => toast("無法複製")); return; }
     const gb = e.target.closest("[data-gear]");                // 點相機、鏡頭：收起大圖與底下舞台，照片牆只看那台拍的
     if (gb) { dropOverlays("jump"); setTimeout(() => gearSet(gb.dataset.gear, true), anim() ? 220 : 0); return; }
   });
   inf.addEventListener("keydown", e => {
-    if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-af]")) { e.preventDefault(); afSet(!AFON); }
+    if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-af]")) { e.preventDefault(); afSet(!AFON); return; }
+    const cp = (e.key === "Enter" || e.key === " ") && e.target.closest("[data-copy]");
+    if (cp) { e.preventDefault(); navigator.clipboard?.writeText(cp.dataset.copy).then(() => toast("已複製座標"), () => toast("無法複製")); }
   });
   cmp.addEventListener("click", e => {
     const f = $(".cform", cmp);
@@ -5091,9 +5095,9 @@ function gIris(f){                       // 光圈葉片：ƒ1.4 開最大、ƒ2
   return SV(`<circle cx="16" cy="16" r="${R}" class="gw"/><polygon points="${P.map(q => q.map(v => v.toFixed(1)).join(",")).join(" ")}" class="gh"/>${bl}<circle cx="16" cy="16" r="${R}" class="gs"/>`);
 }
 function gShut(et){                      // 碼錶：1/8000 只走一點點、30 秒走一圈
-  const v = et[0] / et[1], k = Math.max(.04, lg(v, 1 / 8000, 30)), a = k * 2 * Math.PI - Math.PI / 2;
-  const big = k > .5 ? 1 : 0, x = 16 + 10.5 * Math.cos(a), y = 18 + 10.5 * Math.sin(a);
-  return SV(`<path d="M13.5 3.5h5M16 3.5v3.5M24.5 8.5l1.8-1.8" class="gs"/><path d="M16 18V7.5A10.5 10.5 0 ${big} 1 ${x.toFixed(1)} ${y.toFixed(1)}Z" class="gf"/><circle cx="16" cy="18" r="11.5" class="gs"/><circle cx="16" cy="18" r="1.6" class="gd"/>`);
+  const v = et[0] / et[1], k = Math.min(.996, Math.max(.04, lg(v, 1 / 8000, 30))), a = k * 2 * Math.PI - Math.PI / 2;
+  const big = k > .5 ? 1 : 0, x = 16 + 11.2 * Math.cos(a), y = 18 + 11.2 * Math.sin(a);
+  return SV(`<path d="M13.5 3.5h5M16 3.5v3.5M24.5 8.5l1.8-1.8" class="gs"/><path d="M16 18V6.8A11.2 11.2 0 ${big} 1 ${x.toFixed(2)} ${y.toFixed(2)}Z" class="gf"/><circle cx="16" cy="18" r="11.5" class="gs"/><circle cx="16" cy="18" r="1.6" class="gd"/>`);
 }
 function gIso(iso){                      // 感光度儀表：ISO 越高指針越往右（右邊那段是高感光、容易有雜訊）
   const k = lg(iso, 50, 12800), A = t => Math.PI * (1 + t), P = (t, r) => `${(16 + r * Math.cos(A(t))).toFixed(1)} ${(24 + r * Math.sin(A(t))).toFixed(1)}`;
@@ -5200,7 +5204,7 @@ function gSun(d, p){                     // 拍攝時間在天空弧線的位置
 }
 const gArrow = deg => `<svg class="gin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" class="gt"/><path d="M12 4.5l4.5 13L12 14.5l-4.5 3Z" class="gd" transform="rotate(${deg} 12 12)"/></svg>`;
 const EPL = {1:"M", 2:"P", 3:"A", 4:"S", 5:"P", 6:"S", 7:"A", 8:"A"};
-const gDial = t => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" class="gf"/><text x="12" y="12" dy=".36em" text-anchor="middle" class="gtx${t.length > 1 ? " sm" : ""}">${t}</text></svg>`;
+const gDial = t => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.4" class="gdial"/><circle cx="12" cy="12" r="7.6" class="gf"/><text x="12" y="12" dy=".36em" text-anchor="middle" class="gtx${t.length > 1 ? " sm" : ""}">${t}</text></svg>`;
 function gMeter(m){                      // 相機上的測光符號：評價（框＋圈＋點）、中央重點（框＋圈）、點測光（一個點）、局部（小圈）、平均（整片）
   const fr = `<path d="M3 8V6.5A2 2 0 0 1 5 4.5h2.5M16.5 4.5H19A2 2 0 0 1 21 6.5V8M21 16v1.5a2 2 0 0 1-2 2h-2.5M7.5 19.5H5a2 2 0 0 1-2-2V16" class="gs"/>`;
   const in_ = m === 3 ? `<circle cx="12" cy="12" r="1.8" class="gd"/>` : m === 6 ? `<circle cx="12" cy="12" r="3.6" class="gf"/>`
@@ -5220,10 +5224,25 @@ function wbsHTML(w){
   return `<div class="wbs"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="10" y="10" width="40" height="40" rx="3" class="wbf${ab ? "" : " rb"}"/>${g}<text x="5" y="30" dy=".35em" class="wbl">${L[0]}</text><text x="55" y="30" dy=".35em" class="wbl">${L[1]}</text><text x="30" y="6" dy=".35em" class="wbl">${L[2]}</text><text x="30" y="56" dy=".35em" class="wbl">${L[3]}</text><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.2" class="wbd"/></svg><div><small>白平衡微調</small><b class="num">${txt}</b></div></div>`;
 }
 const gMtn = `<svg class="gin" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19l6.5-10 4 6 2.5-3.5L22 19Z" class="gf"/></svg>`;
-const gAf = p => {                                           // 對焦點：照片的外框，對焦的位置一個小框（四個角）
-  const r = p.w / p.h, W = r >= 1 ? 20 : 20 * r, H = r >= 1 ? 20 / r : 20, x0 = 12 - W / 2, y0 = 12 - H / 2, a = p.x.afp;
-  const fc = p.x.fcs || [], cx = x0 + (a ? a[0] : fc[0][0]) * W, cy = y0 + (a ? a[1] : fc[0][1]) * H, h = 3.2, c = (dx, dy) => `M${(cx + dx * h).toFixed(1)} ${(cy + dy * h - dy * 1.6).toFixed(1)}V${(cy + dy * h).toFixed(1)}H${(cx + dx * h - dx * 1.6).toFixed(1)}`;
-  return `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${W.toFixed(1)}" height="${H.toFixed(1)}" rx="2" class="gafr"/>${fc.map(f => `<rect x="${(x0 + (f[0] - f[2] / 2) * W).toFixed(1)}" y="${(y0 + (f[1] - f[3] / 2) * H).toFixed(1)}" width="${Math.max(1.5, f[2] * W).toFixed(1)}" height="${Math.max(1.5, f[3] * H).toFixed(1)}" rx="1" class="gl gfc"/>`).join("")}${a ? `<path d="${c(-1, -1)}${c(1, -1)}${c(-1, 1)}${c(1, 1)}" class="gl gaf"/>` : ""}</svg>`;
+const gAf = p => {                                           // 對焦點：清楚時四個角穩穩留在照片外框內，跑焦時可自然略微超出外框
+  const r = p.w / p.h, W = r >= 1 ? 20 : 20 * r, H = r >= 1 ? 20 / r : 20, x0 = 12 - W / 2, y0 = 12 - H / 2, a = p.x.afp, miss = !!p.fm;
+  const fc = p.x.fcs || [], h = miss ? 3.2 : Math.min(3.2, Math.max(1.8, Math.min(W, H) / 2 - 1.7));
+  let cx = x0 + (a ? a[0] : fc[0][0]) * W, cy = y0 + (a ? a[1] : fc[0][1]) * H;
+  if (miss) { cx = Math.max(4, Math.min(20, cx)); cy = Math.max(4, Math.min(20, cy)); }
+  else {
+    const px = Math.min(W / 2, h + 1.7), py = Math.min(H / 2, h + 1.7);
+    cx = Math.max(x0 + px, Math.min(x0 + W - px, cx)); cy = Math.max(y0 + py, Math.min(y0 + H - py, cy));
+  }
+  const ln = Math.min(1.6, h * .55), c = (dx, dy) => `M${(cx + dx * h).toFixed(1)} ${(cy + dy * h - dy * ln).toFixed(1)}V${(cy + dy * h).toFixed(1)}H${(cx + dx * h - dx * ln).toFixed(1)}`;
+  const fbox = f => {
+    let fw = Math.max(1.5, f[2] * W), fh = Math.max(1.5, f[3] * H), fx = x0 + (f[0] - f[2] / 2) * W, fy = y0 + (f[1] - f[3] / 2) * H;
+    if (!miss) {
+      fw = Math.min(fw, Math.max(1.5, W - 2.6)); fh = Math.min(fh, Math.max(1.5, H - 2.6));
+      fx = Math.max(x0 + 1.3, Math.min(x0 + W - 1.3 - fw, fx)); fy = Math.max(y0 + 1.3, Math.min(y0 + H - 1.3 - fh, fy));
+    }
+    return `<rect x="${fx.toFixed(1)}" y="${fy.toFixed(1)}" width="${fw.toFixed(1)}" height="${fh.toFixed(1)}" rx="1" class="gl gfc"/>`;
+  };
+  return `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${W.toFixed(1)}" height="${H.toFixed(1)}" rx="2" class="gafr"/>${fc.map(fbox).join("")}${a ? `<path d="${c(-1, -1)}${c(1, -1)}${c(-1, 1)}${c(1, 1)}" class="gl gaf"/>` : ""}</svg>`;
 };
 /* 景深：鏡頭焦距、光圈、感光元件大小（等效焦距換算）算清楚的範圍；相機沒記對焦距離就寫超焦距（對在那裡，一半距離到無限遠都清楚） */
 function dofOf(p){
@@ -5454,15 +5473,15 @@ function infoHTML(p){
   const zr = zoomOf(x), zp = zr ? Math.max(0, Math.min(1, Math.log(fl / zr[0]) / Math.log(zr[1] / zr[0]))) : 0;   // 變焦環照對數放（跟鏡頭上的刻度一樣，廣角那頭比較寬）
   const zh = zr ? `<div class="izr num" aria-label="變焦範圍 ${+zr[0]}–${+zr[1]} mm，這張 ${+fl.toFixed(1)} mm"><small>${+zr[0]}</small><span class="zt"><i class="zf" style="width:${(zp * 100).toFixed(1)}%"></i><i class="zk" style="left:${(zp * 100).toFixed(1)}%"></i></span><small>${+zr[1]} mm</small></div>` : "";
   const cells = [["光圈", x.f ? `ƒ${+x.f.toFixed(2)}` : manLens(x) ? "手動" : "", x.f ? gIris(x.f) : "", "f"], ["快門", shutter(x.et).replace(" 秒", " s"), x.et ? gShut(x.et) : "", "et"],
-    ["ISO", x.iso || "", x.iso ? gIso(x.iso) : "", "iso"], ["焦距", fe ? `${fe} mm` : "", f35 ? gFov(f35) : "", "fl"], ["曝光", x.ev != null ? `${x.ev > 0 ? "+" : ""}${+x.ev.toFixed(1)} ev` : "", x.ev != null ? gEv(x.ev) : "", "ev"]];
+    ["ISO", x.iso || "", x.iso ? gIso(x.iso) : "", "iso"], ["焦距", fe ? `${fe} mm` : "", f35 ? gFov(f35) : "", "fl"], ["曝光", x.ev != null ? `${x.ev > 0 ? "+" : x.ev < 0 ? "−" : ""}${+Math.abs(x.ev).toFixed(1)} EV` : "", x.ev != null ? gEv(x.ev) : "", "ev"]];
   const hasCells = cells.filter(c => c[1]);
-  const vb = Number(x.vb);
+  const vb = Number(x.vb), lit = !isVid(p) ? lightOf(p) : "";
   const dim = [isVid(p) ? (p.vd ? `影片 ${dur(p.vd)}` : "影片") : "", isVid(p) && x.fps ? `${+x.fps.toFixed(2)} fps` : "", isVid(p) && Number.isFinite(vb) && vb > 0 ? `${vb >= 10 ? Math.round(vb) : +vb.toFixed(1)} Mbps` : "", !isVid(p) && mp >= .1 ? `${mp >= 10 ? Math.round(mp) : mp.toFixed(1)} MP` : "", pw && ph ? `${Math.round(pw)} × ${Math.round(ph)}` : "", p.sz ? size(p.sz) : ""].filter(Boolean).join("・");
   const exN = hasCells.length, exTop = exN <= 4 ? exN : Math.ceil(exN / 2);   // 4 格以內一排；5 格分為上 3（光圈／快門／ISO 曝光三要素）下 2（焦距／曝光），破萬 ISO 與高速快門絕不截斷成「...」
   h += `<div class="ibox"><div class="icam"><div class="t">${cam && !isVid(p) ? `<button class="igear" data-gear="c:${esc(cam)}">${brandSvg(x)}<b>${esc(brandSvg(x) ? cam.replace(new RegExp("^" + (ownGet(MKS, (x.mk || "").toLowerCase()) || x.mk || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\\s_]+", "i"), "") : cam)}</b>${I("r")}</button>` : `<b>${esc(cam || (isVid(p) ? "影片" : "照片資訊"))}</b>`}${hd}</div>
       ${appleLens(x) || phoneLens(x) ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button>${f35 ? `・${esc(f35)} mm` : ""}</div>`
         : lens || f35 ? `<div class="l">${esc(f35 ? `${lensKind(f35)}・等效${x.f35e ? "約" : ""} ${f35} mm` : "")}${lens ? `${f35 ? "　" : ""}<button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button>` : ""}</div>` : ""}${zh}
-      <div class="l2 num">${pw && ph ? `<i class="gar" style="aspect-ratio:${pw} / ${ph}"></i>` : ""}<span>${esc(dim)}</span><span class="tgs"><span class="tag">${esc(ext)}</span>${p.rw && p.rw !== ext ? `<span class="tag">+${esc(p.rw)}</span>` : ""}${p.cs ? `<span class="tag">${esc(p.cs.replace("Display ", ""))}</span>` : ""}${p.hdr && !isVid(p) ? `<span class="tag hdr">HDR</span>` : ""}${isVid(p) && x.vc ? `<span class="tag">${esc(x.vc)}</span>` : ""}${isVid(p) && (x.gm || p.hdr) ? `<span class="tag hdr">${esc(x.gm || (p.hdr === "pq" ? "HDR PQ" : "HLG"))}</span>` : ""}</span></div></div>
+      <div class="l2 num">${pw && ph ? `<i class="gar" style="aspect-ratio:${pw} / ${ph}"></i>` : ""}<span>${esc(dim)}</span><span class="tgs"><span class="tag">${esc(ext)}</span>${p.rw && p.rw !== ext ? `<span class="tag">+${esc(p.rw)}</span>` : ""}${p.cs ? `<span class="tag">${esc(p.cs.replace("Display ", ""))}</span>` : ""}${p.hdr && !isVid(p) ? `<span class="tag hdr">HDR</span>` : ""}${isVid(p) && x.vc ? `<span class="tag">${esc(x.vc)}</span>` : ""}${isVid(p) && (x.gm || p.hdr) ? `<span class="tag hdr">${esc(x.gm || (p.hdr === "pq" ? "HDR PQ" : "HLG"))}</span>` : ""}${lit ? `<span class="tag ${lit === "黃金時刻" ? "gold" : "blue"}">${lit}</span>` : ""}</span></div></div>
     ${exN ? `<div class="iex num">${hasCells.map(([k, v, g, gk], j) => `<div data-gk="${gk}" style="grid-column:span ${60 / (j < exTop ? exTop : exN - exTop)}"${j >= exTop ? " data-r2" : ""}>${g || SV(`<circle cx="16" cy="16" r="12" class="gt"/>`)}<b${String(v).length >= 9 ? ` class="sm"` : ""}>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>` : ""}</div>`;
   h += hm;
   const ms = x.ms, msk = ms && Number.isFinite(Number(ms.k)) && Number(ms.k) > 0 ? Math.round(Number(ms.k)) : 0;
@@ -5473,7 +5492,10 @@ function infoHTML(p){
   }
   if (!isVid(p)) h += `<div class="ibox ipal"><div class="ipw" data-pal aria-label="直方圖和主要顏色">${palHTML(p)}</div><button class="ngb" data-ng aria-pressed="${!!NG}">${I("ng")}<span>中性灰背景</span><i class="sw"></i></button><button class="ngb" data-zb aria-pressed="${!!ZEB}">${I("zeb")}<span>過曝／死黑</span><small class="num" data-zbn>${ZEB ? zbTxt(p) : ""}</small><i class="sw"></i></button></div>`;
   const kv = [];
-  if (x.ln) kv.push(["鏡頭", x.lmk && !x.ln.startsWith(x.lmk) ? `${x.lmk} ${x.ln}` : x.ln]);
+  if (x.ln && !(appleLens(x) || phoneLens(x))) {
+    const lnFull = x.lmk && !x.ln.startsWith(x.lmk) ? `${x.lmk} ${x.ln}` : x.ln;
+    if (lnFull !== lens) kv.push(["鏡頭", lnFull]);
+  }
   if (fl && f35 && Math.round(fl) !== f35) kv.push(["實際焦距", `${+fl.toFixed(2)} mm`]);
   if (x.dtc) { const [sh, , oz0] = x.dtc, m = Math.round(Math.abs(sh) / 60);   // 相機時間照手機調過（主機 alb_clock）
     kv.push(["相機時間", [sh ? `相機${sh > 0 ? "慢" : "快"} ${m >= 60 ? `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ""}` : `${m} 分鐘`}` : "", oz0 && oz0 !== x.oz ? `相機設在 UTC${oz0.replace(":00", "")}` : ""].filter(Boolean).join("・") + "，已照手機調整"]); }
@@ -5496,15 +5518,15 @@ function infoHTML(p){
   { const c = STKOF.get(PH.indexOf(p)); if (c != null && STKB.has(c)) { const ev = STK.get(c).map(i => PH[i].x.ev).sort((a, b) => a - b);
     kv.push(["包圍曝光", `${ev.length} 張・${ev.map(v => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(+v.toFixed(1))}`).join(" / ")} EV`]); } }
   if (p.g && p.g[2] != null && Number.isFinite(Number(p.g[2]))) kv.push(["海拔", `${Math.round(Number(p.g[2]))} 公尺`, gMtn]);
-  if (p.g && p.g[3] != null && Number.isFinite(Number(p.g[3]))) { const d3 = Number(p.g[3]); kv.push(["拍攝方向", `${DIR8[((Math.round(d3 / 45) % 8) + 8) % 8]}（${Math.round(d3)}°）`, gArrow(d3)]); }
-  if (p.g) kv.push(["座標", `${p.g[0].toFixed(5)}, ${p.g[1].toFixed(5)}`]);
+  if (p.g && p.g[3] != null && Number.isFinite(Number(p.g[3]))) { const d3 = Number(p.g[3]); kv.push(["拍攝方向", `${DIR8[((Math.round(d3 / 45) % 8) + 8) % 8]}・${Math.round(d3)}°`, gArrow(d3)]); }
+  if (p.g) { const co = `${p.g[0].toFixed(5)}, ${p.g[1].toFixed(5)}`; kv.push(["座標", co, `<i class="icp" aria-hidden="true">${I("copy")}</i>`, ` data-copy="${esc(co)}" role="button" tabindex="0" aria-label="複製座標 ${esc(co)}"`]); }
   if (x.sw) kv.push(["軟體", x.sw]);
   kv.push(["檔名", p.n.split("/").pop()]);
   if (st.length) {                                           // 4 格以內一排；5 格以上分兩排、每排撐滿（不留空格）
     const n = st.length, top = n <= 4 ? n : Math.ceil(n / 2);
     h += `<div class="ibox iset">${st.map(([g, v, k, at], j) => `<div${at || ""} style="grid-column:span ${60 / (j < top ? top : n - top)}"${j >= top ? " data-r2" : ""}>${g}<b${v.length > 8 ? ` class="sm"` : ""}>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>`;   // 長的字（景深範圍）縮小一號、不換行：每格一樣高，換張時下面不會跳
   }
-  h += `<div class="ibox ikv">${kv.filter(r => r[1]).map(([k, v, g]) => `<div><span>${k}</span><b>${g || ""}${esc(v)}</b></div>`).join("")}</div>`;
+  h += `<div class="ibox ikv num">${kv.filter(r => r[1]).map(([k, v, g, at]) => `<div${at || ""}><span>${k}</span><b>${g || ""}${esc(v)}</b></div>`).join("")}</div>`;
   if (D.dl) h += `<div class="idl"><a class="pr" href="${src(p, "o")}" download>${I("dl")}${D.dl > 1 ? (isVid(p) ? "下載影片" : "下載原圖") : "下載"}</a></div>`;
   return h;
 }

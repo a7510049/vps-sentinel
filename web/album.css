@@ -292,6 +292,9 @@ html.ios-dark,html.ios-dark body{background:#000}
 .icam .tgs{display:flex;flex-wrap:wrap;gap:6px;flex:1 0 100%;margin-top:0}   /* 格式標籤固定自己一排（使用者選的：以前有 HDR 時會被擠到第二排、時有時無） */
 .tag{font-size:var(--fs-xs);font-weight:700;letter-spacing:.04em;padding:3px 8px;border-radius:var(--r-pill);background:color-mix(in oklab,var(--tx) 8%,transparent);color:var(--tx2)}
 .tag.hdr{background:linear-gradient(120deg,#ffd76a,#ff8a5c);color:#3a1c00}
+.tag.gold{background:color-mix(in oklab,#ff8a3d 18%,transparent);color:#ffaa66}
+.tag.blue{background:color-mix(in oklab,#6f93ff 18%,transparent);color:#9cb8ff}
+@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .tag.gold{color:#c2520e}:root:not([data-mode="dark"]) .tag.blue{color:#3556c4}}
 .isty{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:13px 16px}
 .isty>i{width:34px;height:34px;border-radius:50%;flex:none;background:var(--grad);box-shadow:inset 0 0 0 3px color-mix(in oklab,#fff 35%,transparent)}
 .isty>i.mono{background:linear-gradient(135deg,#f4f4f4,#1c1c1c)}
@@ -311,10 +314,14 @@ html.ios-dark,html.ios-dark body{background:#000}
 .iex div[data-r2]{box-shadow:-1px 0 0 var(--line),0 -1px 0 var(--line)}
 .iex small{display:block;font-size:var(--fs-2xs);font-weight:600;color:var(--tx3);letter-spacing:.05em;margin-bottom:2px}
 .ikv{padding:4px 16px}
-.ikv div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;font-size:var(--fs-s)}
+.ikv div{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;font-size:var(--fs-s);line-height:1.35}
 .ikv div+div{box-shadow:0 -1px 0 var(--line)}
 .ikv span{color:var(--tx3);flex:none}
 .ikv b{font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}
+.ikv [data-copy]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ikv [data-copy]:active b{opacity:.65}
+.ikv .icp{display:inline-flex;align-items:center;color:var(--tx3)}
+.ikv .icp svg{width:14px;height:14px}
 .idl{display:flex;gap:8px;margin-top:16px}
 .idl a,.idl button{flex:1;height:46px;border-radius:var(--r-pill);display:flex;align-items:center;justify-content:center;gap:8px;background:color-mix(in oklab,var(--tx) 8%,transparent);border:1px solid var(--line);font-weight:650;font-size:var(--fs-s);transition:transform var(--sp-fast)}
 .idl a:active,.idl button:active{transform:scale(.96)}
@@ -746,8 +753,9 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .iset b{display:block;font-size:var(--fs-s);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:20px}
 .iset b.sm{font-size:var(--fs-xs);letter-spacing:-.02em}
 .iset small{display:block;font-size:var(--fs-2xs);font-weight:600;color:var(--tx3);letter-spacing:.05em;margin-top:2px}
-.gin .gtx{fill:var(--on-g);font:800 10px/1 var(--font)}
-.gin .gtx.sm{font-size:6.5px;letter-spacing:.02em}
+.gin .gdial{fill:none;stroke:color-mix(in oklab,var(--g2) 56%,var(--tx3));stroke-width:1.45;stroke-dasharray:1.6 2.1;stroke-linecap:round}
+.gin .gtx{fill:var(--on-g);font:800 9.5px/1 var(--font)}
+.gin .gtx.sm{font-size:6px;letter-spacing:.01em}
 .gin.gb .gf{fill:color-mix(in oklab,var(--g2) 80%,transparent)}
 .gin.gb .gd{fill:var(--g1)}
 .iset .gin.off .gd{fill:var(--tx3)}
