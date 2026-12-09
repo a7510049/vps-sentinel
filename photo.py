@@ -391,6 +391,8 @@ def pic_exif_more(b):
             out["mkn"] = (vo, cnt)
         elif kind == "0" and tag == 0x010F:
             out["make"] = pic_tval(b, typ, cnt, vo, e)
+        elif kind == "0" and tag == 0xC634 and "mkn" not in out and b[vo:vo + 6] == b"RICOH\0":
+            out["mkn"] = (vo, cnt)                         # 理光的 DNG：製造商資料放在 DNGPrivateData
     mk = out.get("mkn")
     if mk and b[mk[0]:mk[0] + 9] == b"Apple iOS":         # Apple：「Apple iOS\0」＋版本＋位元組順序，IFD 的位置從 MakerNote 開頭算
         s = mk[0]
@@ -431,6 +433,12 @@ PIC_NIKON_ST = {"STANDARD": "標準", "NEUTRAL": "中性", "VIVID": "鮮豔", "M
                 "FLAT MONOCHROME": "平面單色", "DEEP TONE MONOCHROME": "深色調單色"}
 
 
+# 理光 GR III／IV 的影像控制（ImageTone，照 ExifTool；33024 起是 GR IV Monochrome）
+PIC_RICOH_ST = {256: "標準", 257: "鮮豔", 258: "單色", 259: "柔和單色", 260: "硬調單色", 261: "高反差黑白", 262: "正片",
+                263: "漂白效果", 264: "復古", 265: "HDR 色調", 266: "交叉沖印", 267: "負片",
+                33024: "標準", 33025: "紮實", 33026: "柔和", 33027: "高對比", 33028: "粗顆粒", 33029: "HDR 色調"}
+
+
 PIC_PANA_SH = {0: "m", 1: "e", 2: "efc"}               # 快門種類（照 ExifTool）：m 機械、e 電子、efc 電子前簾
 PIC_FUJI_SH = {0: "m", 1: "e", 2: "e", 3: "efc"}
 PIC_NIKON_SH = {0: "m", 16: "e", 48: "efc", 64: "e", 80: "m", 81: "efc", 96: "e"}
@@ -442,6 +450,7 @@ PIC_MKN_TAGS = {
     "sony": {0x2027, 0xB020, 0xB021},
     "canon": {0x04, 0x26, 0x3C, 0x95, 0xA0},
     "nikon": {0x23, 0x34, 0xB7},
+    "ricoh": {0x4F},
 }
 
 
@@ -468,6 +477,9 @@ def pic_maker(b, more):
         elif b[s:s + 9] in (b"SONY DSC ", b"SONY CAM "):
             walk = pic_tiff_walk(b, 0, e0, s + 12, 1, "m")
             name = "sony"
+        elif b[s:s + 6] == b"RICOH\0" and b[s + 6:s + 8] in (b"II", b"MM"):   # GR III／IV：「RICOH\0」＋位元組順序，IFD 從開頭算第 8 個位元組
+            walk = pic_tiff_walk(b, s, "<" if b[s + 6:s + 8] == b"II" else ">", 8, 1, "m")
+            name = "ricoh"
         elif make.startswith("CANON"):
             walk = pic_tiff_walk(b, 0, e0, s, 1, "m")
             name = "canon"
@@ -631,6 +643,10 @@ def pic_maker(b, more):
         fp = pic_nikon_af(*(raw.get(0xB7) or (b"", "<")))
         if fp:
             out["fp"] = fp
+    elif name == "ricoh":
+        out["sl"] = "影像控制"
+        if num(0x4F) in PIC_RICOH_ST:
+            out["st"] = PIC_RICOH_ST[num(0x4F)]
     if fx:
         out["fx"] = fx
     if isinstance(kv, int) and 1800 <= kv <= 15000:   # 拍攝時的白平衡色溫（K）

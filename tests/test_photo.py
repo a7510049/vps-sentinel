@@ -693,6 +693,23 @@ class PhotoRaw(unittest.TestCase):
             self.assertEqual(P["pic_raw_jpeg"](p), (pv_at, pv_n))
             self.assertEqual(P["pic_raw_size"](b), (5990, 3990))     # 照片資訊寫感光元件的大小（DJI 以前寫成預覽的 960×720）
 
+    @staticmethod
+    def ricoh_mkn(tone):
+        """理光（GR III／IV）的製造商資料：「RICOH\\0」＋位元組順序＋Pentax 格式的 IFD；影像控制在 0x004F"""
+        return b"RICOH\x00II" + struct.pack("<H", 1) + struct.pack("<HHIHH", 0x004F, 3, 1, tone, 0) + struct.pack("<I", 0)
+
+    def test_ricoh_image_control(self):
+        """GR IV 的 JPEG（EXIF 的 MakerNote）和 DNG（DNGPrivateData）都讀得到影像控制；表上沒有的數值不寫"""
+        mkn = self.ricoh_mkn(257)
+        self.assertEqual(P["pic_maker"](b"II*\x00" + mkn, {"make": "RICOH IMAGING COMPANY, LTD.", "mkn": (4, len(mkn))}), {"sl": "影像控制", "st": "鮮豔"})
+        self.assertEqual(P["pic_maker"](b"II*\x00" + self.ricoh_mkn(33027), {"mkn": (4, len(mkn))}), {"sl": "影像控制", "st": "高對比"})
+        self.assertEqual(P["pic_maker"](b"II*\x00" + self.ricoh_mkn(999), {"mkn": (4, len(mkn))}), {})
+        # DNG：IFD0 的 DNGPrivateData（0xC634）開頭就是「RICOH」
+        tiff = b"II*\x00" + struct.pack("<I", 8) + struct.pack("<H", 1) + struct.pack("<HHII", 0xC634, 1, len(mkn), 26) + struct.pack("<I", 0) + mkn
+        more = P["pic_exif_more"](tiff)
+        self.assertEqual(more.get("mkn"), (26, len(mkn)))
+        self.assertEqual(P["pic_maker"](tiff, more).get("st"), "鮮豔")
+
     def test_drone(self):
         """DJI 空拍機的 XMP：離起飛點、鏡頭角度（海拔照片定位裡已經有，不重複讀）"""
         xmp = (b'<rdf:Description drone-dji:AbsoluteAltitude="+1910.114" drone-dji:RelativeAltitude="+195.500"\n'
