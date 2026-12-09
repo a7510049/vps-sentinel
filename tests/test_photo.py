@@ -313,15 +313,15 @@ class PhotoUnit(unittest.TestCase):
         self.assertAlmostEqual(g["cx"], 2.3)
         self.assertAlmostEqual(g["os"], 0.015)
     def test_makernote(self):
-        """相機的風格設定：松下（L.單色D＋紅色濾鏡、LUT、Dual I.S. 2）、富士、Sony、Canon、Nikon；表上沒有的數值不寫"""
+        """相機的風格設定：松下（L.單色D＋紅色濾鏡、LUT、機身＋鏡頭防手震）、富士、Sony、Canon、Nikon；表上沒有的數值不寫"""
         def maker(b):
             return P["pic_maker"](b, P["pic_exif_more"](b))
         pana = mk_exif("Panasonic", lambda at: b"Panasonic\0\0\0" + ifd([(0x07, 3, 7), (0x1A, 3, 11), (0x51, 2, "LUMIX S 20-60/F3.5-5.6"),
                        (0x44, 3, 5600), (0x89, 3, 15), (0xAC, 3, 3), (0xD2, 3, 3), (0xE9, 3, 12), (0xF1, 2, "Teal Orange"), (0xF3, 1, b"\x50")], at + 12))
         self.assertEqual(maker(pana), {"sl": "相片風格", "st": "L.單色D", "fx": ["紅色濾鏡", "粒子 強"], "lut": "Teal Orange 80%",
-                                       "is": "Dual I.S. 2", "af": "連續對焦", "sub": "飛機", "ln": "LUMIX S 20-60/F3.5-5.6", "k": 5600})
+                                       "is": "機身＋鏡頭防手震", "af": "連續對焦", "sub": "飛機", "ln": "LUMIX S 20-60/F3.5-5.6", "k": 5600})
         odd = mk_exif("Panasonic", lambda at: b"Panasonic\0\0\0" + ifd([(0x89, 3, 1), (0xAC, 3, 3)], at + 12))
-        self.assertEqual(maker(odd), {})               # 1 是「標準或自訂」分不出來，彩色時濾鏡也不算
+        self.assertEqual(maker(odd), {"sl": "相片風格", "st": "標準或自訂"})   # 1 是「標準或自訂」相機分不出來（2026-12-09 使用者要顯示），彩色時濾鏡也不算
         fuji = mk_exif("FUJIFILM", lambda at: b"FUJIFILM" + struct.pack("<I", 12) + ifd([(0x1047, 4, 64), (0x1401, 3, 0x600)], 12))
         self.assertEqual(maker(fuji), {"sl": "底片模擬", "st": "經典正片 CLASSIC CHROME", "fx": ["粒子 強"]})
         acros = mk_exif("FUJIFILM", lambda at: b"FUJIFILM" + struct.pack("<I", 12) + ifd([(0x1003, 3, 0x501), (0x1401, 3, 0)], 12))
