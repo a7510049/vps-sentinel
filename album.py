@@ -16,7 +16,7 @@ ALB_HEIF = {".heic", ".heif", ".hif", ".avif"}
 ALB_RV = 1                                                        # 原檔直接播（只拿掉定位、不重新轉）的做法版本
 ALB_VV = 4                                                        # 舊的轉檔失敗記號失效，讓新做法再試一次
 ALB_XL = 3840                                                     # 大螢幕看大圖的清晰版：長邊幾點（有人在大螢幕打開才做）
-ALB_MV = 11                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位）
+ALB_MV = 12                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距）
 ALB_SHOW = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}    # 做不出小圖時，瀏覽器直接看得了原圖的
 ALB_VID = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv"}        # 影片（主機轉成 720p 的 H.264 給朋友看）
 ALB_AUD = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wav"}   # 資料夾裡放一首歌：幻燈片的背景音樂
@@ -1366,8 +1366,8 @@ GPS_T = {1: "latr", 2: "lat", 3: "lonr", 4: "lon", 5: "altr", 6: "alt", 7: "gts"
 TIFF_SZ = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4}
 
 
-def alb_tiff(b):
-    """讀 TIFF 格式的 EXIF；回傳 (資料, 定位資料在 b 裡的位置〔要拿掉時整段清成 0〕)"""
+def alb_tiff(b, gps=False):
+    """讀 TIFF 格式的 EXIF；回傳 (資料, 定位資料在 b 裡的位置〔要拿掉時整段清成 0〕)；gps：第一層就是定位資料（Canon CR3 的 CMT4）"""
     if len(b) < 8 or b[:2] not in (b"II", b"MM"):
         return {}, []
     e = "<" if b[:2] == b"II" else ">"
@@ -1429,7 +1429,7 @@ def alb_tiff(b):
                 v = v[0]
             out[("g:" if gps else "") + k] = v
 
-    ifd(struct.unpack_from(e + "I", b, 4)[0], EXIF_T)
+    ifd(struct.unpack_from(e + "I", b, 4)[0], GPS_T if gps else EXIF_T, gps)
     return out, spans
 
 
@@ -1474,7 +1474,9 @@ def alb_crop(t, x):
         u = {2: 25.4, 3: 10.0, 4: 1.0, 5: .001}.get(t.get("fpu") if isinstance(t.get("fpu"), int) else 2)
         rx, ry = _rat(t.get("fpx")), _rat(t.get("fpy"))
         pw, ph = int(t.get("pw") or 0), int(t.get("ph") or 0)
-        if u and rx and ry and pw > 200 and ph > 200:
+        edited = re.search(r"PHOTOSHOP|LIGHTROOM|CAPTURE ONE|GIMP|AFFINITY|DARKTABLE|RAWTHERAPEE|LUMINAR|DXO|PIXELMATOR|SNAPSEED|DIGITAL PHOTO PROFESSIONAL|NX STUDIO",
+                           str(t.get("sw") or "").upper())   # 修圖軟體縮小、裁切過：感光元件解析度還是原尺寸的，拿縮小後的寬高算會大好幾倍，改查型號
+        if u and rx and ry and pw > 200 and ph > 200 and not edited:
             d = math.hypot(pw / rx * u, ph / ry * u)
             cf = 43.27 / d if d else 0
             if .5 <= cf <= 12:
@@ -1936,6 +1938,30 @@ def alb_meta(path):
     return out
 
 
+CR3_UUID = bytes.fromhex("85c0b687820f11e08111f4ce462b6a48")
+
+
+def alb_cr3_cmt(f, size):
+    """Canon CR3：相機資料不在預覽 JPEG 裡，在 moov 裡 Canon 的 uuid 盒子，分成 CMT1（相機）、CMT2（拍攝參數）、
+    CMT3（製造商資料）、CMT4（定位）四段，每段都是一份 TIFF"""
+    out = {}
+    moov = next(((s, e) for t, s, e in alb_boxes(f, 0, size) if t == "moov"), None)
+    if not moov or moov[1] - moov[0] > 64 << 20:
+        return out
+    for t, s, e in alb_boxes(f, *moov):
+        if t != "uuid" or e - s < 16:
+            continue
+        f.seek(s)
+        if f.read(16) != CR3_UUID:
+            continue
+        for t2, s2, e2 in alb_boxes(f, s + 16, e):
+            if t2 in ("CMT1", "CMT2", "CMT3", "CMT4") and e2 - s2 <= 1 << 20:
+                f.seek(s2)
+                out[t2] = f.read(e2 - s2)
+        break
+    return out
+
+
 def alb_raw_meta(path):
     """相機原始檔：裡面那張預覽 JPEG 的大小、EXIF，加上原始檔本身 TIFF 裡的相機資料"""
     rj = pic_raw_jpeg(path)
@@ -1947,7 +1973,8 @@ def alb_raw_meta(path):
             pv = f.read(min(rj[1], 1 << 20))
             f.seek(0)
             head = f.read(4 << 20)
-    except OSError:
+            cmt = alb_cr3_cmt(f, os.fstat(f.fileno()).st_size) if head[4:12] == b"ftypcrx " else {}
+    except (OSError, struct.error, ValueError, OverflowError):
         return None
     w = h = 0
     exif = None
@@ -1960,7 +1987,21 @@ def alb_raw_meta(path):
     t = alb_tiff(head)[0] if tiff else {}
     if not (w and h):
         return None
+    if cmt:
+        for k in ("CMT1", "CMT2", "CMT4"):
+            try:
+                t.update({a: v for a, v in alb_tiff(cmt.get(k, b""), k == "CMT4")[0].items() if v not in (None, "")})
+            except (struct.error, IndexError, ValueError, OverflowError):
+                pass
     out = {"w": w, "h": h, "exif": exif, "t": t}
+    c3 = cmt.get("CMT3", b"")
+    if c3[:2] in (b"II", b"MM") and len(c3) >= 8:      # CR3 的製造商資料：第一層就是 Canon 的 IFD
+        try:
+            ms = pic_maker(c3, {"mkn": (struct.unpack_from(("<" if c3[:2] == b"II" else ">") + "I", c3, 4)[0], len(c3)), "make": t.get("mk") or "Canon"})
+        except (struct.error, IndexError, ValueError, OverflowError):
+            ms = {}
+        if ms:
+            out["ms"] = ms
     if tiff:
         rs = pic_raw_size(head)                         # 感光元件的大小（照片資訊寫這個，不寫預覽的）
         if rs:
