@@ -77,7 +77,7 @@ class CamName(unittest.TestCase):
     def test_brand_logos(self):
         """2026-12-09 補的標誌（Simple Icons 沒有，用維基共享資源公眾領域的檔案）：EXIF 常見的廠商寫法都要有"""
         xs = [{"mk": "Canon"}, {"mk": "OLYMPUS IMAGING CORP."}, {"mk": "OLYMPUS CORPORATION"}, {"mk": "OM Digital Solutions"},
-              {"mk": "POCO"}, {"mk": "realme"}, {"mk": "Redmi"}, {"mk": "Nothing"}]
+              {"mk": "POCO"}, {"mk": "realme"}, {"mk": "Redmi"}, {"mk": "Nothing"}, {"mk": "SIGMA"}]
         self.assertEqual(self.ev(f"{json.dumps(xs)}.map(x => brandSvg(x).includes('<path'))"), [True] * len(xs))
         om = {"mk": "OM Digital Solutions", "md": "OM-1"}
         self.assertEqual(self.ev(f"(x => [camName(x), camRest(x, camName(x))])({json.dumps(om)})"), ["OM System OM-1", "OM-1"])
