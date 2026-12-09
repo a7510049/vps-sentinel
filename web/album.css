@@ -166,7 +166,8 @@ html.ios-dark,html.ios-dark body{background:#000}
 .lb.up.info .lbt .rb{opacity:0;transform:scale(.8);pointer-events:none}
 .lb.bare .lbb,.lb.zm .lbb,.lb.calm .lbb{opacity:0;transform:translate3d(0,10px,0);pointer-events:none}
 /* 上面中間：日期、時間兩行（學 iOS／Google，取代張數） */
-.lbt .ttl{flex:1;min-width:0;display:grid;justify-items:center;line-height:1.25;text-align:center;text-shadow:0 1px 6px rgba(0,0,0,.48)}
+.lbt .ttl{flex:1;min-width:0;display:grid;justify-items:center;line-height:1.25;text-align:center}
+.lbt .ttl :is(b,small){text-shadow:0 1px 6px rgba(0,0,0,.48)}
 .lbt .ttl b{max-width:100%;font-size:var(--fs-m);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lbt .ttl small{max-width:100%;font-size:var(--fs-xs);color:rgba(255,255,255,.64);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lbt .ttl small:empty{display:none}
@@ -229,12 +230,14 @@ html.ios-dark,html.ios-dark body{background:#000}
   .infs::before{content:"";display:block;height:100%}
   .lb.info:not(.cmo) .infs{visibility:visible;transition:none}
   /* 資訊拉到快滿版：上面的日期時間變成資訊欄的標題列（同底色、細線），內容從它底下捲過去 */
-  .lbt::after{content:"";position:absolute;left:0;right:0;top:0;bottom:24px;z-index:-1;pointer-events:none;background:var(--glass-header);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);border-bottom:1px solid var(--line);opacity:0;transition:opacity var(--t-mid) var(--ease)}
-  .lbt .ttl b,.lbt .ttl small{transition:color var(--t-mid) var(--ease)}
+  /* 高度跟 .infs 的上緣一樣（以前到 .lbt 底下 24px 為止，中間露出一條黑底）；內容不會捲到它底下，用實底不用毛玻璃 */
+  .lbt::after{content:"";position:absolute;left:0;right:0;top:0;height:calc(env(safe-area-inset-top) + 60px);z-index:-1;pointer-events:none;background:var(--bg);border-bottom:1px solid var(--line);opacity:0;transition:opacity var(--t-mid) var(--ease)}
+  .lbt .ttl b,.lbt .ttl small{transition:color var(--t-mid) var(--ease),text-shadow var(--t-mid) var(--ease)}
   .lb.up.info .lbt::after{opacity:1}
   /* 資訊、留言打開時下面那排（地點、分享、資訊鈕）淡掉：以前只是被資訊蓋住，iPhone 快速滑動、回彈露出縫時會跑出來 */
   .lb.info .lbb{opacity:0;pointer-events:none}
   .lb.up.info .lbt::before{opacity:0}
+  .lb.up.info .lbt .ttl :is(b,small){text-shadow:none}
   .lb.up.info .lbt .ttl b{color:var(--tx)}
   .lb.up.info .lbt .ttl small{color:var(--tx2)}
   /* 捲到底時 iPhone 回彈一段：直接由 .inf 往下延伸 42vh 同色實底（box-shadow 不影響捲動高度，且跟著合成層走，回彈絕不露背後模糊圖） */
