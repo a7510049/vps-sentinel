@@ -1331,7 +1331,7 @@ def pic_raw_jpeg(path):
             for o, n in cands:
                 if 0 < o and 512 < n <= (64 << 20) and o + n <= size:
                     f.seek(o)
-                    if f.read(3) == b"\xff\xd8\xff":
+                    if f.read(3) == b"\xff\xd8\xff" and pic_jpeg_viewable(f, o):
                         good.append((n, o))
             if good:
                 n, o = max(good)
@@ -1339,6 +1339,52 @@ def pic_raw_jpeg(path):
     except (OSError, struct.error, OverflowError):
         pass
     return None
+
+
+def pic_jpeg_viewable(f, o):
+    """這段 JPEG 是一般看得到的照片嗎：DNG 的感光元件原始資料也是 JPEG，但是無損壓縮（SOF3）的，瀏覽器解不開
+    （Ricoh GR IV 的原始資料比預覽大，以前被當成預覽，整張讀不出來）；前 128 KB 找不到畫面大小就當看得到"""
+    f.seek(o)
+    b = f.read(128 << 10)
+    for mk, s, e in pic_jpeg_segs(b):
+        if 0xC0 <= mk <= 0xCF and mk not in (0xC4, 0xC8, 0xCC):
+            return mk in (0xC0, 0xC1, 0xC2)
+    return True
+
+
+def pic_raw_size(b):
+    """相機原始檔感光元件的大小（寬, 高）：DNG 有 DefaultCropSize 用它，不然用原始資料那層的寬高；找不到回 None
+    （DJI 的 DNG 裡最大的預覽只有 960×720，照片資訊不能寫成這個）"""
+    ifds = {}
+    try:
+        for kind, tag, typ, cnt, vo, e in pic_tiff_walk(b):
+            if tag in (0x00FE, 0x0100, 0x0101, 0x0106, 0xC620):
+                ifds.setdefault(kind, {})[tag] = pic_tval(b, typ, cnt, vo, e)
+    except (struct.error, IndexError, ValueError):
+        return None
+    for d in ifds.values():
+        if d.get(0x0106) not in (32803, 34892) or d.get(0x00FE, 0) not in (0, None):    # 只看原始資料那層（CFA／LinearRaw、全尺寸）
+            continue
+        crop = d.get(0xC620)
+        w, h = (crop if isinstance(crop, list) and len(crop) == 2 else (d.get(0x0100), d.get(0x0101)))
+        if isinstance(w, (int, float)) and isinstance(h, (int, float)) and 64 <= w <= 65535 and 64 <= h <= 65535:
+            return int(round(w)), int(round(h))
+    return None
+
+
+PIC_DRONE = re.compile(rb'drone-dji:(RelativeAltitude|GimbalPitchDegree)(?:\s*=\s*["\']|>)\s*([+-]?\d{1,6}(?:\.\d+)?)')
+
+
+def pic_drone(b):
+    """DJI 空拍機寫在 XMP 的：離起飛點 ra（公尺）、鏡頭上下角度 gp（負的是往下）；不合理的值不放（海拔照片的定位裡已經有）"""
+    out = {}
+    for m in PIC_DRONE.finditer(b[:1 << 20]):
+        k, v = {b"RelativeAltitude": "ra", b"GimbalPitchDegree": "gp"}[m.group(1)], float(m.group(2))
+        if k in out:
+            continue
+        if (k == "ra" and -1000 <= v <= 10000) or (k == "gp" and -90.5 <= v <= 90.5):
+            out[k] = round(v, 1)
+    return out
 
 
 def pic_cr3_jpeg(f, size):

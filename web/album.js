@@ -115,7 +115,7 @@ const MKS = {apple:"Apple", sony:"Sony", "nikon corporation":"Nikon", nikon:"Nik
   "olympus imaging corp.":"Olympus", "olympus corporation":"Olympus", "om digital solutions":"OM System", panasonic:"Panasonic", leica:"Leica", "leica camera ag":"Leica",
   xiaomi:"Xiaomi", huawei:"Huawei", oneplus:"OnePlus", oppo:"OPPO", dji:"DJI", hasselblad:"Hasselblad", ricoh:"Ricoh", "pentax corporation":"Pentax", vivo:"vivo", gopro:"GoPro",
   "arashi vision":"Insta360", lge:"LG", "lg electronics":"LG", "hmd global":"Nokia", "eastman kodak company":"Kodak", asus:"ASUS", meizu:"Meizu", lenovo:"Lenovo",
-  insta360:"Insta360", honor:"HONOR", motorola:"Motorola", redmi:"Redmi", poco:"POCO", realme:"realme", nothing:"Nothing", sigma:"Sigma"};
+  "ricoh imaging company, ltd.":"Ricoh", insta360:"Insta360", honor:"HONOR", motorola:"Motorola", redmi:"Redmi", poco:"POCO", realme:"realme", nothing:"Nothing", sigma:"Sigma"};
 /* 相機、手機品牌的標誌（Simple Icons，CC0）：照片資訊的相機名稱前面放一個；表上沒有的不放 */
 const BRAND = {
   "apple":["2.22 0 19.55 24","M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"],
@@ -180,6 +180,7 @@ const CAM_ALIAS = {
   dji:{FC3582:"Mini 3 Pro", FC7303:"Mini 2", FC3170:"Mavic Air 2", FC3411:"Air 2S"},
   huawei:{VOG:"P30 Pro", ELE:"P30", LYA:"Mate 20 Pro"},
   xiaomi:{"2211133G":"13"},
+  hasselblad:{"L2D-20C":["DJI", "Mavic 3 系列"], "L1D-20C":["DJI", "Mavic 2 Pro"]},   // DJI 空拍機的哈蘇相機：廠商寫 Hasselblad（L2D-20c 是 Mavic 3／Classic／Pro 共用，只寫系列）
 };
 function camAlias(x){
   const t = ownGet(CAM_ALIAS, (x.mk || "").toLowerCase().split(" ")[0]), md = (x.md || "").trim().toUpperCase();
@@ -193,7 +194,7 @@ function camName(x){
   const mk = x.mk ? (ownGet(MKS, x.mk.toLowerCase()) || x.mk.replace(/\s+(corporation|corp\.?|co\.,? ?ltd\.?|imaging)$/i, "")) : "";
   const sr = series(x), al = camAlias(x);
   let out;
-  if (al) out = `${mk} ${al}`.trim();
+  if (al) out = Array.isArray(al) ? al.join(" ") : `${mk} ${al}`.trim();
   else if (sr) out = `${mk} ${sr.m}${sr.m === "α" ? "" : " "}${sr.n}`.trim();
   else {
     let md = x.md || "";
@@ -5520,7 +5521,8 @@ let NG = store.get("vsa-ng") === "1";
 let AFON = store.get("vsa-af") === "1";                         // 看大圖時標出對焦點
 function infoHTML(p){
   const x = p.x, d = pd(x.dt), cam = camName(x), lens = lensName(x), ext = (p.n.split(".").pop() || "").toUpperCase().replace("JPG", "JPEG");
-  const pw = Number(p.w) || 0, ph = Number(p.h) || 0;
+  const rs = Array.isArray(x.rs) && x.rs.length === 2 ? x.rs.map(Number) : null, flip = rs && (rs[0] > rs[1]) !== ((Number(p.w) || 0) > (Number(p.h) || 0));
+  const pw = rs ? rs[flip ? 1 : 0] : Number(p.w) || 0, ph = rs ? rs[flip ? 0 : 1] : Number(p.h) || 0;   // 原始檔寫感光元件的大小（不寫相機放在裡面的預覽）
   const mp = pw * ph / 1e6, f35 = Number(x.f35) || 0, fl = Number(x.fl) || 0;
   let hm = "", h = "";   // 照片資訊的順序（學 iOS／Google）：相機那張摘要先、再來地圖、拍攝時間（手機上先開一半時看得到前兩塊）
   const hd = d && !p.o && !x.dtf && d.h != null ? gSun(d, p) : "";   // 太陽位置只放圖、在相機名稱那一排右邊（使用者說字太多；以前自己一排「太陽位置・UTC+08」，在卡片外面）      // 日期時間已經寫在最上面，這裡不重寫
@@ -5559,6 +5561,9 @@ function infoHTML(p){
     if (lnFull !== lens) kv.push(["鏡頭", lnFull]);
   }
   if (fl && f35 && Math.round(fl) !== f35) kv.push(["實際焦距", `${+fl.toFixed(2)} mm`]);
+  const dr = x.dr || {}, dnum = v => Number.isFinite(Number(v)) ? Number(v) : null;   // 空拍機：離起飛點、鏡頭角度（海拔在下面定位那行）
+  if (dnum(dr.ra) != null) kv.push(["飛行高度", `離起飛點 ${Math.round(dnum(dr.ra)).toLocaleString()} 公尺`]);
+  if (dnum(dr.gp) != null) { const g = Math.round(dnum(dr.gp)); kv.push(["鏡頭角度", g <= -85 ? "正下方" : g < 0 ? `往下 ${-g}°` : g > 0 ? `往上 ${g}°` : "水平"]); }
   if (x.dtc) { const [sh, , oz0] = x.dtc, m = Math.round(Math.abs(sh) / 60);   // 相機時間照手機調過（主機 alb_clock）
     kv.push(["相機時間", [sh ? `相機${sh > 0 ? "慢" : "快"} ${m >= 60 ? `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ""}` : `${m} 分鐘`}` : "", oz0 && oz0 !== x.oz ? `相機設在 UTC${oz0.replace(":00", "")}` : ""].filter(Boolean).join("・") + "，已照手機調整"]); }
   if (x.fd && !isVid(p)) kv.push(["對焦距離", dofM(x.fd)]);

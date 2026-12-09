@@ -655,6 +655,54 @@ def get(c, path):
 
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "沒有 ffmpeg")
+class PhotoRaw(unittest.TestCase):
+    """相機原始檔、空拍機（2026-12-09 使用者給的 Ricoh GR IV、DJI Mavic 3 樣本）：用組出來的小檔測，不放真照片"""
+
+    @staticmethod
+    def dng(path):
+        """仿 DNG：s0 是感光元件原始資料（無損 JPEG、比較大），s1 是一般看得到的預覽 JPEG"""
+        lossless = b"\xff\xd8\xff\xc3\x00\x0b\x0e\x0f\xa0\x17\x70\x01\x01\x11\x00" + b"\x00" * 200000
+        preview = b"\xff\xd8\xff\xc0\x00\x11\x08\x0f\x30\x17\x30\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01" + b"\x00" * 50000 + b"\xff\xd9"
+
+        def ifd(tags):
+            return struct.pack("<H", len(tags)) + b"".join(struct.pack("<HHI", t, ty, c) + v for t, ty, c, v in tags) + struct.pack("<I", 0)
+        n0 = 2 + 1 * 12 + 4
+        sub_at = 8 + n0
+        s0_at = sub_at + 8
+        s0_n = 7
+        s1_at = s0_at + 2 + s0_n * 12 + 4
+        s1_n = 3
+        data_at = s1_at + 2 + s1_n * 12 + 4
+        raw_at = data_at
+        pv_at = raw_at + len(lossless)
+        ifd0 = ifd([(0x014A, 4, 2, struct.pack("<I", sub_at))])
+        s0 = ifd([(0x00FE, 4, 1, struct.pack("<I", 0)), (0x0100, 4, 1, struct.pack("<I", 6000)), (0x0101, 4, 1, struct.pack("<I", 4000)),
+                  (0x0106, 3, 1, struct.pack("<HH", 32803, 0)), (0x0111, 4, 1, struct.pack("<I", raw_at)),
+                  (0x0117, 4, 1, struct.pack("<I", len(lossless))), (0xC620, 3, 2, struct.pack("<HH", 5990, 3990))])
+        s1 = ifd([(0x00FE, 4, 1, struct.pack("<I", 1)), (0x0111, 4, 1, struct.pack("<I", pv_at)), (0x0117, 4, 1, struct.pack("<I", len(preview)))])
+        b = b"II*\x00" + struct.pack("<I", 8) + ifd0 + struct.pack("<II", s0_at, s1_at) + s0 + s1 + lossless + preview
+        with open(path, "wb") as f:
+            f.write(b)
+        return b, pv_at, len(preview)
+
+    def test_dng_skips_lossless_raw(self):
+        """GR IV：感光元件原始資料是無損 JPEG、比預覽大，不能被當成預覽（以前整張讀不出來，變成 4×3）"""
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "a.dng")
+            b, pv_at, pv_n = self.dng(p)
+            self.assertEqual(P["pic_raw_jpeg"](p), (pv_at, pv_n))
+            self.assertEqual(P["pic_raw_size"](b), (5990, 3990))     # 照片資訊寫感光元件的大小（DJI 以前寫成預覽的 960×720）
+
+    def test_drone(self):
+        """DJI 空拍機的 XMP：離起飛點、鏡頭角度（海拔照片定位裡已經有，不重複讀）"""
+        xmp = (b'<rdf:Description drone-dji:AbsoluteAltitude="+1910.114" drone-dji:RelativeAltitude="+195.500"\n'
+               b'   drone-dji:GimbalPitchDegree="-16.90" drone-dji:GpsLatitude="+43.7"/>')
+        self.assertEqual(P["pic_drone"](xmp), {"ra": 195.5, "gp": -16.9})
+        self.assertEqual(P["pic_drone"](b"<drone-dji:RelativeAltitude>+12.3</drone-dji:RelativeAltitude>"), {"ra": 12.3})
+        self.assertEqual(P["pic_drone"](b"nothing here"), {})
+        self.assertEqual(P["pic_drone"](b'drone-dji:RelativeAltitude="+99999"'), {})     # 不合理的值不放
+
+
 class PhotoAlbum(Server):
     ENV = {"SENTINEL_ALB_E": "0", "SENTINEL_ALB_DIR": ROOT_DIR, "SENTINEL_ALB_GEO": "http://127.0.0.1:9/none", "SENTINEL_ALB_WX": "http://127.0.0.1:9/none", "SENTINEL_ALB_WX2": "http://127.0.0.1:9/none"}
 

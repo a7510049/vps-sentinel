@@ -42,6 +42,12 @@ class CamName(unittest.TestCase):
         self.assertEqual(got, ["Samsung Galaxy S24 Ultra", "Samsung Galaxy S23", "Samsung Galaxy S25 Edge",
                                "DJI Mini 3 Pro", "DJI Air 2S", "Huawei P30 Pro", "Huawei P30", "Xiaomi 13"])
 
+    def test_drone_and_gr(self):
+        """2026-12-09 使用者的樣本：DJI Mavic 3 的相機寫廠商 Hasselblad、型號 L2D-20c（Mavic 3／Classic／Pro 都用，只寫系列）；GR IV 廠商名一長串"""
+        self.assertEqual(self.names([{"mk": "Hasselblad", "md": "L2D-20c"}, {"mk": "Hasselblad", "md": "L1D-20c"},
+                                     {"mk": "RICOH IMAGING COMPANY, LTD.", "md": "RICOH GR IV"}, {"mk": "RICOH IMAGING COMPANY, LTD.", "md": "GR III"}]),
+                         ["DJI Mavic 3 系列", "DJI Mavic 2 Pro", "Ricoh GR IV", "Ricoh GR III"])
+
     def test_nikon_gen(self):
         """Nikon 第二、三代寫「Z 6_2」：換成 Z 6II，廠商名不要全大寫"""
         self.assertEqual(self.names([{"mk": "NIKON CORPORATION", "md": "NIKON Z 6_2"}, {"mk": "NIKON CORPORATION", "md": "NIKON Z6_3"},

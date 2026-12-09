@@ -16,7 +16,7 @@ ALB_HEIF = {".heic", ".heif", ".hif", ".avif"}
 ALB_RV = 1                                                        # 原檔直接播（只拿掉定位、不重新轉）的做法版本
 ALB_VV = 4                                                        # 舊的轉檔失敗記號失效，讓新做法再試一次
 ALB_XL = 3840                                                     # 大螢幕看大圖的清晰版：長邊幾點（有人在大螢幕打開才做）
-ALB_MV = 9                                                        # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位）
+ALB_MV = 10                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位）
 ALB_SHOW = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}    # 做不出小圖時，瀏覽器直接看得了原圖的
 ALB_VID = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv"}        # 影片（主機轉成 720p 的 H.264 給朋友看）
 ALB_AUD = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wav"}   # 資料夾裡放一首歌：幻燈片的背景音樂
@@ -1883,6 +1883,8 @@ def alb_meta(path):
         ms = pic_maker(exif[1], more) if exif else {}
     except (struct.error, IndexError, ValueError, OverflowError):
         ms = {}
+    if raw and raw.get("ms") and not (ms and set(ms) - {"sl"}):
+        ms = raw["ms"]
     afp = alb_afp(t, ms, ori, rot if ext in ALB_HEIF else 0, w, h)
     if afp:
         x["afp"] = afp
@@ -1894,6 +1896,16 @@ def alb_meta(path):
         x["fd"] = round(fd, 2)
     if list(ms) == ["sl"]:
         ms = {}
+    if raw and raw.get("rs"):
+        x["rs"] = list(raw["rs"])                      # 原始檔感光元件的寬高（照片資訊的像素數）
+    if re.match(r"(dji|hasselblad)\b", str(x.get("mk") or ""), re.I):   # 空拍機：離起飛點、鏡頭角度（XMP，在檔案開頭）
+        try:
+            with alb_safe_open(path) as f:
+                dr = pic_drone(f.read(1 << 20))
+        except OSError:
+            dr = {}
+        if dr:
+            x["dr"] = dr
     if ms:
         if ms.get("ln") and not x.get("ln"):
             x["ln"] = ms["ln"]
@@ -1944,10 +1956,22 @@ def alb_raw_meta(path):
             exif = (rj[0] + s + 6, pv[s + 6:e])
         elif mk in (0xC0, 0xC1, 0xC2) and e - s >= 5:
             h, w = struct.unpack(">HH", pv[s + 1:s + 5])
-    t = alb_tiff(head)[0] if head[:2] in (b"II", b"MM") else {}
+    tiff = head[:2] in (b"II", b"MM")
+    t = alb_tiff(head)[0] if tiff else {}
     if not (w and h):
         return None
-    return {"w": w, "h": h, "exif": exif, "t": t}
+    out = {"w": w, "h": h, "exif": exif, "t": t}
+    if tiff:
+        rs = pic_raw_size(head)                         # 感光元件的大小（照片資訊寫這個，不寫預覽的）
+        if rs:
+            out["rs"] = rs
+        try:                                           # 製造商資料：Nikon 的 NEF 預覽裡沒有，原始檔本身才有
+            ms = pic_maker(head, pic_exif_more(head))
+        except (struct.error, IndexError, ValueError, OverflowError):
+            ms = {}
+        if ms:
+            out["ms"] = ms
+    return out
 
 
 def alb_color_probe(path, ext, more, hd, heif=None):
