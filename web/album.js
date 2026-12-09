@@ -5700,13 +5700,30 @@ function pbMorph(root, old){                                  // 顏色條：先
   it.forEach((x, k) => { const o = old[k], c1 = getComputedStyle(x).backgroundColor;
     x.animate([{flexBasis:os[k].toFixed(2) + "px", backgroundColor:o ? o[1] : c1, minWidth:0}, {flexBasis:ws[k].toFixed(2) + "px", backgroundColor:c1, minWidth:0}], {duration:T.slow, easing:DEC}); });
 }
+/* 色票要不要加細線：跟卡片底色的差距（OKLab，跟人眼感受接近）小於 0.042 的那格才加，不然邊看不出來；差距大的（黑色、深藍、亮藍）加了反而像多一圈框、看起來小一圈
+   卡片底色照 album.css 算：文字色 4.5% 混進 --s1，--s1 又混了這張照片的染色 --g2（深色 5%、淺色 1.5%）；2026-12-09 用 4000 多個顏色在兩種卡片上量過（tests/test_album_swatch.py） */
+const SW_T = .042;
+function swOk(c){                                           // "rgb(r,g,b)"、"color(display-p3 r g b)"、"#rrggbb"、"oklch(L C h)" → OKLab
+  const n = (c.match(/-?[\d.]+/g) || []).map(Number);
+  if (/^oklch/.test(c)) return n.length >= 3 ? [n[0], n[1] * Math.cos(n[2] * Math.PI / 180), n[1] * Math.sin(n[2] * Math.PI / 180)] : null;
+  let v = c[0] === "#" ? [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16) / 255) : n.slice(-3).map(x => /^rgb/.test(c) ? x / 255 : x);
+  if (v.length !== 3 || v.some(x => !Number.isFinite(x))) return null;
+  let [r, g, b] = v.map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
+  if (/display-p3/.test(c)) [r, g, b] = [1.2249401 * r - .2249404 * g, -.0420569 * r + 1.0420571 * g, -.0196376 * r - .0786361 * g + 1.0982735 * b];
+  const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+  return [.2104542553 * l + .7936177850 * m - .0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .8086757660 * s];
+}
+function swEdge(p){                                         // 回傳一個函式：顏色 → "d"（深色卡片要加線）、"l"（淺色卡片要加線）或 ""
+  const mx = (a, b, t) => a.map((x, k) => x * t + b[k] * (1 - t)), g2 = (p && p._tint && swOk(p._tint[1])) || [.67, 0, 0];   // 還不知道染色：亮度固定 .67，只差一點色偏
+  const cd = mx(swOk("#f1f2f6"), mx(g2, swOk("#121318"), .05), .045), cl = mx(swOk("#15161c"), mx(g2, swOk("#ffffff"), .015), .045);
+  return c => { const o = swOk(c); if (!o) return ""; const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); return d(o, cd) < SW_T ? "d" : d(o, cl) < SW_T ? "l" : ""; };
+}
 function palHTML(p){
   const pl = p.pal; if (!pl) return `<div class="pbar wait"></div>`;
   if (!pl.length) return "";
   const t = pl.reduce((a, c) => a + c[1], 0);
-  const edge = c => { const v = (c.match(/[\d.]+/g) || []).slice(-3).map(Number), k = /^rgb/.test(c) ? 255 : 1, y = v.length === 3 ? (.2126 * v[0] + .7152 * v[1] + .0722 * v[2]) / k : .5;
-    if (v.length !== 3 || (Math.max(...v) - Math.min(...v)) / k > .08) return "";   // 有顏色的（深藍、亮藍）跟卡片分得出來，不加（2026-12-09 使用者說深藍、藍色多了一圈淡框）
-    return Math.abs(y - .105) < .04 ? ' data-e="d"' : y > .915 ? ' data-e="l"' : ""; };   // 灰色、跟卡片底色幾乎一樣、看不出邊的那格才加細線（深色卡片約 .105、淺色約 .955），比卡片暗很多的黑色不加（加了反而看起來小一圈）
+  const e = swEdge(p);
+  const edge = c => { const k = e(c); return k ? ` data-e="${k}"` : ""; };
   return `${histSvg(p)}<div class="pbar">${pl.map(([c, n]) => `<i${edge(c)} data-f="${Math.max(.06, n / t).toFixed(3)}" style="background:${c};flex:${Math.max(.06, n / t).toFixed(3)}"></i>`).join("")}</div>${gamSvg(p) || (scrNote(p) ? `<div class="iscr">${scrNote(p)}</div>` : "")}`;
 }
 /* 在這附近拍的其他照片（300 公尺內，近的先）：點了直接換過去；主機還沒做好小圖的先不列（不然是破圖、點了也打不開） */
