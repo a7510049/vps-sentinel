@@ -978,8 +978,9 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 /* 照片的主要顏色 */
 .ipal{padding:14px 16px;display:grid;gap:10px}
 .ipal:empty{display:none}
-.pbar{display:flex;height:40px;border-radius:var(--r-sm);overflow:hidden;gap:2px}
-.pbar i{min-width:10px;transform-origin:left;box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--tx) 10%,transparent)}   /* 跟底色很像的顏色（深色模式的黑、亮色模式的白）才看得出邊 */
+.pbar{display:flex;height:40px;border-radius:var(--r-sm);gap:4px}
+/* 一個顏色一塊色票（2026-12-09 使用者選的）：黑色、白色不會跟縫隙、底色連在一起；淡框讓跟底色很像的顏色也看得出邊 */
+.pbar i{min-width:10px;transform-origin:left;border-radius:var(--r-xs);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--tx) 18%,transparent)}
 .pbar.wait{background:linear-gradient(90deg,var(--s2),var(--s3),var(--s2));background-size:200% 100%;animation:pw 1.2s linear infinite}
 @keyframes pw{to{background-position:-200% 0}}
 
@@ -1256,8 +1257,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .igam .glc{fill:color-mix(in oklab,var(--tx) 5%,transparent);stroke:color-mix(in oklab,var(--tx) 22%,transparent);stroke-width:.5}
 .igam .gsr{fill:none;stroke:var(--tx2);stroke-width:.6}
 .igam .gp3{fill:none;stroke:var(--p);stroke-width:.6;stroke-dasharray:1.6 1.2}
-.igam .gpts circle{stroke:color-mix(in oklab,var(--tx) 22%,transparent);stroke-width:.12}
-.igam circle.go{stroke:var(--tx);stroke-width:.2}
+
 .igt{min-width:0;line-height:1.35}
 .igt small,.kel small{display:block;font-size:var(--fs-2xs);font-weight:600;color:var(--tx3);letter-spacing:.05em}
 .igt b{display:block;font-size:var(--fs-s);font-weight:700;margin:2px 0 6px}
