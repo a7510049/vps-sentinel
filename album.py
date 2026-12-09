@@ -1968,12 +1968,15 @@ def alb_cr3_cmt(f, size, pos=False):
 def alb_raw_meta(path):
     """相機原始檔：裡面那張預覽 JPEG 的大小、EXIF，加上原始檔本身 TIFF 裡的相機資料"""
     rj = pic_raw_jpeg(path)
-    if not rj:
+    hv = None if rj or not path.lower().endswith(".cr3") else pic_cr3_hevc(path)   # CR3 開 HDR PQ 拍的：預覽只有 HEVC
+    if not rj and not hv:
         return None
     try:
         with open(path, "rb") as f:
-            f.seek(rj[0])
-            pv = f.read(min(rj[1], 1 << 20))
+            pv = b""
+            if rj:
+                f.seek(rj[0])
+                pv = f.read(min(rj[1], 1 << 20))
             f.seek(0)
             head = f.read(4 << 20)
             cmt = alb_cr3_cmt(f, os.fstat(f.fileno()).st_size) if head[4:12] == b"ftypcrx " else {}
@@ -1986,6 +1989,8 @@ def alb_raw_meta(path):
             exif = (rj[0] + s + 6, pv[s + 6:e])
         elif mk in (0xC0, 0xC1, 0xC2) and e - s >= 5:
             h, w = struct.unpack(">HH", pv[s + 1:s + 5])
+    if hv:
+        w, h = hv["w"], hv["h"]
     tiff = head[:2] in (b"II", b"MM")
     t = alb_tiff(head)[0] if tiff else {}
     if not (w and h):
@@ -1997,6 +2002,9 @@ def alb_raw_meta(path):
             except (struct.error, IndexError, ValueError, OverflowError):
                 pass
     out = {"w": w, "h": h, "exif": exif, "t": t}
+    pw, ph = t.get("pw"), t.get("ph")
+    if hv and isinstance(pw, int) and isinstance(ph, int) and 64 <= pw <= 65535 and 64 <= ph <= 65535:
+        out["rs"] = (pw, ph)                           # HEVC 預覽只有 1620 寬：照片資訊寫感光元件的大小
     c3 = cmt.get("CMT3", b"")
     if c3[:2] in (b"II", b"MM") and len(c3) >= 8:      # CR3 的製造商資料：第一層就是 Canon 的 IFD
         try:
@@ -2029,6 +2037,11 @@ def alb_color_probe(path, ext, more, hd, heif=None):
             hdr = pic_jpeg_hdr(path, hd)
         elif ext in PIC_RAW:
             cs = pic_cs(None, more)[1]
+            hv = pic_cr3_hevc(path) if ext == ".cr3" else None   # CR3 開 HDR PQ 拍的：跟相機的 HEIF 一樣算 HDR
+            nclx = hv and hv.get("nclx")
+            if nclx and nclx[1] in (16, 18):
+                cs = alb_heif_cs(None, nclx)[1]
+                hdr = "hlg" if nclx[1] == 18 else "pq"
         elif ext in ALB_HEIF:
             H = heif if heif is not None else pic_heif(path)
             if H and H["pitm"] is not None:
@@ -2566,17 +2579,21 @@ def alb_make(a, pid, m, edge=2048):
             vf = hv["vf"] + "," + scale
     elif ext in PIC_RAW:                               # 相機原始檔：用相機放在裡面的全尺寸預覽
         rj = pic_raw_jpeg(src)
-        if not rj:
-            return False
-        try:
-            with alb_safe_open(src) as f:
-                f.seek(rj[0])
-                rawb = f.read(rj[1])
-        except OSError:
-            return False
+        if rj:
+            try:
+                with alb_safe_open(src) as f:
+                    f.seek(rj[0])
+                    rawb = f.read(rj[1])
+            except OSError:
+                return False
+        else:                                          # CR3 開 HDR PQ 拍的：只有 HEVC 預覽，跟相機的 HEIF 一樣交給 ffmpeg、壓成一般亮度
+            hv = pic_cr3_hevc(src) if ext == ".cr3" else None
+            if not hv:
+                return False
+            vf = hv["vf"] + "," + vf
     hdr_tm = ""
-    if H and hv:
-        icc, nclx = pic_heif_colr(H, H["pitm"])
+    if hv:
+        icc, nclx = pic_heif_colr(H, H["pitm"]) if H else (None, hv.get("nclx"))
         if nclx and nclx[1] in (16, 18) and alb_ff_has("zscale"):   # 相機的 HLG／PQ：先壓成一般亮度的底圖（Display P3，自然高光滾降）
             hdr_tm = (f"zscale=t=linear:npl=203:tin={'arib-std-b67' if nclx[1] == 18 else 'smpte2084'}:pin=2020:min=2020_ncl,format=gbrpf32le,"
                       "zscale=p=smpte432,tonemap=hable:desat=1.5,zscale=t=iec61966-2-1:m=bt709:r=full,")

@@ -350,6 +350,13 @@ class PhotoUnit(unittest.TestCase):
         self.assertEqual(maker(sony), {"fp": (1500, 1000, 6000, 4000)})
         fuji = mk_exif("FUJIFILM", lambda at: b"FUJIFILM" + struct.pack("<I", 12) + ifd([(0x1031, 3, struct.pack("<HH", 300, 200)), (0x1100, 3, 1)], 12))
         self.assertEqual(maker(fuji), {"sl": "底片模擬", "fp": (300, 200, 0, 0), "bk": 1})
+        # 動態範圍：手動（0x1402=1）看 0x1403、自動（0x1402=0）看 0x140B；100% 是預設不寫
+        fuji = mk_exif("FUJIFILM", lambda at: b"FUJIFILM" + struct.pack("<I", 12) + ifd([(0x1402, 3, 1), (0x1403, 3, 400)], 12))
+        self.assertEqual(maker(fuji), {"sl": "底片模擬", "fx": ["動態範圍 400%"]})
+        fuji = mk_exif("FUJIFILM", lambda at: b"FUJIFILM" + struct.pack("<I", 12) + ifd([(0x1402, 3, 0), (0x140B, 3, 200)], 12))
+        self.assertEqual(maker(fuji), {"sl": "底片模擬", "fx": ["動態範圍 自動 200%"]})
+        fuji = mk_exif("FUJIFILM", lambda at: b"FUJIFILM" + struct.pack("<I", 12) + ifd([(0x1402, 3, 1), (0x1403, 3, 100)], 12))
+        self.assertEqual(maker(fuji), {})                   # 只剩「底片模擬」這個標題時本來就不回
 
     def test_focal_and_afp(self):
         """等效焦距：用感光元件解析度算、沒有就查型號；對焦點照轉向換成轉正後的位置"""

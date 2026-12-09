@@ -447,7 +447,7 @@ PIC_NIKON_SH = {0: "m", 16: "e", 48: "efc", 64: "e", 80: "m", 81: "efc", 96: "e"
 
 PIC_MKN_TAGS = {
     "pana": {0x07, 0x1A, 0x44, 0x45, 0x46, 0x47, 0x4D, 0x4E, 0x51, 0x89, 0x9F, 0xAC, 0xD2, 0xD4, 0xE9, 0xF1, 0xF3, 0xF4, 0xF5},
-    "fuji": {0x1002, 0x1003, 0x1005, 0x100A, 0x1031, 0x1047, 0x1048, 0x1050, 0x1100, 0x1401, 0x4100, 0x4103},
+    "fuji": {0x1002, 0x1003, 0x1005, 0x100A, 0x1031, 0x1047, 0x1048, 0x1050, 0x1100, 0x1401, 0x1402, 0x1403, 0x140B, 0x4100, 0x4103},
     "sony": {0x2027, 0xB020, 0xB021},
     "canon": {0x04, 0x26, 0x3C, 0x95, 0xA0},
     "nikon": {0x23, 0x34, 0xB7},
@@ -595,6 +595,9 @@ def pic_maker(b, more):
             fx.append(PIC_FUJI_GR[num(0x1047)])
         if num(0x1048) in PIC_FUJI_CC:
             fx.append(PIC_FUJI_CC[num(0x1048)])
+        dr = num(0x1403) if num(0x1402) == 1 else num(0x140B) if num(0x1402) == 0 else None   # 動態範圍：手動、自動各寫在不同格；100% 是預設不寫
+        if dr in (200, 400):
+            fx.append(f"動態範圍 {'自動 ' if num(0x1402) == 0 else ''}{dr}%")
         kv = num(0x1005) if num(0x1002) == 0xFF0 else None   # 富士只有白平衡設成「色溫」時才寫
         t = v.get(0x1031)                              # FocusPixel：對焦點（照片的像素位置）
         if t and t[0] == 3 and isinstance(t[1], list) and len(t[1]) == 2:
@@ -1424,6 +1427,51 @@ def pic_drone(b):
     return out
 
 
+PIC_CR3_PRVW = bytes.fromhex("eaf42b5e1c984b88b9fbb7dc406e4d16")
+
+
+def pic_cr3_hevc(path):
+    """Canon CR3 開 HDR PQ 拍的（R5 Mark II 這類）：裡面的預覽全是 HEVC、沒有 JPEG；拿 PRVW 那張（約 1620×1080）
+    → {"bs": HEVC 位元組（Annex B）, "w", "h", "vf": 裁掉補齊的邊, "nclx": (原色, 轉換曲線, 矩陣, 全範圍)}；PRVW 是 JPEG 或找不到回 None"""
+    d = None
+    try:
+        with open(path, "rb") as f:
+            size = os.fstat(f.fileno()).st_size
+            for t, s, e in alb_boxes(f, 0, size):
+                if t != "uuid" or not 24 < e - s <= (16 << 20):
+                    continue
+                f.seek(s)
+                if f.read(16) != PIC_CR3_PRVW:
+                    continue
+                d = f.read(e - s - 16)
+                break
+    except (OSError, struct.error, ValueError, OverflowError):
+        return None
+    i = d.find(b"PRVW", 0, 64) if d else -1
+    if i < 0 or len(d) < i + 20:
+        return None
+    w, h, ln = struct.unpack_from(">HHxxI", d, i + 10)
+    d = d[i + 20:i + 20 + ln]
+    if not (16 <= w <= 8192 and 16 <= h <= 8192) or d[:2] == b"\xff\xd8":
+        return None
+    bx, q = {}, 0
+    while q + 8 <= len(d) and len(bx) < 16:
+        n, t = struct.unpack_from(">I4s", d, q)
+        if n < 8 or q + n > len(d):
+            break
+        bx.setdefault(t, d[q + 8:q + n])
+        q += n
+    im, cl = bx.get(b"IMGD", b""), bx.get(b"colr", b"")
+    if len(im) < 4:
+        return None
+    ps, nl = pic_hvcc_ps(bx.get(b"hvcC"))
+    ab = pic_annexb(im[4:4 + struct.unpack(">I", im[:4])[0]], nl)
+    if not ps or not ab:
+        return None
+    nclx = struct.unpack(">HHHB", cl[4:11]) if cl[:4] == b"nclx" and len(cl) >= 11 else None
+    return {"bs": ps + ab, "w": w, "h": h, "vf": f"crop={w}:{h}:0:0", "nclx": nclx}
+
+
 def pic_cr3_jpeg(f, size):
     out = []
     moov = next(((s, e) for t, s, e in alb_boxes(f, 0, size) if t == "moov"), None)
@@ -1620,7 +1668,7 @@ PIC_ET_DIR = os.environ.get("SENTINEL_EXIFTOOL_DIR") or "/opt/vps-sentinel-exift
 PIC_ET_VER = "https://exiftool.org/ver.txt"
 PIC_ET_SUM = "https://exiftool.org/checksums.txt"
 PIC_ET_TGZ = "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-{v}.tar.gz/download"
-PIC_ET_TAGS = ("ImageStabilization", "VibrationReduction", "FocusMode", "AFAreaMode", "AFDetectedSubject", "SubjectDetection",
+PIC_ET_TAGS = ("ImageStabilization", "VibrationReduction", "FocusMode", "FocusMode2", "AFAreaMode", "AFDetectedSubject", "SubjectDetection",
                "AISubjectTrackingMode", "ShutterMode", "ShutterType", "ElectronicFrontCurtainShutter")
 PIC_ET_MAKES = re.compile(r"SONY|CANON|NIKON|OLYMPUS|OM DIGITAL|OM SYSTEM|FUJIFILM|PENTAX|RICOH|PANASONIC|LEICA", re.I)
 PIC_ET_SEM = threading.Semaphore(2)                          # 同時最多兩個，建相簿時不吃光處理器
@@ -1664,11 +1712,13 @@ def pic_et_map(d):
         elif re.search(r"^(on|shoot only|dynamic|optical|sensor-shift|normal|sport|active)\b|\bon\b|s-is", s):
             out["is"] = "開"
         break
-    s = v("FocusMode").split(";")[0]
-    for rx, t in ((r"manual|^mf\b|^m$", "手動對焦"), (r"af-c|ai servo|continuous|c-af|servo", "連續對焦"),
-                  (r"af-s|one-shot|single|s-af|dmf", "單次對焦"), (r"af-a|ai focus", "自動對焦"), (r"af-f", "彈性對焦")):
-        if s and re.search(rx, s):
-            out["af"] = t
+    for s in (v("FocusMode").split(";")[0], v("FocusMode2")):   # 富士的 FocusMode 只寫 Auto／Manual，AF-S／AF-C 在 FocusMode2
+        for rx, t in ((r"manual|^mf\b|^m$|^af-m$", "手動對焦"), (r"af-c|ai servo|continuous|c-af|servo", "連續對焦"),
+                      (r"af-s|one-shot|single|s-af|dmf", "單次對焦"), (r"af-a|ai focus", "自動對焦"), (r"af-f", "彈性對焦")):
+            if s and re.search(rx, s):
+                out["af"] = t
+                break
+        if "af" in out:
             break
 
     def subj(s):

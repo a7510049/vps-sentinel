@@ -80,6 +80,57 @@ class Cr3Test(unittest.TestCase):
         self.assertAlmostEqual(m["g"][0], 25.0333, places=3)
 
 
+def cr3_hdr():
+    """開 HDR PQ 拍的 CR3（R5 Mark II 的真實檔案照這個結構）：軌道全是 HEVC、沒有 JPEG；
+    最上層的 uuid eaf42b5e… 裡 PRVW 是 1620×1080 的 HEVC 預覽（CISZ、hvcC、colr、IMGD 幾個小盒子）"""
+    cmt1 = tiff([(0x010F, *asc("Canon")), (0x0110, *asc("Canon EOS R5m2"))])
+    cmt2 = tiff([(0x829D, *rat((18, 10))), (0xA002, 4, 1, struct.pack("<I", 8192)), (0xA003, 4, 1, struct.pack("<I", 5464))])
+    uid = box(b"uuid", bytes.fromhex("85c0b687820f11e08111f4ce462b6a48") + box(b"CMT1", cmt1) + box(b"CMT2", cmt2))
+    vps = b"\x40\x01" + b"V" * 20
+    hvcc = bytes(21) + bytes([3, 1]) + bytes([0x20]) + struct.pack(">HH", 1, len(vps)) + vps
+    nal = b"\x26\x01" + b"\x55" * 600
+    imgd = struct.pack(">I", 4 + len(nal)) + struct.pack(">I", len(nal)) + nal
+    data = (box(b"CISZ", struct.pack(">II", 1664, 1088)) + box(b"hvcC", hvcc) + box(b"colr", b"nclx" + struct.pack(">HHHB", 9, 16, 9, 0x80))
+            + box(b"IMGD", imgd))
+    prvw = box(b"PRVW", b"\x01\0\0\0" + b"\0\x02" + struct.pack(">HH", 1620, 1080) + b"\xff\xff" + struct.pack(">I", len(data)) + data)
+    pv = box(b"uuid", bytes.fromhex("eaf42b5e1c984b88b9fbb7dc406e4d16") + bytes(7) + b"\x01" + prvw)
+    return box(b"ftyp", b"crx \0\0\0\1crx isom") + box(b"moov", uid) + pv + box(b"mdat", b"\0" * 64)
+
+
+class Cr3HdrTest(unittest.TestCase):
+    def setUp(self):
+        with tempfile.NamedTemporaryFile(suffix=".CR3", delete=False) as f:
+            f.write(cr3_hdr())
+            self.p = f.name
+        self.addCleanup(os.remove, self.p)
+
+    def test_hevc_preview(self):
+        """沒有 JPEG 預覽時拿 HEVC 預覽：參數組＋畫面轉成 ffmpeg 讀得懂的格式、裁掉補齊的邊、知道是 PQ"""
+        hv = S.pic_cr3_hevc(self.p)
+        self.assertIsNotNone(hv)
+        self.assertEqual((hv["w"], hv["h"]), (1620, 1080))
+        self.assertEqual(hv["vf"], "crop=1620:1080:0:0")
+        self.assertEqual(hv["nclx"][1], 16)
+        self.assertTrue(hv["bs"].startswith(b"\0\0\0\1\x40\x01"))
+        self.assertIn(b"\0\0\0\1\x26\x01", hv["bs"])
+
+    def test_meta_without_jpeg(self):
+        """以前整張讀不到（照片資訊全空）：現在相機資料照讀，像素數寫感光元件的 8192×5464"""
+        m = S.alb_meta(self.p)
+        self.assertEqual((m["w"], m["h"]), (1620, 1080))
+        self.assertEqual(m["x"].get("md"), "Canon EOS R5m2")
+        self.assertEqual(m["x"].get("f"), 1.8)
+        self.assertEqual(m["x"].get("rs"), [8192, 5464])
+
+    def test_normal_cr3_untouched(self):
+        """一般有 JPEG 預覽的 CR3 不走這條"""
+        with tempfile.NamedTemporaryFile(suffix=".CR3", delete=False) as f:
+            f.write(cr3())
+            p = f.name
+        self.addCleanup(os.remove, p)
+        self.assertIsNone(S.pic_cr3_hevc(p))
+
+
 class CropTest(unittest.TestCase):
     def test_resized_in_editor(self):
         """修圖軟體縮小過的照片：感光元件解析度還是原尺寸的，不能拿縮小後的寬高算（80D 的 105 mm 以前算成 462 mm）"""

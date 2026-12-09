@@ -58,6 +58,11 @@ class MapTest(unittest.TestCase):
         self.assertEqual(S.pic_et_map({"ImageStabilization": "On, S-IS Auto", "FocusMode": "Single AF; S-AF, Imager AF",
                                        "AISubjectTrackingMode": "Human; Object Found"}),
                          {"is": "開", "af": "單次對焦", "sub": "人"})                                      # OM PEN
+        self.assertEqual(S.pic_et_map({"ImageStabilization": "Sensor-shift; On (mode 1, continuous); 0", "FocusMode": "Auto", "FocusMode2": "AF-S",
+                                       "ShutterType": "Electronic"}),
+                         {"is": "開", "af": "單次對焦", "sh": "e"})                                       # 富士 X-T5（raw.pixls.us）：FocusMode 只寫 Auto
+        self.assertEqual(S.pic_et_map({"FocusMode": "Auto", "FocusMode2": "AF-C"})["af"], "連續對焦")
+        self.assertEqual(S.pic_et_map({"FocusMode": "Manual", "FocusMode2": "AF-M"})["af"], "手動對焦")
 
     def test_unknown_values_dropped(self):
         """認不得的值不寫（網頁不會冒出英文）；關掉的、沒找到主體的不寫成有"""
