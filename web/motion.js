@@ -1,3 +1,3 @@
 /* ═════════ 哨站動態（motion.js）═════════
-   2026-12-03 使用者同意：主畫面的裝飾動畫（一塊一塊浮上來、數字滾動、條和儀表滑過去、狀態變化那一列亮一下、圖示線條畫出來）先全部拿掉，
-   等新版面定案再一件一件設計，每加一件先給使用者看、同意才加。新增的主畫面動態仍然只放這個檔案和 motion.css。 */
+   主畫面與所有未來新功能的動畫已統一收斂至 design-system/motion.tokens.css、design-system/motion.presets.css
+   與 web/app.js 的共用入口（smOnce、veilBye、FBSEL）。請勿在此另起第二套動畫系統。 */

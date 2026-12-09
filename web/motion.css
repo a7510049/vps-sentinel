@@ -1,3 +1,3 @@
 /* ═════════ 哨站動態（motion.css）═════════
-   2026-12-03 使用者同意先拿掉主畫面的裝飾動畫（條和儀表滑過去、狀態換顏色、確認視窗的字依序浮上來），等新版面定案再設計。
-   新增的主畫面動態只放這個檔案和 motion.js；動畫開關關掉、系統設減少動態時，style.css 裡的全域規則會一起關掉。 */
+   主畫面與所有未來新功能的動畫已統一收斂至 design-system/motion.tokens.css 與 design-system/motion.presets.css（Sentinel Motion v2）。
+   請勿在此另起第二套動畫規則；有新需求一律經擁有者核准後擴充 design-system/motion.presets.css。 */

@@ -116,7 +116,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 - 安裝來源：使用者把專案 clone 在 `~/vps-sentinel`，設定檔的 `SRC_DIR` 會記錄位置
 - **各功能的細部說明在 `docs/功能/`**（內容原封不動；改那塊功能前先讀，沒碰到就不用讀）：
   - `docs/功能/機場起降.md`：機場起降（fly.py、web/fly.js、web/fly.css、tools/fly_*.py、data/*.tsv）
-  - `docs/功能/相簿分享.md`：相簿分享（album.py、photo.py、web/album.*）
+  - `docs/功能/相簿分享.md`：相簿分享、私人分享與失效處理（album.py、photo.py、web/album.*）
   - `docs/功能/擋廣告DNS.md`：擋廣告 DNS（AdGuard Home）（adblock.py）
   - `docs/功能/登入與安全.md`：登入、PIN 碼、加密、SSH 與安全檢查（guard.py、sentinel.py 的登入／加密／TLS 段）
   - `docs/功能/加密筆記.md`：加密筆記（Joplin 同步）（notes.py）
@@ -166,8 +166,8 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
   - 綠／橘／紅的文字、圓點、線條圖示只用來表示狀態（正常／注意／異常）或有風險的動作，不拿來裝飾（開關打開用主題色）。
   - 進度條（波浪條）平常用主題色，75% 變橘、90% 變紅；不用資料色（磁碟橘、負載綠會跟狀態色搞混）。
 - **iPhone 點擊**：點擊在 document 上委派，iPhone 點到不是按鈕的東西時收不到，所以 body 下每個區塊掛一個空的點擊監聽（app.js、album.js 最上面的 `_tapOk`），不能拿掉；往右滑退回要確定往右才畫上一層（`.scr.under`），手指按下時不能先建（`tests/test_webjs.py` 會查）。
-- JS 動畫時間用 `T.fast/T.mid/T.slow`，曲線用 `EASE/EXIT`；彈簧用 `T.spf`＋`SPRING_F`、`T.sp`＋`SPRING`。
-- **主畫面動畫先拿掉**（2026-12-03 使用者同意，等新版面定案再設計，規則在 `DESIGN.md` 第 9 節）：只留①往右滑返回跟著手指、放開後滑完 ②按下的顏色（`sm-feedback`，`fbMark`／`FBSEL` 統一加；手指按下 `.prs`，水波紋拿掉了）③選單、對話框、通知的出現和關掉；轉圈、下載來回條、更新進度視窗是進度，照舊。其他（換頁、選到的底色、展開收起、換內容、深淺模式、每 5 秒的數字和條）一律直接換。共用的小動畫（`swapHTML`、`reveal`、`txt`、`slideSel`、`enterBlock`／`leaveBlock`）只在機場起降裡還會動（`FLYA`）。要加回任何一個先問使用者。選到的底色仍是按鈕裡的 `::before`，不准用 JS 疊一塊再拿掉；漸層不能直接切換。
+- 舊 JS 動畫常數（`T.*`、`EASE`/`EXIT`/`SPRING*`）僅留給機場起降（`fly.js`）與既有手勢／更新進度；**主畫面與所有未來新功能一律只用 Sentinel Motion v2 單一標準**。
+- **主畫面統一動畫標準（Sentinel Motion v2，2026-12-08 使用者核准）**：全站唯一真相來源在 `design-system/motion.tokens.css`（Carbon 時長階梯 `70 / 110 / 150 / 220ms` × Emil/M3 強 `ease-out` 曲線）與 `design-system/motion.presets.css`（`sm-*` 核准類別），規則詳見 `MOTION_SPEC.md` 與 `DESIGN.md` 第 9 節。新按鈕進 `FBSEL`（`sm-feedback` 70ms）、新彈窗關閉用 `veilBye`、單次進場（切頁／分頁／展開）用 `smOnce`，**禁止在元件裡另寫第二套 `transition`、`@keyframes` 或 WAAPI 動畫**。每 5 秒輪詢的數字、曲線、條、儀表維持 0ms 不動；機場起降（E1）與相簿朋友頁（E2）不動。
 - 首頁小標題 `.lbl` 旁的文字按鈕樣式只給視窗外面（`.lbl:not(.form .lbl) button`）；視窗裡 `.form .lbl` 包的按鈕不能吃到它（以前讓 Telegram 視窗的「自動尋找」、保留時間那排疊在一起）
 - **對齊鐵律**（2026-12-03 使用者要求）：橫的、直的都不能看起來突出或差一點沒對齊：要嘛同一條線（差不到 1px）、要嘛明顯分開（8px 以上）。手機只有兩條直線：卡片邊 16、卡片裡和段落標題 32；同一行圖示和字垂直置中、並排的卡片上下緣要齊。`node tools/layout_audit.js` 每頁自己找，不能關、不能放寬（`tests/test_layout_baseline.py`）；新頁面要加進 `layout_audit.json`。清單、看板同一種資料每一列都要在同一條線上（細節在 `DESIGN.md` 第 5 節）。
 - **去 AI 味**（2026-12-04 使用者同意，參考 Google Stitch 的 taste-design 只挑不衝突的）：不寫空泛宣傳詞、不用漸層字、字不用純黑、不自訂游標、滿版高度寫 `100dvh`（`tests/test_ai_taste.py`）；手機上能點的東西至少 44×44（看起來小的用看不到的 `::after` 擴大範圍，`layout_audit.js` 會量）；採用和不採用的清單在 `DESIGN.md` 第 17 節。
@@ -177,20 +177,20 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
   - 圖示系統已驗收：只能用 `web/icons.js`，顯示大小由容器（`--svi`、`--qki`…）決定，不能改線條、拉伸變形（`tools/icon_guard.py` 會查）。
   - **版面基準已鎖定**（2026-11-28 使用者驗收，值在 `tools/layout-baseline.json`，`tests/test_layout_baseline.py` 會比對）：要改得先問、改基準檔、在 DESIGN.md 第 16 節「基準變更紀錄」寫舊值、新值、原因，再跑回歸。不能自己重建快照、改基準檔、刪測試、放寬容差或刪掉 layout_audit.json 的群組來讓檢查通過，也不能把沒量到的頁面寫成通過。
 - **畫面更新**是比對差異（`data-key`／`data-keyed`／`data-x`／`data-keep`），不是整塊重畫。新增區塊要給 key，不然自動更新時會閃。判斷「有沒有變」不要拿 `innerHTML` 跟 `I()` 圖示字串比（瀏覽器存的寫法不一樣，永遠不同，會一直重播進場動畫；`stSet` 改記 `data-v`）。切換（換分頁、換主機、換時段）的動畫還在跑時，自動更新要先等（主畫面 `settle()`／`uiBusy()`，機場看板 `FLYBZ`／`flyLater`），不然舊的還在收、新的長出來會疊在一起。
-- **自動更新的動畫要省力**（每 5 秒一次，主機多時最吃電）：每 5 秒更新的數字、曲線、使用量條、儀表**直接換成新值、不播動畫**（2026-11-28 Motion Guard：以前的 `tween()`、`morphPath()`、`slidePath()`、`data-tf` 都拿掉了，不要加回來；`patch()` 對 `data-v` 直接寫字）；波浪條 `.wv` 的長短用位移（`.wf` 往左、`.wq` 往右移回來，`.wr` 同理）不用 width／clip-path；30 分鐘圖表照時間放點（每條固定 2N 個點，前 N 個是滑出左邊的舊資料）；選到的底色直接換（2026-12-03 拿掉滑動）；網頁在背景時 `tick()` 不抓不畫。
+- **自動更新的動畫要省力**（每 5 秒一次，主機多時最吃電）：每 5 秒更新的數字、曲線、使用量條、儀表**直接換成新值、不播動畫**（2026-11-28 Motion Guard：以前的 `tween()`、`morphPath()`、`slidePath()`、`data-tf` 都拿掉了，不要加回來；`patch()` 對 `data-v` 直接寫字）；進度條一律動 GPU `transform: scaleX(--k)` 不用 `width`／`clip-path`；30 分鐘圖表照時間放點（每條固定 2N 個點，前 N 個是滑出左邊的舊資料）；網頁在背景時 `tick()` 不抓不畫。
 
-## 動態效果規範（Motion Guard v2，2026-11-28 使用者同意放寬）
+## 動態效果規範（Sentinel Motion v2，單一標準）
 
-做法：**既有動畫可以修、可以刪；新功能的動畫可以自己選合適的，但總筆數不能比基準多。** 規範原文在 `MOTION_SPEC.md`、`SKILL_ROUTING.md`、`design-system/motion.policy.json`，改動畫、轉場、閃爍、掉幀、手勢前先看 `.claude/skills/sentinel-motion/SKILL.md`。
+做法：**全站（含所有未來新功能）一律沿用 `design-system/motion.tokens.css` 與 `design-system/motion.presets.css` 的單一標準，禁止在元件 CSS/JS 另寫第二套動畫。** 規範原文在 `MOTION_SPEC.md`、`SKILL_ROUTING.md`、`design-system/motion.policy.json`，改動畫、轉場、閃爍、掉幀、手勢前先看 `.claude/skills/sentinel-motion/SKILL.md`。
 
-- **一定要守的三條**：①每 5 秒更新的即時資料（數字、曲線、條、儀表）直接換、不播動畫（`tools/ui_e2e.js` R04）；②不能靠動畫結束才顯示、解鎖或關閉，被取消也要繼續（R05）；③不加動畫套件（GSAP、Motion 等）。
+- **一定要守的四條**：①所有主畫面與新功能只用 `design-system/` 的 `sm-*` preset 與共用入口（`smOnce`、`veilBye`、`FBSEL`）；②每 5 秒更新的即時資料（數字、曲線、條、儀表）直接換、不播動畫（`tools/ui_e2e.js` R04）；③不能靠動畫結束才顯示、解鎖或關閉，被取消也要繼續（R05）；④不加動畫套件（GSAP、Motion 等），禁用 `transition: all`、`ease-in` 與 `scale(0)`。
 - **筆數基準**：`tests/test_motion_baseline.py` 比對 `tools/motion-baseline.json`（不算例外）：筆數比基準多就失敗；變少了用 `--lower` 調低；基準只准往下調，往上要使用者同意。檢查器掃不到 `.py`，這個測試補掃後端字串裡的 css 動畫。
 - **例外**（`motion.policy.json`，每條要寫明檔案、規則、原因、核准者）：E1 機場起降、E2 相簿、E3 哨站動態（`web/motion.js`、`web/motion.css`）、E4 `style.css`、E5 `app.js`、E6 `nav.js`。新增例外要使用者同意。CI 的 `check_motion.py` 因此通過，真正擋新增的是筆數基準。
 - **技能**：外部只裝兩個，`review-animations`（日常改畫面後審查這次動到的）、`animation-performance`（卡頓、掉幀要用 DevTools 錄效能）；手勢、捲動問題用 `cross-platform-debug`；全站盤點直接讀 `docs/動態效果遷移清單.md`。沒裝的不能說已裝；技能只給判斷方法，數值只看 `design-system/motion.tokens.css`，跟本檔寫明的使用者決定衝突時以本檔為準並告訴使用者。
 - **保護檔案**（要改先問使用者）：`MOTION_SPEC.md`、`SKILL_ROUTING.md`、`design-system/`、`tools/check_motion.py`、`tests/test_motion_guard.py`、`sentinel-motion` 技能、`.claude/skills/UPSTREAM*`、`.github/CODEOWNERS`；`.github/CODEOWNERS` 要在 GitHub 的分支規則打開「需要擁有者審查」才真的擋得住（要擁有者自己設）。
 - 本檔「使用者明確要求過的事」和各段寫著「使用者要求」的動畫是擁有者核准的既有功能：不自己刪、不擴充，要動先問。
 - 動畫範圍是畫面上的 UI 動畫；數字更新、輪詢、業務計時器不是動畫。
-- **哨站動態**（`web/motion.js`、`web/motion.css`）：2026-12-03 使用者同意先全部拿掉（以前的依序浮上來、數字滾動、條和儀表滑過去、狀態那一列亮一下、圖示畫線），等新版面定案再設計；之後新增的主畫面動態一律放這兩個檔案，不放進 `style.css`／`app.js`，每 5 秒的自動更新不准加淡入淡出（安卓上會閃）。
+- **不再分散寫在 `web/motion.js`／`web/motion.css`**：兩檔保留空殼（E3 例外留存），未來若有新動態需求一律經使用者核准後擴充 `design-system/motion.presets.css`，維持全站單一標準。
 - 首頁大標題「哨站」跟著捲動縮進標題列沒做：要靠改高度，會碰版面基準。
 
 ## 使用者明確要求過的事（不要改回去）

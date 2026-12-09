@@ -841,7 +841,7 @@ def ab_profile(url, name):
                             "PayloadType": "com.apple.dnsSettings.managed", "PayloadUUID": str(uuid.uuid5(uuid.NAMESPACE_URL, url + "#dns")).upper(),
                             "PayloadVersion": 1}],
         "PayloadDisplayName": title, "PayloadIdentifier": f"com.vps-sentinel.dns.{pid}", "PayloadRemovalDisallowed": False,
-        "PayloadType": "Configuration", "PayloadUUID": pid, "PayloadVersion": 1})
+        "PayloadScope": "System", "PayloadType": "Configuration", "PayloadUUID": pid, "PayloadVersion": 1})
     now = time.time()
     k = secrets.token_urlsafe(16)
     with AB_LOCK:

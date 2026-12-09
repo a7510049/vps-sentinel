@@ -698,7 +698,7 @@ class PhotoAlbum(Server):
         shutil.rmtree(ROOT_DIR, ignore_errors=True)
 
     def album(self, c, folder):
-        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": folder}), headers={"X-Token": TOKEN})
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "private": False, "dir": folder}), headers={"X-Token": TOKEN})
         return next(x for x in json.loads(c.getresponse().read())["list"] if x["dir"] == folder)["code"]
 
     def test_color(self):

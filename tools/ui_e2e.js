@@ -59,7 +59,7 @@ async function fixture(){
   }
   let album = null;   // 東京那台做一本相簿（L01 用）
   try {
-    const r = await fetch(url + "api/album", {method: "POST", headers: {"X-Token": TOKEN, "Content-Type": "application/json"}, body: JSON.stringify({action: "add", dir: "相簿", name: "測試相簿"})});
+    const r = await fetch(url + "api/album", {method: "POST", headers: {"X-Token": TOKEN, "Content-Type": "application/json"}, body: JSON.stringify({action: "add", private: false, dir: "相簿", name: "測試相簿"})});
     const d = await r.json(), a = (d.list || []).find(x => x.id === d.id);
     if (a) album = `http://127.0.0.1:${pa}/a/${a.code}`;
   } catch(e) {}
