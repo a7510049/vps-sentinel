@@ -727,18 +727,13 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .iex small{margin:2px 0 0}
 .iex .no .gx{opacity:.35}
 .gsun{width:68px;height:34px;flex:none;overflow:visible;color:var(--g2)}
-.gsun.gs-day{color:#f2b63d}
-.gsun.gs-gold{color:#ff8a3d}
-.gsun.gs-blue{color:#6f93ff}
-.gsun.gs-night{color:#9aaee8}
 .gsun .garc{fill:none;stroke:color-mix(in oklab,var(--tx3) 42%,transparent);stroke-width:1.25;stroke-linecap:round;stroke-dasharray:2 2.6}
-.gsun .gprog{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;opacity:.82}
+.gsun .gprog{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
 .gsun .ghor{fill:none;stroke-width:1.15;stroke-linecap:round}
 .gsun .gcut{fill:color-mix(in oklab,var(--tx) 4.5%,var(--s1))}
 .gsun .gd{fill:currentColor}
 .gsun .ghi{fill:#fff;opacity:.5}
-.gsun .gstar{fill:currentColor;opacity:.72}
-@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .gsun.gs-day{color:#d98a00}:root:not([data-mode="dark"]) .gsun.gs-gold{color:#e06319}:root:not([data-mode="dark"]) .gsun.gs-blue{color:#3f63d8}:root:not([data-mode="dark"]) .gsun.gs-night{color:#5a6fb0}}
+.gsun .gstar{fill:currentColor}
 .icam .l2{display:flex;flex-wrap:wrap;align-items:center;gap:8px 8px}
 .gar{display:block;height:16px;max-width:28px;border-radius:3px;border:1.5px solid color-mix(in oklab,var(--g2) 70%,transparent);background:color-mix(in oklab,var(--g2) 14%,transparent);flex:none}
 .ikv b{display:inline-flex;align-items:center;justify-content:flex-end;gap:6px}
