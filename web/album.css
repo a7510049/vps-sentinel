@@ -1259,7 +1259,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 /* 色域圖、螢幕、白平衡 */
 .igam{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 .igam svg{width:118px;height:auto;flex:none;overflow:visible;margin-left:-3.5px}   /* 圖＋字整組置中（以前靠左，右邊空 49px）；圖左邊有 3.5px 空白，往左補回來，看起來左右才一樣寬 */
-.igam .glc{fill:color-mix(in oklab,var(--tx) 5%,transparent);stroke:color-mix(in oklab,var(--tx) 22%,transparent);stroke-width:.5}
+.igam .glc{fill:color-mix(in oklab,var(--tx) 5%,transparent);stroke:color-mix(in oklab,var(--tx) 22%,transparent);stroke-width:.5;stroke-linejoin:round}
 .igam .gsr{fill:none;stroke:var(--tx2);stroke-width:.6}
 .igam .gp3{fill:none;stroke:var(--p);stroke-width:.6;stroke-dasharray:1.6 1.2}
 

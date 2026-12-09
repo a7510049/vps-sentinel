@@ -5499,6 +5499,21 @@ function gamut(im){
 }
 const LOCUS = [[.1741, .005], [.1566, .0177], [.144, .0297], [.1241, .0578], [.1096, .0868], [.0913, .1327], [.0687, .2007], [.0454, .295], [.0235, .4127], [.0082, .5384], [.0039, .6548], [.0139, .7502], [.0389, .812], [.0743, .8338], [.1142, .8262], [.1547, .8059], [.2296, .7543], [.3016, .6923], [.3731, .6245], [.4441, .5547], [.5125, .4866], [.5752, .4242], [.627, .3725], [.6658, .334], [.6915, .3083], [.719, .2809], [.7347, .2653]];
 const GX = x => (x * 100).toFixed(2), GY = y => (90 - y * 100).toFixed(2);
+/* 光譜那圈外框：LOCUS 只有 27 個點，直線連起來看得到一個一個轉角；改用穿過同樣這些點的平滑曲線（向心 Catmull-Rom 換成三次貝茲，不會繞出去打結），底下紫色那條本來就是直線 */
+const LOCD = (() => {
+  const P = LOCUS.map(([x, y]) => [x * 100, 90 - y * 100]), n = P.length, f = v => v.toFixed(2);
+  const at = i => i < 0 ? [2 * P[0][0] - P[1][0], 2 * P[0][1] - P[1][1]] : i >= n ? [2 * P[n - 1][0] - P[n - 2][0], 2 * P[n - 1][1] - P[n - 2][1]] : P[i];
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  let d = `M${f(P[0][0])} ${f(P[0][1])}`;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = at(i - 1), p1 = P[i], p2 = P[i + 1], p3 = at(i + 2);
+    const d1 = dist(p0, p1), d2 = dist(p1, p2), d3 = dist(p2, p3), r1 = Math.sqrt(d1), r2 = Math.sqrt(d2), r3 = Math.sqrt(d3);
+    const b1 = [0, 1].map(k => (d1 * p2[k] - d2 * p0[k] + (2 * d1 + 3 * r1 * r2 + d2) * p1[k]) / (3 * r1 * (r1 + r2)));
+    const b2 = [0, 1].map(k => (d3 * p1[k] - d2 * p3[k] + (2 * d3 + 3 * r3 * r2 + d2) * p2[k]) / (3 * r3 * (r3 + r2)));
+    d += `C${f(b1[0])} ${f(b1[1])} ${f(b2[0])} ${f(b2[1])} ${f(p2[0])} ${f(p2[1])}`;
+  }
+  return d + "Z";
+})();
 const gTri = pr => pr.map(([x, y]) => `${GX(x)},${GY(y)}`).join(" ");
 function gamIn(pb){                                         // 色域圖的顏色點從白點（D65）往外散開
   const g = pb.querySelector(".igam .gpts"); if (!g || !anim()) return;
@@ -5507,10 +5522,10 @@ function gamIn(pb){                                         // 色域圖的顏�
 function gamSvg(p){
   const G = p.gam; if (!G || !G.pts.length) return "";
   const pc = Math.round(G.out * 100), tip = pc >= 1 ? `有 ${pc}% 的顏色超出一般螢幕範圍` : G.out > 0 ? "少數顏色超出一般螢幕範圍" : "顏色都在一般螢幕範圍內";
-  return `<div class="igam"><svg viewBox="-2 -2 80 94" aria-hidden="true"><polygon points="${LOCUS.map(([x, y]) => `${GX(x)},${GY(y)}`).join(" ")}" class="glc"/>
+  return `<div class="igam"><svg viewBox="-2 -2 80 94" aria-hidden="true"><path d="${LOCD}" class="glc"/>
     <polygon points="${gTri([[.68, .32], [.265, .69], [.15, .06]])}" class="gp3"/><polygon points="${gTri([[.64, .33], [.3, .6], [.15, .06]])}" class="gsr"/>
     <defs><filter id="gblur" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1.3"/><feComponentTransfer><feFuncA type="linear" slope="2.2"/></feComponentTransfer></filter>
-    <clipPath id="gclip"><polygon points="${LOCUS.map(([x, y]) => `${GX(x)},${GY(y)}`).join(" ")}"/></clipPath></defs>
+    <clipPath id="gclip"><path d="${LOCD}"/></clipPath></defs>
     <g class="gpts" clip-path="url(#gclip)" style="transform-origin:${GX(.3127)}px ${GY(.329)}px"><g filter="url(#gblur)">${G.pts.map(q => `<circle cx="${GX(q[0])}" cy="${GY(q[1])}" r="1.6" fill="color(display-p3 ${(q[2] / 255).toFixed(3)} ${(q[3] / 255).toFixed(3)} ${(q[4] / 255).toFixed(3)})"/>`).join("")}</g></g></svg>
     <div class="igt"><small>色域</small><b>${tip}</b><span class="gk"><i class="k1"></i>一般螢幕<i class="k2"></i>P3</span>${scrNote(p)}</div></div>`;
 }
