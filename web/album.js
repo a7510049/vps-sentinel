@@ -5117,25 +5117,25 @@ function gEv(ev){                        // 相機裡的曝光尺：−3 … 0 �
   return SV(`<path d="M1.5 4.5h4M26.5 4.5h4M28.5 2.5v4" class="gs"/>${tk}${bar}<path d="M${x.toFixed(1)} 24l3.4 5.5h-6.8Z" class="gd"/>`);
 }
 let GSU = 0;
-const GSUN_DK = [[0,154,174,232],[4.3,154,174,232],[5.28,111,147,255],[6,196,142,158],[6.72,255,138,61],[8.5,242,182,61],[12,247,202,84],[15.5,242,182,61],[17.28,255,138,61],[18,196,142,158],[18.72,111,147,255],[19.7,154,174,232],[24,154,174,232]];
-const GSUN_LT = [[0,90,111,176],[4.3,90,111,176],[5.28,63,99,216],[6,148,96,120],[6.72,224,99,25],[8.5,217,138,0],[12,214,140,0],[15.5,217,138,0],[17.28,224,99,25],[18,148,96,120],[18.72,63,99,216],[19.7,90,111,176],[24,90,111,176]];
-function gSunHr(d, p){                   // 把拍攝時間與真實太陽高度收斂成連續 24 小時天空座標（靜止時保持在地平線上方，跨晝夜時自然進出地平線）
+const GSUN_DK = [[0,158,178,236],[4,158,178,236],[4.8,118,154,255],[6,196,144,162],[7.2,255,142,66],[8.8,244,186,68],[12,248,205,92],[15.2,244,186,68],[16.8,255,142,66],[18,196,144,162],[19.2,118,154,255],[20.4,158,178,236],[24,158,178,236]];
+const GSUN_LT = [[0,90,111,176],[4,90,111,176],[4.8,63,99,216],[6,148,96,120],[7.2,224,99,25],[8.8,217,138,0],[12,214,140,0],[15.2,217,138,0],[16.8,224,99,25],[18,148,96,120],[19.2,63,99,216],[20.4,90,111,176],[24,90,111,176]];
+function gSunHr(d, p){                   // 把拍攝時間與真實太陽高度收斂成連續 24 小時天空座標（靜止時留出地平線呼吸空間，跨晝夜時完整進出地平線）
   let h = ((d.h + d.mi / 60) % 24 + 24) % 24;
   const s = p ? sunAlt(p) : null;
   if (s) {
     if (s.a > -.83) {
-      if (h < 6.72) h = 6.72;
-      else if (h > 17.28) h = 17.28;
-      if (s.a <= 6) h = s.am ? Math.min(h, 7.1) : Math.max(h, 16.9);
+      if (h < 7.2) h = 7.2;
+      else if (h > 16.8) h = 16.8;
+      if (s.a <= 6) h = s.am ? Math.min(h, 7.5) : Math.max(h, 16.5);
     } else {
-      if (h >= 5.28 && h < 12) h = 5.28;
-      else if (h >= 12 && h < 18.72) h = 18.72;
-      if (s.a > -6) h = s.am ? Math.max(h, 4.9) : Math.min(h, 19.1);
+      if (h >= 4.8 && h < 12) h = 4.8;
+      else if (h >= 12 && h < 19.2) h = 19.2;
+      if (s.a > -6) h = s.am ? Math.max(h, 4.5) : Math.min(h, 19.5);
     }
   } else {
-    if (h >= 6 && h < 18) h = Math.max(6.72, Math.min(17.28, h));
-    else if (h >= 5.28 && h < 6) h = 5.28;
-    else if (h >= 18 && h < 18.72) h = 18.72;
+    if (h >= 6 && h < 18) h = Math.max(7.2, Math.min(16.8, h));
+    else if (h >= 4.8 && h < 6) h = 4.8;
+    else if (h >= 18 && h < 19.2) h = 19.2;
   }
   return h;
 }
@@ -5151,47 +5151,52 @@ function gSunCol(h){                     // 24 小時連續線性色相插值（
   }
   return `rgb(${tb[0][1]},${tb[0][2]},${tb[0][3]})`;
 }
-function gSunState(h){                   // 靜態繪製與逐幀動畫共用同一套幾何、地平線出入淡化與星點避讓公式
+function gSunState(h){                   // 靜態繪製與逐幀動畫共用同一套幾何、遮罩斷線、地平線出入淡化與星點避讓公式
   const hm = ((h % 24) + 24) % 24, day = hm >= 6 && hm < 18;
   const raw = day ? (hm - 6) / 12 : (hm >= 18 ? hm - 18 : hm + 6) / 12;
-  const ang = Math.PI * (1 - raw), x = 28 + 22 * Math.cos(ang), y = 24 - 17 * Math.sin(ang);
-  const edge = Math.min(1, Math.min(raw, 1 - raw) / .058);
-  const progOp = .82 * Math.min(1, (1 - raw) / .058);
-  const stBase = day ? 0 : Math.min(.78, Math.min(raw, 1 - raw) / .08 * .78);
-  const near = (sx, sy) => Math.max(0, Math.min(1, (Math.hypot(x - sx, y - sy) - 6.5) / 4.5));
+  const ang = Math.PI * (1 - raw), x = 28 + 20 * Math.cos(ang), y = 24.2 - 16.2 * Math.sin(ang);
+  const edge = Math.min(1, Math.min(raw, 1 - raw) / .085);
+  const progOp = .86 * Math.min(1, (1 - raw) / .085);
+  const stBase = day ? 0 : Math.min(.82, Math.min(raw, 1 - raw) / .09 * .82);
+  const near = (sx, sy) => Math.max(0, Math.min(1, (Math.hypot(x - sx, y - sy) - 6.8) / 4.5));
   return {
     day, col:gSunCol(hm), sx:x.toFixed(1), sy:y.toFixed(1),
-    progD:raw > .004 ? `M6 24A22 17 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}` : "",
+    progD:raw > .004 ? `M8 24.2A20 16.2 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}` : "",
     progOp:progOp.toFixed(3), orbOp:edge.toFixed(3),
     sunOp:day ? "1" : "0", moonOp:day ? "0" : "1",
-    s1:(stBase * near(16, 13.5)).toFixed(3), s2:(stBase * near(40, 14.5)).toFixed(3),
+    s1:(stBase * near(18, 14)).toFixed(3), s2:(stBase * near(36.5, 13)).toFixed(3), s3:(stBase * near(41.5, 18.2)).toFixed(3),
   };
 }
 function gSunUp(sn, h){
   const s = gSunState(h);
   sn.style.color = s.col;
-  const pr = sn.querySelector(".gprog"), ob = sn.querySelector(".gorb"), sb = sn.querySelector(".gsunb"), mb = sn.querySelector(".gmoonb"), sa = sn.querySelector(".gsta"), sc = sn.querySelector(".gstb");
+  const pr = sn.querySelector(".gprog"), ob = sn.querySelector(".gorb"), mc = sn.querySelector(".gmcut"), sb = sn.querySelector(".gsunb"), mb = sn.querySelector(".gmoonb"), sa = sn.querySelector(".gsta"), sc = sn.querySelector(".gstb"), sd = sn.querySelector(".gstc");
   if (pr) { pr.setAttribute("d", s.progD); pr.style.opacity = s.progOp; }
+  if (mc) { mc.setAttribute("cx", s.sx); mc.setAttribute("cy", s.sy); mc.style.opacity = s.orbOp; }
   if (ob) { ob.setAttribute("transform", `translate(${s.sx} ${s.sy})`); ob.style.opacity = s.orbOp; }
   if (sb) sb.style.opacity = s.sunOp;
   if (mb) mb.style.opacity = s.moonOp;
   if (sa) sa.style.opacity = s.s1;
   if (sc) sc.style.opacity = s.s2;
+  if (sd) sd.style.opacity = s.s3;
 }
-function gSun(d, p){                     // 拍攝時間在天空弧線的位置：單一太陽／月牙星體群組＋地平線裁切，切換照片時連續線性過渡
+function gSun(d, p){                     // 拍攝時間在天空弧線的位置：遮罩斷線無黑圈＋柔和地平線霧暈＋居中古典月牙，切換照片時 24 小時連續線性過渡
   const s = gSunState(gSunHr(d, p)), id = `gs${++GSU}`;
   return `<svg class="gsun" viewBox="0 0 56 28" style="color:${s.col}" aria-hidden="true"><defs>`
     + `<clipPath id="${id}c"><rect x="-10" y="-10" width="76" height="34.2"/></clipPath>`
-    + `<linearGradient id="${id}d" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="currentColor" stop-opacity=".22"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient>`
-    + `<linearGradient id="${id}h" gradientUnits="userSpaceOnUse" x1="2" y1="24.2" x2="54" y2="24.2"><stop offset="0%" stop-color="currentColor" stop-opacity="0"/><stop offset="15%" stop-color="currentColor" stop-opacity=".44"/><stop offset="85%" stop-color="currentColor" stop-opacity=".44"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient>`
-    + `<radialGradient id="${id}g"><stop offset="0%" stop-color="currentColor" stop-opacity=".5"/><stop offset="60%" stop-color="currentColor" stop-opacity=".16"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></radialGradient>`
-    + `</defs><path d="M6 24A22 17 0 0 1 50 24Z" fill="url(#${id}d)"/>`
-    + `<path d="M6 24A22 17 0 0 1 50 24" class="garc"/><path d="${s.progD}" class="gprog" style="opacity:${s.progOp}"/>`
-    + `<g clip-path="url(#${id}c)"><circle cx="16" cy="13.5" r=".9" class="gstar gsta" style="opacity:${s.s1}"/><circle cx="40" cy="14.5" r=".75" class="gstar gstb" style="opacity:${s.s2}"/>`
-    + `<g class="gorb" transform="translate(${s.sx} ${s.sy})" style="opacity:${s.orbOp}"><circle r="8" fill="url(#${id}g)"/><circle r="4.3" class="gcut"/>`
-    + `<g class="gsunb" style="opacity:${s.sunOp}"><circle r="3.5" class="gd"/><circle cx="-1" cy="-1" r="1.15" class="ghi"/></g>`
-    + `<g class="gmoonb" style="opacity:${s.moonOp}"><path d="M1.2-3.6a3.9 3.9 0 1 0 3.1 6.4A3.3 3.3 0 0 1 1.2-3.6Z" class="gd"/></g></g></g>`
-    + `<path d="M2 24.2h52" stroke="url(#${id}h)" class="ghor"/></svg>`;
+    + `<mask id="${id}m" maskUnits="userSpaceOnUse" x="-10" y="-10" width="76" height="44"><rect x="-10" y="-10" width="76" height="44" fill="#fff"/><circle class="gmcut" cx="${s.sx}" cy="${s.sy}" r="4.9" fill="#000" style="opacity:${s.orbOp}"/></mask>`
+    + `<linearGradient id="${id}d" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="currentColor" stop-opacity=".2"/><stop offset="72%" stop-color="currentColor" stop-opacity=".06"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient>`
+    + `<linearGradient id="${id}h" gradientUnits="userSpaceOnUse" x1="1" y1="24.2" x2="55" y2="24.2"><stop offset="0%" stop-color="currentColor" stop-opacity="0"/><stop offset="14%" stop-color="currentColor" stop-opacity=".46"/><stop offset="50%" stop-color="currentColor" stop-opacity=".62"/><stop offset="86%" stop-color="currentColor" stop-opacity=".46"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient>`
+    + `<radialGradient id="${id}b"><stop offset="0%" stop-color="currentColor" stop-opacity=".22"/><stop offset="65%" stop-color="currentColor" stop-opacity=".06"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></radialGradient>`
+    + `<radialGradient id="${id}g"><stop offset="0%" stop-color="currentColor" stop-opacity=".56"/><stop offset="52%" stop-color="currentColor" stop-opacity=".2"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></radialGradient>`
+    + `</defs><ellipse cx="28" cy="24.2" rx="22" ry="2.6" fill="url(#${id}b)"/><path d="M8 24.2A20 16.2 0 0 1 48 24.2Z" fill="url(#${id}d)"/>`
+    + `<g mask="url(#${id}m)"><path d="M8 24.2A20 16.2 0 0 1 48 24.2" class="garc"/><path d="${s.progD}" class="gprog" style="opacity:${s.progOp}"/></g>`
+    + `<g clip-path="url(#${id}c)"><path d="M18 12.6l.35 1.05 1.05.35-1.05.35-.35 1.05-.35-1.05-1.05-.35 1.05-.35Z" class="gstar gsta" style="opacity:${s.s1}"/>`
+    + `<circle cx="36.5" cy="13" r=".78" class="gstar gstb" style="opacity:${s.s2}"/><circle cx="41.5" cy="18.2" r=".55" class="gstar gstc" style="opacity:${s.s3}"/>`
+    + `<g class="gorb" transform="translate(${s.sx} ${s.sy})" style="opacity:${s.orbOp}"><circle r="8.4" fill="url(#${id}g)"/>`
+    + `<g class="gsunb" style="opacity:${s.sunOp}"><circle r="3.4" class="gd"/><circle cx="-1" cy="-1" r="1.1" class="ghi"/></g>`
+    + `<g class="gmoonb" style="opacity:${s.moonOp}"><path d="M.12-3.4A3.4 3.4 0 1 0 3.2 1.15A2.75 2.75 0 0 1 .12-3.4Z" class="gd"/></g></g></g>`
+    + `<path d="M1 24.2h54" stroke="url(#${id}h)" class="ghor"/><circle cx="8" cy="24.2" r="1.05" class="gdot"/><circle cx="48" cy="24.2" r="1.05" class="gdot"/></svg>`;
 }
 const gArrow = deg => `<svg class="gin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" class="gt"/><path d="M12 4.5l4.5 13L12 14.5l-4.5 3Z" class="gd" transform="rotate(${deg} 12 12)"/></svg>`;
 const EPL = {1:"M", 2:"P", 3:"A", 4:"S", 5:"P", 6:"S", 7:"A", 8:"A"};
