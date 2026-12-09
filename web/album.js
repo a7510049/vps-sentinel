@@ -260,7 +260,7 @@ function zoomRing([a, b], fl){
   ZMK.forEach(m => { if (m > a && m < b && L(m) - L(ms[ms.length - 1]) >= 40 && L(b) - L(m) >= 40) ms.push(m); });
   ms.push(b);
   const on = ms.reduce((c, m) => Math.abs(Math.log(m / fl)) < Math.abs(Math.log(c / fl)) ? m : c), o = L(Math.min(b, Math.max(a, fl)));
-  return `<div class="izr num" aria-label="變焦範圍 ${+a}–${+b} mm，這張 ${+fl.toFixed(1)} mm"><span class="zw"><span class="zs" data-r="${a}-${b}" data-o="${o.toFixed(1)}" style="transform:translate3d(${(-o).toFixed(1)}px,0,0)">${ms.map(m => `<b${m === on && Math.abs(Math.log(m / fl)) < .06 ? ' class="on"' : ""} style="left:${L(m).toFixed(1)}px">${+m}</b>`).join("")}</span></span></div>`;
+  return `<div class="izr num" aria-label="變焦範圍 ${+a}–${+b} mm，這張 ${+fl.toFixed(1)} mm"><span class="zrg"><span class="zs" data-r="${a}-${b}" data-o="${o.toFixed(1)}" style="transform:translate3d(${(-o).toFixed(1)}px,0,0)">${ms.map(m => `<b${m === on && Math.abs(Math.log(m / fl)) < .06 ? ' class="on"' : ""} style="left:${L(m).toFixed(1)}px">${+m}</b>`).join("")}</span></span></div>`;
 }
 /* 白平衡刻度（2026-12-09 使用者選的）：相機上的燈泡、日光、陰影（兩頭不寫暖、冷，使用者說不用）；三角形指著這張（2000–12000 K 照對數放）
    刻度線用 SVG 的 crispEdges 畫：對齊螢幕像素，每條一樣粗（以前 1.5px 的 div 落在半個像素上，粗細不一） */
@@ -3359,7 +3359,7 @@ function openLb(i, from){
   /* 大圖 l 一張一張載：這張先、再左右兩張；在背景解碼好（decode）才淡入，iPhone 解 HDR 大圖時畫面不會卡住、照片不會突然跳出來 */
   function bigQ(){
     clearTimeout(S.bqT); const tk = S.bq = (S.bq || 0) + 1;
-    if (S.hold) return;
+    if (S.hold || S.fast) return;                              // 快速連續換張：停下來才載大圖（chrome 的 fastT 會再叫一次）
     const order = [sl[1], sl[2], sl[0]].map(s => s.firstChild);
     const next = () => {
       if (tk !== S.bq || S.closing || LB !== S) return;
@@ -3560,12 +3560,19 @@ function openLb(i, from){
   function chrome(){
     const p = PH[S.i], d = pd(p.x.dt), moved = S.at !== S.i, dir = S.at == null ? 0 : Math.sign(S.i - S.at), was = PH[S.at];
     S.at = S.i;
+    /* 連續快速換張（按住方向鍵、一直點箭頭）：只換照片、日期、地點和下面小圖；色條、背景光、資訊欄等停下來 0.22 秒後再一次補上，
+       不然每張都重算顏色、重畫資訊，畫面一格都動不了（2026-12-09 使用者回報按住方向鍵很卡、焦距條數字在抖） */
+    const fast = moved && !!was && performance.now() - (S.mvT || -1e9) < 220;
+    if (moved) S.mvT = performance.now();
+    clearTimeout(S.fastT); S.fast = fast;
+    if (fast) { if (!S.fp) S.fp = was; S.fastT = setTimeout(() => { if (LB !== S || S.closing) return; const q = S.fp, d = Math.sign(S.i - PH.indexOf(q)); S.fast = false; S.fp = null; heavy(PH[S.i], d, q !== PH[S.i] ? q : null); bigQ(); }, 220); }
+    else S.fp = null;
     if (moved) stopAll();
     if (moved && p.gf && p.lv) setTimeout(() => { if (LB === S && S.at === S.i && !S.closing) live(); }, anim() ? T.mid : 0);   // 會動的 GIF：自己一直動
     $("[data-lv]", el).classList.toggle("show", !!p.lv && !p.gf);
     if (isVid(p) ? p.vr === -1 && p.rr && p.vk === "v" : !p.lv && p.lr && p.nk === "m") vWant(p, isVid(p) ? "v" : "m");
     social(); vSync();
-    const go = !!(moved && was && dir && anim());
+    const go = !!(moved && was && dir && anim()) && !fast;
     const tb = $(".ttl b", el), ts = $(".ttl small", el), t1 = p.o ? "其他圖片" : d ? fday(d, YR) : "", t2 = p.o || !d ? "" : p.x.dtf ? "檔案時間" : ftod(p, d);   // 上面中間：日期、時間（學 iOS／Google，取代張數）
     slideRow(tb, 1, t1, e => { e.textContent = t1; }, go, dir);
     slideRow(ts, 2, t2, e => { e.textContent = t2; }, go, dir);
@@ -3577,11 +3584,17 @@ function openLb(i, from){
     { const c = STKOF.get(S.i), l = c != null && STK.get(c); $("[data-cmpb]", el).hidden = !(l && l.length > 1 && l.every(k => !isVid(PH[k]))); }   // 在一疊裡的才能比較
     const dl = $("[data-dl]", el); if (dl) dl.href = src(p, "o");
     $(".nav.l", el).disabled = nb(S.i, -1) < 0; $(".nav.r", el).disabled = nb(S.i, 1) < 0;
-    if (moved && !S.hold) amb(p);
-    if (S.info === "info" && (moved || !inf.firstChild)) infSet(p, moved ? dir : 0, moved ? was : null);
-    if (S.info === "cm" && moved) cmSet(p, dir);                     // 同一張不重畫：安卓跳出鍵盤會改畫面大小，重畫會把正在打字的留言收掉
+    if (moved && !fast) heavy(p, dir, was);
+    else if (!moved && S.info === "info" && !inf.firstChild) infSet(p, 0, null);
     goneSet();
-    if (moved) { stripAt(); if (!p.pal && !p.broken && !isVid(p)) palette(p); [-1, 1].forEach(k => tintWarm(PH[S.i + k])); }
+    if (moved) stripAt();
+  }
+  function heavy(p, dir, was){                               // 換張後比較重的：背景光、資訊欄、留言、色條
+    if (!S.hold) amb(p);
+    if (S.info === "info") infSet(p, dir, was);
+    if (S.info === "cm") cmSet(p, dir);                     // 同一張不重畫：安卓跳出鍵盤會改畫面大小，重畫會把正在打字的留言收掉
+    if (!p.pal && !p.broken && !isVid(p)) palette(p);
+    [-1, 1].forEach(k => tintWarm(PH[S.i + k]));
   }
   function afSet(on){                                       // 對焦框：在照片上標出相機對焦的位置
     AFON = on; store.set("vsa-af", on ? "1" : ""); el.classList.toggle("afon", on);
@@ -3805,7 +3818,7 @@ function openLb(i, from){
     if (S.closing) return; S.closing = 1; clearInterval(vAmbT); vAmbT = 0;
     if (iv) iv.solid(false);
     if (RXP) RXP.close();
-    clearTimeout(S.bqT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.palT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(S.calmT); clearTimeout(tapT);
+    clearTimeout(S.bqT); clearTimeout(S.fastT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.palT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(S.calmT); clearTimeout(tapT);
     if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; }
     if (S.pre) { S.pre = 0; el.style.visibility = ""; }
     finish();
@@ -3916,7 +3929,7 @@ function openLb(i, from){
   }
   function infSet(p, dir, q){
     const y = isc().scrollTop, om = inf.querySelector(".imap"), old = om && om._c ? {c:om._c, t:[...om.querySelectorAll(".tl.ok:not(.told)")]} : null;
-    const kl = inf.querySelector(".kbar i"), k0 = kl ? kl.style.left : "", tx0 = dir ? leafText(inf) : null, zs0 = inf.querySelector(".izr .zs"), z0 = zs0 ? [zs0.dataset.r, +zs0.dataset.o] : null;
+    const kl = inf.querySelector(".kbar i"), k0 = kl ? kl.getBoundingClientRect().left - kl.parentNode.getBoundingClientRect().left : null, tx0 = dir ? leafText(inf) : null, zs0 = inf.querySelector(".izr .zs"), z0 = zs0 ? [zs0.dataset.r, -new DOMMatrixReadOnly(getComputedStyle(zs0).transform).m41] : null;   // 色溫三角形、變焦環記「現在畫面上」的位置：連續換張時上一段還沒轉完，從那裡接著走，不會先跳回終點再轉（看起來在抖）
     const oldPb = dir && !p.pal && !isVid(p) ? $("[data-pal]", inf) : null;
     const oldPal = oldPb && !oldPb.querySelector(".pbar.wait") ? oldPb.innerHTML : "";   // 未快取的色票先留上一張畫面，避免先縮成載入條再突然撐高跳動
     const oldNear = dir ? nearSnap(inf) : null;
@@ -4016,8 +4029,8 @@ function openLb(i, from){
       }
     }
     const kl = inf.querySelector(".kbar i");
-    if (kl && k0 && k0 !== kl.style.left) {
-      const kw = kl.parentNode.clientWidth, dx = (parseFloat(k0) - parseFloat(kl.style.left)) / 100 * kw;
+    if (kl && k0 != null) {
+      const dx = k0 - (kl.getBoundingClientRect().left - kl.parentNode.getBoundingClientRect().left);
       if (Math.abs(dx) > .5) kl.animate([{transform:`translate3d(${dx.toFixed(1)}px,0,0)`}, {transform:"none"}], {duration:T.slow, easing:DEC});
     }
     const zs = inf.querySelector(".izr .zs");   // 變焦環：同一支鏡頭換張時數字轉到這張的焦距（指標不動，只動合成層）
@@ -5692,7 +5705,8 @@ function palHTML(p){
   if (!pl.length) return "";
   const t = pl.reduce((a, c) => a + c[1], 0);
   const edge = c => { const v = (c.match(/[\d.]+/g) || []).slice(-3).map(Number), k = /^rgb/.test(c) ? 255 : 1, y = v.length === 3 ? (.2126 * v[0] + .7152 * v[1] + .0722 * v[2]) / k : .5;
-    return Math.abs(y - .105) < .04 ? ' data-e="d"' : y > .915 ? ' data-e="l"' : ""; };   // 跟卡片底色幾乎一樣、看不出邊的那格才加細線（深色卡片約 .105、淺色約 .955），比卡片暗很多的黑色不加（加了反而看起來小一圈）
+    if (v.length !== 3 || (Math.max(...v) - Math.min(...v)) / k > .08) return "";   // 有顏色的（深藍、亮藍）跟卡片分得出來，不加（2026-12-09 使用者說深藍、藍色多了一圈淡框）
+    return Math.abs(y - .105) < .04 ? ' data-e="d"' : y > .915 ? ' data-e="l"' : ""; };   // 灰色、跟卡片底色幾乎一樣、看不出邊的那格才加細線（深色卡片約 .105、淺色約 .955），比卡片暗很多的黑色不加（加了反而看起來小一圈）
   return `${histSvg(p)}<div class="pbar">${pl.map(([c, n]) => `<i${edge(c)} data-f="${Math.max(.06, n / t).toFixed(3)}" style="background:${c};flex:${Math.max(.06, n / t).toFixed(3)}"></i>`).join("")}</div>${gamSvg(p) || (scrNote(p) ? `<div class="iscr">${scrNote(p)}</div>` : "")}`;
 }
 /* 在這附近拍的其他照片（300 公尺內，近的先）：點了直接換過去；主機還沒做好小圖的先不列（不然是破圖、點了也打不開） */

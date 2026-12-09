@@ -317,12 +317,12 @@ html.ios-dark,html.ios-dark body{background:#000}
 .izr::before,.izr::after{content:"";position:absolute;left:50%;z-index:2;width:2px;height:7px;margin-left:-1px;border-radius:var(--r-pill);background:var(--p)}
 .izr::before{top:0}
 .izr::after{bottom:0}
-.izr .zw{--ring:color-mix(in oklab,var(--tx) 9.5%,var(--s1));position:absolute;inset:4px 0;overflow:hidden;border-radius:var(--r-xs);background:repeating-linear-gradient(90deg,transparent 0 5px,color-mix(in oklab,var(--tx) 8%,transparent) 5px 6px),var(--ring)}
-.izr .zw::before,.izr .zw::after{content:"";position:absolute;top:0;bottom:0;z-index:1;width:22%;pointer-events:none}
-.izr .zw::before{left:0;background:linear-gradient(90deg,var(--ring),transparent)}
-.izr .zw::after{right:0;background:linear-gradient(270deg,var(--ring),transparent)}
-.izr .zs{position:absolute;top:0;bottom:0;left:50%}
-.izr b{position:absolute;top:50%;transform:translate(-50%,-50%);padding:0 5px;border-radius:var(--r-xs);background:var(--ring);font-size:var(--fs-xs);font-weight:650;line-height:1.5;color:var(--tx3);white-space:nowrap}
+.izr .zrg{--ring:color-mix(in oklab,var(--tx) 9.5%,var(--s1));position:absolute;inset:4px 0;overflow:hidden;border-radius:var(--r-xs);background:repeating-linear-gradient(90deg,transparent 0 5px,color-mix(in oklab,var(--tx) 8%,transparent) 5px 6px),var(--ring)}
+.izr .zrg::before,.izr .zrg::after{content:"";position:absolute;top:0;bottom:0;z-index:1;width:22%;pointer-events:none}
+.izr .zrg::before{left:0;background:linear-gradient(90deg,var(--ring),transparent)}
+.izr .zrg::after{right:0;background:linear-gradient(270deg,var(--ring),transparent)}
+.izr .zs{position:absolute;top:0;bottom:0;left:50%;will-change:transform}   /* 自己一層：換張轉動時字不會每格重新對齊像素、停下來再跳一下 */
+.izr b{position:absolute;top:50%;margin-top:-.75em;transform:translateX(-50%);padding:0 5px;border-radius:var(--r-xs);background:var(--ring);font-size:var(--fs-xs);font-weight:650;line-height:1.5;color:var(--tx3);white-space:nowrap}
 .izr b.on{color:var(--tx);font-weight:750}
 .iex{display:grid;grid-template-columns:repeat(60,minmax(0,1fr));border-top:1px solid var(--line)}
 .iex div{min-width:0;padding:12px 6px 10px;text-align:center;font-size:var(--fs-s);font-weight:650;white-space:nowrap;box-shadow:-1px 0 0 var(--line)}
