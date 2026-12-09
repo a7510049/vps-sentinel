@@ -114,7 +114,8 @@ const size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? (n / 1e6)
 const MKS = {apple:"Apple", sony:"Sony", "nikon corporation":"Nikon", nikon:"Nikon", canon:"Canon", fujifilm:"Fujifilm", samsung:"Samsung", google:"Google",
   "olympus imaging corp.":"Olympus", "olympus corporation":"Olympus", "om digital solutions":"OM System", panasonic:"Panasonic", leica:"Leica", "leica camera ag":"Leica",
   xiaomi:"Xiaomi", huawei:"Huawei", oneplus:"OnePlus", oppo:"OPPO", dji:"DJI", hasselblad:"Hasselblad", ricoh:"Ricoh", "pentax corporation":"Pentax", vivo:"vivo", gopro:"GoPro",
-  "arashi vision":"Insta360", lge:"LG", "lg electronics":"LG", "hmd global":"Nokia", "eastman kodak company":"Kodak", asus:"ASUS", meizu:"Meizu", lenovo:"Lenovo"};
+  "arashi vision":"Insta360", lge:"LG", "lg electronics":"LG", "hmd global":"Nokia", "eastman kodak company":"Kodak", asus:"ASUS", meizu:"Meizu", lenovo:"Lenovo",
+  insta360:"Insta360", honor:"HONOR", motorola:"Motorola", redmi:"Redmi", poco:"POCO", realme:"realme", nothing:"Nothing", sigma:"Sigma"};
 /* 相機、手機品牌的標誌（Simple Icons，CC0）：照片資訊的相機名稱前面放一個；表上沒有的不放 */
 const BRAND = {
   "apple":["2.22 0 19.55 24","M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"],
@@ -172,17 +173,33 @@ function series(x){
 function camRest(x, cam){
   return brandSvg(x) ? cam.replace(new RegExp("^" + (ownGet(MKS, (x.mk || "").toLowerCase()) || x.mk || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\\s_]+", "i"), "") : cam;
 }
+/* 照片裡只寫內部代碼的機型 → 產品名（只放查得到出處的；三星去掉最後的地區字母、華為只看前三碼） */
+const CAM_ALIAS = {
+  samsung:{"SM-S911":"Galaxy S23", "SM-S916":"Galaxy S23+", "SM-S918":"Galaxy S23 Ultra", "SM-S921":"Galaxy S24", "SM-S926":"Galaxy S24+", "SM-S928":"Galaxy S24 Ultra",
+    "SM-S931":"Galaxy S25", "SM-S936":"Galaxy S25+", "SM-S937":"Galaxy S25 Edge", "SM-S938":"Galaxy S25 Ultra", "SM-S942":"Galaxy S26", "SM-S947":"Galaxy S26+", "SM-S948":"Galaxy S26 Ultra"},
+  dji:{FC3582:"Mini 3 Pro", FC7303:"Mini 2", FC3170:"Mavic Air 2", FC3411:"Air 2S"},
+  huawei:{VOG:"P30 Pro", ELE:"P30", LYA:"Mate 20 Pro"},
+  xiaomi:{"2211133G":"13"},
+};
+function camAlias(x){
+  const t = ownGet(CAM_ALIAS, (x.mk || "").toLowerCase().split(" ")[0]), md = (x.md || "").trim().toUpperCase();
+  if (!t || !md) return "";
+  return ownGet(t, md) || ownGet(t, (/^(SM-[A-Z]\d{3})/.exec(md) || [])[1] || "") || ownGet(t, (/^([A-Z]{3})-[A-Z0-9]+$/.exec(md) || [])[1] || "");
+}
 const CAM_C = new Map();
 function camName(x){
   const k = `${x.mk || ""}\0${x.md || ""}`;
   if (CAM_C.has(k)) return CAM_C.get(k);
   const mk = x.mk ? (ownGet(MKS, x.mk.toLowerCase()) || x.mk.replace(/\s+(corporation|corp\.?|co\.,? ?ltd\.?|imaging)$/i, "")) : "";
-  const sr = series(x);
+  const sr = series(x), al = camAlias(x);
   let out;
-  if (sr) out = `${mk} ${sr.m}${sr.m === "α" ? "" : " "}${sr.n}`.trim();
+  if (al) out = `${mk} ${al}`.trim();
+  else if (sr) out = `${mk} ${sr.m}${sr.m === "α" ? "" : " "}${sr.n}`.trim();
   else {
-    const md = x.md || "";
-    out = !md ? mk : md.toLowerCase().startsWith(mk.toLowerCase()) || md.toLowerCase().startsWith((x.mk || "").toLowerCase()) ? md.replace(new RegExp("^" + (x.mk || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*", "i"), mk + " ").trim() : `${mk} ${md}`.trim();
+    let md = x.md || "";
+    if (/^nikon/i.test(mk)) md = md.replace(/_([2-8])$/, (a, d) => ROM[d]);   // Nikon 第二、三代寫「Z 6_2」：照官方叫 Z 6II
+    const re = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = !md ? mk : md.toLowerCase().startsWith(mk.toLowerCase()) || md.toLowerCase().startsWith((x.mk || "").toLowerCase()) ? md.replace(new RegExp("^(?:" + re(x.mk || "") + "|" + re(mk) + ")\\s*", "i"), mk + " ").trim() : `${mk} ${md}`.trim();
   }
   CAM_C.set(k, out);
   return out;

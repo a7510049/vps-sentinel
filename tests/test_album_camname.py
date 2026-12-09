@@ -1,0 +1,65 @@
+"""相簿的相機名稱（web/album.js 的 camName）：型號代碼換成大家叫的名字、廠商名稱大小寫統一。
+把 album.js 裡用到的幾個函式拿出來用 node 跑（沒有 node 就跳過）。只用 Python 內建模組。"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import unittest
+
+from test_album_daysum import ROOT, grab
+
+
+@unittest.skipUnless(shutil.which("node"), "沒有 node")
+class CamName(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
+            src = f.read()
+        cls.js = "\n".join([
+            re.search(r"const MKS = \{.*?\};\n", src, re.S).group(0),
+            "const ownGet = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : '';",
+            re.search(r"const ROM = .*\n", src).group(0),
+            grab(src, "function series(x)"),
+            re.search(r"const CAM_ALIAS = \{.*?\n\};\n", src, re.S).group(0),
+            grab(src, "function camAlias(x)"),
+            "const CAM_C = new Map();",
+            grab(src, "function camName(x)"),
+        ])
+
+    def names(self, xs):
+        code = self.js + f"\nprocess.stdout.write(JSON.stringify({json.dumps(xs)}.map(camName)));"
+        return json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True, timeout=30).stdout)
+
+    def test_codes(self):
+        """只寫代碼的機型：換成產品名（查得到出處的才放）"""
+        got = self.names([
+            {"mk": "samsung", "md": "SM-S928B"}, {"mk": "samsung", "md": "SM-S911U1"}, {"mk": "samsung", "md": "SM-S937B"},
+            {"mk": "DJI", "md": "FC3582"}, {"mk": "DJI", "md": "FC3411"},
+            {"mk": "HUAWEI", "md": "VOG-L29"}, {"mk": "HUAWEI", "md": "ELE-L29"},
+            {"mk": "Xiaomi", "md": "2211133G"},
+        ])
+        self.assertEqual(got, ["Samsung Galaxy S24 Ultra", "Samsung Galaxy S23", "Samsung Galaxy S25 Edge",
+                               "DJI Mini 3 Pro", "DJI Air 2S", "Huawei P30 Pro", "Huawei P30", "Xiaomi 13"])
+
+    def test_nikon_gen(self):
+        """Nikon 第二、三代寫「Z 6_2」：換成 Z 6II，廠商名不要全大寫"""
+        self.assertEqual(self.names([{"mk": "NIKON CORPORATION", "md": "NIKON Z 6_2"}, {"mk": "NIKON CORPORATION", "md": "NIKON Z6_3"},
+                                     {"mk": "NIKON CORPORATION", "md": "NIKON Z 8"}]),
+                         ["Nikon Z 6II", "Nikon Z6III", "Nikon Z 8"])
+
+    def test_makers(self):
+        """漏掉的廠商：大小寫照官方寫法"""
+        self.assertEqual(self.names([{"mk": "motorola", "md": "moto g54 5G"}, {"mk": "HONOR", "md": "HONOR Magic6 Pro"},
+                                     {"mk": "realme", "md": "RMX3700"}, {"mk": "Nothing", "md": "A063"}, {"mk": "SIGMA", "md": "fp"}]),
+                         ["Motorola moto g54 5G", "HONOR Magic6 Pro", "realme RMX3700", "Nothing A063", "Sigma fp"])
+
+    def test_unchanged(self):
+        """查不到的代碼照原本寫；原本就對的不動"""
+        self.assertEqual(self.names([{"mk": "samsung", "md": "SM-X999"}, {"mk": "SONY", "md": "ILCE-7M4"},
+                                     {"mk": "Apple", "md": "iPhone 15 Pro"}, {"mk": "FUJIFILM", "md": "X-T5"}]),
+                         ["Samsung SM-X999", "Sony α7 IV", "Apple iPhone 15 Pro", "Fujifilm X-T5"])
+
+
+if __name__ == "__main__":
+    unittest.main()
