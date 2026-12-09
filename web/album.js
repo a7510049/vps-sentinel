@@ -5456,6 +5456,8 @@ function wbsHTML(w){
   let g = ""; for (let i = -9; i <= 9; i += 3) g += `<path d="M${30 + i * u} 10V50M10 ${30 + i * u}H50" class="wbg${i ? "" : " z"}"/>`;
   return `<div class="wbs"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="10" y="10" width="40" height="40" rx="3" class="wbf${ab ? "" : " rb"}"/>${g}<text x="5" y="30" dy=".35em" class="wbl">${L[0]}</text><text x="55" y="30" dy=".35em" class="wbl">${L[1]}</text><text x="30" y="6" dy=".35em" class="wbl">${L[2]}</text><text x="30" y="56" dy=".35em" class="wbl">${L[3]}</text><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.2" class="wbd"/></svg><div><small>白平衡微調</small><b class="num">${txt}</b></div></div>`;
 }
+/* 海拔：手機 GPS 高度誤差約正負 10～15 公尺，在海邊常記成 -4 這種略低於海平面的數字（2026-12-09 使用者回報）；0 到 -15 寫「海平面附近」，更低的（死海、死亡谷）照實寫 */
+const altTxt = a => a < 0 && a > -15 ? "海平面附近" : `${Math.round(a)} 公尺`;
 const gMtn = `<svg class="gin" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19l6.5-10 4 6 2.5-3.5L22 19Z" class="gf"/></svg>`;
 const gAf = p => {                                           // 對焦點：清楚時四個角穩穩留在照片外框內，跑焦時可自然略微超出外框
   const r = p.w / p.h, W = r >= 1 ? 20 : 20 * r, H = r >= 1 ? 20 / r : 20, x0 = 12 - W / 2, y0 = 12 - H / 2, a = p.x.afp, miss = !!p.fm;
@@ -5820,7 +5822,7 @@ function infoHTML(p){
   { const sk = shakeOf(p); if (sk) st.push([gShake, "可能手震", `安全快門 1/${sk}`, ` class="warn"`]); }
   { const c = STKOF.get(PH.indexOf(p)); if (c != null && STKB.has(c)) { const ev = STK.get(c).map(i => PH[i].x.ev).sort((a, b) => a - b);
     kv.push(["包圍曝光", `${ev.length} 張・${ev.map(v => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(+v.toFixed(1))}`).join(" / ")} EV`]); } }
-  if (p.g && p.g[2] != null && Number.isFinite(Number(p.g[2]))) kv.push(["海拔", `${Math.round(Number(p.g[2]))} 公尺`, gMtn]);
+  if (p.g && p.g[2] != null && Number.isFinite(Number(p.g[2]))) kv.push(["海拔", altTxt(Number(p.g[2])), gMtn]);
   if (p.g && p.g[3] != null && Number.isFinite(Number(p.g[3]))) { const d3 = Number(p.g[3]); kv.push(["拍攝方向", `${DIR8[((Math.round(d3 / 45) % 8) + 8) % 8]}・${Math.round(d3)}°`, gArrow(d3)]); }
   if (p.g) { const co = `${p.g[0].toFixed(5)}, ${p.g[1].toFixed(5)}`; kv.push(["座標", co, `<i class="icp" aria-hidden="true">${I("copy")}</i>`, ` data-copy="${esc(co)}" role="button" tabindex="0" aria-label="複製座標 ${esc(co)}"`]); }
   if (x.sw) kv.push(["軟體", x.sw]);
