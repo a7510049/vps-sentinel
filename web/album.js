@@ -257,7 +257,6 @@ function lensName(x){
   return l.replace(/^back /i, "後").replace(/^front /i, "前").replace(/triple camera/i, "三鏡頭").replace(/dual wide camera/i, "雙廣角鏡頭")
     .replace(/dual camera/i, "雙鏡頭").replace(/ultra wide camera/i, "超廣角鏡頭").replace(/telephoto camera/i, "望遠鏡頭").replace(/wide camera/i, "廣角鏡頭").replace(/camera/i, "鏡頭");
 }
-const lensKind = f => (FOCB.find(b => f >= b[0] && f < b[1]) || FOCB[4])[2];   // 跟器材統計的焦段分法一樣
 function shutter(et){
   if (!et) return "";
   const v = et[0] / et[1];
@@ -3873,9 +3872,9 @@ function openLb(i, from){
       sv.querySelectorAll("clipPath:last-of-type rect,rect.gh,rect.gs").forEach(rc => { rc.setAttribute("x", x); rc.setAttribute("y", y); rc.setAttribute("width", w); rc.setAttribute("height", h); rc.setAttribute("rx", rx); });
     }, v => `${Math.round(v)} mm`, 1);
     add(G("ev"), a.ev, b.ev, (sv, v) => {
-      const x = 16 + Math.max(-3, Math.min(3, v)) * 4.3, tri = sv.querySelector("path.gd"), bar = sv.querySelector("rect.gd");
-      if (tri) tri.setAttribute("d", `M${x.toFixed(1)} 24l3.4 5.5h-6.8Z`);
-      if (bar) { bar.setAttribute("x", Math.min(16, x).toFixed(1)); bar.setAttribute("width", Math.abs(x - 16).toFixed(1)); }
+      const x = 16 + Math.max(-3, Math.min(3, v)) * 32 / 7, tri = sv.querySelector("path.gd"), bar = sv.querySelector("rect.gd");   // 跟 gEv 同一套刻度
+      if (tri) tri.setAttribute("d", `M${x.toFixed(2)} 24.4l2.3 4.6h-4.6Z`);
+      if (bar) { bar.setAttribute("x", Math.min(16, x).toFixed(2)); bar.setAttribute("width", Math.abs(x - 16).toFixed(2)); }
     }, v => `${v > .04 ? "+" : v < -.04 ? "−" : ""}${Math.abs(v).toFixed(1)} EV`, 0);
     const l0 = lvOf(q), l1 = lvOf(p), lc = inf.querySelector('.iset [data-gk="lv"]');   // 光線：直接改三角形路徑，不重建 SVG DOM
     if (lc && l0 != null && l1 != null && l0 !== l1) { const tri = lc.querySelector("svg path.gd"), sm = lc.querySelector("small"), fin = sm.textContent;
@@ -5591,7 +5590,7 @@ function infoHTML(p){
   const x = p.x, d = pd(x.dt), cam = camName(x), lens = lensName(x), ext = (p.n.split(".").pop() || "").toUpperCase().replace("JPG", "JPEG");
   const rs = Array.isArray(x.rs) && x.rs.length === 2 ? x.rs.map(Number) : null, flip = rs && (rs[0] > rs[1]) !== ((Number(p.w) || 0) > (Number(p.h) || 0));
   const pw = rs ? rs[flip ? 1 : 0] : Number(p.w) || 0, ph = rs ? rs[flip ? 0 : 1] : Number(p.h) || 0;   // 原始檔寫感光元件的大小（不寫相機放在裡面的預覽）
-  const mp = pw * ph / 1e6, f35 = Number(x.f35) || 0, fl = Number(x.fl) || 0;
+  const f35 = Number(x.f35) || 0, fl = Number(x.fl) || 0;
   let hm = "", h = "";   // 照片資訊的順序（學 iOS／Google）：相機那張摘要先、再來地圖、拍攝時間（手機上先開一半時看得到前兩塊）
   const hd = d && !p.o && !x.dtf && d.h != null ? gSun(d, p) : "";   // 太陽位置只放圖、在相機名稱那一排右邊（使用者說字太多；以前自己一排「太陽位置・UTC+08」，在卡片外面）      // 日期時間已經寫在最上面，這裡不重寫
   if (p.g) {
@@ -5608,13 +5607,13 @@ function infoHTML(p){
     ["ISO", x.iso || "", x.iso ? gIso(x.iso) : "", "iso"], ["焦距", fe ? `${fe} mm` : "", f35 ? gFov(f35) : "", "fl"], ["曝光", x.ev != null ? `${x.ev > 0 ? "+" : x.ev < 0 ? "−" : ""}${+Math.abs(x.ev).toFixed(1)} EV` : "", x.ev != null ? gEv(x.ev) : "", "ev"]];
   const hasCells = cells.filter(c => c[1]);
   const vb = Number(x.vb), lit = !isVid(p) ? lightOf(p) : "";
-  const dim = [isVid(p) ? (p.vd ? `影片 ${dur(p.vd)}` : "影片") : "", isVid(p) && x.fps ? `${+x.fps.toFixed(2)} fps` : "", isVid(p) && Number.isFinite(vb) && vb > 0 ? `${vb >= 10 ? Math.round(vb) : +vb.toFixed(1)} Mbps` : "", !isVid(p) && mp >= .1 ? `${mp >= 10 ? Math.round(mp) : mp.toFixed(1)} MP` : "", pw && ph ? `${Math.round(pw)} × ${Math.round(ph)}` : "", p.sz ? size(p.sz) : ""].filter(Boolean).join("・");
+  const dim = [isVid(p) ? (p.vd ? `影片 ${dur(p.vd)}` : "影片") : "", isVid(p) && x.fps ? `${+x.fps.toFixed(2)} fps` : "", isVid(p) && Number.isFinite(vb) && vb > 0 ? `${vb >= 10 ? Math.round(vb) : +vb.toFixed(1)} Mbps` : "", pw && ph ? `${Math.round(pw)} × ${Math.round(ph)}` : "", p.sz ? size(p.sz) : ""].filter(Boolean).join("・");
   const exN = hasCells.length, exTop = exN <= 4 ? exN : Math.ceil(exN / 2);   // 4 格以內一排；5 格分為上 3（光圈／快門／ISO 曝光三要素）下 2（焦距／曝光），破萬 ISO 與高速快門絕不截斷成「...」
   h += `<div class="ibox"><div class="icam"><div class="t">${cam && !isVid(p) ? `<button class="igear" data-gear="c:${esc(cam)}">${brandSvg(x)}<b>${esc(camRest(x, cam))}</b>${I("r")}</button>` : `<b>${esc(cam || (isVid(p) ? "影片" : "照片資訊"))}</b>`}${hd}</div>
-      ${appleLens(x) || phoneLens(x) ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button>${f35 ? `・${esc(f35)} mm` : ""}</div>`
-        : lens || f35 ? `<div class="l">${esc(f35 ? `${lensKind(f35)}・等效${x.f35e ? "約" : ""} ${f35} mm` : "")}${lens ? `${f35 ? "　" : ""}<button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button>` : ""}</div>` : ""}${zh}
+      ${appleLens(x) || phoneLens(x) ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button></div>`
+        : lens ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button></div>` : ""}${zh}
       <div class="l2 num">${pw && ph ? `<i class="gar" style="aspect-ratio:${pw} / ${ph}"></i>` : ""}<span>${esc(dim)}</span><span class="tgs"><span class="tag">${esc(ext)}</span>${p.rw && p.rw !== ext ? `<span class="tag">+${esc(p.rw)}</span>` : ""}${p.cs ? `<span class="tag">${esc(p.cs.replace("Display ", ""))}</span>` : ""}${p.hdr && !isVid(p) ? `<span class="tag hdr">HDR</span>` : ""}${isVid(p) && x.vc ? `<span class="tag">${esc(x.vc)}</span>` : ""}${isVid(p) && (x.gm || p.hdr) ? `<span class="tag hdr">${esc(x.gm || (p.hdr === "pq" ? "HDR PQ" : "HLG"))}</span>` : ""}${lit ? `<span class="tag ${lit === "黃金時刻" ? "gold" : "blue"}">${lit}</span>` : ""}</span></div></div>
-    ${exN ? `<div class="iex num">${hasCells.map(([k, v, g, gk], j) => `<div data-gk="${gk}" style="grid-column:span ${60 / (j < exTop ? exTop : exN - exTop)}"${j >= exTop ? " data-r2" : ""}>${g || SV(`<circle cx="16" cy="16" r="12" class="gt"/>`)}<b${String(v).length >= 9 ? ` class="sm"` : ""}>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>` : ""}</div>`;
+    ${exN ? `<div class="iex num">${hasCells.map(([k, v, g, gk], j) => `<div data-gk="${gk}" style="grid-column:span ${60 / (j < exTop ? exTop : exN - exTop)}"${j >= exTop ? " data-r2" : ""}>${g || SV(`<circle cx="16" cy="16" r="12" class="gt"/>`)}<b${String(v).length >= 9 ? ` class="sm"` : ""}>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>` : ""}\u0001one\u0001</div>`;
   h += hm;
   const ms = x.ms, msk = ms && Number.isFinite(Number(ms.k)) && Number(ms.k) > 0 ? Math.round(Number(ms.k)) : 0;
   if (ms && (ms.st || ms.lut || msk || ms.ws)) {
@@ -5658,12 +5657,13 @@ function infoHTML(p){
   if (p.g && p.g[3] != null && Number.isFinite(Number(p.g[3]))) { const d3 = Number(p.g[3]); kv.push(["拍攝方向", `${DIR8[((Math.round(d3 / 45) % 8) + 8) % 8]}・${Math.round(d3)}°`, gArrow(d3)]); }
   if (p.g) { const co = `${p.g[0].toFixed(5)}, ${p.g[1].toFixed(5)}`; kv.push(["座標", co, `<i class="icp" aria-hidden="true">${I("copy")}</i>`, ` data-copy="${esc(co)}" role="button" tabindex="0" aria-label="複製座標 ${esc(co)}"`]); }
   if (x.sw) kv.push(["軟體", x.sw]);
-  kv.push(["檔名", p.n.split("/").pop()]);
-  if (st.length) {                                           // 4 格以內一排；5 格以上分兩排、每排撐滿（不留空格）
+  if (st.length === 1) h = h.replace("\u0001one\u0001", `<div class="iset one">${st.map(([g, v, k, at]) => `<div${at || ""}>${g}<b${v.length > 8 ? ` class="sm"` : ""}>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>`);   // 只有一格：放進相機卡片，不另開一張
+  h = h.replace("\u0001one\u0001", "");
+  if (st.length > 1) {                                       // 4 格以內一排；5 格以上分兩排、每排撐滿（不留空格）
     const n = st.length, top = n <= 4 ? n : Math.ceil(n / 2);
     h += `<div class="ibox iset">${st.map(([g, v, k, at], j) => `<div${at || ""} style="grid-column:span ${60 / (j < top ? top : n - top)}"${j >= top ? " data-r2" : ""}>${g}<b${v.length > 8 ? ` class="sm"` : ""}>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>`;   // 長的字（景深範圍）縮小一號、不換行：每格一樣高，換張時下面不會跳
   }
-  h += `<div class="ibox ikv num">${kv.filter(r => r[1]).map(([k, v, g, at]) => `<div${at || ""}><span>${k}</span><b>${g || ""}${esc(v)}</b></div>`).join("")}</div>`;
+  if (kv.some(r => r[1])) h += `<div class="ibox ikv num">${kv.filter(r => r[1]).map(([k, v, g, at]) => `<div${at || ""}><span>${k}</span><b>${g || ""}${esc(v)}</b></div>`).join("")}</div>`;
   if (D.dl) h += `<div class="idl"><a class="pr" href="${src(p, "o")}" download>${I("dl")}${D.dl > 1 ? (isVid(p) ? "下載影片" : "下載原圖") : "下載"}</a></div>`;
   return h;
 }

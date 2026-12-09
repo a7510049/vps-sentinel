@@ -757,6 +757,9 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .iset div[data-r2]{box-shadow:-1px 0 0 var(--line),0 -1px 0 var(--line)}
 .iset div{padding:14px 6px 12px;text-align:center;box-shadow:-1px 0 0 var(--line)}
 .iset .gin.gb{width:28px;height:28px;display:block;margin:0 auto 6px}
+.iset.one{border-top:1px solid var(--line)}   /* 拍攝設定只有一格：接在光圈那排下面、同一張卡片，上下內距、圖和字的距離都跟光圈那排一樣 */
+.iset.one div{grid-column:1/-1;padding:12px 6px 10px;box-shadow:none}
+.iset.one .gin.gb{margin-bottom:5px}
 .iset b{display:block;font-size:var(--fs-s);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:20px}
 .iset b.sm{font-size:var(--fs-xs);letter-spacing:-.02em}
 .iset small{display:block;font-size:var(--fs-2xs);font-weight:600;color:var(--tx3);letter-spacing:.05em;margin-top:2px}
