@@ -346,6 +346,20 @@ class PhotoUnit(unittest.TestCase):
         self.assertEqual(m["bk"], 5)
         mf = mk_exif("Panasonic", lambda at: b"Panasonic\0\0\0" + ifd([(0x07, 3, 2), (0x4D, 5, rat), (0x89, 3, 3)], at + 12))
         self.assertNotIn("fp", maker(mf))
+        # 松下的特殊拍法（raw.pixls.us 的 S9 真實檔案 0xBB 是 0x1001 高解析模式）：pm 寫一句，照重要的順序只挑一個
+        pm = lambda ents: maker(mk_exif("Panasonic", lambda at: b"Panasonic\0\0\0" + ifd(ents, at + 12))).get("pm")
+        self.assertEqual(pm([(0xBB, 4, 0x1001)]), "高解析模式")
+        self.assertEqual(pm([(0xBB, 4, 0x408)]), "景深合成")
+        self.assertEqual(pm([(0xBB, 4, 0x04)]), "後對焦")
+        self.assertEqual(pm([(0xBB, 4, 0x810)]), "6K 連拍")
+        self.assertEqual(pm([(0xBB, 4, 0x48)]), "4K 連拍")
+        self.assertEqual(pm([(0x9E, 3, 200)]), "HDR 合成")
+        self.assertEqual(pm([(0xB4, 3, 2)]), "多重曝光")
+        self.assertEqual(pm([(0xBD, 3, 3)]), "對焦包圍")
+        self.assertIsNone(pm([(0xBB, 4, 0x01), (0x9E, 3, 0), (0xB4, 3, 1), (0xBD, 3, 0)]))   # 都沒開
+        # 照片真正的大小（0x4B／0x4C）：RW2 裡的預覽只有 1920 寬，高解析模式是 12000×8000
+        rs = maker(mk_exif("Panasonic", lambda at: b"Panasonic\0\0\0" + ifd([(0x4B, 4, 12000), (0x4C, 4, 8000)], at + 12)))
+        self.assertEqual(rs.get("rs"), (12000, 8000))
         sony = mk_exif("SONY", lambda at: b"SONY DSC \0\0\0" + ifd([(0x2027, 3, struct.pack("<HHHH", 6000, 4000, 1500, 1000))], at + 12))
         self.assertEqual(maker(sony), {"fp": (1500, 1000, 6000, 4000)})
         fuji = mk_exif("FUJIFILM", lambda at: b"FUJIFILM" + struct.pack("<I", 12) + ifd([(0x1031, 3, struct.pack("<HH", 300, 200)), (0x1100, 3, 1)], 12))

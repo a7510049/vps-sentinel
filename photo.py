@@ -411,10 +411,12 @@ PIC_PANA_ST = {0: "自動", 2: "鮮豔", 3: "自然", 4: "單色", 5: "風景", 
                11: "L.單色", 12: "Like709", 15: "L.單色D", 17: "V-Log", 18: "Cinelike D2"}
 PIC_PANA_IS = {2: "光學防手震", 3: "關", 5: "光學防手震・追焦", 6: "機身防手震", 7: "機身防手震・追焦",
                9: "Dual I.S.", 10: "Dual I.S.・追焦", 11: "Dual I.S. 2", 12: "Dual I.S. 2・追焦"}
-PIC_PANA_AF = {1: "自動對焦", 2: "手動對焦", 6: "單次對焦", 7: "連續對焦", 8: "彈性對焦"}
+PIC_PANA_AF = {1: "自動對焦", 2: "手動對焦", 4: "自動對焦", 5: "連續對焦", 6: "單次對焦", 7: "連續對焦", 8: "彈性對焦"}   # 5 是 G9II、S5II 這些新機的連續對焦
 PIC_PANA_SUB = {1: "人（眼、臉、身體）", 2: "動物", 3: "人（眼、臉）", 4: "動物身體", 5: "動物（眼、身體）", 6: "汽車", 7: "機車",
                 8: "汽車", 9: "機車", 10: "火車", 11: "火車", 12: "飛機", 13: "飛機"}
 PIC_PANA_MF = {1: "黃色濾鏡", 2: "橘色濾鏡", 3: "紅色濾鏡", 4: "綠色濾鏡"}
+PIC_PANA_PM = {0x1001: "高解析模式", 0x408: "景深合成", 0x04: "後對焦", 0x810: "6K 連拍", 0x820: "6K 連拍",
+               0x18: "4K 連拍", 0x28: "4K 連拍", 0x48: "4K 連拍"}   # VideoBurstMode（0xBB）：松下的特殊拍法
 PIC_PANA_BK = {1: 3, 2: 3, 3: 5, 4: 5, 5: 7, 6: 7}    # 包圍曝光：幾張
 PIC_PANA_GR = {1: "粒子 弱", 2: "粒子 標準", 3: "粒子 強"}
 PIC_FUJI_FM = {0x000: "PROVIA／標準", 0x120: "ASTIA／柔和", 0x200: "Velvia／鮮豔", 0x400: "Velvia", 0x500: "PRO Neg. Std",
@@ -446,7 +448,7 @@ PIC_NIKON_SH = {0: "m", 16: "e", 48: "efc", 64: "e", 80: "m", 81: "efc", 96: "e"
 
 
 PIC_MKN_TAGS = {
-    "pana": {0x07, 0x1A, 0x44, 0x45, 0x46, 0x47, 0x4D, 0x4E, 0x51, 0x89, 0x9F, 0xAC, 0xD2, 0xD4, 0xE9, 0xF1, 0xF3, 0xF4, 0xF5},
+    "pana": {0x07, 0x1A, 0x44, 0x45, 0x46, 0x47, 0x4B, 0x4C, 0x4D, 0x4E, 0x51, 0x89, 0x9E, 0x9F, 0xAC, 0xB4, 0xBB, 0xBD, 0xD2, 0xD4, 0xE9, 0xF1, 0xF3, 0xF4, 0xF5},
     "fuji": {0x1002, 0x1003, 0x1005, 0x100A, 0x1031, 0x1047, 0x1048, 0x1050, 0x1100, 0x1401, 0x1402, 0x1403, 0x140B, 0x4100, 0x4103},
     "sony": {0x2027, 0xB020, 0xB021},
     "canon": {0x04, 0x26, 0x3C, 0x95, 0xA0},
@@ -574,6 +576,13 @@ def pic_maker(b, more):
             out["fp"] = (t[1][0], t[1][1], 1, 1)
         if num(0x9F) in PIC_PANA_SH:                   # ShutterType：機械、電子、電子前簾
             out["sh"] = PIC_PANA_SH[num(0x9F)]
+        iw, ih = num(0x4B), num(0x4C)                  # PanasonicImageWidth／Height：照片真正的大小（RW2 裡的預覽只有 1920 寬）
+        if isinstance(iw, int) and isinstance(ih, int) and 64 <= iw <= 65535 and 64 <= ih <= 65535:
+            out["rs"] = (iw, ih)
+        bf = s16(num(0xBD))                            # 特殊拍法（只挑一個）：高解析、景深合成…；HDR（0x9E）、多重曝光（0xB4＝2）、對焦包圍（0xBD）
+        pm = PIC_PANA_PM.get(num(0xBB)) or ("HDR 合成" if num(0x9E) else "多重曝光" if num(0xB4) == 2 else "對焦包圍" if bf else None)
+        if pm:
+            out["pm"] = pm
         if num(0x45) in PIC_PANA_BK:                   # BracketSettings：包圍曝光幾張
             out["bk"] = PIC_PANA_BK[num(0x45)]
         ab, gm = s16(num(0x46)), s16(num(0x47))        # WBShiftAB（正的往藍）、WBShiftGM（正的往綠）
@@ -1557,7 +1566,8 @@ def pic_jpeg_hdr(path, apple_stops=None):
 # ── 朋友下載原圖：把認得出是哪台相機、誰的相機的欄位蓋掉（序號、擁有者姓名）；長度不變，照片其他內容一個位元組都不動 ──
 # Sony 的內部序號是加密存的（要專門工具才讀得出來），位置隨機型不同，不動
 PIC_PRIV_EXIF = {0xA430, 0xA431, 0xA435, 0xC62F}            # 擁有者姓名、機身序號、鏡頭序號、DNG 的相機序號
-PIC_PRIV_MKN = {"canon": {0x09, 0x0C, 0x96, 0x4019}, "nikon": {0x1D}, "fuji": {0x10}, "pana": {0x25}, "olympus": {0x0209}}
+PIC_PRIV_MKN = {"canon": {0x09, 0x0C, 0x96, 0x4019}, "nikon": {0x1D}, "fuji": {0x10}, "olympus": {0x0209},
+                "pana": {0x25, 0x33, 0x52, 0x54, 0x61, 0x65, 0x66, 0x67, 0x69, 0x6B, 0x6D, 0x6F, 0x80, 0x8010}}   # 松下：內部、鏡頭、配件序號，相機裡自己打的寶寶名字和年紀、標題、旅遊地點，人臉辨識登錄的名字
 PIC_PRIV_OLY = {0x0101, 0x0102, 0x0202, 0x0302, 0x1003}     # Olympus／OM 的 Equipment：機身、內部、鏡頭、增距鏡、閃光燈序號
 _PIC_PRIV_K = rb"(?:aux:SerialNumber|aux:LensSerialNumber|aux:OwnerName|exifEX:BodySerialNumber|exifEX:LensSerialNumber|exifEX:CameraOwnerName|drone-dji:CameraSerialNumber)"
 PIC_PRIV_XA = re.compile(_PIC_PRIV_K + rb'\s*=\s*(?:"([^"<>]{1,200})"|\'([^\'<>]{1,200})\')')   # XMP 寫成屬性（雙引號或單引號）

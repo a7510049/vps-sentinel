@@ -5651,6 +5651,7 @@ function infoHTML(p){
   if (x.fd && !isVid(p)) kv.push(["對焦距離", dofM(x.fd)]);
   if (ms && (ms.af || ms.sub)) kv.push(["對焦", [ownGet(AFZ, ms.af) || ms.af, ms.sub].filter(Boolean).join("・")]);   // 舊的資訊存的是 AF-S 這類英文，換成中文
   if (ms && ms.is && ms.is !== "關") kv.push(["防手震", ms.is]);
+  if (ms && ms.pm) kv.push(["拍攝方式", ms.pm]);                // 松下的高解析模式、景深合成、4K／6K 連拍這類
   // 拍攝設定：一格一個小圖（模式轉盤、測光方式、閃光燈、白平衡、場景），不再一行一行寫字
   const st = [];
   const isPh = PHONES.test(x.mk || "");

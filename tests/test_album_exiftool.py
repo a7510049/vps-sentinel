@@ -207,6 +207,35 @@ class PrivacyTest(unittest.TestCase):
         self.assertNotIn(b"849TESTSER03", b)
         self.assertIn(b'drone-dji:RelativeAltitude="+31.965"', b)
 
+    def test_panasonic_private(self):
+        """松下（raw.pixls.us 的 S9、G9II、GH7、S5II、S1RII 真實檔案都有）：鏡頭序號、配件序號，還有自己在相機裡打的寶寶名字、旅遊地點、
+        人臉辨識登錄的名字；鏡頭型號留著"""
+        ents = [(0x51, *asc("LUMIX S 50/F1.8")), (0x52, *asc("8512178")), (0x54, *asc("ACC4455")), (0x66, *asc("Xiao Ming")),
+                (0x6D, *asc("Kyoto Home")), (0x61, 7, 52, b"\1\0\0\0" + b"Grandma".ljust(20, b"\0") + bytes(28))]
+        mk_at = 56 + 10                                  # tiff()：Make「Panasonic」放在 56、製造商資料接在後面
+        base = mk_at + 12 + 2 + 12 * len(ents) + 4
+        body, tail = b"", b""
+        for tag, typ, cnt, val in ents:
+            body += struct.pack("<HHII", tag, typ, cnt, base + len(tail))
+            tail += val + (b"\0" if len(val) & 1 else b"")
+        mkn = b"Panasonic\0\0\0" + struct.pack("<H", len(ents)) + body + struct.pack("<I", 0) + tail
+        src = jpeg(tiff([(0x010F, *asc("Panasonic"))], mkn=mkn), b"<x:xmpmeta/>")
+        with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as f:
+            f.write(src)
+            p = f.name
+        try:
+            with open(p, "rb") as f:
+                sp = S.pic_priv_spans(f)
+                out = io.BytesIO()
+                S.pic_priv_copy(f, out, sp)
+        finally:
+            os.remove(p)
+        b = out.getvalue()
+        self.assertEqual(len(b), len(src))
+        for secret in (b"8512178", b"ACC4455", b"Xiao Ming", b"Kyoto Home", b"Grandma"):
+            self.assertNotIn(secret, b)
+        self.assertIn(b"LUMIX S 50/F1.8", b)
+
     def test_patch_chunks(self):
         """分段送的時候，跨兩段的也要蓋到"""
         sp = [(3, 4, 0)]
