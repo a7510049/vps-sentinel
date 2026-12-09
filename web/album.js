@@ -5305,6 +5305,8 @@ function gSun(d, p){                     // 拍攝時間在天空弧線的位置
 const gArrow = deg => `<svg class="gin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" class="gt"/><path d="M12 4.5l4.5 13L12 14.5l-4.5 3Z" class="gd" transform="rotate(${deg} 12 12)"/></svg>`;
 const EPL = {1:"M", 2:"P", 3:"A", 4:"S", 5:"P"};
 const EPS = {6:4, 7:2, 8:1};   // 運動、人像、風景模式畫場景圖（gScn）：以前寫 S、A，會被看成快門優先、光圈優先
+/* 自動模式：一台相機（機身、觀景窗、鏡頭裡一個 A）加一顆小星星，線條畫法跟光圈一樣（viewBox 32），不再是轉盤圓牌裡塞 AUTO 四個小字 */
+const gAuto = `<svg class="gin gb" viewBox="0 0 32 32" aria-hidden="true"><path d="M5.5 11.5a3 3 0 0 1 3-3h3l2-3h5l2 3h3a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-15a3 3 0 0 1-3-3Z" class="gs"/><circle cx="16" cy="17.5" r="6" class="gf"/><path d="M13.3 20.6 16 13.9l2.7 6.7M14.3 18.4h3.4" class="gon"/><path d="M27.5 2.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7Z" class="gd"/></svg>`;
 const gDial = t => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.4" class="gdial"/><circle cx="12" cy="12" r="8" class="gf"/><text x="12" y="12" dy=".36em" text-anchor="middle" class="gtx${t.length > 3 ? " xs" : t.length > 1 ? " sm" : ""}">${t}</text></svg>`;
 /* 場景模式：照相機選的場景畫成那個場景（風景＝山和太陽、人像＝半身、夜景＝月亮和星星、運動＝跑步的人），不再跟模式轉盤長一樣 */
 const gScn = k => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true">${k === 4 ? `<g transform="matrix(1.12 0 0 1.12 -1.44 -1.3)"><circle cx="15.6" cy="4.4" r="2.5" class="gf"/><path d="M13.4 8.6 10.6 14.2M10.6 14.2l3.6 2.4-1.2 4.6M10.6 14.2l-2.8 3.3-3.6-.4M13 9.2l3.3 1.6 2.6-2M13 9.2l-3.4 1.2-2.4 2.6" class="gs gsr"/></g>` : k === 1 ? `<path d="M1.5 20l7-11 4.5 6.5 3-4L22.5 20Z" class="gf"/><circle cx="17.5" cy="5.5" r="2.6" class="gf"/>`
@@ -5621,9 +5623,9 @@ function infoHTML(p){
   // 拍攝設定：一格一個小圖（模式轉盤、測光方式、閃光燈、白平衡、場景），不再一行一行寫字
   const st = [];
   const isPh = PHONES.test(x.mk || "");
-  if (x.ep === 2 && isPh) st.push([gDial("AUTO"), "自動", "模式"]);
+  if (x.ep === 2 && isPh) st.push([gAuto, "自動", "模式"]);
   else if (x.ep && EP[x.ep]) st.push([EPS[x.ep] ? gScn(EPS[x.ep]) : gDial(EPL[x.ep] || "P"), EP[x.ep], "模式"]);
-  else if (x.em != null && x.em < 3) st.push([x.em === 2 ? gBkt : gDial(["AUTO", "M"][x.em]), [isPh ? "自動" : "全自動", "手動曝光", "自動包圍"][x.em], "模式"]);
+  else if (x.em != null && x.em < 3) st.push([x.em === 2 ? gBkt : (x.em ? gDial("M") : gAuto), [isPh ? "自動" : "全自動", "手動曝光", "自動包圍"][x.em], "模式"]);
   if (x.mm && MM[x.mm]) st.push([gMeter(x.mm), MM[x.mm], "測光"]);
   if (x.fla & 1) st.push([gBolt(1), "開啟", "閃光燈"]);
   if (x.wb != null) st.push([gWb(x.wb), x.wb ? "手動" : "自動", "白平衡"]);
