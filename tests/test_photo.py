@@ -678,6 +678,18 @@ def shot(c, code, want, timeout=90):
     raise AssertionError(f"等太久：{ps}")
 
 
+def sof_sampling(jpg):
+    """JPEG 每個顏色通道的取樣（0x11＝全彩、0x22＝顏色只留四分之一）"""
+    i = 2
+    while i + 4 <= len(jpg):
+        mk, ln = jpg[i + 1], struct.unpack(">H", jpg[i + 2:i + 4])[0]
+        if mk in (0xC0, 0xC1, 0xC2):
+            n = jpg[i + 9]
+            return [jpg[i + 11 + 3 * k] for k in range(n)]
+        i += 2 + ln
+    return []
+
+
 def get(c, path):
     c.request("GET", path)
     r = c.getresponse()
@@ -782,6 +794,12 @@ class PhotoAlbum(Server):
             f.write(jpg)
         with open(os.path.join(d, "P1000002.RW2"), "wb") as f:              # 只有原始檔
             f.write(rw2(jpg))
+        with open(os.path.join(d, "srgb.jpg"), "wb") as f:                  # 一般照片：沒放描述檔（sRGB）
+            f.write(jpg)
+        lw, lh = 4096, 512                                                  # 左半黑白一條一條（縮小一半要變成亮灰 188，不是暗灰 128）、右半紅色
+        lines = b"".join(b"".join(((b"\xff\xff\xff" if x % 2 == 0 else b"\0\0\0") if x < lw // 2 else bytes((200, 30, 60))) for x in range(lw)) for _ in range(lh))
+        with open(os.path.join(d, "lines.png"), "wb") as f:
+            f.write(ff("-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{lw}x{lh}", "-i", "-", "-f", "image2pipe", "-c:v", "png", "-", data=lines))
         # HEIC：2×2 拼圖（左上紅、右上綠、左下藍、右下白），轉 90 度，Apple 的增益圖（一片灰 128）
         tiles = [hevc(c, "256x256") for c in ("red", "lime", "blue", "white")]
         gmv = hevc("gray", "256x256", gray=True)
@@ -807,6 +825,7 @@ class PhotoAlbum(Server):
 
     def test_color(self):
         """色差：做出來的大圖照它自己的描述檔看，跟原檔幾乎一樣（ΔE < 2.0）；以前丟掉描述檔時差很多（> 3）
+        2026-12-09 大圖改成全彩 JPEG（4:4:4）後量到 0.57～0.58，收緊回 1.0（以前 WebP 約 1.8）。
         2026-12-02 使用者同意從 1.5 放寬到 2.0：大圖改成 WebP 後，測試原圖（JPEG，本身約 0.6）加上 WebP 的色彩精度，合計約 1.8，
         換三種轉換寫法都一樣，是格式本身的特性；人眼要到約 2.3 才看得出來，丟掉描述檔仍會 > 3，這項照樣抓得到"""
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
@@ -826,8 +845,65 @@ class PhotoAlbum(Server):
             worst = max(de(lab(x, space), lab(y, space)) for x, y in zip(a, b))
             strip = max(de(lab(x, space), lab(y, "srgb")) for x, y in zip(a, b))   # 以前：描述檔被丟掉，瀏覽器當 sRGB 看
             print(f"\n  {name}：色差 {worst:.2f}（以前丟掉描述檔 {strip:.1f}）", end="")
-            self.assertLess(worst, 2.0, f"{name} 色差 {worst:.2f}")
+            self.assertLess(worst, 1.0, f"{name} 色差 {worst:.2f}")
             self.assertGreater(strip, 3)
+
+    def test_full_color_srgb(self):
+        """大圖是全彩 JPEG（三個顏色通道都不縮小，紅色邊緣不糊）；沒放描述檔的一般照片，大圖小圖也標 sRGB（Firefox、廣色域螢幕才不會太豔）"""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        code = self.album(c, "色彩")
+        ps = shot(c, code, lambda ps: "srgb.jpg" in ps and "qs" in ps["srgb.jpg"])
+        st, big = get(c, f"/a/{code}/i/{ps['srgb.jpg']['i']}/l")
+        self.assertEqual(st, 200)
+        self.assertEqual(big[:2], b"\xff\xd8")
+        smp = sof_sampling(big)
+        self.assertEqual(len(smp), 3)
+        self.assertEqual(len(set(smp)), 1, f"顏色通道被縮小了：{smp}")   # 三個通道取樣一樣＝全彩（ffmpeg 寫 0x12）
+        for b in (big, get(c, f"/a/{code}/i/{ps['srgb.jpg']['i']}/s")[1]):
+            is_wp = b[:4] == b"RIFF" and b[8:12] == b"WEBP"
+            icc = P["pic_webp_icc"](b) if is_wp else P["pic_jpeg_icc"](b)
+            self.assertTrue(icc, "沒有標 sRGB")
+            self.assertEqual(P["pic_icc_name"](icc), "")              # 名稱是 sRGB：照片資訊不寫色彩空間
+        self.assertNotIn("cs", ps["srgb.jpg"])
+
+    @unittest.skipUnless((os.cpu_count() or 1) >= 4, "線性光縮小只在 4 核以上的主機開")
+    def test_linear_scale(self):
+        """照光線比例縮小：黑白細條紋縮一半是亮灰（約 188），不是暗灰 128；紅色不能偏（以前 ffmpeg 6.1 一律報錯、退回一般縮小）"""
+        if b"zscale" not in subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True).stdout:
+            self.skipTest("ffmpeg 沒有 zscale")
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        code = self.album(c, "色彩")
+        ps = shot(c, code, lambda ps: "lines.png" in ps and "qs" in ps["lines.png"])
+        _, big = get(c, f"/a/{code}/i/{ps['lines.png']['i']}/l")
+        out = ff("-f", "mjpeg", "-i", "-", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-", data=big)
+        w = len(out) // 3 // 256
+        self.assertEqual(w, 2048)
+
+        def px(x):
+            o = (128 * w + x) * 3
+            return out[o:o + 3]
+        gray, red = px(w // 4), px(w * 3 // 4)
+        self.assertTrue(all(170 <= v <= 200 for v in gray), f"條紋縮小後 {list(gray)}（線性光約 188、一般縮小 128）")
+        for v, want in zip(red, (200, 30, 60)):
+            self.assertLessEqual(abs(v - want), 6, f"紅色變成 {list(red)}")
+
+    def test_redo_old(self):
+        """以前做法做的小圖大圖：網址版本沒有 c4，背景會重做、做好網址就換（舊的照常給人看）"""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        code = self.album(c, "色彩")
+        ps = shot(c, code, lambda ps: "srgb.jpg" in ps and "qs" in ps["srgb.jpg"] and ps["srgb.jpg"]["v"].endswith("c4"))
+        cache = os.path.join(self.tmp.name, "data", "album-cache")
+        for fn in os.listdir(cache):
+            if fn.endswith("-c4.jpg"):
+                os.remove(os.path.join(cache, fn))
+        c.request("GET", f"/a/{code}/m")
+        old = {p["n"]: p for p in json.loads(c.getresponse().read())["photos"]}["srgb.jpg"]
+        st, _ = get(c, f"/a/{code}/i/{old['i']}/l")
+        self.assertEqual(st, 200)                                         # 舊的照常給人看
+        if old["v"].endswith("c4"):
+            return                                                        # 背景已經重做好了（很快的機器）
+        ps = shot(c, code, lambda ps: ps["srgb.jpg"]["v"].endswith("c4"))
+        self.assertEqual(ps["srgb.jpg"]["v"], old["v"] + "c4")
 
     def test_heic_grid_hdr(self):
         """HEIC：拼圖拼對、轉向對、Display P3、Apple 增益圖換成 Ultra HDR（倍數跟原檔一樣）"""
