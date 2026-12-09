@@ -4157,7 +4157,7 @@ def alb_lm_els(lat, lon):
                 if not (s_ - pad <= lat <= n_ + pad and w_ - pad / max(math.cos(math.radians(lat)), 0.2) <= lon <= e_ + pad / max(math.cos(math.radians(lat)), 0.2)):
                     continue
                 tg = dict(kv.split("=", 1) for kv in x[4].split(";") if "=" in kv)
-                tg.update({"name": x[3], "wikidata": x[1]})
+                tg.update({"name": alb_wd_trim(x[3]), "wikidata": x[1]})   # 區分同名的括號拿掉（「印度門 (德里)」）
                 kind, _, geo = x[5].partition(" ")
                 try:
                     rs = [[{"lat": float(p.split(",")[1]), "lon": float(p.split(",")[0])} for p in r.split()] for r in geo.split(" | ")]

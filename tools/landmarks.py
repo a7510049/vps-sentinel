@@ -209,6 +209,19 @@ def main():
                     break
                 body = "".join(f"nwr[{k}][wikidata](area.a);" for k in grp)
                 part = fetch(f'[out:json][timeout:300];area["ISO3166-1"="{cc}"]->.a;({body});out geom;')
+                if part is None and len(grp) > 1:                # 大國一次查一類還是太重：拆成一種一種查
+                    part = []
+                    for ki, k in enumerate(grp):
+                        sub = load_cache(f"{cc}-{gi}-{ki}.json")
+                        if sub is None:
+                            sub = fetch(f'[out:json][timeout:300];area["ISO3166-1"="{cc}"]->.a;(nwr[{k}][wikidata](area.a););out geom;')
+                            if sub is None:
+                                part = None
+                                break
+                            sub = [{x: e[x] for x in ("type", "id", "tags", "lat", "lon", "geometry", "members", "bounds") if x in e} for e in sub]
+                            save_cache(f"{cc}-{gi}-{ki}.json", sub)
+                            time.sleep(3)
+                        part += sub
                 if part is None:
                     print(f"{cc} 第 {gi + 1} 類：伺服器沒回應，下次再抓", flush=True)
                     ok = False

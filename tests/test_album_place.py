@@ -488,7 +488,8 @@ class Landmarks(unittest.TestCase):
             f.write("# 外框\t編號\t國家\t名字\t種類\t形狀\n"
                     "10.77660,106.69500,10.77750,106.69590\tQ933384\tVN\t統一宮\thistoric=building;tourism=attraction\t"
                     "a 106.69500,10.77660 106.69590,10.77660 106.69590,10.77750 106.69500,10.77750 106.69500,10.77660\n"
-                    "10.77990,106.69900,10.77990,106.69900\tQ428129\tVN\t聖母教堂\tamenity=place_of_worship\tp 106.69900,10.77990\n")
+                    "10.77990,106.69900,10.77990,106.69900\tQ428129\tVN\t聖母教堂\tamenity=place_of_worship\tp 106.69900,10.77990\n"
+                    "10.79000,106.70000,10.79000,106.70000\tQ999999\tVN\t西海岸 (新加坡)\ttourism=attraction\tp 106.70000,10.79000\n")
         S.ALB["lm"], S.ALB["lm_fn"] = None, fn
 
     def tearDown(self):
@@ -501,6 +502,7 @@ class Landmarks(unittest.TestCase):
         self.assertEqual(S.alb_lm_pick(10.7791, 106.6990, "VN"), "聖母教堂附近")           # 89 公尺：只是附近
         self.assertEqual(S.alb_lm_pick(10.7800, 106.6990, "VN"), "聖母教堂")
         self.assertEqual(S.alb_lm_pick(10.80, 106.75, "VN"), "")                           # 附近沒有
+        self.assertEqual(S.alb_lm_pick(10.7900, 106.7000, "VN"), "西海岸")                 # 區分同名的括號拿掉
 
     def test_fallback(self):
         """景點伺服器全部沒回應：用內建的，但還是一小時後再問伺服器"""

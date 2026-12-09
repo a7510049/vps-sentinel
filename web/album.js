@@ -618,7 +618,26 @@ function gate(ic, title, form, sub, onReady){
   document.querySelectorAll(".gate.out").forEach(x => x.remove());
   document.title = title;
   $("#app").innerHTML = `<div class="gate"><div class="gorbs" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i><i class="o4"></i></div><div class="gvf" aria-hidden="true"><i></i><i></i><i></i><i></i></div><form class="card"><div class="ic">${I(ic)}</div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ""}${form || ""}</form></div>`;
-  const g = $(".gate");
+  const g = $(".gate"), card = g.querySelector(".card");
+  let gw = innerWidth;
+  const fitGate = () => {
+    if (!g.isConnected || innerWidth >= 700) {
+      g.style.removeProperty("--gt"); g.style.removeProperty("--gh"); g.style.removeProperty("--gu");
+      return;
+    }
+    const h = innerHeight, ch = card.offsetHeight, bar = card.querySelector(".pwbar");
+    const opt = Math.round((h - ch) * .44);                    // 視覺置中，並保留下方空間給手機鍵盤，開鍵盤不擠壓不抖動
+    const cap = bar ? Math.round(h * .58 - (bar.offsetTop + bar.offsetHeight) - 8) : opt;
+    g.style.setProperty("--gt", `${Math.max(56, Math.min(opt, cap))}px`);
+    g.style.setProperty("--gh", `${h}px`);                     // 鎖定極光背景與取景角高度，開鍵盤時不跟著縮放跳動
+    g.style.setProperty("--gu", `${(Math.max(innerWidth, h) / 100).toFixed(2)}px`);
+  };
+  fitGate();
+  const onRot = () => {
+    if (!g.isConnected) return removeEventListener("resize", onRot);
+    if (innerWidth !== gw && !g.contains(document.activeElement)) { gw = innerWidth; fitGate(); }
+  };
+  addEventListener("resize", onRot);
   splGo(() => {
     if (!g || !g.isConnected) return;
     setTimeout(() => {
@@ -627,7 +646,7 @@ function gate(ic, title, form, sub, onReady){
       if (onReady) setTimeout(() => { if (g.isConnected) onReady(); }, anim() ? T.fast : 0);
     }, anim() ? 80 : 0);
   }, true);
-  return $(".card");
+  return card;
 }
 function askPw(){
   let inp;
