@@ -144,7 +144,7 @@ const ownGet = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : "";
 function brandSvg(x){
   const mk = (x.mk || "").toLowerCase(), n = (ownGet(MKS, mk) || x.mk || "").toLowerCase().split(" ")[0], b = ownGet(BRAND, n); if (!b) return "";
   const [vx, vy, vw, vh] = b[0].split(" ").map(Number), wide = vw / vh > 2, h = wide ? 13 : 18;
-  return `<i class="brd${wide ? " brd-w" : ""}" aria-hidden="true"><svg viewBox="${b[0]}" width="${(h * vw / vh).toFixed(1)}" height="${h}"><path d="${b[1]}"/></svg></i>`;
+  return `<i class="brd${wide ? " brd-w" : ""}" aria-hidden="true"><svg viewBox="${b[0]}" overflow="visible" width="${(h * vw / vh).toFixed(1)}" height="${h}"><path d="${b[1]}"/></svg></i>`;
 }
 function brandWide(x){
   const mk = (x.mk || "").toLowerCase(), n = (ownGet(MKS, mk) || x.mk || "").toLowerCase().split(" ")[0], b = ownGet(BRAND, n);
