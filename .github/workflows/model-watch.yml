@@ -1,0 +1,42 @@
+# 相機、手機新型號：每月收集一次新出的型號，寫在 GitHub 待辦單「相機、手機新型號（每月自動收集）」的留言，之後再補進相簿的型號對照
+name: model-watch
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 18 1 * *"   # 台灣時間每月 2 號凌晨 2:37
+permissions:
+  contents: read
+  actions: read
+  issues: write
+concurrency: model-watch
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 拿上一次的清單
+        run: |
+          id=$(gh api "repos/$REPO/actions/artifacts?name=model-snapshot&per_page=1" --jq '.artifacts[0] | select(.expired == false) | .id' || true)
+          if [ -n "$id" ]; then gh api "repos/$REPO/actions/artifacts/$id/zip" > old.zip && unzip -o -q old.zip; fi
+          [ -f snapshot.json ] && mv snapshot.json old.json || echo "沒有上一次的清單（第一次）"
+      - run: python3 tools/model_watch.py old.json snapshot.json report.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model-snapshot
+          path: snapshot.json
+          retention-days: 90
+      - name: 寫到待辦單
+        run: |
+          [ -s report.md ] || exit 0
+          title="相機、手機新型號（每月自動收集）"
+          n=$(gh api "repos/$REPO/issues?state=open&per_page=100" --jq ".[] | select(.title == \"$title\") | .number" | head -1)
+          if [ -z "$n" ]; then
+            n=$(gh api "repos/$REPO/issues" -f title="$title" -f body="每個月自動列出新出的相機、手機型號；要補進相簿時跟 Claude 說「補型號」。" --jq .number)
+          fi
+          { echo "### $(TZ=Asia/Taipei date +%Y-%m-%d)"; echo; cat report.md; } > body.md
+          gh api "repos/$REPO/issues/$n/comments" -F body=@body.md > /dev/null
+          echo "寫在待辦單 #$n"
