@@ -981,7 +981,7 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 .italk .th .rxe{font-style:normal;font-size:14px;margin-right:2px}
 
 /* 照片的主要顏色 */
-.ipal{padding:14px 16px;display:grid;gap:10px}
+.ipal{padding:15px 16px 5px;display:grid}   /* 看得到的東西離卡片上下都 16（下面開關一列 44 高、內容 24，上下各多 10，所以底部只留 5） */
 .ipal:empty{display:none}
 .pbar{display:flex;height:40px;border-radius:var(--r-sm);gap:4px}
 /* 一個顏色一塊色票（2026-12-09 使用者選的）：黑色、白色不會跟縫隙、底色連在一起；淡框讓跟底色很像的顏色也看得出邊 */
@@ -1065,7 +1065,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .icam .t .igear b{flex:0 1 auto;min-width:0}
 
 /* 直方圖 */
-.ihist{display:grid;gap:4px}
+.ihist{position:relative}
 .ihist svg{width:100%;height:64px;display:block;border-radius:var(--r-sm);background:color-mix(in oklab,var(--tx) 4%,transparent);transform-origin:bottom}
 .ihist .hg{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
 .ihist .hl0{fill:color-mix(in oklab,var(--tx) 16%,transparent)}
@@ -1073,8 +1073,8 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .ihist .hr{stroke:#ff5a5f}
 .ihist .hgr{stroke:#3ecf6a}
 .ihist .hb{stroke:#4d8dff}
-.ihl{display:flex;justify-content:space-between;align-items:center;font-size:var(--fs-2xs);color:var(--tx3);font-weight:600;height:16px}   /* 固定高度：「暗部有一片全黑」有時有、有時沒有，下面的不會跟著跳 */
-.ihl b{font-size:var(--fs-xs);color:var(--tx2);font-weight:650;line-height:1}
+.ihl{position:absolute;top:6px;left:6px;font-size:var(--fs-xs);color:var(--tx);font-weight:650;line-height:1;padding:4px 8px;border-radius:var(--r-pill);background:color-mix(in oklab,var(--s1) 84%,transparent)}   /* 「暗部有一片全黑」放在直方圖裡、出問題那一邊的角落：不另佔一行，換照片時下面不會跳（以前下面一行「暗……亮」，2026-12-09 使用者要求減法拿掉） */
+.ihl.hi{left:auto;right:6px}
 @media (min-width:900px){
   .gear{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,440px);column-gap:16px;align-items:stretch}
   .gear .mh{grid-column:1 / -1}
@@ -1257,8 +1257,8 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .tml span{position:relative;display:block;font-size:var(--fs-xs);color:var(--tx3);overflow:hidden;text-overflow:ellipsis}
 .map.tm .route .rt0{opacity:.45}
 /* 色域圖、螢幕、白平衡 */
-.igam{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
-.igam svg{width:118px;height:auto;flex:none;overflow:visible;margin-left:-3.5px}   /* 圖＋字整組置中（以前靠左，右邊空 49px）；圖左邊有 3.5px 空白，往左補回來，看起來左右才一樣寬 */
+.igam{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:6px;padding-top:15px;border-top:1px solid var(--line)}   /* 分隔線上下都 16：上面是 .ipw 的間距 10＋6，下面圖的外框剛好貼著 svg 上緣 */
+.igam svg{width:118px;height:auto;flex:none;overflow:visible}   /* 圖＋字整組置中（以前靠左，右邊空 49px）；viewBox 剛好包住外框，左右上下不用另外補 */
 .igam .glc{fill:color-mix(in oklab,var(--tx) 5%,transparent);stroke:color-mix(in oklab,var(--tx) 22%,transparent);stroke-width:.5;stroke-linejoin:round}
 .igam .gsr{fill:none;stroke:var(--tx2);stroke-width:.6}
 .igam .gp3{fill:none;stroke:var(--p);stroke-width:.6;stroke-dasharray:1.6 1.2}
@@ -1300,8 +1300,9 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .lb.ng .bg::before{opacity:1}
 .ipw{display:grid;gap:10px}
 .ipw:empty{display:none}
-.ngb{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin-top:2px;padding:0;color:var(--tx);font-size:var(--fs-s);font-weight:650;text-align:left;cursor:pointer}
-.ipw:not(:empty)+.ngb{padding-top:12px;border-top:1px solid var(--line)}
+.ngb{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin:0;padding:0;color:var(--tx);font-size:var(--fs-s);font-weight:650;text-align:left;cursor:pointer}
+.ipw:not(:empty)+.ngb{box-sizing:content-box;margin-top:16px;padding-top:6px;border-top:1px solid var(--line)}   /* 分隔線上下都 16（下面 6＋開關一列多出來的 10）；兩個開關緊接著，像清單一列一列 */
+.ipw:empty+.ngb{margin-top:-10px}   /* 沒有直方圖時第一列就是開關：上面一樣 16 */
 .ngb svg{width:18px;height:18px;flex:none;color:var(--tx2)}
 .ngb span{flex:1}
 .ngb .sw{position:relative;width:40px;height:24px;flex:none;border-radius:var(--r-pill);background:color-mix(in oklab,var(--tx) 18%,var(--s1));transition:background var(--t-mid) var(--ease)}

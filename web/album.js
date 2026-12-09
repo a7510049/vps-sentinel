@@ -5524,7 +5524,7 @@ function gamIn(pb){                                         // 色域圖的顏�
 function gamSvg(p){
   const G = p.gam; if (!G || !G.pts.length) return "";
   const pc = Math.round(G.out * 100), tip = pc >= 1 ? `有 ${pc}% 的顏色超出一般螢幕範圍` : G.out > 0 ? "少數顏色超出一般螢幕範圍" : "顏色都在一般螢幕範圍內";
-  return `<div class="igam"><svg viewBox="-2 -2 80 94" aria-hidden="true"><path d="${LOCD}" class="glc"/>
+  return `<div class="igam"><svg viewBox="0 6 74 84" aria-hidden="true"><path d="${LOCD}" class="glc"/>
     <polygon points="${gTri([[.68, .32], [.265, .69], [.15, .06]])}" class="gp3"/><polygon points="${gTri([[.64, .33], [.3, .6], [.15, .06]])}" class="gsr"/>
     <defs><filter id="gblur" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1.3"/><feComponentTransfer><feFuncA type="linear" slope="2.2"/></feComponentTransfer></filter>
     <clipPath id="gclip"><path d="${LOCD}"/></clipPath></defs>
@@ -5541,8 +5541,8 @@ function histSvg(p){                                         // 亮度是灰色�
   const H = p.hist; if (!H) return "";
   const all = [].concat(...H.h).sort((a, b) => a - b), cap = Math.max(1, all[Math.floor(all.length * .985)]);   // 太尖的那幾格不要把其他壓扁
   const y = v => (40 - Math.min(1, v / cap) * 38).toFixed(1), pts = a => a.map((v, i) => `${(i * 160 / 63).toFixed(1)},${y(v)}`).join(" ");
-  const tip = H.lo > .02 ? "暗部有一片全黑" : H.hi > .02 ? "亮部有一片過曝" : "";
-  return `<div class="ihist"><svg viewBox="0 0 160 40" preserveAspectRatio="none" aria-hidden="true"><path d="M40 0v40M80 0v40M120 0v40" class="hg"/><polygon points="0,40 ${pts(H.h[3])} 160,40" class="hl0"/>${["hr", "hgr", "hb"].map((c, k) => `<polyline points="${pts(H.h[k])}" class="${c}"/>`).join("")}</svg><div class="ihl"><small>暗</small>${tip ? `<b>${tip}</b>` : ""}<small>亮</small></div></div>`;
+  const lo = H.lo > .02, tip = lo ? "暗部有一片全黑" : H.hi > .02 ? "亮部有一片過曝" : "";
+  return `<div class="ihist"><svg viewBox="0 0 160 40" preserveAspectRatio="none" aria-hidden="true"><path d="M40 0v40M80 0v40M120 0v40" class="hg"/><polygon points="0,40 ${pts(H.h[3])} 160,40" class="hl0"/>${["hr", "hgr", "hb"].map((c, k) => `<polyline points="${pts(H.h[k])}" class="${c}"/>`).join("")}</svg>${tip ? `<b class="ihl${lo ? "" : " hi"}">${tip}</b>` : ""}</div>`;
 }
 /* 顏色條每一段的寬度對齊螢幕的像素：寬度有小數時，每條縫看起來粗細不一 */
 function pbSnap(root){
