@@ -5213,10 +5213,10 @@ function gFov(f35){                      // 取景框：外面淡淡的是超廣
     <rect ${box} class="gh"/><g clip-path="url(#${id}b)">${scene}</g><rect ${box} class="gs"/>`);
 }
 function gEv(ev){                        // 相機裡的曝光尺：−3 … 0 … +3，下面的三角形指著這張
-  const v = Math.max(-3, Math.min(3, ev)), X = i => 16 + i * 4.3, x = X(v);
-  const tk = [-3, -2, -1, 0, 1, 2, 3].map(i => `<path d="M${X(i).toFixed(1)} ${i % 3 ? 13 : 9}V19" class="${i ? "gl" : "gs"}"/>`).join("");
-  const bar = Math.abs(v) > .05 ? `<rect x="${Math.min(16, x).toFixed(1)}" y="20.5" width="${Math.abs(x - 16).toFixed(1)}" height="3" rx="1.5" class="gd"/>` : "";
-  return SV(`<path d="M1.5 4.5h4M26.5 4.5h4M28.5 2.5v4" class="gs"/>${tk}${bar}<path d="M${x.toFixed(1)} 24l3.4 5.5h-6.8Z" class="gd"/>`);
+  const v = Math.max(-3, Math.min(3, ev)), X = i => 16 + i * 32 / 7, x = X(v);   // 一格剛好 4 像素（圖 28px、viewBox 32）：每條刻度落在同樣的像素位置，手機上才不會有的粗有的細、看起來間距不均
+  const tk = [-3, -2, -1, 0, 1, 2, 3].map(i => `<path d="M${X(i).toFixed(2)} ${i % 3 ? 13 : 9}V19" class="${i ? "gl" : "gs"}"/>`).join("");
+  const bar = Math.abs(v) > .05 ? `<rect x="${Math.min(16, x).toFixed(2)}" y="20.5" width="${Math.abs(x - 16).toFixed(2)}" height="3" rx="1.5" class="gd"/>` : "";
+  return SV(`<path d="M.7 4.5h3.2M28.1 4.5h3.2M29.7 2.9v3.2" class="gs"/>${tk}${bar}<path d="M${x.toFixed(2)} 24.4l2.3 4.6h-4.6Z" class="gd"/>`);
 }
 let GSU = 0;
 const GSUN_DK = [[0,158,178,236],[4,158,178,236],[4.8,118,154,255],[6,196,144,162],[7.2,255,142,66],[8.8,244,186,68],[12,248,205,92],[15.2,244,186,68],[16.8,255,142,66],[18,196,144,162],[19.2,118,154,255],[20.4,158,178,236],[24,158,178,236]];
@@ -5302,7 +5302,7 @@ function gSun(d, p){                     // 拍攝時間在天空弧線的位置
 }
 const gArrow = deg => `<svg class="gin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" class="gt"/><path d="M12 4.5l4.5 13L12 14.5l-4.5 3Z" class="gd" transform="rotate(${deg} 12 12)"/></svg>`;
 const EPL = {1:"M", 2:"P", 3:"A", 4:"S", 5:"P", 6:"S", 7:"A", 8:"A"};
-const gDial = t => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.4" class="gdial"/><circle cx="12" cy="12" r="7.6" class="gf"/><text x="12" y="12" dy=".36em" text-anchor="middle" class="gtx${t.length > 3 ? " xs" : t.length > 1 ? " sm" : ""}">${t}</text></svg>`;
+const gDial = t => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.4" class="gdial"/><circle cx="12" cy="12" r="8" class="gf"/><text x="12" y="12" dy=".36em" text-anchor="middle" class="gtx${t.length > 3 ? " xs" : t.length > 1 ? " sm" : ""}">${t}</text></svg>`;
 function gMeter(m){                      // 相機上的測光符號：評價（框＋圈＋點）、中央重點（框＋圈）、點測光（一個點）、局部（小圈）、平均（整片）
   const fr = `<path d="M3 8V6.5A2 2 0 0 1 5 4.5h2.5M16.5 4.5H19A2 2 0 0 1 21 6.5V8M21 16v1.5a2 2 0 0 1-2 2h-2.5M7.5 19.5H5a2 2 0 0 1-2-2V16" class="gs"/>`;
   const in_ = m === 3 ? `<circle cx="12" cy="12" r="1.8" class="gd"/>` : m === 6 ? `<circle cx="12" cy="12" r="3.6" class="gf"/>`
