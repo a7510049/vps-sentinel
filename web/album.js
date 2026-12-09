@@ -5303,17 +5303,18 @@ function gSun(d, p){                     // 拍攝時間在天空弧線的位置
     + `<path d="M1 24.2h54" stroke="url(#${id}h)" class="ghor"/><circle cx="8" cy="24.2" r="1.05" class="gdot"/><circle cx="48" cy="24.2" r="1.05" class="gdot"/></svg>`;
 }
 const gArrow = deg => `<svg class="gin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" class="gt"/><path d="M12 4.5l4.5 13L12 14.5l-4.5 3Z" class="gd" transform="rotate(${deg} 12 12)"/></svg>`;
-const EPL = {1:"M", 2:"P", 3:"A", 4:"S", 5:"P", 6:"S", 7:"A", 8:"A"};
+const EPL = {1:"M", 2:"P", 3:"A", 4:"S", 5:"P"};
+const EPS = {6:4, 7:2, 8:1};   // 運動、人像、風景模式畫場景圖（gScn）：以前寫 S、A，會被看成快門優先、光圈優先
 const gDial = t => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.4" class="gdial"/><circle cx="12" cy="12" r="8" class="gf"/><text x="12" y="12" dy=".36em" text-anchor="middle" class="gtx${t.length > 3 ? " xs" : t.length > 1 ? " sm" : ""}">${t}</text></svg>`;
-/* 場景模式：照相機選的場景畫成那個場景（風景＝山和太陽、人像＝半身、夜景＝月亮和星星），不再跟模式轉盤長一樣 */
-const gScn = k => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true">${k === 1 ? `<path d="M1.5 20l7-11 4.5 6.5 3-4L22.5 20Z" class="gf"/><circle cx="17.5" cy="5.5" r="2.6" class="gf"/>`
+/* 場景模式：照相機選的場景畫成那個場景（風景＝山和太陽、人像＝半身、夜景＝月亮和星星、運動＝跑步的人），不再跟模式轉盤長一樣 */
+const gScn = k => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true">${k === 4 ? `<g transform="matrix(1.12 0 0 1.12 -1.44 -1.3)"><circle cx="15.6" cy="4.4" r="2.5" class="gf"/><path d="M13.4 8.6 10.6 14.2M10.6 14.2l3.6 2.4-1.2 4.6M10.6 14.2l-2.8 3.3-3.6-.4M13 9.2l3.3 1.6 2.6-2M13 9.2l-3.4 1.2-2.4 2.6" class="gs gsr"/></g>` : k === 1 ? `<path d="M1.5 20l7-11 4.5 6.5 3-4L22.5 20Z" class="gf"/><circle cx="17.5" cy="5.5" r="2.6" class="gf"/>`
   : k === 2 ? `<circle cx="12" cy="8" r="4.6" class="gf"/><path d="M3.5 21.5c0-4.9 3.8-8 8.5-8s8.5 3.1 8.5 8Z" class="gf"/>`
   : `<path d="M14.6 3.2A8.8 8.8 0 1 0 20.8 16.4 7.2 7.2 0 0 1 14.6 3.2Z" class="gf"/><path d="M19 3.5l.55 1.45 1.45.55-1.45.55L19 7.5l-.55-1.45L17 5.5l1.45-.55ZM21.6 9.6l.35.9.9.35-.9.35-.35.9-.35-.9-.9-.35.9-.35Z" class="gf"/>`}</svg>`;
 /* 自動包圍：三張疊在一起的照片（同一個畫面拍好幾張不同亮度），最前面那張寫 ± */
 const gBkt = `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><rect x="1.8" y="2.8" width="13.4" height="10.4" rx="2.2" class="gl"/><rect x="5.3" y="6.3" width="13.4" height="10.4" rx="2.2" class="gs"/><rect x="8.8" y="9.8" width="13.4" height="10.4" rx="2.2" class="gf"/><text x="15.5" y="15" dy=".36em" text-anchor="middle" class="gtx">±</text></svg>`;
 function gMeter(m){                      // 相機上的測光符號：評價（框＋圈＋點）、中央重點（框＋圈）、點測光（一個點）、局部（小圈）、平均（整片）
   const fr = `<path d="M3 8V6.5A2 2 0 0 1 5 4.5h2.5M16.5 4.5H19A2 2 0 0 1 21 6.5V8M21 16v1.5a2 2 0 0 1-2 2h-2.5M7.5 19.5H5a2 2 0 0 1-2-2V16" class="gs"/>`;
-  const in_ = m === 3 ? `<circle cx="12" cy="12" r="1.8" class="gd"/>` : m === 6 ? `<circle cx="12" cy="12" r="3.6" class="gf"/>`
+  const in_ = m === 3 ? `<circle cx="12" cy="12" r="1.8" class="gd"/>` : m === 4 ? `<circle cx="7.8" cy="12" r="1.5" class="gd"/><circle cx="12" cy="12" r="1.5" class="gd"/><circle cx="16.2" cy="12" r="1.5" class="gd"/>` : m === 6 ? `<circle cx="12" cy="12" r="3.6" class="gf"/>`
     : m === 2 ? `<circle cx="12" cy="12" r="4.6" class="gs"/>` : m === 1 ? `<rect x="5.5" y="7" width="13" height="10" rx="1.5" class="gf"/>`
     : `<circle cx="12" cy="12" r="4.6" class="gs"/><circle cx="12" cy="12" r="1.4" class="gd"/>`;
   return `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true">${fr}${in_}</svg>`;
@@ -5390,7 +5391,8 @@ function shakeOf(p){
 /* 快門方式：機械是兩片快門簾、電子是感光元件晶片、電子前簾是晶片加一片簾 */
 const SHT = {m: "機械", e: "電子", efc: "電子前簾"};
 const gShT = k => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true">${k === "m" ? `<rect x="4" y="4" width="16" height="16" rx="2.5" class="gf"/><path d="M4 9.5h16M4 14.5h16" class="gl"/><path d="M4 12h16" class="gs"/>`
-  : `<rect x="6.5" y="6.5" width="11" height="11" rx="1.6" class="gf"/><rect x="9.5" y="9.5" width="5" height="5" rx=".8" class="gd"/><path d="M9 3.5v3M12 3.5v3M15 3.5v3M9 17.5v3M12 17.5v3M15 17.5v3M3.5 9h3M3.5 12h3M3.5 15h3M17.5 9h3M17.5 12h3M17.5 15h3" class="gl"/>${k === "efc" ? `<path d="M5 6.5h14" class="gs"/>` : ""}`}</svg>`;
+  : k === "efc" ? `<rect x="4" y="4" width="16" height="16" rx="2.5" class="gf"/><rect x="9" y="6.4" width="6" height="3.6" rx=".7" class="gc"/><path d="M4 12h16" class="gs"/><path d="M4 15h16M4 17.6h16" class="gl"/>`   // 電子前簾：上半晶片（電子開始曝光）、下半快門簾（機械結束）
+  : `<rect x="6.5" y="6.5" width="11" height="11" rx="1.6" class="gf"/><rect x="9.5" y="9.5" width="5" height="5" rx=".8" class="gc"/><path d="M9 3.5v3M12 3.5v3M15 3.5v3M9 17.5v3M12 17.5v3M15 17.5v3M3.5 9h3M3.5 12h3M3.5 15h3M17.5 9h3M17.5 12h3M17.5 15h3" class="gl"/>`}</svg>`;
 const gShake = `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="6" width="14" height="12" rx="2.5" class="gf"/><circle cx="12" cy="12" r="3.2" class="gs"/><path d="M2.5 8.5l-1.2 3.5 1.2 3.5M21.5 8.5l1.2 3.5-1.2 3.5" class="gl"/></svg>`;
 /* 過曝／死黑：大圖畫到畫布上，紅、綠、藍任何一個到頂（≥ 253）算過曝，全部 ≤ 3 算死黑；在看的人的設備上算 */
 let ZEB = store.get("vsa-zb") === "1";
@@ -5620,12 +5622,12 @@ function infoHTML(p){
   const st = [];
   const isPh = PHONES.test(x.mk || "");
   if (x.ep === 2 && isPh) st.push([gDial("AUTO"), "自動", "模式"]);
-  else if (x.ep && EP[x.ep]) st.push([gDial(EPL[x.ep] || "P"), EP[x.ep], "模式"]);
+  else if (x.ep && EP[x.ep]) st.push([EPS[x.ep] ? gScn(EPS[x.ep]) : gDial(EPL[x.ep] || "P"), EP[x.ep], "模式"]);
   else if (x.em != null && x.em < 3) st.push([x.em === 2 ? gBkt : gDial(["AUTO", "M"][x.em]), [isPh ? "自動" : "全自動", "手動曝光", "自動包圍"][x.em], "模式"]);
   if (x.mm && MM[x.mm]) st.push([gMeter(x.mm), MM[x.mm], "測光"]);
   if (x.fla & 1) st.push([gBolt(1), "開啟", "閃光燈"]);
   if (x.wb != null) st.push([gWb(x.wb), x.wb ? "手動" : "自動", "白平衡"]);
-  if (x.sc && SC[x.sc]) st.push([gScn(x.sc), SC[x.sc], "場景"]);
+  if (x.sc && SC[x.sc] && EPS[x.ep] !== x.sc) st.push([gScn(x.sc), SC[x.sc], "場景"]);
   if ((x.afp || x.fcs) && !isVid(p)) st.push([gAf(p), x.afp ? p.fm ? "可能跑焦" : p.fs >= 60 ? "清楚" : "標出位置" : `${x.fcs.length} 張臉`, x.afp ? x.fcs ? `對焦點・${x.fcs.length} 張臉` : "對焦點" : "臉部", ` class="iaf${AFON ? " on" : ""}${p.fm ? " miss" : ""}" data-af role="button" tabindex="0" aria-pressed="${AFON}"`]);
   { const dof = dofOf(p); if (dof) st.push([gDof(dof), dof.t, dof.k, ` data-gk="dof"`]); }
   { const lv = lvOf(p); if (lv != null) st.push([gLv(lv), lvName(lv), `光線 LV ${Math.round(lv)}`, ` data-gk="lv"`]); }

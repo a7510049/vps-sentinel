@@ -765,7 +765,9 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .gin .gtx.sm{font-size:5.6px;letter-spacing:.01em}
 .gin .gtx.xs{font-size:4.3px;letter-spacing:-.02em}
 .gin.gb .gf{fill:color-mix(in oklab,var(--g2) 80%,transparent)}
-.gin.gb .gd{fill:var(--g1)}
+.gin.gb .gd{fill:var(--g2)}   /* 跟其他小圖同一色：以前用第二色，閃光燈、太陽、測光點會跳出一個不同顏色 */
+.gin .gc{fill:var(--on-g)}
+.gin .gs.gsr{stroke-width:2.6}
 .iset .gin.off .gd{fill:var(--tx3)}
 .iset .iaf{cursor:pointer;transition:background var(--t-fast)}
 .iset .iaf .gaf{stroke:var(--tx2);stroke-width:1.6;fill:none}
