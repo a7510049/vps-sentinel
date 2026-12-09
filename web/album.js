@@ -228,7 +228,10 @@ function camName(x){
   return out;
 }
 /* iPhone、iPad 的鏡頭照 Apple 相簿的叫法（主相機、超廣角相機、望遠相機、前置相機），不寫「後三鏡頭 6.765mm f/1.78」 */
-const PHONES = /^(apple|google|samsung|xiaomi|redmi|poco|huawei|honor|oneplus|oppo|vivo|realme|motorola|nothing)/i;
+const PHONES = /^(apple|google|samsung|xiaomi|redmi|poco|huawei|honor|oneplus|oppo|vivo|realme|motorola|nothing|asus|nokia|hmd|lenovo|meizu|lg|sharp|fairphone|zte|nubia|tecno|infinix|htc|fcnt|kyocera|tcl|alcatel|cmf)/i;   // 只做手機的牌子（跟 album.py 的 ALB_PHONE 一樣）
+/* 手機：Sony 相機和 Xperia 牌子都寫 SONY，用型號分（Xperia 是 XQ-、SO-、SOG、J9110 這種；相機是 ILCE-、DSC-、ZV-） */
+const XPERIA = /^(xperia|xq-|so-|sog|sov|a\d{3}so|[efghj]\d{4}\b)/i;
+const isPhone = x => PHONES.test(x.mk || "") || (/^sony/i.test(x.mk || "") && XPERIA.test(x.md || ""));
 function appleLens(x){
   const l = x.ln || "";
   if (!/^apple/i.test(x.mk || "")) return "";
@@ -241,12 +244,12 @@ function appleLens(x){
 }
 /* 安卓手機大多沒記是哪顆鏡頭：照等效焦距猜（中間的多半是放大裁切，不猜） */
 function phoneLens(x){
-  if (!PHONES.test(x.mk || "") || /^apple/i.test(x.mk || "") || !x.f35) return "";
+  if (!isPhone(x) || /^apple/i.test(x.mk || "") || !x.f35) return "";
   return x.f35 <= 18 ? "超廣角" : x.f35 <= 30 ? "主鏡頭" : x.f35 >= 60 ? "望遠" : "";
 }
 /* 變焦鏡頭的範圍：主機讀的 LensSpecification，沒有就從鏡頭名稱找「24-105mm」「20-60/F3.5」（不會抓到光圈 F3.5-5.6） */
 function zoomOf(x){
-  if (!x.fl || PHONES.test(x.mk || "")) return null;
+  if (!x.fl || isPhone(x)) return null;                              // 手機記的焦段範圍是好幾顆鏡頭合起來，不是變焦鏡頭
   let r = x.zr;
   if (!r) { const l = x.ln || "", m = l.match(/(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*mm/i) || l.match(/(?:^|\s)(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)(?=\/|\s|$)/);
     r = m && [+m[1], +m[2]]; }
@@ -268,7 +271,7 @@ const KMK = [[3200, "燈泡"], [5500, "日光"], [7500, "陰影"]];
 const kPos = k => Math.max(0, Math.min(100, (Math.log(k) - Math.log(2000)) / (Math.log(12000) - Math.log(2000)) * 100));
 const kWord = k => k < 2800 ? "很暖" : k < 3700 ? "接近燈泡" : k < 4800 ? "偏暖" : k < 6200 ? "接近日光" : k < 7000 ? "偏冷" : k < 8500 ? "接近陰影" : "很冷";
 /* 沒有接點的手動鏡頭：相機記不到鏡頭和光圈（Sony 寫「----」） */
-const manLens = x => !!(x.mk && x.et && !x.f && !/[^-\s]/.test(x.ln || "") && !PHONES.test(x.mk));
+const manLens = x => !!(x.mk && x.et && !x.f && !/[^-\s]/.test(x.ln || "") && !isPhone(x));
 /* 松下的相機只寫鏡頭簡稱（「LUMIX S 24-70/F2.8」「LEICA DG NOCTICRON 42.5/F1.2」）：改成松下官方的叫法「LUMIX S PRO 24-70mm F2.8」「LEICA DG 42.5mm F1.2」
    （對照松下官方韌體下載頁的鏡頭表；S PRO 只有這幾支） */
 const PANA_PRO = /^(16-35mm F4|24-70mm F2\.8|70-200mm F2\.8|70-200mm F4|50mm F1\.4)$/;
@@ -2962,7 +2965,7 @@ function gear(){
   if (box.hidden) { box.innerHTML = ""; return; }
   const n0 = cs[0][1];
   box.innerHTML = `<div class="mh"><b>器材</b><span class="num">${cs.length} 台相機${ls.length ? `・${lens.size} 顆鏡頭` : ""}</span></div>
-    <div class="gcams">${cs.slice(0, 6).map(([c, n]) => { const lz = [...(cl.get(c) || [])].sort((a, b) => b[1] - a[1]).slice(0, 6), x0 = camX.get(c) || {}, bs = brandSvg(x0), wide = bs && brandWide(x0), isPh = PHONES.test(x0.mk || "") || /^(asus|nokia|lenovo|meizu|lg)/i.test(x0.mk || "");
+    <div class="gcams">${cs.slice(0, 6).map(([c, n]) => { const lz = [...(cl.get(c) || [])].sort((a, b) => b[1] - a[1]).slice(0, 6), x0 = camX.get(c) || {}, bs = brandSvg(x0), wide = bs && brandWide(x0), isPh = isPhone(x0);
       const mk = x0.mk ? (ownGet(MKS, x0.mk.toLowerCase()) || x0.mk.split(" ")[0]) : "";
       const cLbl = wide && mk && c.toLowerCase().startsWith(mk.toLowerCase() + " ") ? c.slice(mk.length + 1) : c;
       return `<div class="gbox"><button class="gcam${GEAR === "c:" + c ? " on" : ""}" data-gear="c:${esc(c)}"><i class="gic${bs && !wide ? " brd" : ""}">${bs && !wide ? bs : I(isPh ? "phone" : "cam")}</i><span class="gt2"><b${wide ? ' class="hasb"' : ""}>${wide ? bs : ""}<span>${esc(cLbl)}</span></b><small class="num">${n} 張</small></span><span class="gbr"><i style="width:${(n / n0 * 100).toFixed(1)}%"></i></span></button>${lz.length ? `<div class="glz">${lz.map(([l, m]) => `<button class="glr${GEAR === "l:" + l ? " on" : ""}" data-gear="l:${esc(l)}">${I("lens")}<span>${esc(l)}</span><span class="gbr"><i style="width:${(m / n * 100).toFixed(1)}%"></i></span><small class="num">${m}</small></button>`).join("")}</div>` : ""}</div>`; }).join("")}</div>
@@ -5531,7 +5534,7 @@ const gLv = v => {                                           // 一條由暗到�
 };
 /* 可能手震：快門比安全快門（1／等效焦距，有防手震再寬四級）還慢，而且整張都不清楚（只有對焦處糊的是跑焦，不算手震）；手機不算 */
 function shakeOf(p){
-  const x = p.x; if (isVid(p) || !x.et || !x.f35 || p.fm || PHONES.test(x.mk || "")) return 0;
+  const x = p.x; if (isVid(p) || !x.et || !x.f35 || p.fm || isPhone(x)) return 0;
   const t = x.et[0] / x.et[1], is = x.ms && x.ms.is && x.ms.is !== "關", safe = 1 / x.f35 * (is ? 16 : 1), sh = p.fs != null ? p.fs : p.qs;
   return t > safe * 1.5 && sh != null && sh < 50 ? Math.round(1 / safe) || 1 : 0;
 }
@@ -5844,7 +5847,7 @@ function infoHTML(p){
   if (ms && ms.pm) kv.push(["拍攝方式", ms.pm]);                // 松下的高解析模式、景深合成、4K／6K 連拍這類
   // 拍攝設定：一格一個小圖（模式轉盤、測光方式、閃光燈、白平衡、場景），不再一行一行寫字
   const st = [];
-  const isPh = PHONES.test(x.mk || "");
+  const isPh = isPhone(x);
   if (x.ep === 2 && isPh) st.push([gAuto, "自動", "模式"]);
   else if (x.ep && EP[x.ep]) st.push([EPS[x.ep] ? gScn(EPS[x.ep]) : gDial(EPL[x.ep] || "P"), EP[x.ep], "模式"]);
   else if (x.em != null && x.em < 3) st.push([x.em === 2 ? gBkt : (x.em ? gDial("M") : gAuto), [isPh ? "自動" : "全自動", "手動曝光", "自動包圍"][x.em], "模式"]);

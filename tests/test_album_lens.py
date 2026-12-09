@@ -19,6 +19,9 @@ class LensName(unittest.TestCase):
         cls.js = "\n".join([
             "const ownGet = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : '';",
             re.search(r"const PHONES = .*\n", src).group(0),
+            re.search(r"const XPERIA = .*\n", src).group(0),
+            re.search(r"const isPhone = .*\n", src).group(0),
+            grab(src, "function zoomOf(x)"),
             grab(src, "function appleLens(x)"),
             grab(src, "function phoneLens(x)"),
             re.search(r"const manLens = .*\n", src).group(0),
@@ -45,6 +48,19 @@ class LensName(unittest.TestCase):
                                "LEICA DG 12-35mm F2.8", "LEICA DG 42.5mm F1.2", "LUMIX G 35-100mm F2.8 II",
                                "LUMIX G 14-42mm F3.5-5.6 PZ", "LEICA DG 45mm F2.8 MACRO", "LEICA DG 100-400mm F4.0-6.3 II",
                                "LUMIX S PRO 16-35mm F4", "LUMIX S 24-60mm F2.8", "LUMIX G 30mm F2.8 MACRO", "LUMIX S PRO 70-200mm F2.8"])
+
+    def test_zoom_ring_phone(self):
+        """變焦環只給相機的變焦鏡頭：定焦、手機（含 Sony Xperia、清單裡的各牌手機）都不顯示；Sony 相機照常顯示"""
+        cases = [({"mk": "SONY", "md": "ILCE-7M4", "fl": 35, "zr": [24, 70]}, True), ({"mk": "SONY", "md": "DSC-RX100M7", "fl": 50, "zr": [9, 72]}, True),
+                 ({"mk": "Panasonic", "md": "DC-S9", "fl": 50, "ln": "LUMIX S 24-70/F2.8"}, True),
+                 ({"mk": "SONY", "md": "FE 50mm", "fl": 50, "zr": [50, 50]}, False),
+                 ({"mk": "Sony", "md": "XQ-DQ72", "fl": 6, "zr": [2.3, 9.5]}, False), ({"mk": "Sony", "md": "J9110", "fl": 6, "zr": [2.3, 9.5]}, False),
+                 ({"mk": "Sony", "md": "SO-51D", "fl": 6, "zr": [2.3, 9.5]}, False), ({"mk": "asus", "md": "ASUS_AI2401", "fl": 6, "zr": [2.3, 9.5]}, False),
+                 ({"mk": "SHARP", "md": "SH-51D", "fl": 6, "zr": [2.3, 9.5]}, False), ({"mk": "LGE", "md": "LM-G900", "fl": 6, "zr": [2.3, 9.5]}, False),
+                 ({"mk": "Apple", "md": "iPhone 16 Pro", "fl": 6.8, "zr": [2.2, 15.7]}, False), ({"mk": "HMD Global", "md": "Nokia 8.3", "fl": 5, "zr": [2, 6]}, False)]
+        code = self.js + f"\nprocess.stdout.write(JSON.stringify({json.dumps([c for c, _ in cases])}.map(x => !!zoomOf(x))));"
+        got = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True, timeout=30).stdout)
+        self.assertEqual(got, [w for _, w in cases])
 
     def test_om(self):
         """OM／Olympus：認得出是哪一支的換全名，有好幾代的（14-42）不改"""

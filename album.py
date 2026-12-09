@@ -1577,7 +1577,7 @@ def alb_exif_tidy(t):
         if isinstance(v, int):
             x[k] = v
     lsp = t.get("lsp")                                 # LensSpecification：變焦鏡頭的最短、最長焦距（手機寫的是幾顆鏡頭合起來，不算）
-    if isinstance(lsp, list) and len(lsp) == 4 and (x.get("mk") or "").lower().split(" ")[0] not in ALB_PHONE:
+    if isinstance(lsp, list) and len(lsp) == 4 and not alb_is_phone(x):
         a, b_ = _rat(lsp[0]), _rat(lsp[1])
         if a and b_ and 0 < a < b_ < 2000 and b_ / a >= 1.15:
             x["zr"] = [round(a, 1), round(b_, 1)]
@@ -4782,7 +4782,15 @@ def alb_manifest(a, th=""):
     return res
 
 
-ALB_PHONE = ("apple", "google", "samsung", "xiaomi", "redmi", "poco", "huawei", "honor", "oneplus", "oppo", "vivo", "realme", "motorola", "nothing")
+ALB_PHONE = ("apple", "google", "samsung", "xiaomi", "redmi", "poco", "huawei", "honor", "oneplus", "oppo", "vivo", "realme", "motorola", "nothing",
+             "asus", "nokia", "hmd", "lenovo", "meizu", "lg", "sharp", "fairphone", "zte", "nubia", "tecno", "infinix", "htc", "fcnt", "kyocera", "tcl", "alcatel", "cmf")   # 只做手機的牌子（跟 album.js 的 PHONES 一樣）
+ALB_XPERIA = re.compile(r"(xperia|xq-|so-|sog|sov|a\d{3}so|[efghj]\d{4}\b)", re.I)   # Sony 相機和 Xperia 都寫 SONY：用型號分
+
+
+def alb_is_phone(x):
+    """這張是不是手機拍的（牌子；Sony 看型號）"""
+    mk = (x.get("mk") or "").lower()
+    return mk.split(" ")[0].startswith(ALB_PHONE) or (mk.startswith("sony") and bool(ALB_XPERIA.match(x.get("md") or "")))
 
 
 def alb_oz_s(oz):
@@ -4807,8 +4815,7 @@ def alb_clock(out):
         except ValueError:
             continue
         oz = alb_oz_s(x.get("oz"))
-        mk = (x.get("mk") or "").lower().split(" ")[0]
-        rows.append((it, t, oz, oz is not None and mk in ALB_PHONE))
+        rows.append((it, t, oz, oz is not None and alb_is_phone(x)))
     refs = [(t - oz, t, oz, it) for it, t, oz, r in rows if r]
     if not refs:
         return out
@@ -4817,7 +4824,7 @@ def alb_clock(out):
     cams, moved = {}, False
     for row in rows:
         x = row[0]["x"]
-        if not row[3] and x.get("mk") and x.get("md") and (x.get("mk") or "").lower().split(" ")[0] not in ALB_PHONE:
+        if not row[3] and x.get("mk") and x.get("md") and not alb_is_phone(x):
             cams.setdefault((x["mk"], x["md"]), []).append(row)
     for lst in cams.values():
         pairs = []

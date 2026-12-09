@@ -469,8 +469,8 @@ class PhotoUnit(unittest.TestCase):
         src = open(os.path.join(ROOT, "album.py"), encoding="utf-8").read()
         G = {"re": re, "time": time, "calendar": calendar, "bisect": bisect}
         for n in ast.parse(src).body:
-            if (isinstance(n, ast.FunctionDef) and n.name in ("alb_clock", "alb_oz_s")) or \
-               (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "ALB_PHONE"):
+            if (isinstance(n, ast.FunctionDef) and n.name in ("alb_clock", "alb_oz_s", "alb_is_phone")) or \
+               (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("ALB_PHONE", "ALB_XPERIA")):
                 exec(compile(ast.Module([n], []), "album.py", "exec"), G)   # noqa: S102
         ph = lambda i, dt, dh: {"i": i, "n": i, "dh": dh, "x": {"mk": "Apple", "md": "iPhone 16", "dt": dt, "oz": "+09:00"}}
         cam = lambda i, dt, dh, oz=None: {"i": i, "n": i, "dh": dh, "x": {"mk": "Panasonic", "md": "DC-S5M2X", "dt": dt, **({"oz": oz} if oz else {})}}
