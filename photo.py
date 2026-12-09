@@ -1402,18 +1402,23 @@ def pic_raw_size(b):
     return None
 
 
-PIC_DRONE = re.compile(rb'drone-dji:(RelativeAltitude|GimbalPitchDegree)(?:\s*=\s*["\']|>)\s*([+-]?\d{1,6}(?:\.\d+)?)')
+PIC_DRONE = re.compile(rb'drone-dji:(RelativeAltitude|GimbalPitchDegree|FlightXSpeed|FlightYSpeed)(?:\s*=\s*["\']|>)\s*([+-]?\d{1,6}(?:\.\d+)?)')
+PIC_DRONE_K = {b"RelativeAltitude": "ra", b"GimbalPitchDegree": "gp", b"FlightXSpeed": "vx", b"FlightYSpeed": "vy"}
 
 
 def pic_drone(b):
-    """DJI 空拍機寫在 XMP 的：離起飛點 ra（公尺）、鏡頭上下角度 gp（負的是往下）；不合理的值不放（海拔照片的定位裡已經有）"""
+    """DJI 空拍機寫在 XMP 的：離起飛點 ra（公尺）、鏡頭上下角度 gp（負的是往下）、水平速度 sp（公尺／秒，南北、東西兩個方向合起來）；
+    不合理的值不放（海拔照片的定位裡已經有）"""
     out = {}
     for m in PIC_DRONE.finditer(b[:1 << 20]):
-        k, v = {b"RelativeAltitude": "ra", b"GimbalPitchDegree": "gp"}[m.group(1)], float(m.group(2))
+        k, v = PIC_DRONE_K[m.group(1)], float(m.group(2))
         if k in out:
             continue
-        if (k == "ra" and -1000 <= v <= 10000) or (k == "gp" and -90.5 <= v <= 90.5):
+        if (k == "ra" and -1000 <= v <= 10000) or (k == "gp" and -90.5 <= v <= 90.5) or (k in ("vx", "vy") and abs(v) <= 60):
             out[k] = round(v, 1)
+    vx, vy = out.pop("vx", None), out.pop("vy", None)
+    if vx is not None and vy is not None:
+        out["sp"] = round((vx * vx + vy * vy) ** .5, 1)
     return out
 
 
@@ -1505,7 +1510,7 @@ PIC_PRIV_EXIF = {0xA430, 0xA431, 0xA435, 0xC62F}            # 擁有者姓名、
 PIC_PRIV_MKN = {"canon": {0x09, 0x0C, 0x96, 0x4019}, "nikon": {0x1D}, "fuji": {0x10}, "pana": {0x25}, "olympus": {0x0209}}
 PIC_PRIV_OLY = {0x0101, 0x0102, 0x0202, 0x0302, 0x1003}     # Olympus／OM 的 Equipment：機身、內部、鏡頭、增距鏡、閃光燈序號
 _PIC_PRIV_K = rb"(?:aux:SerialNumber|aux:LensSerialNumber|aux:OwnerName|exifEX:BodySerialNumber|exifEX:LensSerialNumber|exifEX:CameraOwnerName|drone-dji:CameraSerialNumber)"
-PIC_PRIV_XA = re.compile(_PIC_PRIV_K + rb'\s*=\s*"([^"<>]{1,200})"')   # XMP 寫成屬性
+PIC_PRIV_XA = re.compile(_PIC_PRIV_K + rb'\s*=\s*(?:"([^"<>]{1,200})"|\'([^\'<>]{1,200})\')')   # XMP 寫成屬性（雙引號或單引號）
 PIC_PRIV_XE = re.compile(rb"<(" + _PIC_PRIV_K + rb")>([^<]{1,200})</\1>")   # XMP 寫成元素
 PIC_PRIV_EX = re.compile(rb"Exif\x00\x00(?:II\*\x00|MM\x00\*)")
 
@@ -1562,8 +1567,9 @@ def pic_priv_spans(f):
             for m in PIC_PRIV_EX.finditer(buf):
                 if b0 + m.start() not in hits:
                     hits.append(b0 + m.start())
-            for rx, g in ((PIC_PRIV_XA, 1), (PIC_PRIV_XE, 2)):
+            for rx, gs in ((PIC_PRIV_XA, (1, 2)), (PIC_PRIV_XE, (2,))):
                 for m in rx.finditer(buf):
+                    g = next(g for g in gs if m.start(g) >= 0)
                     out.add((b0 + m.start(g), m.end(g) - m.start(g), 0x20))
             pos += len(ch)
             tail = buf[-1024:]

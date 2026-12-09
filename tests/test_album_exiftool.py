@@ -182,7 +182,8 @@ class PrivacyTest(unittest.TestCase):
     def test_dji_xmp_serial(self):
         """大疆空拍機把序號另外寫在 XMP 的 drone-dji:CameraSerialNumber（屬性、元素兩種寫法都要蓋）"""
         xmp = (b'<x:xmpmeta><rdf:Description drone-dji:CameraSerialNumber="849TESTSER01" drone-dji:RelativeAltitude="+31.965">'
-               b'<drone-dji:CameraSerialNumber>849TESTSER02</drone-dji:CameraSerialNumber></rdf:Description></x:xmpmeta>')
+               b'<drone-dji:CameraSerialNumber>849TESTSER02</drone-dji:CameraSerialNumber></rdf:Description>'
+               b"<rdf:Description aux:SerialNumber='849TESTSER03'/></x:xmpmeta>")   # XMP 屬性也可以用單引號
         src = jpeg(tiff([(0x010F, *asc("DJI"))]), xmp)
         with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as f:
             f.write(src)
@@ -198,6 +199,7 @@ class PrivacyTest(unittest.TestCase):
         self.assertEqual(len(b), len(src))
         self.assertNotIn(b"849TESTSER01", b)
         self.assertNotIn(b"849TESTSER02", b)
+        self.assertNotIn(b"849TESTSER03", b)
         self.assertIn(b'drone-dji:RelativeAltitude="+31.965"', b)
 
     def test_patch_chunks(self):
