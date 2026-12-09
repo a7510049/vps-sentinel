@@ -1044,13 +1044,33 @@ function capLine(p){
   return [lightOf(p), d ? dayWx(d) : "", p.x.ms && p.x.ms.st, p.ub ? `${p.ub} 放的` : ""].filter(Boolean);
 }
 
+/* 單行左右淡出淡入：與頂部日期時間共用，只有文字或設備真的改變才依滑動方向換行，沒變就不閃 */
+function slideRow(e, row, key, setFn, go, dir){
+  if (e.dataset.v === key) return;
+  const w = e.parentNode, had = !!e.dataset.v;
+  w.querySelectorAll(`.tgh[data-r="${row}"]`).forEach(g => g.remove());
+  if (go && had) {
+    const g = e.cloneNode(true); g.classList.add("tgh"); g.dataset.r = row; g.setAttribute("aria-hidden", "true");
+    g.style.gridArea = `${row}/1`; g.hidden = false; w.appendChild(g);
+    g.animate([{opacity:1, translate:"0 0"}, {opacity:0, translate:`${-dir * 18}px 0`}], {duration:T.fast, easing:EXIT, fill:"forwards"}).onfinish = () => g.remove();
+  }
+  e.getAnimations().forEach(a => a.cancel());
+  e.dataset.v = key; e.style.gridArea = `${row}/1`;
+  setFn(e);
+  if (go && key) e.animate([{opacity:0, translate:`${dir * 18}px 0`}, {opacity:1, translate:"0 0"}], {duration:T.mid, delay:T.fast * .4, easing:DEC, fill:"backwards"});
+}
 /* 第一行時間、光線、天氣、風格，放不下就從最後一段拿掉（不在字中間切、不留一個點在行尾）；第二行固定是相機，每台設備排法一樣 */
-function capSet(el, parts, cam, x){
-  el.innerHTML = `<em class="c1"></em><em class="c2"></em>`;
-  const c1 = el.firstChild, c2 = el.lastChild, ps = parts.slice();
-  c1.textContent = ps.join("・"); c2.innerHTML = cam ? brandSvg(x || {}) + esc(camRest(x || {}, cam)) : "";   // 相機跟照片資訊一樣：有標誌放標誌，後面只寫型號
-  while (ps.length > 1 && c1.scrollWidth > c1.clientWidth + 1) { ps.pop(); c1.textContent = ps.join("・"); }
-  c1.hidden = !ps.length; c2.hidden = !cam;
+function capSet(el, parts, cam, x, go, dir){
+  let c1 = el.querySelector(".c1:not(.tgh)"), c2 = el.querySelector(".c2:not(.tgh)");
+  if (!c1 || !c2) { el.innerHTML = `<em class="c1"></em><em class="c2"></em>`; c1 = el.firstChild; c2 = el.lastChild; }
+  const ps = parts.slice(), k1 = ps.join("・"), k2 = cam ? `${(x && x.mk) || ""}|${cam}` : "";
+  slideRow(c1, 1, k1, e => {
+    e.hidden = !ps.length; e.textContent = k1;
+    while (ps.length > 1 && e.scrollWidth > e.clientWidth + 1) { ps.pop(); e.textContent = ps.join("・"); }
+  }, go, dir);
+  slideRow(c2, 2, k2, e => {
+    e.hidden = !cam; e.innerHTML = cam ? brandSvg(x || {}) + esc(camRest(x || {}, cam)) : "";   // 相機跟照片資訊一樣：有標誌放標誌，後面只寫型號
+  }, go, dir);
 }
 /* 一天自動分場景：隔一小時以上、或換了地方（1.5 公里外、隔 15 分鐘以上）就是下一段；太小段的併進前一段 */
 function scenesOf(list){
@@ -2268,6 +2288,21 @@ function covShade(sec, p){
   im.src = qurl(p.q);
 }
 let TINT = "", TINT_AN = null, TINT_SET = 0;
+function tintExtract(p, im){
+  try {
+    const c = document.createElement("canvas"); c.width = 24; c.height = Math.max(1, Math.round(24 * im.naturalHeight / im.naturalWidth));
+    const x = c.getContext("2d", {willReadFrequently:true}); x.drawImage(im, 0, 0, c.width, c.height);
+    return p._tint = tintFrom(x.getImageData(0, 0, c.width, c.height).data);
+  } catch (e) { return null; }
+}
+function tintWarm(p){
+  if (!p || p.broken || p._tint || p._tintP) return;
+  p._tintP = 1;
+  const im = new Image();
+  im.onload = () => { p._tintP = 0; if (!p._tint) tintExtract(p, im); };
+  im.onerror = () => { p._tintP = 0; };
+  im.src = p.q ? qurl(p.q) : src(p, "s");
+}
 function tint(p, dur = 0, srcIm = null){
   if (!p || p.broken || TINT === p.i) return;
   TINT = p.i;
@@ -2277,23 +2312,25 @@ function tint(p, dur = 0, srcIm = null){
     const ms = TINT_SET && dur > 0 && anim() ? dur : 0;
     const cs = ms ? getComputedStyle(root) : null;
     const prev = cs ? [cs.getPropertyValue("--g1").trim(), cs.getPropertyValue("--g2").trim(), cs.getPropertyValue("--g3").trim()] : null;
-    if (TINT_AN) { TINT_AN.cancel(); TINT_AN = null; }
-    st.setProperty("--g1", g1); st.setProperty("--g2", g2); st.setProperty("--g3", g3);
     TINT_SET = 1;
-    if (ms && prev && prev.every(Boolean)) {
-      TINT_AN = runAn(root, [{"--g1":prev[0], "--g2":prev[1], "--g3":prev[2]}, {"--g1":g1, "--g2":g2, "--g3":g3}], {duration:ms, easing:EASE});
-      TINT_AN.finished.then(() => { TINT_AN = null; }, () => { TINT_AN = null; });
+    if (ms && prev && prev.every(Boolean) && (prev[0] !== g1 || prev[1] !== g2 || prev[2] !== g3)) {
+      // 先把行內色鎖在當前實際色，再取消舊動畫並用 fill:"forwards" 過渡，避免第 0 幀先閃新色再跳回舊色
+      st.setProperty("--g1", prev[0]); st.setProperty("--g2", prev[1]); st.setProperty("--g3", prev[2]);
+      if (TINT_AN) { TINT_AN.cancel(); TINT_AN = null; }
+      const an = runAn(root, [{"--g1":prev[0], "--g2":prev[1], "--g3":prev[2]}, {"--g1":g1, "--g2":g2, "--g3":g3}], {duration:ms, easing:EASE, fill:"forwards"});
+      TINT_AN = an;
+      an.finished.then(() => {
+        if (TINT_AN !== an) return;
+        st.setProperty("--g1", g1); st.setProperty("--g2", g2); st.setProperty("--g3", g3);
+        an.cancel(); TINT_AN = null;
+      }, () => { if (TINT_AN === an) TINT_AN = null; });
+    } else {
+      if (TINT_AN) { TINT_AN.cancel(); TINT_AN = null; }
+      st.setProperty("--g1", g1); st.setProperty("--g2", g2); st.setProperty("--g3", g3);
     }
   };
   if (p._tint) return apply(p._tint);
-  const fromIm = im => {
-    try {
-      const c = document.createElement("canvas"); c.width = 24; c.height = Math.max(1, Math.round(24 * im.naturalHeight / im.naturalWidth));
-      const x = c.getContext("2d", {willReadFrequently:true}); x.drawImage(im, 0, 0, c.width, c.height);
-      p._tint = tintFrom(x.getImageData(0, 0, c.width, c.height).data);
-      apply(p._tint);
-    } catch (e) {}
-  };
+  const fromIm = im => { const cols = tintExtract(p, im); if (cols) apply(cols); };
   if (srcIm && srcIm.complete && srcIm.naturalWidth) return fromIm(srcIm);
   const im = new Image();
   im.onload = () => { if (TINT === p.i) fromIm(im); };
@@ -3480,28 +3517,23 @@ function openLb(i, from){
     $("[data-lv]", el).classList.toggle("show", !!p.lv && !p.gf);
     if (isVid(p) ? p.vr === -1 && p.rr && p.vk === "v" : !p.lv && p.lr && p.nk === "m") vWant(p, isVid(p) ? "v" : "m");
     social(); vSync();
+    const go = !!(moved && was && dir && anim());
     const tb = $(".ttl b", el), ts = $(".ttl small", el), t1 = p.o ? "其他圖片" : d ? fday(d, YR) : "", t2 = p.o || !d ? "" : p.x.dtf ? "檔案時間" : ftod(p, d);   // 上面中間：日期、時間（學 iOS／Google，取代張數）
-    [[tb, t1, 1], [ts, t2, 2]].forEach(([e, t, row]) => {       // 日期、時間：變了的那行舊字往滑走的方向淡出、新字從另一邊滑進來（沒變的那行不動）
-      if (e.textContent === t) return;
-      const go = moved && was && dir && anim(), w = e.parentNode;
-      w.querySelectorAll(`.tgh[data-r="${row}"]`).forEach(g => g.remove());
-      if (go && e.textContent) { const g = e.cloneNode(true); g.classList.add("tgh"); g.dataset.r = row; g.setAttribute("aria-hidden", "true"); g.style.gridArea = `${row}/1`; w.appendChild(g);
-        g.animate([{opacity:1, translate:"0 0"}, {opacity:0, translate:`${-dir * 18}px 0`}], {duration:T.fast, easing:EXIT, fill:"forwards"}).onfinish = () => g.remove(); }
-      e.textContent = t; e.style.gridArea = `${row}/1`;
-      if (go && t) e.animate([{opacity:0, translate:`${dir * 18}px 0`}, {opacity:1, translate:"0 0"}], {duration:T.mid, delay:T.fast * .4, easing:DEC, fill:"backwards"});
-    });
-    const cam = camName(p.x);
-    $(".cap b", el).textContent = p.o ? "" : p.p ? p.p.n : "";   // 下面只寫地點（日期已經在上面）
-    capSet($(".cap span", el), capLine(p), cam, p.x);
-    if (moved && S.at0 && anim()) $(".cap", el).animate([{opacity:.25, transform:"translateY(3px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC});
+    slideRow(tb, 1, t1, e => { e.textContent = t1; }, go, dir);
+    slideRow(ts, 2, t2, e => { e.textContent = t2; }, go, dir);
+    const cam = camName(p.x), loc = p.o ? "" : p.p ? p.p.n : "", cs = $(".cap span", el);
+    slideRow($(".cap b", el), 1, loc, e => { e.textContent = loc; }, go, dir);   // 下面地點、風格、相機：各自有變才左右淡出淡入，沒變就不閃
+    cs.style.gridArea = "2/1";
+    capSet(cs, capLine(p), cam, p.x, go, dir);
     const del = $("[data-del]", el); del.hidden = !p.um; if (moved) del.classList.remove("arm");
     { const c = STKOF.get(S.i), l = c != null && STK.get(c); $("[data-cmpb]", el).hidden = !(l && l.length > 1 && l.every(k => !isVid(PH[k]))); }   // 在一疊裡的才能比較
     const dl = $("[data-dl]", el); if (dl) dl.href = src(p, "o");
     $(".nav.l", el).disabled = nb(S.i, -1) < 0; $(".nav.r", el).disabled = nb(S.i, 1) < 0;
+    if (moved && !S.hold) amb(p);
     if (S.info === "info" && (moved || !inf.firstChild)) infSet(p, moved ? dir : 0, moved ? was : null);
     if (S.info === "cm" && moved) cmSet(p, dir);                     // 同一張不重畫：安卓跳出鍵盤會改畫面大小，重畫會把正在打字的留言收掉
     goneSet();
-    if (moved) { if (!S.hold) amb(p); stripAt(); }
+    if (moved) { stripAt(); [-1, 1].forEach(k => tintWarm(PH[S.i + k])); }
   }
   function afSet(on){                                       // 對焦框：在照片上標出相機對焦的位置
     AFON = on; store.set("vsa-af", on ? "1" : ""); el.classList.toggle("afon", on);
@@ -3814,18 +3846,24 @@ function openLb(i, from){
     });
   }
   function infSet(p, dir, q){
-    const y = isc().scrollTop, om = inf.querySelector(".imap"), old = om && om._c ? {c:om._c, t:[...om.querySelectorAll(".tl.ok")]} : null;
+    const y = isc().scrollTop, om = inf.querySelector(".imap"), old = om && om._c ? {c:om._c, t:[...om.querySelectorAll(".tl.ok:not(.told)")]} : null;
     const kl = inf.querySelector(".kbar i"), k0 = kl ? kl.style.left : "", tx0 = dir ? leafText(inf) : null, zk = inf.querySelector(".izr .zk"), z0 = zk ? zk.style.left : "";
+    const oldPb = dir && !p.pal && !isVid(p) ? $("[data-pal]", inf) : null;
+    const oldPal = oldPb && !oldPb.querySelector(".pbar.wait") ? oldPb.innerHTML : "";   // 未快取的色票先留上一張畫面，避免先縮成載入條再突然撐高跳動
     S.pb0 = dir ? [...inf.querySelectorAll(".pbar i")].map(i => [i.getBoundingClientRect().width, getComputedStyle(i).backgroundColor]) : null;
-    infFlip(() => { inf.innerHTML = infoHTML(p); isc().scrollTop = y; }, dir);   // 換張時停在原本看的地方
+    infFlip(() => {
+      inf.innerHTML = infoHTML(p);
+      if (oldPal) { const npb = $("[data-pal]", inf); if (npb) npb.innerHTML = oldPal; }
+      isc().scrollTop = y;
+    }, dir);   // 換張時停在原本看的地方
     nearInit(inf);
-    infoMap(old, !!dir);
+    infoMap(old, !!dir, !!oldPal);
     const mv = dir && q && q !== p && anim() ? morph(q, p, k0, z0) : null;
     if (tx0 && anim()) {                                         // 換張時只有變了的字淡入換上，其他不動（使用者說不要整塊抖一下）
       const tx1 = leafText(inf);
       tx1.forEach((v, k) => { if (v.t && (tx0.get(k) || {}).t !== v.t && !v.e.closest("[data-mv]")) v.e.animate([{opacity:.15}, {opacity:1}], {duration:T.mid, easing:DEC}); });
     }
-    clearTimeout(S.palT); S.palT = setTimeout(() => (window.requestIdleCallback || (f => setTimeout(f, 1)))(() => [-1, 1].forEach(d => { const q = PH[S.i + d]; if (q && !q.pal && !q.broken) palette(q); })), T.slow);   // 旁邊兩張先算好顏色，換過去不用等（面板滑出來、手指開始捲之後閒下來才算）
+    clearTimeout(S.palT); S.palT = setTimeout(() => (window.requestIdleCallback || (f => setTimeout(f, 1)))(() => [-1, 1].forEach(d => { const nq = PH[S.i + d]; if (nq && !nq.broken) { tintWarm(nq); if (!nq.pal) palette(nq); } })), T.slow);   // 旁邊兩張先算好顏色與主色，換過去不用等
   }
   function leafText(P){                                     // 面板裡每個最底層的字：照位置記下來，換張時比對哪些變了
     const m = new Map(), walk = (e, k) => { const c = [...e.children].filter(x => !(x instanceof SVGElement));
@@ -3885,6 +3923,7 @@ function openLb(i, from){
     }, v => `${v > .04 ? "+" : v < -.04 ? "−" : ""}${Math.abs(v).toFixed(1)} EV`, 0);
     const l0 = lvOf(q), l1 = lvOf(p), lc = inf.querySelector('.iset [data-gk="lv"]');   // 光線：直接改三角形路徑，不重建 SVG DOM
     if (lc && l0 != null && l1 != null && l0 !== l1) { const tri = lc.querySelector("svg path.gd"), sm = lc.querySelector("small"), fin = sm.textContent;
+      sm.dataset.mv = 1;
       jobs.push(t => { const v = l0 + (l1 - l0) * t, x = 4 + Math.max(0, Math.min(1, (v + 2) / 18)) * 16;
         if (tri) tri.setAttribute("d", `M${x.toFixed(1)} 18.6l2.2 3.6h-4.4Z`);
         sm.textContent = t < 1 ? `光線 LV ${Math.round(v)}` : fin; });
@@ -3937,21 +3976,29 @@ function openLb(i, from){
     cmp.innerHTML = talkHTML(p); if (dir) panIn(cmp.querySelector(".italk") || cmp, dir);
     const l = cmp.querySelector(".cml"); if (l) l.scrollTop = l.scrollHeight;
   }
-  function infoMap(old, swap){
+  function infoMap(old, swap, hadPal){
     const p = PH[S.i], pb = $("[data-pal]", inf);
+    const palAnim = (sw) => {
+      if (!pb || !anim()) return;
+      const hd = pb.querySelector(".ihist .hdat");
+      if (hd) hd.animate(sw ? [{opacity:.45, transform:"scaleY(.72)"}, {opacity:1, transform:"none"}] : [{opacity:0, transform:"scaleY(.25)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC});
+      pbMorph(pb, sw ? S.pb0 : null); gamIn(pb, sw);
+    };
     pbSnap(inf);
-    if (pb && p.pal && swap && anim()) { const hg = pb.querySelector(".ihist svg"); if (hg) hg.animate([{opacity:.3, transform:"scaleY(.4)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC}); pbMorph(pb, S.pb0); gamIn(pb); }   // 換張時直方圖、色域圖照樣長出來，顏色條每一段從上一張的寬度、顏色滑過去
-    if (pb && !p.pal) palette(p).then(() => { if (pb.isConnected && PH[S.i] === p) { infFlip(() => { pb.innerHTML = palHTML(p); pbSnap(pb); }, 1); gamIn(pb); const hg = pb.querySelector(".ihist svg"); if (hg && anim()) hg.animate([{opacity:0, transform:"scaleY(.2)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC}); if (anim()) pb.querySelectorAll(".pbar i").forEach((x, k) => x.animate([{opacity:0, transform:"scaleX(.4)"}, {opacity:1, transform:"none"}], {duration:T.slow, delay:k * 50, easing:DEC, fill:"backwards"})); } });
+    if (pb && p.pal && swap) palAnim(true);   // 換張時直方圖曲線與色域柔和過渡，外框與底線不閃，顏色條每一段從上一張滑過去
+    if (pb && !p.pal) palette(p).then(() => { if (pb.isConnected && PH[S.i] === p) { infFlip(() => { pb.innerHTML = palHTML(p); pbSnap(pb); }, 1); palAnim(hadPal); } });
     const m = $(".imap", inf); if (!m || !p.g) return;
     const z = 15, W2 = m.clientWidth, H2 = m.clientHeight, cx = lx(p.g[1], z), cy = ly(p.g[0], z);
-    tiles(m, cx, cy, z, W2, H2); m._c = [cx, cy];
-    if (old && old.t.length) {                                 // 換張時舊地圖先墊在下面（移到新的位置），新的圖塊淡入蓋上，不會整塊先變空白
+    let oldT = null;
+    if (old && old.t.length) {                                 // 換張時舊地圖先墊在下面（移到新的位置），等新圖塊就緒淡入後再移除，絕不閃空
       const dx = old.c[0] - cx, dy = old.c[1] - cy;
       if (Math.abs(dx) < W2 && Math.abs(dy) < H2) {
-        old.t.forEach(t => { t.style.left = parseFloat(t.style.left) + dx + "px"; t.style.top = parseFloat(t.style.top) + dy + "px"; t.classList.add("ok"); });
-        m.prepend(...old.t); setTimeout(() => old.t.forEach(t => t.remove()), T.slow * 2);
+        oldT = old.t;
+        oldT.forEach(t => { t.style.left = parseFloat(t.style.left) + dx + "px"; t.style.top = parseFloat(t.style.top) + dy + "px"; t.classList.add("ok", "told"); });
       }
     }
+    tiles(m, cx, cy, z, W2, H2, oldT ? () => setTimeout(() => oldT.forEach(t => t.remove()), T.mid + 60) : null); m._c = [cx, cy];
+    if (oldT) m.prepend(...oldT);
   }
 
   /* 手勢：左右滑換照片、兩指／點兩下放大、往下滑關掉、往上滑看資訊（手勢起點快取尺寸，移動全程零重排） */
@@ -5523,9 +5570,9 @@ const LOCD = (() => {
   return d + "Z";
 })();
 const gTri = pr => pr.map(([x, y]) => `${GX(x)},${GY(y)}`).join(" ");
-function gamIn(pb){                                         // 色域圖的顏色點從白點（D65）往外散開
+function gamIn(pb, swap){                                   // 色域圖的顏色點從白點（D65）往外散開（換張時不歸零變空白）
   const g = pb.querySelector(".igam .gpts"); if (!g || !anim()) return;
-  g.animate([{opacity:0, transform:"scale(.85)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC});
+  g.animate(swap ? [{opacity:.35, transform:"scale(.92)"}, {opacity:1, transform:"none"}] : [{opacity:0, transform:"scale(.85)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC});
 }
 function gamSvg(p){
   const G = p.gam; if (!G || !G.pts.length) return "";
@@ -5548,7 +5595,7 @@ function histSvg(p){                                         // 亮度是灰色�
   const all = [].concat(...H.h).sort((a, b) => a - b), cap = Math.max(1, all[Math.floor(all.length * .985)]);   // 太尖的那幾格不要把其他壓扁
   const y = v => (40 - Math.min(1, v / cap) * 38).toFixed(1), pts = a => a.map((v, i) => `${(i * 160 / 63).toFixed(1)},${y(v)}`).join(" ");
   const lo = H.lo > .02, tip = lo ? "暗部有一片全黑" : H.hi > .02 ? "亮部有一片過曝" : "";
-  return `<div class="ihist"><svg viewBox="0 0 160 40" preserveAspectRatio="none" aria-hidden="true"><path d="M40 0v40M80 0v40M120 0v40" class="hg"/><polygon points="0,40 ${pts(H.h[3])} 160,40" class="hl0"/>${["hr", "hgr", "hb"].map((c, k) => `<polyline points="${pts(H.h[k])}" class="${c}"/>`).join("")}</svg>${tip ? `<b class="ihl${lo ? "" : " hi"}">${tip}</b>` : ""}</div>`;
+  return `<div class="ihist"><svg viewBox="0 0 160 40" preserveAspectRatio="none" aria-hidden="true"><path d="M40 0v40M80 0v40M120 0v40" class="hg"/><g class="hdat" style="transform-origin:0 40px"><polygon points="0,40 ${pts(H.h[3])} 160,40" class="hl0"/>${["hr", "hgr", "hb"].map((c, k) => `<polyline points="${pts(H.h[k])}" class="${c}"/>`).join("")}</g></svg>${tip ? `<b class="ihl${lo ? "" : " hi"}">${tip}</b>` : ""}</div>`;
 }
 /* 顏色條每一段的寬度對齊螢幕的像素：寬度有小數時，每條縫看起來粗細不一 */
 function pbSnap(root){
@@ -5577,7 +5624,7 @@ function gdist(a, b){ const r = Math.PI / 180, h = Math.sin((b[0] - a[0]) * r / 
 function nearHTML(p){
   const ns = PH.map((q, k) => [q, k]).filter(([q]) => q !== p && q.g && !q.broken && phOk(q)).map(([q, k]) => [k, gdist(p.g, q.g)]).filter(x => x[1] <= 300).sort((a, b) => a[1] - b[1]);
   if (!ns.length) return "";
-  return `<div class="inear"><div class="inh"><b>在這附近拍的</b><span class="inm"><span class="num">${ns.length} 張</span><span class="ina" hidden><button class="rb" data-ingo="-1" aria-label="往左" disabled>${I("l")}</button><button class="rb" data-ingo="1" aria-label="往右">${I("r")}</button></span></span></div><div class="inr">${ns.slice(0, 16).map(([k, m]) => `<button class="inp" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}"><small class="num">${m < 15 ? "同一處" : `${Math.round(m / 10) * 10} 公尺`}</small></button>`).join("")}</div></div>`;
+  return `<div class="inear"><div class="inh"><b>在這附近拍的</b><span class="inm"><span class="num">${ns.length} 張</span><span class="ina" hidden><button class="rb" data-ingo="-1" aria-label="往左" disabled>${I("l")}</button><button class="rb" data-ingo="1" aria-label="往右">${I("r")}</button></span></span></div><div class="inr">${ns.slice(0, 16).map(([k, m]) => `<button class="inp" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" draggable="false" src="${src(PH[k], "s")}"><small class="num">${m < 15 ? "同一處" : `${Math.round(m / 10) * 10} 公尺`}</small></button>`).join("")}</div></div>`;
 }
 function nearArrows(r){
   const h = r.parentNode.querySelector(".ina"); if (!h) return;
