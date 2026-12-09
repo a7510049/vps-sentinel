@@ -25,6 +25,10 @@ class CamName(unittest.TestCase):
             grab(src, "function camAlias(x)"),
             "const CAM_C = new Map();",
             grab(src, "function camName(x)"),
+            re.search(r"const BRAND = \{.*?\n\};\n", src, re.S).group(0),
+            grab(src, "function brandName(x)"),
+            grab(src, "function brandSvg(x)"),
+            grab(src, "function camRest(x, cam)"),
         ])
 
     def names(self, xs):
@@ -65,6 +69,24 @@ class CamName(unittest.TestCase):
         self.assertEqual(self.names([{"mk": "samsung", "md": "SM-X999"}, {"mk": "SONY", "md": "ILCE-7M4"},
                                      {"mk": "Apple", "md": "iPhone 15 Pro"}, {"mk": "FUJIFILM", "md": "X-T5"}]),
                          ["Samsung SM-X999", "Sony α7 IV", "Apple iPhone 15 Pro", "Fujifilm X-T5"])
+
+    def ev(self, expr):
+        code = self.js + f"\nprocess.stdout.write(JSON.stringify({expr}));"
+        return json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True, timeout=30).stdout)
+
+    def test_brand_logos(self):
+        """2026-12-09 補的標誌（Simple Icons 沒有，用維基共享資源公眾領域的檔案）：EXIF 常見的廠商寫法都要有"""
+        xs = [{"mk": "Canon"}, {"mk": "OLYMPUS IMAGING CORP."}, {"mk": "OLYMPUS CORPORATION"}, {"mk": "OM Digital Solutions"},
+              {"mk": "POCO"}, {"mk": "realme"}]
+        self.assertEqual(self.ev(f"{json.dumps(xs)}.map(x => brandSvg(x).includes('<path'))"), [True] * len(xs))
+        om = {"mk": "OM Digital Solutions", "md": "OM-1"}
+        self.assertEqual(self.ev(f"(x => [camName(x), camRest(x, camName(x))])({json.dumps(om)})"), ["OM System OM-1", "OM-1"])
+
+    def test_drone_brand(self):
+        """DJI 空拍機的相機寫 Hasselblad：標誌用 DJI、名稱前面的 DJI 拿掉（標誌已經寫了）"""
+        x = {"mk": "Hasselblad", "md": "L2D-20c"}
+        got = self.ev(f"(x => [brandSvg(x) === brandSvg({{mk: 'DJI'}}), camRest(x, camName(x))])({json.dumps(x)})")
+        self.assertEqual(got, [True, "Mavic 3 系列"])
 
 
 if __name__ == "__main__":
