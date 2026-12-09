@@ -988,7 +988,9 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 .ipal:empty{display:none}
 .pbar{display:flex;height:40px;border-radius:var(--r-sm);gap:4px}
 /* 一個顏色一塊色票（2026-12-09 使用者選的）：黑色、白色不會跟縫隙、底色連在一起；淡框讓跟底色很像的顏色也看得出邊 */
-.pbar i{min-width:10px;transform-origin:left;border-radius:var(--r-xs);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--tx) 18%,transparent)}
+.pbar i{min-width:10px;transform-origin:left;border-radius:var(--r-xs)}
+.pbar i[data-e="d"]{box-shadow:inset 0 0 0 1px var(--line)}   /* 只有跟卡片底色差不多的那格加細線（跟卡片邊框一樣淡），以前每格都有一圈亮框 */
+@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .pbar i[data-e="d"]{box-shadow:none}:root:not([data-mode="dark"]) .pbar i[data-e="l"]{box-shadow:inset 0 0 0 1px var(--line)}}
 .pbar.wait{background:linear-gradient(90deg,var(--s2),var(--s3),var(--s2));background-size:200% 100%;animation:pw 1.2s linear infinite}
 @keyframes pw{to{background-position:-200% 0}}
 

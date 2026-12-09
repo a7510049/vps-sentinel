@@ -5601,7 +5601,9 @@ function palHTML(p){
   const pl = p.pal; if (!pl) return `<div class="pbar wait"></div>`;
   if (!pl.length) return "";
   const t = pl.reduce((a, c) => a + c[1], 0);
-  return `${histSvg(p)}<div class="pbar">${pl.map(([c, n]) => `<i data-f="${Math.max(.06, n / t).toFixed(3)}" style="background:${c};flex:${Math.max(.06, n / t).toFixed(3)}"></i>`).join("")}</div>${gamSvg(p) || (scrNote(p) ? `<div class="iscr">${scrNote(p)}</div>` : "")}`;
+  const edge = c => { const v = (c.match(/[\d.]+/g) || []).slice(-3).map(Number), k = /^rgb/.test(c) ? 255 : 1, y = v.length === 3 ? (.2126 * v[0] + .7152 * v[1] + .0722 * v[2]) / k : .5;
+    return Math.abs(y - .105) < .04 ? ' data-e="d"' : y > .915 ? ' data-e="l"' : ""; };   // 跟卡片底色幾乎一樣、看不出邊的那格才加細線（深色卡片約 .105、淺色約 .955），比卡片暗很多的黑色不加（加了反而看起來小一圈）
+  return `${histSvg(p)}<div class="pbar">${pl.map(([c, n]) => `<i${edge(c)} data-f="${Math.max(.06, n / t).toFixed(3)}" style="background:${c};flex:${Math.max(.06, n / t).toFixed(3)}"></i>`).join("")}</div>${gamSvg(p) || (scrNote(p) ? `<div class="iscr">${scrNote(p)}</div>` : "")}`;
 }
 /* 在這附近拍的其他照片（300 公尺內，近的先）：點了直接換過去；主機還沒做好小圖的先不列（不然是破圖、點了也打不開） */
 function gdist(a, b){ const r = Math.PI / 180, h = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2; return 12742000 * Math.asin(Math.min(1, Math.sqrt(h))); }
