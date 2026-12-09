@@ -1646,8 +1646,8 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 /* ── 上鎖相簿密碼頁：無邊界多彩極光暈染背景＋無框藝廊取景窗入口（純 GPU 位移，不疊毛玻璃） ── */
 .gate{min-height:100svh;grid-template-columns:minmax(0,1fr);isolation:isolate}
 .gate.out{position:fixed;inset:0;z-index:calc(var(--z-veil) - 1);background:var(--bg);pointer-events:none}
-@media (max-width:699px){.gate{align-content:start;padding:calc(env(safe-area-inset-top) + clamp(68px,18vw,104px)) 20px calc(env(safe-area-inset-bottom) + 24px)}}
-.gorbs{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;
+@media (max-width:699px){.gate{align-content:start;padding:var(--gt,calc(env(safe-area-inset-top) + 22svh)) 20px calc(env(safe-area-inset-bottom) + 24px)}}
+.gorbs{position:fixed;left:0;top:0;width:100%;height:max(100lvh,var(--gh,100lvh));z-index:0;overflow:hidden;pointer-events:none;
   background:radial-gradient(120% 90% in oklab at 18% 12%,rgba(255,134,88,.11) 0%,transparent 58%),radial-gradient(110% 85% in oklab at 86% 88%,rgba(86,136,255,.13) 0%,transparent 60%),radial-gradient(90% 80% in oklab at 52% 48%,rgba(164,104,255,.08) 0%,transparent 65%)}
 .gorbs::after,.hero .hamb::after,.lb .bg::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.03;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -1656,24 +1656,24 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .hero .hamb::after{z-index:1;opacity:.025}
 .lb .bg::before{z-index:1;opacity:.03}
 .gorbs i{position:absolute;will-change:transform;mix-blend-mode:screen;opacity:.92}
-.gorbs .o1{width:105vmax;height:86vmax;left:-32vmax;top:-30vmax;
+.gorbs .o1{width:calc(var(--gu,1vmax) * 105);height:calc(var(--gu,1vmax) * 86);left:calc(var(--gu,1vmax) * -32);top:calc(var(--gu,1vmax) * -30);
   background:radial-gradient(closest-side in oklab,rgba(255,126,84,.36) 0%,rgba(255,148,96,.24) 24%,rgba(255,132,108,.10) 50%,rgba(255,120,100,.025) 76%,transparent 100%);
   animation:gorb1 22s ease-in-out infinite alternate}
-.gorbs .o2{width:110vmax;height:90vmax;right:-34vmax;top:42vmax;
+.gorbs .o2{width:calc(var(--gu,1vmax) * 110);height:calc(var(--gu,1vmax) * 90);right:calc(var(--gu,1vmax) * -34);top:calc(var(--gu,1vmax) * 42);
   background:radial-gradient(closest-side in oklab,rgba(72,144,255,.38) 0%,rgba(96,126,255,.25) 24%,rgba(116,108,255,.10) 50%,rgba(92,116,255,.025) 76%,transparent 100%);
   animation:gorb2 26s ease-in-out infinite alternate}
-.gorbs .o3{width:96vmax;height:78vmax;left:8%;top:6vmax;
+.gorbs .o3{width:calc(var(--gu,1vmax) * 96);height:calc(var(--gu,1vmax) * 78);left:8%;top:calc(var(--gu,1vmax) * 6);
   background:radial-gradient(closest-side in oklab,rgba(196,94,255,.26) 0%,rgba(222,102,196,.16) 24%,rgba(216,108,184,.065) 50%,rgba(196,94,255,.015) 76%,transparent 100%);
   animation:gorb3 30s ease-in-out infinite alternate}
-.gorbs .o4{width:92vmax;height:74vmax;right:2%;top:-18vmax;
+.gorbs .o4{width:calc(var(--gu,1vmax) * 92);height:calc(var(--gu,1vmax) * 74);right:2%;top:calc(var(--gu,1vmax) * -18);
   background:radial-gradient(closest-side in oklab,rgba(54,206,196,.22) 0%,rgba(68,192,214,.13) 24%,rgba(74,178,214,.05) 50%,rgba(68,192,214,.012) 76%,transparent 100%);
   animation:gorb4 28s ease-in-out infinite alternate}
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .gorbs i{mix-blend-mode:normal;opacity:.76}:root:not([data-mode="dark"]) .gorbs::after,:root:not([data-mode="dark"]) .hero .hamb::after{opacity:.018}}
-@keyframes gorb1{from{transform:translate3d(0,0,0) rotate(-6deg) scale(1)}to{transform:translate3d(14vmax,9vmax,0) rotate(6deg) scale(1.1)}}
-@keyframes gorb2{from{transform:translate3d(0,0,0) rotate(5deg) scale(1.04)}to{transform:translate3d(-15vmax,-10vmax,0) rotate(-7deg) scale(.95)}}
-@keyframes gorb3{from{transform:translate3d(-8vmax,6vmax,0) rotate(0deg) scale(.96)}to{transform:translate3d(10vmax,-8vmax,0) rotate(10deg) scale(1.12)}}
-@keyframes gorb4{from{transform:translate3d(4vmax,-4vmax,0) rotate(-4deg) scale(1.02)}to{transform:translate3d(-11vmax,10vmax,0) rotate(8deg) scale(.94)}}
-.gvf{position:fixed;inset:0;z-index:1;pointer-events:none;--gv:clamp(20px,3.6vw,44px)}
+@keyframes gorb1{from{transform:translate3d(0,0,0) rotate(-6deg) scale(1)}to{transform:translate3d(calc(var(--gu,1vmax) * 14),calc(var(--gu,1vmax) * 9),0) rotate(6deg) scale(1.1)}}
+@keyframes gorb2{from{transform:translate3d(0,0,0) rotate(5deg) scale(1.04)}to{transform:translate3d(calc(var(--gu,1vmax) * -15),calc(var(--gu,1vmax) * -10),0) rotate(-7deg) scale(.95)}}
+@keyframes gorb3{from{transform:translate3d(calc(var(--gu,1vmax) * -8),calc(var(--gu,1vmax) * 6),0) rotate(0deg) scale(.96)}to{transform:translate3d(calc(var(--gu,1vmax) * 10),calc(var(--gu,1vmax) * -8),0) rotate(10deg) scale(1.12)}}
+@keyframes gorb4{from{transform:translate3d(calc(var(--gu,1vmax) * 4),calc(var(--gu,1vmax) * -4),0) rotate(-4deg) scale(1.02)}to{transform:translate3d(calc(var(--gu,1vmax) * -11),calc(var(--gu,1vmax) * 10),0) rotate(8deg) scale(.94)}}
+.gvf{position:fixed;left:0;top:0;width:100%;height:var(--gh,100%);z-index:1;pointer-events:none;--gv:clamp(20px,3.6vw,44px)}
 .gvf i{position:absolute;width:22px;height:22px;border-color:color-mix(in oklab,var(--tx) 20%,transparent);border-style:solid;border-width:0}
 .gvf i:nth-child(1){left:max(var(--gv),env(safe-area-inset-left));top:max(var(--gv),env(safe-area-inset-top));border-top-width:1.5px;border-left-width:1.5px;border-top-left-radius:4px}
 .gvf i:nth-child(2){right:max(var(--gv),env(safe-area-inset-right));top:max(var(--gv),env(safe-area-inset-top));border-top-width:1.5px;border-right-width:1.5px;border-top-right-radius:4px}
@@ -1687,7 +1687,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .gate .card h2{font-size:clamp(28px,3.6vw,40px);letter-spacing:-.025em;margin-bottom:10px}
 .gate .card p{font-size:clamp(14px,1.2vw,16px);color:var(--tx2);margin-bottom:0}
 .gate .card .pwbar{display:flex;align-items:center;gap:6px;margin:32px auto 0;max-width:368px;height:56px;padding:5px 5px 5px 22px;border-radius:var(--r-pill);border:1px solid color-mix(in oklab,var(--tx) 18%,transparent);background:color-mix(in oklab,var(--bg) 56%,transparent);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);box-shadow:0 18px 44px rgba(0,0,0,.28);transition:border-color var(--t-fast) var(--dec)}
-.gate .card .pwbar:focus-within{border-color:color-mix(in oklab,var(--tx) 46%,transparent);box-shadow:0 0 0 3px color-mix(in oklab,var(--tx) 12%,transparent),0 20px 48px rgba(0,0,0,.32)}
+.gate .card .pwbar:focus-within{border-color:color-mix(in oklab,var(--tx) 44%,transparent);box-shadow:0 20px 48px rgba(0,0,0,.32)}
 .gate .card .pwbar.err{border-color:var(--bad);box-shadow:0 0 0 3px color-mix(in oklab,var(--bad) 22%,transparent)}
 .gate .card .pwbar input{flex:1;min-width:0;width:100%;height:100%;padding:0;margin:0;border:0;outline:0;background:none;color:var(--tx);font:500 var(--fs-input,16px)/normal -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;letter-spacing:.12em;text-align:left}
 .gate .card .pwbar input::placeholder{color:var(--tx3);font-family:var(--font);letter-spacing:.04em}
