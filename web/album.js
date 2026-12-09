@@ -1176,7 +1176,8 @@ function morphOpen(panel, origin, scrim, inner, opts = {}){
     st.an = runAn(panel, [{transform:f.t, clipPath:f.c}, {transform:"translate3d(0,0,0) scale(1)", clipPath:f.end}], {duration:dur, easing:EASE});
     st.opA = runAn(panel, [{opacity:hideO ? .25 : 0}, {opacity:1}], {duration:Math.round(dur * (hideO ? .42 : .52)), easing:FADE});
   } else {
-    st.an = runAn(panel, [{opacity:0, transform:`translate3d(0,${opts.dy ?? 16}px,0) scale(.96)`}, {opacity:1, transform:"translate3d(0,0,0) scale(1)"}], {duration:dur, easing:EASE});
+    const sc0 = opts.noScale ? "" : " scale(.96)", sc1 = opts.noScale ? "" : " scale(1)";
+    st.an = runAn(panel, [{opacity:0, transform:`translate3d(0,${opts.dy ?? 16}px,0)${sc0}`}, {opacity:1, transform:`translate3d(0,0,0)${sc1}`}], {duration:dur, easing:EASE});
   }
   st.inA = morphEls(inner).map(el => runAn(el, [{opacity:0}, {opacity:1}], {duration:Math.round(dur * .68), delay:Math.round(dur * .1), easing:FADE, fill:"backwards"}));
   const fin = () => {
@@ -1220,7 +1221,7 @@ function morphClose(panel, origin, scrim, inner, done, opts = {}){
   if (st.origin && st.origin !== tgtEl) st.origin.classList.remove("morph-src");
   if (tgtEl && hideO) tgtEl.classList.add("morph-src");
   st.origin = tgtEl || null;
-  const r0 = opts.rect || (tgtEl && visRect(tgtEl)), fromT = opts.from || "translate3d(0,0,0) scale(1)";
+  const r0 = opts.rect || (tgtEl && visRect(tgtEl)), fromT = opts.from || (opts.noScale ? "translate3d(0,0,0)" : "translate3d(0,0,0) scale(1)");
   panel.style.transform = "";
   const r1 = panel.getBoundingClientRect(), rads1 = boxRads(panel, r1);
   const scOp = scrim ? parseFloat(getComputedStyle(scrim).opacity) : 0;
@@ -1242,7 +1243,8 @@ function morphClose(panel, origin, scrim, inner, done, opts = {}){
     const ma = runAn(panel, [{transform:fromT, clipPath:f.end}, {transform:f.t, clipPath:f.c}], {duration:cd, easing:EASE, fill:"forwards"});
     cl.push(ma); ma.finished.then(end, end);
   } else {
-    const ma = runAn(panel, [{transform:fromT, opacity:1}, {transform:`${opts.from ? fromT + " " : ""}translate3d(0,10px,0) scale(.96)`, opacity:0}], {duration:cd, easing:FADE, fill:"forwards"});
+    const sc = opts.noScale ? "" : " scale(.96)";
+    const ma = runAn(panel, [{transform:fromT, opacity:1}, {transform:`${opts.from ? fromT + " " : ""}translate3d(0,${opts.dy ?? 10}px,0)${sc}`, opacity:0}], {duration:cd, easing:FADE, fill:"forwards"});
     cl.push(ma); ma.finished.then(end, end);
   }
 }
@@ -1986,8 +1988,9 @@ function openStage(kind, trigger){
   document.body.appendChild(el);
   const iv = IOS && innerWidth < 960 ? iosVeil("ov", el) : null;
   const scrim = $(".ov-scrim", el), box = $(".ov-box", el), sc = $(".ov-sc", el), bar = $(".ov-bar", el);
-  const orig = trigger && trigger.isConnected ? trigger : $(kind === "map" ? ".ec-map" : ".ec-gear");
-  const fallback = () => kind === "map"
+  const mob = innerWidth < 960;
+  const orig = mob ? null : (trigger && trigger.isConnected ? trigger : $(kind === "map" ? ".ec-map" : ".ec-gear"));
+  const fallback = mob ? null : () => kind === "map"
     ? ($(".ec-map") && visRect($(".ec-map")) ? $(".ec-map") : $(".smap:not([hidden])") && visRect($(".smap:not([hidden])")) ? $(".smap:not([hidden])") : $(".bar.on [data-ov='map']"))
     : ($(".ec-gear") && visRect($(".ec-gear")) ? $(".ec-gear") : $(".bar.on [data-ov='gear']"));
   let ivT = 0;
@@ -1999,7 +2002,7 @@ function openStage(kind, trigger){
     const oms = el.querySelector(".msec"); if (oms && oms._tro) oms._tro.disconnect();
     el.remove();
   };
-  const inner = innerWidth < 960 ? null : [bar, sc];
+  const inner = mob ? null : [bar, sc];
   const S = {el, kind, closing:0, kill(){ cleanup(); if (orig) orig.classList.remove("morph-src"); if (OV === S) { OV = null; dockSync(); } }, close(arg){
     if (S.closing) return; S.closing = 1; clearTimeout(ivT);
     if (iv) iv.solid(false);
@@ -2010,7 +2013,7 @@ function openStage(kind, trigger){
     if (iv) iv.fade(parseFloat(getComputedStyle(iv.el).opacity) || 1, 0, 290, FADE);
     morphClose(box, orig, scrim, inner, () => {
       cleanup();
-    }, {dur:290, minK:.62, hideOrigin:false, mode, from, fallback});
+    }, {dur:mob ? 220 : 290, minK:.62, hideOrigin:false, mode, from, fallback, noScale:mob, dy:mob ? 20 : 10});
   }};
   OV = S;
   dockSync();
@@ -2021,7 +2024,7 @@ function openStage(kind, trigger){
     if (tlb) tlb.textContent = hasG ? "器材與統計" : "相簿統計";
     if (tls) tls.textContent = cntTxt();
   }
-  morphOpen(box, orig, scrim, inner, {dur:360, minK:.62, hideOrigin:false});
+  morphOpen(box, orig, scrim, inner, {dur:mob ? 280 : 360, minK:.62, hideOrigin:false, noScale:mob, dy:mob ? 24 : 16});
   if (iv) { iv.show(295, DEC); ivT = setTimeout(() => { if (OV === S && !S.closing) iv.solid(true); }, anim() ? 360 : 0); }
   histPush({ov:1});
   let downBg = false;
