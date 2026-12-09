@@ -3929,7 +3929,7 @@ function openLb(i, from){
   }
   function infSet(p, dir, q){
     const y = isc().scrollTop, om = inf.querySelector(".imap"), old = om && om._c ? {c:om._c, t:[...om.querySelectorAll(".tl.ok:not(.told)")]} : null;
-    const kl = inf.querySelector(".kbar i"), k0 = kl ? kl.getBoundingClientRect().left - kl.parentNode.getBoundingClientRect().left : null, tx0 = dir ? leafText(inf) : null, zs0 = inf.querySelector(".izr .zs"), z0 = zs0 ? [zs0.dataset.r, -new DOMMatrixReadOnly(getComputedStyle(zs0).transform).m41] : null;   // 色溫三角形、變焦環記「現在畫面上」的位置：連續換張時上一段還沒轉完，從那裡接著走，不會先跳回終點再轉（看起來在抖）
+    const kl = inf.querySelector(".kbar i"), k0 = kl ? kl.getBoundingClientRect().left - kl.parentNode.getBoundingClientRect().left : null, tx0 = dir ? leafText(inf) : null, zs0 = inf.querySelector(".izr .zs"), z0 = zs0 ? [zs0.dataset.r, -new DOMMatrixReadOnly(getComputedStyle(zs0).transform).m41] : null, c0 = coneDeg(inf.querySelector(".imap .cone"));   // 色溫三角形、變焦環記「現在畫面上」的位置：連續換張時上一段還沒轉完，從那裡接著走，不會先跳回終點再轉（看起來在抖）
     const oldPb = dir && !p.pal && !isVid(p) ? $("[data-pal]", inf) : null;
     const oldPal = oldPb && !oldPb.querySelector(".pbar.wait") ? oldPb.innerHTML : "";   // 未快取的色票先留上一張畫面，避免先縮成載入條再突然撐高跳動
     const oldNear = dir ? nearSnap(inf) : null;
@@ -3942,7 +3942,7 @@ function openLb(i, from){
     }, dir);   // 換張時停在原本看的地方
     nearInit(inf, oldNear, dir);
     infoMap(old, !!dir, !!oldPal);
-    const mv = dir && q && q !== p && anim() ? morph(q, p, k0, z0) : null;
+    const mv = dir && q && q !== p && anim() ? morph(q, p, k0, z0, c0) : null;
     if (tx0 && anim()) {                                         // 換張時只有變了的字淡入換上，其他不動（使用者說不要整塊抖一下）
       const tx1 = leafText(inf);
       tx1.forEach((v, k) => { if (v.t && (tx0.get(k) || {}).t !== v.t && !v.e.closest("[data-mv]")) v.e.animate([{opacity:.15}, {opacity:1}], {duration:T.mid, easing:DEC}); });
@@ -3963,7 +3963,8 @@ function openLb(i, from){
     if (!anim()) return;
     [...P.children].slice(0, 8).filter(c => !(keep && keep.has(c))).forEach((c, k) => c.animate([{opacity:.25, transform:`translateX(${dir * 22}px)`}, {opacity:1, transform:"none"}], {duration:T.mid, delay:k * 40, easing:DEC, fill:"backwards"}));
   }
-  function morph(q, p, k0, z0){                                  // 換張時光圈、快門、ISO、焦距、曝光、拍攝時間、色溫從上一張的數值轉到這一張（直接改 SVG 屬性，不每格重建元素）
+  function coneDeg(c){ const m = c && /rotate\((-?[\d.]+)deg/.exec(c.style.transform); return m ? +m[1] : null; }   // 地圖上拍攝方向扇形現在轉到幾度（換張途中也是畫面上的角度）
+  function morph(q, p, k0, z0, c0){                                  // 換張時光圈、快門、ISO、焦距、曝光、拍攝時間、色溫從上一張的數值轉到這一張（直接改 SVG 屬性，不每格重建元素）
     const a = q.x || {}, b = p.x || {}, keep = new Set(), jobs = [];
     const box = c => c.closest(".ibox");
     const add = (cell, v0, v1, upd, txt, log) => {
@@ -4038,6 +4039,11 @@ function openLb(i, from){
       zs.animate([{transform:`translate3d(${(-z0[1]).toFixed(1)}px,0,0)`}, {transform:zs.style.transform}], {duration:T.slow, easing:DEC});
       keep.add(box(zs));
     }
+    const cn = inf.querySelector(".imap .cone"), c1 = coneDeg(cn);   // 拍攝方向：扇形從上一張的方向等速轉過去（走近的那一邊，不會繞一大圈）
+    if (c1 != null && c0 != null) {
+      const dd = ((c1 - c0) % 360 + 540) % 360 - 180;
+      if (Math.abs(dd) > .5) { cn.style.transform = `rotate(${c0}deg)`; jobs.push((u, t) => { cn.style.transform = `rotate(${t < 1 ? (c0 + dd * t).toFixed(2) : c1}deg)`; }); }
+    }
     const ga = inf.querySelector(".gar"), gw = (w, h) => Math.min(28, 16 * w / h);   // 照片橫豎的小框：純合成層縮放
     if (ga && q.w && q.h && p.w && p.h) {
       const w0 = gw(q.w, q.h), w1 = gw(p.w, p.h);
@@ -4047,8 +4053,8 @@ function openLb(i, from){
     const t0 = performance.now();
     const run = now => {
       if (LB !== S || !inf.isConnected || PH[S.i] !== p) return;
-      const t = Math.min(1, (now - t0) / T.slow), e = 1 - Math.pow(1 - t, 3), u = t < 1 ? e : 1;
-      jobs.forEach(j => j(u));
+      const t = Math.max(0, Math.min(1, (now - t0) / T.slow)), e = 1 - Math.pow(1 - t, 3), u = t < 1 ? e : 1;   // 畫面那格的時間可能比 t0 早一點：不能算出負的，不然會先往反方向偏一下
+      jobs.forEach(j => j(u, t));                                // 扇形用等速的 t，其他用減速的 u
       if (t < 1) requestAnimationFrame(run);
     };
     run(t0); return keep;

@@ -291,7 +291,7 @@ html.ios-dark,html.ios-dark body{background:#000}
 .imap .pin{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:var(--p);border:3px solid #fff;box-shadow:var(--sh-pop);z-index:1}
 .imap .pin::after{content:"";position:absolute;inset:-12px;border-radius:50%;background:var(--p);opacity:.25;will-change:transform,opacity;animation:ring 2.4s var(--ease) infinite}
 .lb:not(.info) .imap .pin::after{animation-play-state:paused}
-.imap .cone{position:absolute;left:50%;top:50%;width:90px;height:90px;margin:-90px 0 0 -45px;transform-origin:50% 100%;background:conic-gradient(from -25deg at 50% 100%,color-mix(in oklab,var(--p) 45%,transparent) 0 50deg,transparent 0);clip-path:polygon(50% 100%,0 0,100% 0);opacity:.8}
+.imap .cone{position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:conic-gradient(from -25deg,color-mix(in oklab,var(--p) 45%,transparent) 0 50deg,transparent 0);opacity:.8}   /* 拍攝方向：50° 的扇形，半徑 60 在 156 高的地圖裡上下都留 18，轉到哪個方向都在框內（2026-12-09 使用者要求，以前是三角形、90 長會超出去被切掉） */
 @keyframes ring{0%{transform:scale(.4);opacity:.5}100%{transform:scale(1.6);opacity:0}}
 .icam{padding:14px 16px 15px}
 .icam .t{display:flex;align-items:center;gap:10px}
