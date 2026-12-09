@@ -5477,7 +5477,10 @@ function gamut(im){
       if (o) out++;
       if (Y < .012) continue;
       const S = X + Y + Z, x = X / S, y = Y / S, key = `${Math.round(x * 160)},${Math.round(y * 160)}`;
-      if (!seen.has(key)) seen.set(key, [x, y, d[k], d[k + 1], d[k + 2], o]);
+      if (!seen.has(key)) {                                   // 點的顏色用同一個色相最亮的那個：色度圖只看顏色不看亮度，照原本亮度畫，暗色擠在一起會髒、深色模式還看不到
+        const m = Math.max(r, gg, b), E = v => Math.round(255 * ((v /= m) <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055));
+        seen.set(key, [x, y, E(r), E(gg), E(b), o]);
+      }
     }
     return {out:out / Math.max(1, n), pts:[...seen.values()].slice(0, 700)};
   } catch (e) { return null; }

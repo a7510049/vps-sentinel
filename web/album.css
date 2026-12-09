@@ -979,7 +979,7 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 .ipal{padding:14px 16px;display:grid;gap:10px}
 .ipal:empty{display:none}
 .pbar{display:flex;height:40px;border-radius:var(--r-sm);overflow:hidden;gap:2px}
-.pbar i{min-width:10px;transform-origin:left}
+.pbar i{min-width:10px;transform-origin:left;box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--tx) 10%,transparent)}   /* 跟底色很像的顏色（深色模式的黑、亮色模式的白）才看得出邊 */
 .pbar.wait{background:linear-gradient(90deg,var(--s2),var(--s3),var(--s2));background-size:200% 100%;animation:pw 1.2s linear infinite}
 @keyframes pw{to{background-position:-200% 0}}
 
@@ -1256,7 +1256,8 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .igam .glc{fill:color-mix(in oklab,var(--tx) 5%,transparent);stroke:color-mix(in oklab,var(--tx) 22%,transparent);stroke-width:.5}
 .igam .gsr{fill:none;stroke:var(--tx2);stroke-width:.6}
 .igam .gp3{fill:none;stroke:var(--p);stroke-width:.6;stroke-dasharray:1.6 1.2}
-.igam circle.go{stroke:#fff;stroke-width:.18}
+.igam .gpts circle{stroke:color-mix(in oklab,var(--tx) 22%,transparent);stroke-width:.12}
+.igam circle.go{stroke:var(--tx);stroke-width:.2}
 .igt{min-width:0;line-height:1.35}
 .igt small,.kel small{display:block;font-size:var(--fs-2xs);font-weight:600;color:var(--tx3);letter-spacing:.05em}
 .igt b{display:block;font-size:var(--fs-s);font-weight:700;margin:2px 0 6px}
@@ -1298,7 +1299,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .ipw:not(:empty)+.ngb{padding-top:12px;border-top:1px solid var(--line)}
 .ngb svg{width:18px;height:18px;flex:none;color:var(--tx2)}
 .ngb span{flex:1}
-.ngb .sw{position:relative;width:40px;height:24px;flex:none;border-radius:var(--r-pill);background:var(--s3);transition:background var(--t-mid) var(--ease)}
+.ngb .sw{position:relative;width:40px;height:24px;flex:none;border-radius:var(--r-pill);background:color-mix(in oklab,var(--tx) 18%,var(--s1));transition:background var(--t-mid) var(--ease)}
 .ngb .sw::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:var(--sh-1,0 1px 2px rgba(0,0,0,.2));transition:transform var(--sp-fast)}
 .ngb[aria-pressed="true"] .sw{background:var(--p)}
 .ngb[aria-pressed="true"] .sw::after{transform:translateX(16px)}
