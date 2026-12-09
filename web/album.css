@@ -284,6 +284,7 @@ html.ios-dark,html.ios-dark body{background:#000}
 .ipl .go{margin-left:auto;color:var(--p);flex:none}
 .ipl .go svg{width:20px;height:20px}
 .imap{position:relative;height:156px;overflow:hidden;contain:layout paint;transform:translateZ(0);background:var(--map-bg);display:block;border-top:1px solid var(--line)}
+.ibox>.imap:first-child{border-top:0}   /* 卡片最上面就是地圖：分隔線會跟卡片外框疊成一條粗邊，像地圖沒鋪到頂 */
 .imap .tl{position:absolute;opacity:0;transition:opacity var(--t-mid) var(--ease);filter:var(--map-f)}
 .imap .tl.ok{opacity:1}
 .imap .pin{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:var(--p);border:3px solid #fff;box-shadow:var(--sh-pop);z-index:1}
