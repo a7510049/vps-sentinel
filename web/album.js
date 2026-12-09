@@ -1936,7 +1936,7 @@ function draw(){
   sections();
   layout();
   wallWatch();
-  prepSync(); afterSpl(() => { gbook(); finMarq(); });   // 要往下捲才看得到的，開場跑完再畫
+  prepSync(); afterSpl(() => { gbook(); finMarq(); if (FIND) afterSpl(colorsAll); });   // 要往下捲才看得到的，開場跑完再畫；搜尋的「顏色」建議也先在閒下來時算好（只看內建的小縮圖，很快），打開搜尋時已經在，不會後來才塞進去讓框突然長高
   smapWatch();
   onScroll();
   deepLink();
