@@ -577,10 +577,20 @@ async function refresh(){                                  // 地名、首次轉
     if (work ? ++REF : ALL.some(p => p.g && !p.p) && ++REF < 5) REFT = setTimeout(refresh, !work ? 8000 : REF > 150 ? 30000 : D.prep ? 4000 : 12000);
   } catch (e) {}
 }
+let GHRZ = null;
 function gate(ic, title, form, sub, onReady){
+  document.querySelectorAll(".gate.out").forEach(x => x.remove());
+  if (GHRZ) { removeEventListener("resize", GHRZ); GHRZ = null; }
   document.title = title;
   $("#app").innerHTML = `<div class="gate"><div class="gorbs" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i><i class="o4"></i></div><div class="gvf" aria-hidden="true"><i></i><i></i><i></i><i></i></div><form class="card"><div class="ic">${I(ic)}</div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ""}${form || ""}</form></div>`;
   const g = $(".gate");
+  let gw = innerWidth;
+  g.style.setProperty("--gh", innerHeight + "px");
+  GHRZ = () => {
+    if (!g.isConnected) { removeEventListener("resize", GHRZ); GHRZ = null; return; }
+    if (Math.abs(innerWidth - gw) >= 4) { gw = innerWidth; g.style.setProperty("--gh", innerHeight + "px"); }
+  };
+  addEventListener("resize", GHRZ, {passive:true});
   splGo(() => {
     if (!g || !g.isConnected) return;
     setTimeout(() => {
@@ -595,7 +605,7 @@ function askPw(){
   let inp;
   const f = gate("lock", "這本相簿上了鎖", `<div class="pwbar"><input type="password" autocomplete="current-password" enterkeyhint="go" aria-label="密碼" placeholder="輸入密碼"><button type="submit" class="pwgo" aria-label="打開相簿">${I("r")}</button></div><div class="msg"></div>`, "輸入密碼即可瀏覽", () => { if (inp && document.activeElement !== inp && matchMedia("(pointer:fine)").matches) inp.focus({preventScroll:true}); });
   inp = f.querySelector("input");
-  const bar = f.querySelector(".pwbar"), btn = f.querySelector("button"), msg = f.querySelector(".msg");
+  const g = $(".gate"), bar = f.querySelector(".pwbar"), btn = f.querySelector("button"), msg = f.querySelector(".msg");
   inp.addEventListener("input", () => { bar.classList.remove("err"); msg.textContent = ""; });
   f.addEventListener("submit", async e => {
     e.preventDefault();
@@ -610,13 +620,20 @@ function askPw(){
       const r = await fetch(BASE + "/open", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({pw:inp.value})});
       const d = await r.json().catch(() => ({}));
       if (r.ok) {
-        if (!anim()) return boot();
-        f.animate([{opacity:1, transform:"none"}, {opacity:0, transform:"scale(.96)"}], {duration:T.fast, easing:EXIT, fill:"forwards"}).finished.then(boot, boot);
+        inp.blur();
+        if (!anim() || !g) return boot();
+        if (GHRZ) { removeEventListener("resize", GHRZ); GHRZ = null; }
+        g.classList.add("out");
+        document.body.appendChild(g);
+        const vf = g.querySelector(".gvf");
+        if (vf) runAn(vf, [{opacity:1, transform:"scale(1)"}, {opacity:0, transform:"scale(1.03)"}], {duration:T.mid, easing:DEC, fill:"forwards"});
+        runAn(f, [{opacity:1, transform:"translate3d(0,0,0)"}, {opacity:0, transform:"translate3d(0,-10px,0)"}], {duration:T.fast, easing:EXIT, fill:"forwards"});
+        boot();
         return;
       }
       msg.textContent = d.message || "密碼不對";
       bar.classList.add("err");
-      if (anim()) bar.animate([{transform:"translate3d(0,0,0)"}, {transform:"translate3d(-7px,0,0)"}, {transform:"translate3d(6px,0,0)"}, {transform:"translate3d(-4px,0,0)"}, {transform:"translate3d(0,0,0)"}], {duration:320, easing:EASE});
+      if (anim()) runAn(bar, [{transform:"translate3d(0,0,0)"}, {transform:"translate3d(-7px,0,0)"}, {transform:"translate3d(6px,0,0)"}, {transform:"translate3d(-4px,0,0)"}, {transform:"translate3d(0,0,0)"}], {duration:320, easing:EASE});
       inp.select();
     } catch (err) { msg.textContent = "連不上，等一下再試"; }
     btn.disabled = false;
@@ -1783,9 +1800,21 @@ function draw(){
     <footer class="foot">${finCol()}<div class="fin">${esc(D.name)}</div>${D.exp ? `<span class="fexp">${expRing()}${left(D.exp)}</span>` : ""}</footer>
     <div class="scrub" aria-hidden="true"><div class="stk2"></div><i class="sth"><span class="sbl num"><img class="sbi" alt="" hidden><b></b></span></i></div>`;
   const hi = $(".hero .hi");
-  const reveal = () => splGo(() => { HEROH = 0; BARON = null; BARDOWN = false; onScroll(); setTimeout(() => heroReel(cover), T.fast); });
+  const reveal = () => splGo(() => {
+    HEROH = 0; BARON = null; BARDOWN = false; onScroll();
+    const cg = $(".gate.out");
+    if (cg) {
+      if (anim()) {
+        const rm = () => { if (cg.isConnected) cg.remove(); };
+        runAn(cg, [{opacity:1}, {opacity:0}], {duration:360, easing:FADE, fill:"forwards"}).finished.then(rm, rm);
+        setTimeout(rm, 460);
+        runAn($("#app"), [{opacity:0, transform:"translate3d(0,14px,0)"}, {opacity:1, transform:"translate3d(0,0,0)"}], {duration:380, easing:DEC});
+      } else cg.remove();
+    }
+    setTimeout(() => heroReel(cover), T.fast);
+  });
   const hok = () => {
-    const behind = document.getElementById("spl") && !document.documentElement.classList.contains("splx");
+    const behind = (document.getElementById("spl") && !document.documentElement.classList.contains("splx")) || !!$(".gate.out");
     hi.classList.add("ok");
     if (behind) { const q = $(".hero .lq"); if (q) q.remove(); }   // 開場還蓋著就已經載好：直接顯現，光圈一開就是清楚的封面
     else setTimeout(() => { const q = $(".hero .lq"); if (q) q.remove(); }, T.slow + 100);   // 糊的底圖拿掉，捲動時不用一直重畫模糊
@@ -2374,7 +2403,7 @@ function layout(force){
     const sec = box.parentNode, dh = sec.querySelector(".dh[data-day]");
     sec.classList.toggle("cov", big >= 0 && !!dh);
     if (big >= 0 && dh) covShade(sec, PH[big]);
-    if (big >= 0) { const ar = Math.min(3, PH[big].w / PH[big].h), fh = Math.min(W / ar, innerHeight * .72); sec.style.setProperty("--fh", fh.toFixed(2) + "px"); rows.push([[[big, W / fh]], fh, 1]); }
+    if (big >= 0) { const ar = Math.min(3, PH[big].w / PH[big].h), fh = Math.round(Math.min(W / ar, innerHeight * .72)); sec.style.setProperty("--fh", fh + "px"); rows.push([[[big, W / fh]], fh, 1]); }
     const scs = g.d && !g.m ? scenesOf(list) : null;            // 一天分成幾段：每段上面一行「下午 3:40・烏菲茲美術館」
     (scs || [{list}]).forEach((sc, k) => {
       if (scs) rows.push([sceneHead(sc, k)]);
