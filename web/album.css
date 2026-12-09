@@ -810,16 +810,17 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 /* 每天一張大圖開章：這天第一張橫的放整排，日期、地點疊在上面，電腦版捲動時照片慢一點（視差） */
 .day.cov{position:relative}
 .day.cov .dh{position:absolute;left:0;right:0;top:0;height:var(--fh);margin:0;padding:clamp(18px,3.2vw,40px);z-index:2;pointer-events:none;align-content:end;
-  border-radius:var(--r-sm);overflow:hidden;color:#fff;--a:calc(.44 + var(--cs,.5) * .28);
-  background:linear-gradient(180deg,transparent 14%,rgba(0,0,0,calc(var(--a) * .48)) 52%,rgba(0,0,0,var(--a)) 100%),linear-gradient(90deg,rgba(0,0,0,calc(var(--a) * .38)),transparent 70%)}
+  border-radius:var(--r-sm);overflow:hidden;color:#fff;background:none}
 .day.cov .dh b,.day.cov .dh span,.day.cov .dh .dsum{animation:none}
-.day.cov.cov-hide .dh{opacity:0}
+.day.cov.cov-hide .dh,.day.cov.cov-hide .row.feat .ph:not(.wt)::before{opacity:0}
 @media (min-width:700px){.day.cov .dh{border-radius:var(--r-md)}}
 .day.cov .dh b{color:#fff;font-size:clamp(24px,3.8vw,58px);text-shadow:0 1px 3px rgba(0,0,0,.35),0 2px 18px rgba(0,0,0,.4)}
 .day.cov .dh span{color:rgba(255,255,255,.92);text-shadow:0 1px 3px rgba(0,0,0,.4)}
 .day.cov .dh span svg{color:#fff}
 .day.cov .dhr{color:rgba(255,255,255,.9);text-shadow:0 1px 3px rgba(0,0,0,.4)}
-.day.cov .row.feat .ph{background:transparent;overflow:hidden;transform:none}
+.day.cov .row.feat .ph{background:transparent;overflow:hidden;overflow:clip;transform:none}
+.day.cov .row.feat .ph:not(.wt)::before{content:"";position:absolute;inset:-1px;z-index:1;pointer-events:none;--a:calc(.44 + var(--cs,.5) * .28);
+  background:linear-gradient(180deg,transparent 14%,rgba(0,0,0,calc(var(--a) * .48)) 52%,rgba(0,0,0,var(--a)) 100%),linear-gradient(90deg,rgba(0,0,0,calc(var(--a) * .38)),transparent 70%)}
 @media (hover:hover) and (pointer:fine){
   .day.cov .row.feat .ph.in:hover{transform:none}
   .day.cov .row.feat .ph img{top:-12%;bottom:auto;height:124%;border-radius:0}
@@ -1626,8 +1627,10 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 @media (hover:hover) and (pointer:fine){.lb .rb:not(.arm):hover,.tbar .sb:hover{background:rgba(255,255,255,.16)}}
 
 /* ── 上鎖相簿密碼頁：無邊界多彩極光暈染背景＋無框藝廊取景窗入口（純 GPU 位移，不疊毛玻璃） ── */
-.gate{grid-template-columns:minmax(0,1fr);isolation:isolate}
-.gorbs{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;
+.gate{min-height:var(--gh,100svh);grid-template-columns:minmax(0,1fr);isolation:isolate}
+.gate.out{position:fixed;inset:0;z-index:calc(var(--z-veil) - 1);background:var(--bg);pointer-events:none}
+@media (max-width:699px){.gate{padding:24px 20px calc(var(--gh,100svh) * .12)}}
+.gorbs{position:fixed;top:0;left:0;right:0;height:var(--gh,100svh);z-index:0;overflow:hidden;pointer-events:none;
   background:radial-gradient(120% 90% in oklab at 18% 12%,rgba(255,134,88,.11) 0%,transparent 58%),radial-gradient(110% 85% in oklab at 86% 88%,rgba(86,136,255,.13) 0%,transparent 60%),radial-gradient(90% 80% in oklab at 52% 48%,rgba(164,104,255,.08) 0%,transparent 65%)}
 .gorbs::after,.hero .hamb::after,.lb .bg::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.03;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -1642,10 +1645,10 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .gorbs .o2{width:110vmax;height:90vmax;right:-34vmax;bottom:-32vmax;
   background:radial-gradient(closest-side in oklab,rgba(72,144,255,.38) 0%,rgba(96,126,255,.25) 24%,rgba(116,108,255,.10) 50%,rgba(92,116,255,.025) 76%,transparent 100%);
   animation:gorb2 26s ease-in-out infinite alternate}
-.gorbs .o3{width:96vmax;height:78vmax;left:8vw;top:6vh;
+.gorbs .o3{width:96vmax;height:78vmax;left:8%;top:6%;
   background:radial-gradient(closest-side in oklab,rgba(196,94,255,.26) 0%,rgba(222,102,196,.16) 24%,rgba(216,108,184,.065) 50%,rgba(196,94,255,.015) 76%,transparent 100%);
   animation:gorb3 30s ease-in-out infinite alternate}
-.gorbs .o4{width:92vmax;height:74vmax;right:2vw;top:-18vh;
+.gorbs .o4{width:92vmax;height:74vmax;right:2%;top:-18%;
   background:radial-gradient(closest-side in oklab,rgba(54,206,196,.22) 0%,rgba(68,192,214,.13) 24%,rgba(74,178,214,.05) 50%,rgba(68,192,214,.012) 76%,transparent 100%);
   animation:gorb4 28s ease-in-out infinite alternate}
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .gorbs i{mix-blend-mode:normal;opacity:.76}:root:not([data-mode="dark"]) .gorbs::after,:root:not([data-mode="dark"]) .hero .hamb::after{opacity:.018}}
@@ -1653,15 +1656,15 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 @keyframes gorb2{from{transform:translate3d(0,0,0) rotate(5deg) scale(1.04)}to{transform:translate3d(-15vmax,-10vmax,0) rotate(-7deg) scale(.95)}}
 @keyframes gorb3{from{transform:translate3d(-8vmax,6vmax,0) rotate(0deg) scale(.96)}to{transform:translate3d(10vmax,-8vmax,0) rotate(10deg) scale(1.12)}}
 @keyframes gorb4{from{transform:translate3d(4vmax,-4vmax,0) rotate(-4deg) scale(1.02)}to{transform:translate3d(-11vmax,10vmax,0) rotate(8deg) scale(.94)}}
-.gvf{position:fixed;top:max(clamp(20px,3.6vw,44px),env(safe-area-inset-top));right:max(clamp(20px,3.6vw,44px),env(safe-area-inset-right));bottom:max(clamp(20px,3.6vw,44px),env(safe-area-inset-bottom));left:max(clamp(20px,3.6vw,44px),env(safe-area-inset-left));z-index:1;pointer-events:none}
+.gvf{position:fixed;top:0;left:0;right:0;height:var(--gh,100svh);z-index:1;pointer-events:none;--gv:clamp(20px,3.6vw,44px)}
 .gvf i{position:absolute;width:22px;height:22px;border-color:color-mix(in oklab,var(--tx) 20%,transparent);border-style:solid;border-width:0}
-.gvf i:nth-child(1){left:0;top:0;border-top-width:1.5px;border-left-width:1.5px;border-top-left-radius:4px}
-.gvf i:nth-child(2){right:0;top:0;border-top-width:1.5px;border-right-width:1.5px;border-top-right-radius:4px}
-.gvf i:nth-child(3){left:0;bottom:0;border-bottom-width:1.5px;border-left-width:1.5px;border-bottom-left-radius:4px}
-.gvf i:nth-child(4){right:0;bottom:0;border-bottom-width:1.5px;border-right-width:1.5px;border-bottom-right-radius:4px}
+.gvf i:nth-child(1){left:max(var(--gv),env(safe-area-inset-left));top:max(var(--gv),env(safe-area-inset-top));border-top-width:1.5px;border-left-width:1.5px;border-top-left-radius:4px}
+.gvf i:nth-child(2){right:max(var(--gv),env(safe-area-inset-right));top:max(var(--gv),env(safe-area-inset-top));border-top-width:1.5px;border-right-width:1.5px;border-top-right-radius:4px}
+.gvf i:nth-child(3){left:max(var(--gv),env(safe-area-inset-left));bottom:max(var(--gv),env(safe-area-inset-bottom));border-bottom-width:1.5px;border-left-width:1.5px;border-bottom-left-radius:4px}
+.gvf i:nth-child(4){right:max(var(--gv),env(safe-area-inset-right));bottom:max(var(--gv),env(safe-area-inset-bottom));border-bottom-width:1.5px;border-right-width:1.5px;border-bottom-right-radius:4px}
 .gate .card{position:relative;z-index:2;width:100%;max-width:460px;padding:16px 20px;border-radius:0;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;box-shadow:none;
-  opacity:0;transform:translate3d(0,14px,0);transition:opacity var(--t-mid) var(--ease),transform var(--t-slow) var(--dec)}
-.gate.ready .card{opacity:1;transform:none}
+  backface-visibility:hidden;opacity:0;transform:translate3d(0,14px,0);transition:opacity var(--t-mid) var(--ease),transform var(--t-slow) var(--dec)}
+.gate.ready .card{opacity:1;transform:translate3d(0,0,0)}
 .gate .card .ic{width:54px;height:54px;border-radius:50%;margin-bottom:22px;background:color-mix(in oklab,var(--bg) 52%,transparent);border:1px solid color-mix(in oklab,var(--tx) 18%,transparent);box-shadow:0 0 0 8px color-mix(in oklab,var(--tx) 4%,transparent);color:var(--tx)}
 .gate .card .ic svg{width:22px;height:22px}
 .gate .card h2{font-size:clamp(28px,3.6vw,40px);letter-spacing:-.025em;margin-bottom:10px}
@@ -1794,7 +1797,7 @@ html.dock-off .hero .cv .hi{transition:none}
 
 /* 3. 照片牆角標：學「照片」App——不用黑色膠囊，白字配柔和陰影，底部加一層很淡的暗角讓字在亮照片上也看得清楚（用 text-shadow 避免每格開濾鏡圖層） */
 .bdg>span{height:18px;padding:0;background:none;box-shadow:none;font:600 12px/1 var(--font);letter-spacing:.01em;text-shadow:0 1px 3px rgba(0,0,0,.62)}
-.bdg.lo::before{content:"";position:absolute;left:0;right:0;bottom:0;height:40%;max-height:60px;background:linear-gradient(transparent,rgba(0,0,0,.34))}
+.bdg.lo::before{content:"";position:absolute;left:-1px;right:-1px;bottom:-1px;height:40%;max-height:60px;background:linear-gradient(transparent,rgba(0,0,0,.34))}
 .bdg .vt{right:8px;bottom:6px}
 .bdg .vt svg{width:10px;height:10px;fill:currentColor}
 .bdg .lkt{left:8px;bottom:6px}
