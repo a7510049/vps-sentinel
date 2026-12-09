@@ -92,3 +92,15 @@ class CamName(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EvMorph(unittest.TestCase):
+    def test_ev_morph_matches_glyph(self):
+        """曝光尺：換張動畫的刻度、三角形要跟靜態的圖（gEv）一樣，不然滑完會停在錯的位置（2026-12-09 漏改過）"""
+        with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f: src = f.read()
+        g = src[src.index("function gEv(ev){"):]; g = g[:g.index("\n}")]
+        m = src[src.index('add(G("ev")'):]; m = m[:m.index("EV`, 0);")]
+        step = lambda s, pat: re.search(pat, s).group(1).strip()
+        self.assertEqual(step(g, r"X = i => 16 \+ i \* ([^,]+),"), step(m, r"Math\.min\(3, v\)\) \* ([^,]+),"))
+        tri = r"(\d+(?:\.\d+)?l[\d.]+ [\d.]+h-[\d.]+Z)"
+        self.assertEqual(re.search(r"\} " + tri, g).group(1), re.search(r"\} " + tri, m).group(1))
