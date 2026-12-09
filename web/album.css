@@ -1124,11 +1124,15 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .ina .rb{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:color-mix(in oklab,var(--tx) 8%,transparent);color:var(--tx2);border:0;cursor:pointer;transition:opacity var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
 .ina .rb svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2}
 .ina .rb:disabled{opacity:.28;cursor:default}
-.inr{display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:0 16px;scroll-padding-inline:16px;scroll-snap-type:x proximity;scrollbar-width:none}
+.ina .rb:focus-visible{outline:2px solid var(--g2);outline-offset:2px}
+.inr{position:relative;display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:0 16px;scroll-padding-inline:16px;scroll-snap-type:x proximity;scrollbar-width:none}
 .inr::-webkit-scrollbar{display:none}
 @media (pointer:fine){.ina{display:inline-flex}.ina[hidden]{display:none}.inear .inr{cursor:grab;scroll-snap-type:none}.inear .inr.drag{cursor:grabbing;scroll-snap-type:none}.inear .inr.drag .inp{pointer-events:none}}
-.inp{flex:none;width:82px;display:grid;gap:6px;scroll-snap-align:start;transition:transform var(--sp-fast)}
+.inp{position:relative;z-index:1;flex:none;width:82px;display:grid;gap:6px;scroll-snap-align:start;transition:transform var(--sp-fast)}
+.inp.ngh{position:absolute;top:0;z-index:0;pointer-events:none}
 .inp img{width:82px;height:82px;object-fit:cover;border-radius:var(--r-sm);display:block;background:var(--s2)}
+.inp:focus-visible{outline:0}
+.inp:focus-visible img{outline:2px solid var(--g2);outline-offset:2px}
 .inp small{font-size:var(--fs-2xs);color:var(--tx3);font-weight:600;text-align:center;white-space:nowrap}
 .inp:active{transform:scale(.95)}
 

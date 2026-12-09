@@ -3850,6 +3850,7 @@ function openLb(i, from){
     const kl = inf.querySelector(".kbar i"), k0 = kl ? kl.style.left : "", tx0 = dir ? leafText(inf) : null, zk = inf.querySelector(".izr .zk"), z0 = zk ? zk.style.left : "";
     const oldPb = dir && !p.pal && !isVid(p) ? $("[data-pal]", inf) : null;
     const oldPal = oldPb && !oldPb.querySelector(".pbar.wait") ? oldPb.innerHTML : "";   // 未快取的色票先留上一張畫面，避免先縮成載入條再突然撐高跳動
+    const oldNear = dir ? nearSnap(inf) : null;
     S.pb0 = dir ? [...inf.querySelectorAll(".pbar i")].map(i => [i.getBoundingClientRect().width, getComputedStyle(i).backgroundColor]) : null;
     infFlip(() => {
       inf.innerHTML = infoHTML(p);
@@ -3857,7 +3858,7 @@ function openLb(i, from){
       pbSnap(inf);
       isc().scrollTop = y;
     }, dir);   // 換張時停在原本看的地方
-    nearInit(inf);
+    nearInit(inf, oldNear, dir);
     infoMap(old, !!dir, !!oldPal);
     const mv = dir && q && q !== p && anim() ? morph(q, p, k0, z0) : null;
     if (tx0 && anim()) {                                         // 換張時只有變了的字淡入換上，其他不動（使用者說不要整塊抖一下）
@@ -5053,13 +5054,14 @@ function glideX(r, x){
   r._tx = Math.max(0, Math.min(r.scrollWidth - r.clientWidth, x));
   if (!anim()) { r.scrollLeft = r._tx; r._tx = null; return; }
   if (r._raf) return;
-  let last = 0;
+  let last = 0, cur = r.scrollLeft;
   const step = now => {
-    if (r._tx == null) { r._raf = 0; return; }
+    if (r._tx == null || !r.isConnected) { r._raf = 0; return; }
     const dt = last ? Math.min(48, Math.max(4, now - last)) : 16.667; last = now;
-    const d = r._tx - r.scrollLeft;
-    if (Math.abs(d) < .6) { r.scrollLeft = r._tx; r._tx = null; r._raf = 0; return; }
-    r.scrollLeft += d * (1 - Math.pow(.82, dt / 16.667)); r._raf = requestAnimationFrame(step);
+    const d = r._tx - cur;
+    if (Math.abs(d) < .5) { r.scrollLeft = r._tx; r._tx = null; r._raf = 0; return; }
+    cur += d * (1 - Math.pow(.82, dt / 16.667));
+    r.scrollLeft = cur; r._raf = requestAnimationFrame(step);
   };
   r._raf = requestAnimationFrame(step);
 }
@@ -5635,11 +5637,49 @@ function nearArrows(r){
   const [a, b] = h.children, max = r.scrollWidth - r.clientWidth - 2;
   a.disabled = r.scrollLeft <= 2; b.disabled = r.scrollLeft >= max; h.hidden = max <= 0;
 }
-function nearInit(root){
+function nearSnap(root){                                     // 換張前先記住「在這附近拍的」每張小圖在可視列裡的水平位置，換張時平順滑過去
+  const r = root.querySelector(".inr"); if (!r) return null;
+  const rr = r.getBoundingClientRect(), m = new Map();
+  r.querySelectorAll(".inp:not(.ngh)").forEach(el => {
+    const id = el.dataset.go; if (id == null) return;
+    m.set(id, {x:el.getBoundingClientRect().left - rr.left, el:el.cloneNode(true)});
+  });
+  return m.size ? m : null;
+}
+function nearInit(root, oldNear, dir){
   const r = root.querySelector(".inr"); if (!r) return;
   dragX(r);
   r.addEventListener("scroll", () => nearArrows(r), {passive:true});
   r.scrollLeft = 0; nearArrows(r);
+  if (!anim()) return;
+  if (oldNear) {
+    const nr = r.getBoundingClientRect(), nw = nr.width || 360, seen = new Set();
+    const items = [...r.querySelectorAll(".inp:not(.ngh)")].map(el => {
+      const id = el.dataset.go; seen.add(id); el.dataset.mv = 1;
+      return [el, id, el.getBoundingClientRect().left - nr.left];
+    });
+    items.forEach(([el, id, x]) => {
+      const prev = oldNear.get(id);
+      if (prev) {
+        const dx = Math.max(-nw - 90, Math.min(nw + 90, prev.x - x));
+        if (Math.abs(dx) > .5) runAn(el, [{transform:`translate3d(${dx.toFixed(1)}px,0,0)`}, {transform:"none"}], {duration:T.slow, easing:DEC});
+      } else {
+        runAn(el, [{opacity:0, transform:"scale(.88)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC});
+      }
+    });
+    oldNear.forEach((prev, id) => {
+      if (seen.has(id) || prev.x <= -82 || prev.x >= nw) return;
+      const g = prev.el; g.classList.add("ngh"); g.setAttribute("aria-hidden", "true"); g.tabIndex = -1;
+      g.style.left = `${prev.x.toFixed(1)}px`; r.appendChild(g);
+      const an = runAn(g, [{opacity:1, transform:"none"}, {opacity:0, transform:"scale(.88)"}], {duration:T.fast, easing:EXIT, fill:"forwards"});
+      if (an) an.finished.then(() => g.remove(), () => g.remove()); else g.remove();
+    });
+  } else if (dir) {
+    r.querySelectorAll(".inp:not(.ngh)").forEach((el, k) => {
+      el.dataset.mv = 1;
+      if (k < 6) runAn(el, [{opacity:0, transform:"translate3d(0,6px,0)"}, {opacity:1, transform:"none"}], {duration:T.mid, delay:k * 24, easing:DEC, fill:"backwards"});
+    });
+  }
 }
 /* 看片用中性灰背景：後面不透出照片的顏色，眼睛判斷顏色才準（記在這台） */
 let NG = store.get("vsa-ng") === "1";
