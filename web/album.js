@@ -5135,21 +5135,21 @@ function gSun(d, p){                     // 拍攝時間在天空弧線的位置
   const t = isSun
     ? Math.max(.06, Math.min(.94, (hr - 6) / 12))
     : Math.max(.08, Math.min(.92, ((hr >= 18 ? hr - 18 : hr + 6)) / 12));
-  const a = Math.PI * (1 - t), x = 28 + 20 * Math.cos(a), y = 25 - 16 * Math.sin(a), id = `gs${++GSU}`;
+  const a = Math.PI * (1 - t), x = 28 + 22 * Math.cos(a), y = 24 - 17 * Math.sin(a), id = `gs${++GSU}`;
   const sx = x.toFixed(1), sy = y.toFixed(1);
   const stars = isSun ? "" : (t < .5
-    ? `<circle cx="38.5" cy="14" r=".85" class="gst"/><circle cx="42.5" cy="18.5" r=".6" class="gst"/>`
-    : `<circle cx="17.5" cy="14" r=".85" class="gst"/><circle cx="13.5" cy="18.5" r=".6" class="gst"/>`);
+    ? `<circle cx="39.5" cy="13" r=".9" class="gstar"/><circle cx="43.5" cy="17.5" r=".65" class="gstar"/>`
+    : `<circle cx="16.5" cy="13" r=".9" class="gstar"/><circle cx="12.5" cy="17.5" r=".65" class="gstar"/>`);
   const orb = isSun
-    ? `<circle cx="${sx}" cy="${sy}" r="7.5" fill="url(#${id}g)"/><circle cx="${sx}" cy="${sy}" r="4.1" class="gcut"/><circle cx="${sx}" cy="${sy}" r="3.3" class="gd"/><circle cx="${(x - .9).toFixed(1)}" cy="${(y - .9).toFixed(1)}" r="1.1" class="ghi"/>`
-    : `<circle cx="${sx}" cy="${sy}" r="7.5" fill="url(#${id}g)"/><circle cx="${sx}" cy="${sy}" r="4.3" class="gcut"/><g transform="translate(${sx} ${sy})"><path d="M1.2-3.4a3.7 3.7 0 1 0 2.9 6.1A3.1 3.1 0 0 1 1.2-3.4Z" class="gd"/></g>`;
-  return `<svg class="gsun ${mood}" viewBox="0 0 56 30" aria-hidden="true"><defs>`
+    ? `<circle cx="${sx}" cy="${sy}" r="8" fill="url(#${id}g)"/><circle cx="${sx}" cy="${sy}" r="4.3" class="gcut"/><circle cx="${sx}" cy="${sy}" r="3.5" class="gd"/><circle cx="${(x - 1).toFixed(1)}" cy="${(y - 1).toFixed(1)}" r="1.15" class="ghi"/>`
+    : `<circle cx="${sx}" cy="${sy}" r="8" fill="url(#${id}g)"/><circle cx="${sx}" cy="${sy}" r="4.5" class="gcut"/><g transform="translate(${sx} ${sy})"><path d="M1.2-3.6a3.9 3.9 0 1 0 3.1 6.4A3.3 3.3 0 0 1 1.2-3.6Z" class="gd"/></g>`;
+  return `<svg class="gsun gs-${mood}" viewBox="0 0 56 28" aria-hidden="true"><defs>`
     + `<linearGradient id="${id}d" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="currentColor" stop-opacity=".22"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient>`
-    + `<linearGradient id="${id}h" gradientUnits="userSpaceOnUse" x1="3" y1="25.2" x2="53" y2="25.2"><stop offset="0%" stop-color="currentColor" stop-opacity="0"/><stop offset="16%" stop-color="currentColor" stop-opacity=".42"/><stop offset="84%" stop-color="currentColor" stop-opacity=".42"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient>`
-    + `<radialGradient id="${id}g"><stop offset="0%" stop-color="currentColor" stop-opacity=".48"/><stop offset="60%" stop-color="currentColor" stop-opacity=".16"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></radialGradient>`
-    + `</defs><path d="M8 25A20 16 0 0 1 48 25Z" fill="url(#${id}d)"/>`
-    + `<path d="M8 25A20 16 0 0 1 48 25" class="garc"/><path d="M8 25A20 16 0 0 1 ${sx} ${sy}" class="gprog"/>`
-    + `<path d="M3 25.2h50" stroke="url(#${id}h)" class="ghor"/>${stars}${orb}</svg>`;
+    + `<linearGradient id="${id}h" gradientUnits="userSpaceOnUse" x1="2" y1="24.2" x2="54" y2="24.2"><stop offset="0%" stop-color="currentColor" stop-opacity="0"/><stop offset="15%" stop-color="currentColor" stop-opacity=".44"/><stop offset="85%" stop-color="currentColor" stop-opacity=".44"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient>`
+    + `<radialGradient id="${id}g"><stop offset="0%" stop-color="currentColor" stop-opacity=".5"/><stop offset="60%" stop-color="currentColor" stop-opacity=".16"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></radialGradient>`
+    + `</defs><path d="M6 24A22 17 0 0 1 50 24Z" fill="url(#${id}d)"/>`
+    + `<path d="M6 24A22 17 0 0 1 50 24" class="garc"/><path d="M6 24A22 17 0 0 1 ${sx} ${sy}" class="gprog"/>`
+    + `<path d="M2 24.2h52" stroke="url(#${id}h)" class="ghor"/>${stars}${orb}</svg>`;
 }
 const gArrow = deg => `<svg class="gin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" class="gt"/><path d="M12 4.5l4.5 13L12 14.5l-4.5 3Z" class="gd" transform="rotate(${deg} 12 12)"/></svg>`;
 const EPL = {1:"M", 2:"P", 3:"A", 4:"S", 5:"P", 6:"S", 7:"A", 8:"A"};
