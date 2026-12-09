@@ -1679,7 +1679,13 @@ PIC_ET_VER = "https://exiftool.org/ver.txt"
 PIC_ET_SUM = "https://exiftool.org/checksums.txt"
 PIC_ET_TGZ = "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-{v}.tar.gz/download"
 PIC_ET_TAGS = ("ImageStabilization", "VibrationReduction", "FocusMode", "FocusMode2", "AFAreaMode", "AFDetectedSubject", "SubjectDetection",
-               "AISubjectTrackingMode", "ShutterMode", "ShutterType", "ElectronicFrontCurtainShutter")
+               "AISubjectTrackingMode", "ShutterMode", "ShutterType", "ElectronicFrontCurtainShutter",
+               # 機內動態範圍（dr）：Canon、Sony、Nikon、松下、Pentax、OM（富士自己讀得到）
+               "HighlightTonePriority", "AutoLightingOptimizer", "DynamicRangeOptimizer", "ActiveD-Lighting", "IntelligentD-Range",
+               "DynamicRangeExpansion", "Gradation",
+               # 特殊拍法（pm）：高解析、景深合成、HDR、多重曝光、即時合成這類（松下自己讀得到，讀到的優先）
+               "StackedImage", "MultipleExposureMode", "PixelShiftActive", "PixelShiftShots", "CompositeImageMode", "HDR", "HDRSetting",
+               "MultiFrameNoiseReduction", "FocusBracketing")
 PIC_ET_MAKES = re.compile(r"SONY|CANON|NIKON|OLYMPUS|OM DIGITAL|OM SYSTEM|FUJIFILM|PENTAX|RICOH|PANASONIC|LEICA", re.I)
 PIC_ET_SEM = threading.Semaphore(2)                          # 同時最多兩個，建相簿時不吃光處理器
 PIC_ET_ST = {"v": "", "t": 0, "err": ""}
@@ -1708,7 +1714,7 @@ def pic_et_run(args, data=b"", bins=None, timeout=20):
 
 
 def pic_et_map(d):
-    """ExifTool 給的英文值 → {is 防手震, af 對焦方式, sub 偵測到的主體, sh 快門種類}；認不得的不寫（不會冒出英文）"""
+    """ExifTool 給的英文值 → {is 防手震, af 對焦方式, sub 偵測到的主體, sh 快門種類, dr 機內動態範圍, pm 特殊拍法}；認不得的不寫（不會冒出英文）"""
     out = {}
     v = lambda k: str(d.get(k) if d.get(k) is not None else "").strip().lower()
     for k in ("ImageStabilization", "VibrationReduction"):
@@ -1759,6 +1765,63 @@ def pic_et_map(d):
             break
     if "sh" not in out and v("ElectronicFrontCurtainShutter") == "on":
         out["sh"] = "efc"
+    lv = {"low": "弱", "standard": "標準", "normal": "標準", "strong": "強", "high": "強", "auto": "自動", "advanced auto": "自動"}
+    dr = []
+    s = v("HighlightTonePriority")                     # Canon：高光色調優先（新機型 2 是「加強」）
+    if s in ("on", "enable"):
+        dr.append("高光色調優先")
+    elif s == "unknown (2)":
+        dr.append("高光色調優先 加強")
+    if v("AutoLightingOptimizer") in ("low", "standard", "strong"):
+        dr.append("自動亮度優化 " + lv[v("AutoLightingOptimizer")])
+    s = v("DynamicRangeOptimizer")                     # Sony：動態範圍優化
+    m = re.fullmatch(r"(?:advanced )?lv(\d)", s)
+    if s in lv or m:
+        dr.append("動態範圍優化 " + (f"等級 {m[1]}" if m else lv[s]))
+    s = v("ActiveD-Lighting")                          # Nikon：動態 D-Lighting
+    m = re.fullmatch(r"extra high(?: (\d))?", s)
+    if s in ("low", "normal", "high", "auto") or m:
+        dr.append("動態 D-Lighting " + (("極高" + (f" {m[1]}" if m[1] else "")) if m else {"high": "高", "low": "低"}.get(s, lv.get(s))))
+    if v("IntelligentD-Range") in ("low", "standard", "high"):   # 松下：智慧動態範圍
+        dr.append("智慧動態範圍 " + {"low": "低", "standard": "標準", "high": "高"}[v("IntelligentD-Range")])
+    if re.match(r"on\b", v("DynamicRangeExpansion")):  # Pentax：高光補償
+        dr.append("高光補償")
+    s = v("Gradation").split(";")[0].strip()           # OM：階調
+    if s in ("low key", "high key"):
+        dr.append("階調 " + ("低調" if s == "low key" else "高調"))
+    if dr:
+        out["dr"] = "、".join(dr)
+    s = v("StackedImage")                              # OM：即時合成、即時減光、高解析、景深合成
+    n = re.search(r"\((\d+) images\)", s)
+    n = f"（{n[1]} 張）" if n else ""
+    for rx, t in ((r"^live composite", "即時合成" + n), (r"^live time|^live bulb", "即時 B 快門" + n), (r"^gnd(\d+)", "即時漸層減光"),
+                  (r"^nd(\d+)", "即時減光"), (r"^hdr", "HDR 合成"), (r"^tripod high", "高解析模式（腳架）"),
+                  (r"^hand-held high", "高解析模式（手持）"), (r"^focus-stacked", "景深合成" + n)):
+        m = re.search(rx, s)
+        if m:
+            out["pm"] = t + (f" {'G' if '漸層' in t else ''}ND{m[1]}" if "減光" in t else "")
+            break
+    if "pm" not in out:
+        s = v("MultipleExposureMode").split(";")[0].strip()
+        if s == "live composite":
+            out["pm"] = "即時合成"
+        elif s.startswith("on"):
+            out["pm"] = "多重曝光"
+    if "pm" not in out:
+        ps = v("PixelShiftShots")
+        if v("PixelShiftActive") == "yes" or (ps.isdigit() and int(ps) > 1):
+            out["pm"] = "像素偏移高解析" + (f"（{ps} 張）" if ps.isdigit() and int(ps) > 1 else "")
+    if "pm" not in out:
+        s = v("CompositeImageMode")                    # 富士
+        t = {"hdr": "HDR 合成", "multi-exposure": "多重曝光", "pro low-light": "多張降噪", "panorama": "全景"}.get(s)
+        if not t and (re.match(r"(on|auto)\b", v("HDR")) or v("HDRSetting").startswith("on")):
+            t = "HDR 合成"
+        if not t and v("MultiFrameNoiseReduction") == "on":
+            t = "多張降噪"
+        if not t and v("FocusBracketing") in ("on", "enable"):
+            t = "對焦包圍"
+        if t:
+            out["pm"] = t
     return out
 
 

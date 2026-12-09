@@ -16,7 +16,7 @@ ALB_HEIF = {".heic", ".heif", ".hif", ".avif"}
 ALB_RV = 1                                                        # 原檔直接播（只拿掉定位、不重新轉）的做法版本
 ALB_VV = 4                                                        # 舊的轉檔失敗記號失效，讓新做法再試一次
 ALB_XL = 3840                                                     # 大螢幕看大圖的清晰版：長邊幾點（有人在大螢幕打開才做）
-ALB_MV = 15                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度、松下 RW2 像素數和拍攝方式）
+ALB_MV = 16                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度、松下 RW2 像素數和拍攝方式、機內動態範圍和特殊拍法）
 ALB_SHOW = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}    # 做不出小圖時，瀏覽器直接看得了原圖的
 ALB_VID = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv"}        # 影片（主機轉成 720p 的 H.264 給朋友看）
 ALB_AUD = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wav"}   # 資料夾裡放一首歌：幻燈片的背景音樂
@@ -1899,7 +1899,7 @@ def alb_meta(path):
     mrs = ms.pop("rs", None)                           # 製造商資料寫的照片大小（松下 RW2）
     if list(ms) == ["sl"]:
         ms = {}
-    if not all(k in ms for k in ("is", "af", "sub", "sh")):   # 有裝 ExifTool：補自己讀不到的防手震、對焦方式、偵測到的主體、快門種類
+    if not all(k in ms for k in ("is", "af", "sub", "sh", "dr", "pm")):   # 有裝 ExifTool：補自己讀不到的防手震、對焦方式、偵測到的主體、快門種類、機內動態範圍、特殊拍法
         for k, v in pic_et_maker(path, x.get("mk"), raw=ext in PIC_RAW).items():
             ms.setdefault(k, v)
     if raw and raw.get("rs"):

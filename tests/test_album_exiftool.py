@@ -72,6 +72,48 @@ class MapTest(unittest.TestCase):
         self.assertEqual(S.pic_et_map({"FocusMode": "Manual Focus (3)"}), {"af": "手動對焦"})
         self.assertEqual(S.pic_et_map({"ImageStabilization": "Panning"}), {"is": "開・追焦"})
 
+    def test_dynamic_range(self):
+        """機內動態範圍：範例照片的值（Canon R8 II、Nikon Z6III、Sony、OM、松下）→ 中文；關掉的不寫"""
+        m = S.pic_et_map
+        self.assertEqual(m({"HighlightTonePriority": "On", "AutoLightingOptimizer": "Standard"})["dr"], "高光色調優先、自動亮度優化 標準")
+        self.assertEqual(m({"HighlightTonePriority": "Off", "AutoLightingOptimizer": "Standard"})["dr"], "自動亮度優化 標準")
+        self.assertEqual(m({"HighlightTonePriority": "Unknown (2)"})["dr"], "高光色調優先 加強")
+        self.assertEqual(m({"ActiveD-Lighting": "Auto"})["dr"], "動態 D-Lighting 自動")
+        self.assertEqual(m({"ActiveD-Lighting": "Extra High 2"})["dr"], "動態 D-Lighting 極高 2")
+        self.assertEqual(m({"ActiveD-Lighting": "Normal"})["dr"], "動態 D-Lighting 標準")
+        self.assertEqual(m({"DynamicRangeOptimizer": "Auto"})["dr"], "動態範圍優化 自動")
+        self.assertEqual(m({"DynamicRangeOptimizer": "Advanced Lv3"})["dr"], "動態範圍優化 等級 3")
+        self.assertEqual(m({"IntelligentD-Range": "High"})["dr"], "智慧動態範圍 高")
+        self.assertEqual(m({"Gradation": "High Key; User-Selected"})["dr"], "階調 高調")
+        self.assertEqual(m({"DynamicRangeExpansion": "On; 0"})["dr"], "高光補償")
+        for d in ({"HighlightTonePriority": "Off", "AutoLightingOptimizer": "Off"}, {"ActiveD-Lighting": "Off"}, {"DynamicRangeOptimizer": "Off"},
+                  {"IntelligentD-Range": "Off"}, {"Gradation": "Normal; User-Selected"}, {"DynamicRangeExpansion": "Off; 0"},
+                  {"ActiveD-Lighting": "Something New"}):
+            self.assertNotIn("dr", m(d), d)
+
+    def test_special_modes(self):
+        """特殊拍法：高解析、景深合成、即時合成、多重曝光、HDR；範例照片的「沒有」都不寫"""
+        m = S.pic_et_map
+        self.assertEqual(m({"StackedImage": "Focus-stacked (8 images)"})["pm"], "景深合成（8 張）")
+        self.assertEqual(m({"StackedImage": "Live Composite (120 images)"})["pm"], "即時合成（120 張）")
+        self.assertEqual(m({"StackedImage": "ND8 (3EV)"})["pm"], "即時減光 ND8")
+        self.assertEqual(m({"StackedImage": "GND4 (2EV)"})["pm"], "即時漸層減光 GND4")
+        self.assertEqual(m({"StackedImage": "Hand-held high resolution (11 16)"})["pm"], "高解析模式（手持）")
+        self.assertEqual(m({"StackedImage": "HDR2"})["pm"], "HDR 合成")
+        self.assertEqual(m({"MultipleExposureMode": "On (2 frames); 1"})["pm"], "多重曝光")
+        self.assertEqual(m({"MultipleExposureMode": "On (Series)"})["pm"], "多重曝光")
+        self.assertEqual(m({"PixelShiftActive": "Yes"})["pm"], "像素偏移高解析")
+        self.assertEqual(m({"PixelShiftShots": "20"})["pm"], "像素偏移高解析（20 張）")
+        self.assertEqual(m({"CompositeImageMode": "Multi-exposure"})["pm"], "多重曝光")
+        self.assertEqual(m({"HDR": "Auto"})["pm"], "HDR 合成")
+        self.assertEqual(m({"HDRSetting": "On (Manual)"})["pm"], "HDR 合成")
+        self.assertEqual(m({"MultiFrameNoiseReduction": "On"})["pm"], "多張降噪")
+        self.assertEqual(m({"FocusBracketing": "Enable"})["pm"], "對焦包圍")
+        for d in ({"StackedImage": "No"}, {"MultipleExposureMode": "Off; 1"}, {"MultipleExposureMode": "Off"}, {"PixelShiftActive": "No"},
+                  {"PixelShiftShots": "0"}, {"CompositeImageMode": "n/a"}, {"HDR": "Off; Uncorrected image"}, {"HDRSetting": "Off"},
+                  {"MultiFrameNoiseReduction": "Off"}, {"FocusBracketing": "Off"}, {"StackedImage": "Something New"}):
+            self.assertNotIn("pm", m(d), d)
+
     def test_only_safe_tags(self):
         """只跟 ExifTool 要這幾樣：不拿序號、姓名、定位；照片從標準輸入給、不給路徑；不讀設定檔"""
         bad = ("serial", "owner", "artist", "copyright", "gps", "name", "author", "comment")
