@@ -577,20 +577,11 @@ async function refresh(){                                  // 地名、首次轉
     if (work ? ++REF : ALL.some(p => p.g && !p.p) && ++REF < 5) REFT = setTimeout(refresh, !work ? 8000 : REF > 150 ? 30000 : D.prep ? 4000 : 12000);
   } catch (e) {}
 }
-let GHRZ = null;
 function gate(ic, title, form, sub, onReady){
   document.querySelectorAll(".gate.out").forEach(x => x.remove());
-  if (GHRZ) { removeEventListener("resize", GHRZ); GHRZ = null; }
   document.title = title;
   $("#app").innerHTML = `<div class="gate"><div class="gorbs" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i><i class="o4"></i></div><div class="gvf" aria-hidden="true"><i></i><i></i><i></i><i></i></div><form class="card"><div class="ic">${I(ic)}</div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ""}${form || ""}</form></div>`;
   const g = $(".gate");
-  let gw = innerWidth;
-  g.style.setProperty("--gh", innerHeight + "px");
-  GHRZ = () => {
-    if (!g.isConnected) { removeEventListener("resize", GHRZ); GHRZ = null; return; }
-    if (Math.abs(innerWidth - gw) >= 4) { gw = innerWidth; g.style.setProperty("--gh", innerHeight + "px"); }
-  };
-  addEventListener("resize", GHRZ, {passive:true});
   splGo(() => {
     if (!g || !g.isConnected) return;
     setTimeout(() => {
@@ -622,7 +613,6 @@ function askPw(){
       if (r.ok) {
         inp.blur();
         if (!anim() || !g) return boot();
-        if (GHRZ) { removeEventListener("resize", GHRZ); GHRZ = null; }
         g.classList.add("out");
         document.body.appendChild(g);
         const vf = g.querySelector(".gvf");
@@ -3170,7 +3160,7 @@ function openLb(i, from){
     Object.assign(zw.style, {left:f.l + "px", top:f.t + "px", width:f.w + "px", height:f.h + "px"});
     if (zw.dataset.i === String(idx)) return;
     freeVids(zw);
-    zw.classList.remove("s2ok");
+    zw.classList.remove("s1ok", "s2ok");
     zw.dataset.i = idx;
     if (p.broken) { zw.innerHTML = `<div class="nope">${I("off")}</div>`; return; }
     zw.innerHTML = `<img class="s1" alt="" draggable="false" src="${p.q ? qurl(p.q) : src(p, "s")}"><img class="s1 s1b" alt="" draggable="false" src="${src(p, "s")}"><img class="s2" alt="" draggable="false" decoding="async" data-src="${src(p, "l")}">`
@@ -3180,7 +3170,7 @@ function openLb(i, from){
     const s1b = zw.querySelector(".s1b");
     if (s1b) {
       let s1t = 0;
-      const s1ok = () => s1b.classList.add("ok");
+      const s1ok = () => { s1b.classList.add("ok"); setTimeout(() => { if (zw.isConnected && s1b.classList.contains("ok")) zw.classList.add("s1ok"); }, anim() ? T.fast : 0); };
       if (s1b.complete && s1b.naturalWidth) s1ok();
       else {
         s1b.addEventListener("load", s1ok, {once:true});
@@ -3679,9 +3669,10 @@ function openLb(i, from){
     ovl.forEach(x => { x.style.opacity = 0; });               // 格子上的字（愛心數、角標）先藏著，照片縮回去之後再柔滑淡入
     if (bq > 0) { box.style.clipPath = `inset(0 0 ${Math.max(0, br.height - bq).toFixed(1)}px 0)`; box.classList.remove("gone"); }   // 格子上半被毛玻璃蓋住：先露出被蓋住的那段，不會黑一塊
     stopAll();
-    zw.querySelectorAll(".vbig,.vbuf,.vstat").forEach(x => { x.style.opacity = 0; });   // 影片中間的播放鈕跟著照片縮回去時淡掉（不然縮完才突然不見）
+    zw.querySelectorAll(".vbig,.vbuf,.vstat,.lbglow").forEach(x => { x.style.opacity = 0; });   // 影片中間的播放鈕與顯影流光跟著照片縮回去時淡掉（不然縮完才突然不見）
     let gone = false;
     const end = () => { if (gone) return; gone = true;
+      if (S.gone) { S.gone.classList.remove("gone"); S.gone = null; } if (S.goneOb) { S.goneOb.classList.remove("lbo"); S.goneOb = null; } if (bq > 0) box.style.clipPath = ""; if (S.ob) S.ob.classList.remove("lbo");
       el.querySelectorAll("video").forEach(v => { v.pause(); v.removeAttribute("src"); v.load(); });
       el.remove();
       if (iv) iv.kill();
@@ -3689,7 +3680,7 @@ function openLb(i, from){
       if (S.cov && S.cov !== toCov) S.cov.classList.remove("cov-hide");
       if (toCov) { toCov.classList.remove("cov-hide"); const dh = toCov.querySelector(".dh"); if (dh && anim()) runAn(dh, [{opacity:0, transform:"translate3d(0,6px,0)"}, {opacity:1, transform:"none"}], {duration:300, easing:FADE}); }
       S.cov = null;
-      if (S.gone) { S.gone.classList.remove("gone"); S.gone = null; } if (S.goneOb) { S.goneOb.classList.remove("lbo"); S.goneOb = null; } if (bq > 0) box.style.clipPath = ""; if (S.ob) S.ob.classList.remove("lbo"); if (LB === S) { LB = null; dockSync(); } onScroll(); };
+      if (LB === S) { LB = null; dockSync(); } onScroll(); };
     S.kill = end; el.style.pointerEvents = "none";
     if (!anim()) return end();
     const cd = jump ? 200 : flick ? 240 : 280;

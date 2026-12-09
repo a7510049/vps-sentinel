@@ -150,10 +150,10 @@ html.ios-dark,html.ios-dark body{background:#000}
 .zw{position:absolute;left:0;top:0;transform-origin:0 0;overflow:clip;will-change:transform}
 .zw img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;-webkit-user-drag:none}
 .zw .s1:not(.s1b){filter:blur(22px) saturate(1.22) brightness(.96);transform:scale(1.12)}
-.zw.s2ok .s1{visibility:hidden}
+.zw.s1ok .s1:not(.s1b),.zw.s2ok .s1:not(.s1b){visibility:hidden}
 .zw .lbglow{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(112deg,transparent 24%,rgba(255,255,255,.15) 50%,transparent 76%);mix-blend-mode:screen;opacity:0;will-change:transform,opacity}
-.zw .s2{opacity:0;transform:scale(1.012);transition:opacity var(--t-mid) var(--dec),transform var(--t-slow) var(--dec)}
-.zw .s2.ok{opacity:1;transform:none}
+.zw .s2{opacity:0;transition:opacity var(--t-mid) var(--dec)}
+.zw .s2.ok{opacity:1}
 .zw .nope{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.5);text-align:center;font-size:var(--fs-m)}
 .lbt,.lbb{position:absolute;left:0;right:0;display:flex;align-items:center;gap:10px;padding:0 14px;transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--ease);z-index:2}
 .lbt{top:0;padding-top:calc(env(safe-area-inset-top) + 8px);padding-bottom:22px}
@@ -1630,10 +1630,10 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 @media (hover:hover) and (pointer:fine){.lb .rb:not(.arm):hover,.tbar .sb:hover{background:rgba(255,255,255,.16)}}
 
 /* ── 上鎖相簿密碼頁：無邊界多彩極光暈染背景＋無框藝廊取景窗入口（純 GPU 位移，不疊毛玻璃） ── */
-.gate{min-height:var(--gh,100svh);grid-template-columns:minmax(0,1fr);isolation:isolate}
+.gate{min-height:100svh;grid-template-columns:minmax(0,1fr);isolation:isolate}
 .gate.out{position:fixed;inset:0;z-index:calc(var(--z-veil) - 1);background:var(--bg);pointer-events:none}
-@media (max-width:699px){.gate{padding:24px 20px calc(var(--gh,100svh) * .12)}}
-.gorbs{position:fixed;top:0;left:0;right:0;height:var(--gh,100svh);z-index:0;overflow:hidden;pointer-events:none;
+@media (max-width:699px){.gate{align-content:start;padding:calc(env(safe-area-inset-top) + clamp(68px,18vw,104px)) 20px calc(env(safe-area-inset-bottom) + 24px)}}
+.gorbs{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;
   background:radial-gradient(120% 90% in oklab at 18% 12%,rgba(255,134,88,.11) 0%,transparent 58%),radial-gradient(110% 85% in oklab at 86% 88%,rgba(86,136,255,.13) 0%,transparent 60%),radial-gradient(90% 80% in oklab at 52% 48%,rgba(164,104,255,.08) 0%,transparent 65%)}
 .gorbs::after,.hero .hamb::after,.lb .bg::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.03;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -1645,13 +1645,13 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .gorbs .o1{width:105vmax;height:86vmax;left:-32vmax;top:-30vmax;
   background:radial-gradient(closest-side in oklab,rgba(255,126,84,.36) 0%,rgba(255,148,96,.24) 24%,rgba(255,132,108,.10) 50%,rgba(255,120,100,.025) 76%,transparent 100%);
   animation:gorb1 22s ease-in-out infinite alternate}
-.gorbs .o2{width:110vmax;height:90vmax;right:-34vmax;bottom:-32vmax;
+.gorbs .o2{width:110vmax;height:90vmax;right:-34vmax;top:42vmax;
   background:radial-gradient(closest-side in oklab,rgba(72,144,255,.38) 0%,rgba(96,126,255,.25) 24%,rgba(116,108,255,.10) 50%,rgba(92,116,255,.025) 76%,transparent 100%);
   animation:gorb2 26s ease-in-out infinite alternate}
-.gorbs .o3{width:96vmax;height:78vmax;left:8%;top:6%;
+.gorbs .o3{width:96vmax;height:78vmax;left:8%;top:6vmax;
   background:radial-gradient(closest-side in oklab,rgba(196,94,255,.26) 0%,rgba(222,102,196,.16) 24%,rgba(216,108,184,.065) 50%,rgba(196,94,255,.015) 76%,transparent 100%);
   animation:gorb3 30s ease-in-out infinite alternate}
-.gorbs .o4{width:92vmax;height:74vmax;right:2%;top:-18%;
+.gorbs .o4{width:92vmax;height:74vmax;right:2%;top:-18vmax;
   background:radial-gradient(closest-side in oklab,rgba(54,206,196,.22) 0%,rgba(68,192,214,.13) 24%,rgba(74,178,214,.05) 50%,rgba(68,192,214,.012) 76%,transparent 100%);
   animation:gorb4 28s ease-in-out infinite alternate}
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .gorbs i{mix-blend-mode:normal;opacity:.76}:root:not([data-mode="dark"]) .gorbs::after,:root:not([data-mode="dark"]) .hero .hamb::after{opacity:.018}}
@@ -1659,7 +1659,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 @keyframes gorb2{from{transform:translate3d(0,0,0) rotate(5deg) scale(1.04)}to{transform:translate3d(-15vmax,-10vmax,0) rotate(-7deg) scale(.95)}}
 @keyframes gorb3{from{transform:translate3d(-8vmax,6vmax,0) rotate(0deg) scale(.96)}to{transform:translate3d(10vmax,-8vmax,0) rotate(10deg) scale(1.12)}}
 @keyframes gorb4{from{transform:translate3d(4vmax,-4vmax,0) rotate(-4deg) scale(1.02)}to{transform:translate3d(-11vmax,10vmax,0) rotate(8deg) scale(.94)}}
-.gvf{position:fixed;top:0;left:0;right:0;height:var(--gh,100svh);z-index:1;pointer-events:none;--gv:clamp(20px,3.6vw,44px)}
+.gvf{position:fixed;inset:0;z-index:1;pointer-events:none;--gv:clamp(20px,3.6vw,44px)}
 .gvf i{position:absolute;width:22px;height:22px;border-color:color-mix(in oklab,var(--tx) 20%,transparent);border-style:solid;border-width:0}
 .gvf i:nth-child(1){left:max(var(--gv),env(safe-area-inset-left));top:max(var(--gv),env(safe-area-inset-top));border-top-width:1.5px;border-left-width:1.5px;border-top-left-radius:4px}
 .gvf i:nth-child(2){right:max(var(--gv),env(safe-area-inset-right));top:max(var(--gv),env(safe-area-inset-top));border-top-width:1.5px;border-right-width:1.5px;border-top-right-radius:4px}
