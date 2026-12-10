@@ -400,7 +400,7 @@ def alb_talk_post(a, th, d):
             rk = (a["id"], th)
             hits = [x for x in ALB["rx_t"].get(rk, []) if now - x < 10]
             if len(hits) >= 30:
-                return 429, {"ok": False, "message": "慢一點，等幾秒再試"}
+                return 429, {"ok": False, "message": "按愛心太頻繁，請稍後再試"}
             hits.append(now)
             ALB["rx_t"][rk] = hits
             if len(ALB["rx_t"]) > 5000:
@@ -426,15 +426,15 @@ def alb_talk_post(a, th, d):
         else:
             txt, name = alb_clean_txt(d.get("s"), ALB_TALK_MAX[0]), alb_clean_txt(d.get("n"), ALB_TALK_MAX[1])
             if not txt:
-                return 400, {"ok": False, "message": "還沒寫字"}
+                return 400, {"ok": False, "message": "請先輸入留言內容"}
             if not name:
-                return 400, {"ok": False, "message": "先寫你的名字"}
+                return 400, {"ok": False, "message": "請先輸入你的名字"}
             if alb_has_link(txt) or alb_has_link(name):
-                return 400, {"ok": False, "message": "留言不能放連結"}
+                return 400, {"ok": False, "message": "留言不能包含連結"}
             if alb_has_code(txt) or alb_has_code(name):
-                return 400, {"ok": False, "message": "留言只能放文字和表情"}
+                return 400, {"ok": False, "message": "留言只能包含文字和表情符號"}
             if now - ALB["tpost"].get((a["id"], th), 0) < 3:
-                return 429, {"ok": False, "message": "慢一點，等幾秒再留"}
+                return 429, {"ok": False, "message": "留言太頻繁，請稍後再試"}
             ALB["tpost"][(a["id"], th)] = now
             if len(ALB["tpost"]) > 5000:
                 ALB["tpost"] = {k: v for k, v in ALB["tpost"].items() if now - v < 60}
@@ -998,7 +998,7 @@ def alb_req_post(h, a, th, d):
         if r.get("st") == "wait" and now - r.get("t", 0) < ALB_REQ[1]:
             return 200, {"ok": True, "st": "wait"}             # 一小時內送過：不重送通知
         if th not in rq and len([x for x in rq.values() if x.get("st") == "wait"]) >= ALB_REQ[0]:
-            return 429, {"ok": False, "message": "請求太多了，請稍後再試"}
+            return 429, {"ok": False, "message": "申請次數過多，請稍後再試"}
         nm = alb_ua_name(h.headers.get("User-Agent"))
         rq[th] = {"n": nm, "i": alb_dev_clean(d.get("i") if isinstance(d, dict) else None), "t": now, "st": "wait"}
         while len(rq) > ALB_REQ[0] * 2:                         # 舊的拒絕紀錄先清
@@ -1085,12 +1085,12 @@ def alb_upload(h, a, code):
     if not mode:
         return 403, {"ok": False, "message": "這本相簿沒開放上傳"}
     if not (alb_cookie_ok(h, a) and ok and tok and alb_dev_hash(tok) in (a.get("devs") or {})):   # 自己編的裝置代碼不算（不能換代碼繞過每人上限）
-        return 403, {"ok": False, "message": "重新打開相簿再試"}
+        return 403, {"ok": False, "message": "連線已過期，請重新開啟相簿再試一次"}
     th = alb_dev_hash(tok)
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query)
     who = alb_clean_txt((q.get("w") or [""])[0], ALB_TALK_MAX[1])
     if not who:
-        return 400, {"ok": False, "message": "先寫你的名字"}
+        return 400, {"ok": False, "message": "請先輸入你的名字"}
     if alb_has_link(who) or alb_has_code(who):
         return 400, {"ok": False, "message": "名字只能放文字和表情"}
     try:
@@ -1105,16 +1105,16 @@ def alb_upload(h, a, code):
     name = os.path.basename((q.get("n") or [""])[0])
     ext = os.path.splitext(name)[1].lower()
     if ext not in ALB_EXT | ALB_VID or ext in ALB_VTS:
-        return 415, {"ok": False, "message": "只能放照片、影片"}
+        return 415, {"ok": False, "message": "只能上傳照片和影片"}
     lim = ALB_UP_MAX if ext in ALB_VID else ALB_UP_PIC
     if n > lim:
         return 413, {"ok": False, "message": f"檔案太大（{'影片' if ext in ALB_VID else '照片'}最多 {lim >> 20} MB）"}
     with ALB_LOCK:                                     # 同時在放的：一本最多 ALB_UP_PAR 個、一支手機一次一個，空間先算進去
         fl = ALB["upfl"].setdefault(a["id"], {})
         if th in fl:
-            return 429, {"ok": False, "message": "上一個還在放"}
+            return 429, {"ok": False, "message": "上一個檔案還在上傳中"}
         if len(fl) >= ALB_UP_PAR:
-            return 429, {"ok": False, "message": "大家正在放，等一下再試"}
+            return 429, {"ok": False, "message": "目前有多人正在上傳，請稍後再試"}
         busy = sum(fl.values())
         fl[th] = n
     try:
@@ -1129,22 +1129,22 @@ def alb_upload_go(h, a, mode, th, who, n, p, name, ext, busy):
     tot += busy
     cap = alb_uq(a) << 30
     if tot + n > cap:
-        return 409, {"ok": False, "message": "相簿滿了"}
+        return 409, {"ok": False, "message": "相簿已滿，無法再上傳"}
     if mine + n > cap // 4:
-        return 409, {"ok": False, "message": "你放的已經到上限了"}
+        return 409, {"ok": False, "message": "你已達到上傳上限"}
     now = time.time()
     with ALB_LOCK:
         upd = (alb_all().get(a["id"]) or {}).get("upd") or {}
         today = sum(1 for u in upd.values() if u.get("by") == th and now - u.get("t", 0) < 86400)
     if today >= ALB_UP_DAY:
-        return 429, {"ok": False, "message": "今天放太多了，明天再來"}
+        return 429, {"ok": False, "message": "已達今日上傳上限，請明天再試"}
     if len(alb_index(a, scan=False).get("ph") or {}) >= ALB_MAX:
-        return 409, {"ok": False, "message": "相簿滿了"}
+        return 409, {"ok": False, "message": "相簿已滿，無法再上傳"}
     for d, keep in ((p, ALB_UP_SPARE), (DATA_DIR, ALB_UP_HOST)):    # 雲端硬碟、主機本身都要留空間
         try:
             st = os.statvfs(d)
             if st.f_bavail * st.f_frsize - n < keep:
-                return 507, {"ok": False, "message": "相簿滿了"}
+                return 507, {"ok": False, "message": "相簿已滿，無法再上傳"}
         except OSError:
             pass
     with ALB_LOCK:
@@ -1156,7 +1156,7 @@ def alb_upload_go(h, a, mode, th, who, n, p, name, ext, busy):
         alb_save(all_)
     dfd = alb_up_dirfd(p, sub)                         # 一層一層開資料夾、不跟著捷徑走：資料夾被偷換成捷徑也寫不到別的地方
     if dfd is None:
-        return 500, {"ok": False, "message": "沒放上去，再試一次"}
+        return 500, {"ok": False, "message": "上傳失敗，請再試一次"}
     tmpn = f".vsup-{secrets.token_hex(6)}.part"
     try:
         fd = os.open(tmpn, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=dfd)
@@ -1190,7 +1190,7 @@ def alb_upload_go(h, a, mode, th, who, n, p, name, ext, busy):
     except OSError:
         h.close_connection = True
         alb_up_rmtmp(dfd, tmpn)
-        return 500, {"ok": False, "message": "沒放上去，再試一次"}
+        return 500, {"ok": False, "message": "上傳失敗，請再試一次"}
     except BaseException:
         alb_up_rmtmp(dfd, tmpn)
         raise
@@ -1240,7 +1240,7 @@ def alb_up_del(h, a):
     ok, _, _ = alb_dev_check(h, a, False)
     tok = alb_dev_tok(h, a)
     if not (alb_cookie_ok(h, a) and ok and tok):
-        return 403, {"ok": False, "message": "重新打開相簿再試"}
+        return 403, {"ok": False, "message": "連線已過期，請重新開啟相簿再試一次"}
     raw = h.read_body(1024)
     if raw is None:
         return 400, {"ok": False, "message": "請求格式不對"}
@@ -5752,7 +5752,7 @@ def alb_http(h, method):
         ok, why, _ = alb_dev_check(h, a, False)
         tok = alb_dev_tok(h, a)
         if not (alb_cookie_ok(h, a) and ok and tok and alb_dev_hash(tok) in (a.get("devs") or {})):   # 自己編的裝置代碼不算（不能換代碼重複按、洗留言）
-            return h.send(403, json.dumps({"ok": False, "message": "重新打開相簿再試"}, ensure_ascii=False)) or True
+            return h.send(403, json.dumps({"ok": False, "message": "連線已過期，請重新開啟相簿再試一次"}, ensure_ascii=False)) or True
         raw = h.read_body(4096)
         if raw is None:
             return h.send(400, '{"ok":false,"message":"請求格式不對"}') or True
@@ -5761,14 +5761,14 @@ def alb_http(h, method):
     if rest == "/req" and method == "POST":            # 名額滿了：請主人放行這台
         tok = alb_dev_tok(h, a)
         if not (tok and alb_cookie_ok(h, a)):
-            return h.send(403, json.dumps({"ok": False, "message": "重新打開相簿再試"}, ensure_ascii=False), cache=False) or True
+            return h.send(403, json.dumps({"ok": False, "message": "連線已過期，請重新開啟相簿再試一次"}, ensure_ascii=False), cache=False) or True
         ip, now = h.client_ip(), time.time()
         with ALB_LOCK:                                   # 同一個來源一小時最多請求 5 次（換很多裝置代碼洗通知也擋得住）
             key = ("req", ip)
             hits = [t for t in ALB_FAILS.get(key, []) if now - t < 3600]
             if len(hits) >= 5:
                 ALB_FAILS[key] = hits
-                return h.send(429, json.dumps({"ok": False, "message": "請求太多了，請稍後再試"}, ensure_ascii=False), cache=False) or True
+                return h.send(429, json.dumps({"ok": False, "message": "申請次數過多，請稍後再試"}, ensure_ascii=False), cache=False) or True
             ALB_FAILS[key] = hits + [now]
             _alb_cap_dict(ALB_FAILS, 5000, 1000)
         raw = h.read_body(1024)

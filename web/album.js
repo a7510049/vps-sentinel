@@ -661,8 +661,8 @@ async function reqSend(b){
     const x = await r.json().catch(() => ({}));
     if (x.in) return boot();
     if (r.ok || x.st === "no") return reqGate(r.ok ? "wait" : "no");
-    toast(x.message || "沒有送出，等一下再試");
-  } catch (e) { toast("無法連線"); }
+    toast(x.message || "送出失敗，請稍後再試");
+  } catch (e) { toast("無法連線，請稍後再試"); }
   b.disabled = false;
 }
 let REF = 0, REFT = 0, MTAG = "";
@@ -2888,7 +2888,7 @@ addEventListener("dragstart", e => { if (e.target.tagName === "IMG") e.preventDe
     if (performance.now() - q.at >= 500) return;
     const si = +q.t.dataset.i;
     if (stkTap(si, e.target)) { STKT = performance.now(); return stackToggle(si); }
-    if (notReady(q.t)) return toast("這張還在最佳化");
+    if (notReady(q.t)) return toast("照片處理中，請稍候");
     openLb(si); }, true);
   document.addEventListener("pointercancel", () => { if (pt) clearTimeout(pt.lp); pt = null; }, true);
 }
@@ -2900,7 +2900,7 @@ document.addEventListener("click", e => {
   if (t && SEL.on) { if (!e.detail) selFlip(+t.dataset.i); return; }   // 鍵盤按的才在這裡切換（手指、滑鼠在 pointerup）
   if (t && performance.now() - STKT < 600) return;
   if (t && stkTap(+t.dataset.i, e.target)) return e.detail ? undefined : stackToggle(+t.dataset.i);   // 滑鼠、手指在 pointerup 已經處理
-  if (t && notReady(t)) return toast("這張還在最佳化");
+  if (t && notReady(t)) return toast("照片處理中，請稍候");
   if (t) return openLb(+t.dataset.i);
   const inBmenu = !!e.target.closest(".bmenu button");
   if (inBmenu) kmenuOff();
@@ -2931,7 +2931,7 @@ document.addEventListener("click", e => {
   if (e.target.closest("[data-mzx]")) { MAPF = null; return bigMap(); }
   const m = e.target.closest(".mk");
   if (m && m.dataset.cl) return placeSheet(m.dataset.cl.split(",").map(Number), m);   // 好幾張疊在一起：從該泡泡展開清單
-  if (m && !phOk(PH[+m.dataset.i])) return toast("這張還在最佳化");
+  if (m && !phOk(PH[+m.dataset.i])) return toast("照片處理中，請稍候");
   if (m) return openLb(+m.dataset.i, m.querySelector("img") || m);
   const hg = e.target.closest("[data-hlgo]");
   if (hg) { const r = hg.closest(".hl").querySelector(".hlr"); return glideX(r, (r._tx != null ? r._tx : r.scrollLeft) + +hg.dataset.hlgo * r.clientWidth * .8); }
@@ -3563,7 +3563,7 @@ function openLb(i, from){
   }
   function vToggle(){
     const v = vid(), p = PH[S.i]; if (!v || !isVid(p)) return;
-    if (p.vr !== 1) { if (p.vr === -1 && p.rr) vWant(p, "v"); return toast(p.vr === 0 ? "這段影片無法播放" : "影片轉檔中，完成後即可播放"); }
+    if (p.vr !== 1) { if (p.vr === -1 && p.rr) vWant(p, "v"); return toast(p.vr === 0 ? "這段影片無法播放" : "影片轉檔中，完成後就能播放"); }
     if (!v._on) {
       v._on = 1;
       v.addEventListener("timeupdate", vSync); v.addEventListener("pause", vSync); v.addEventListener("play", vSync);
@@ -3572,7 +3572,7 @@ function openLb(i, from){
         if (!v.getAttribute("src")) return;                   // 滑走時拿掉來源（freeVids）不算出錯
         if (p.vk !== "r") return toast("這段影片無法播放");
         p._nor = 1; vnorm(p); v.removeAttribute("src"); v.load(); v.closest(".zw").classList.remove("playing", "von");   // 這台其實播不了原檔：改用主機轉的
-        if (p.vr === 1) vToggle(); else { vWant(p, "v"); toast("影片轉檔中，完成後即可播放"); vSync(); }
+        if (p.vr === 1) vToggle(); else { vWant(p, "v"); toast("影片轉檔中，完成後就能播放"); vSync(); }
       });
       const zw = v.closest(".zw"), buf = on => zw.classList.toggle("buf", on);   // 緩衝中：中間轉圈（等一下才出現，短暫的不閃）
       v.addEventListener("waiting", () => buf(!v.paused));
@@ -3758,7 +3758,7 @@ function openLb(i, from){
   }
   function jump(n){                                          // 點小圖直接跳過去：淡一下換好
     if (n === S.i || n < 0 || n >= PH.length) return;
-    if (notReady(TM.get(PH[n].i))) return toast("這張還在最佳化");
+    if (notReady(TM.get(PH[n].i))) return toast("照片處理中，請稍候");
     finish(); stopAll(); setZoom(1, 0, 0);
     S.i = n; setAll();
     if (anim()) sl[1].animate([{opacity:0, transform:"scale(.97)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC});
@@ -4349,7 +4349,7 @@ function openLb(i, from){
     if (el.classList.contains("mo") && !(e.target.closest("[data-del]") && !$("[data-del]", el).classList.contains("arm"))) lbMenu(false);   // 點選單外面或選了一項：選單收起來（刪掉要按兩下，第一下不收）
     if (e.target.closest("[data-x]")) return lbBack(S);
     { const b = e.target.closest("[data-del]");                // 自己放的才能刪：按兩下才刪
-      if (b) { clearTimeout(S.dT); if (!b.classList.contains("arm")) { b.classList.add("arm"); toast("再按一次刪掉"); S.dT = setTimeout(() => b.classList.remove("arm"), 3000); return; }
+      if (b) { clearTimeout(S.dT); if (!b.classList.contains("arm")) { b.classList.add("arm"); toast("再按一次即可刪除"); S.dT = setTimeout(() => b.classList.remove("arm"), 3000); return; }
         b.classList.remove("arm"); return upDel(S.i); } }
     if (e.target.closest("[data-inf]")) return setInfo(S.info !== "info");
     if (e.target.closest("[data-ng]")) return ngSet(!NG);
@@ -4373,14 +4373,14 @@ function openLb(i, from){
     const ng = e.target.closest("[data-ingo]");
     if (ng) { const r = ng.closest(".inear").querySelector(".inr"); if (r) glideX(r, (r._tx != null ? r._tx : r.scrollLeft) + +ng.dataset.ingo * r.clientWidth * .75); return; }
     const cp = e.target.closest("[data-copy]");
-    if (cp) { copyRaw(cp.dataset.copy).then(ok => toast(ok ? "已複製座標" : "無法複製")); return; }
+    if (cp) { copyRaw(cp.dataset.copy).then(ok => toast(ok ? "已複製座標" : "無法複製座標")); return; }
     const gb = e.target.closest("[data-gear]");                // 點相機、鏡頭：收起大圖與底下舞台，照片牆只看那台拍的
     if (gb) { dropOverlays("jump"); setTimeout(() => gearSet(gb.dataset.gear, true), anim() ? 220 : 0); return; }
   });
   inf.addEventListener("keydown", e => {
     if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-af]")) { e.preventDefault(); afSet(!AFON); return; }
     const cp = (e.key === "Enter" || e.key === " ") && e.target.closest("[data-copy]");
-    if (cp) { e.preventDefault(); copyRaw(cp.dataset.copy).then(ok => toast(ok ? "已複製座標" : "無法複製")); }
+    if (cp) { e.preventDefault(); copyRaw(cp.dataset.copy).then(ok => toast(ok ? "已複製座標" : "無法複製座標")); }
   });
   cmp.addEventListener("click", e => {
     const f = $(".cform", cmp);
@@ -4470,7 +4470,7 @@ function openLb(i, from){
     e.preventDefault();
     const f = e.target, nm = f.querySelector("[name=n]"), tx = f.querySelector("[name=s]");
     const name = (nm ? nm.value : store.get(NMK)).trim();
-    if (!name) { if (nm) nm.focus(); return toast("先寫你的名字"); }
+    if (!name) { if (nm) nm.focus(); return toast("請先輸入你的名字"); }
     if (!tx.value.trim()) return tx.focus();
     store.set(NMK, name);
     const sb = f.querySelector(".csend"); if (sb.disabled) return;
@@ -4527,13 +4527,13 @@ async function talk(i, body){
   try {
     const r = await fetch(BASE + "/talk", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({i:p.i, ...body})});
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { toast(d.message || "沒有送出去，等一下再試"); return false; }
+    if (!r.ok) { toast(d.message || "送出失敗，請稍後再試"); return false; }
     Object.assign(p, {lk:d.lk, me:d.me, cm:d.cm, rx:d.rx || {}, mr:d.mr || "", lkn:d.lkn || []});
     p._st = "";
     const k = PH.indexOf(p);
     if (k >= 0) badge(k);
     return true;
-  } catch (e) { toast("連不上，等一下再試"); return false; }
+  } catch (e) { toast("無法連線，請稍後再試"); return false; }
 }
 function like(i, btn, after){
   const p = PH[i], on = !p.me;
@@ -4605,15 +4605,15 @@ async function gbPost(body){
   try {
     const r = await fetch(BASE + "/talk", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({i:GB, ...body})});
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { toast(d.message || "沒有送出去，等一下再試"); return false; }
+    if (!r.ok) { toast(d.message || "送出失敗，請稍後再試"); return false; }
     D.gb = d.cm || []; return true;
-  } catch (e) { toast("連不上，等一下再試"); return false; }
+  } catch (e) { toast("無法連線，請稍後再試"); return false; }
 }
 document.addEventListener("submit", e => {
   const f = e.target.closest(".gbf"); if (!f) return;
   e.preventDefault();
   const nm = f.querySelector("[name=n]"), tx = f.querySelector("[name=s]"), name = (nm ? nm.value : store.get(NMK)).trim();
-  if (!name) { if (nm) nm.focus(); return toast("先寫你的名字"); }
+  if (!name) { if (nm) nm.focus(); return toast("請先輸入你的名字"); }
   if (!tx.value.trim()) return tx.focus();
   store.set(NMK, name);
   const sb = f.querySelector(".csend"); if (sb.disabled) return;
@@ -4681,7 +4681,7 @@ function selClear(){
 }
 function selFlip(i){
   if (SEL.s.has(i)) SEL.s.delete(i);
-  else { if (SEL.s.size >= ALBMAX) return toast(`一次最多選 ${ALBMAX} 個`); SEL.s.add(i); }
+  else { if (SEL.s.size >= ALBMAX) return toast(`一次最多可選取 ${ALBMAX} 個檔案`); SEL.s.add(i); }
   TILES[i].classList.toggle("on", SEL.s.has(i));
   selBar();
 }
@@ -4721,8 +4721,8 @@ function selBar(){
           const ok = document.cookie.includes("vsadl=" + tk);
           if (!ok && Date.now() - t0 < 30000) { SEL.tm = setTimeout(chk, 250); return; }
           SEL.tm = 0; db.classList.remove("busy"); db.innerHTML = was;
-          if (ok) { toast(`開始下載 ${n} 個`); if (SEL.on) popBack(); }
-          else toast("打包逾時或下載未開始，請再試一次");
+          if (ok) { toast(`開始下載 ${n} 個檔案`); if (SEL.on) popBack(); }
+          else toast("下載準備逾時或尚未開始，請再試一次");
         };
         SEL.tm = setTimeout(chk, 250);
       }
@@ -4741,7 +4741,7 @@ function selBar(){
 let SH = null, UPING = 0;
 function placeSheet(ids, trigger){                            // 地圖上一顆泡泡裡的全部照片：從該圓形泡泡展開，點圖直接覆蓋看大圖並縮回清單格
   if (SH) { if (SH.closing && SH.kill) SH.kill(); else return; }
-  ids = ids.filter(k => phOk(PH[k])); if (!ids.length) return toast("這張還在最佳化");   // 主機還沒做好的先不列
+  ids = ids.filter(k => phOk(PH[k])); if (!ids.length) return toast("照片處理中，請稍候");   // 主機還沒做好的先不列
   const p0 = PH[ids[0]], d0 = pd(p0.x.dt), d1 = pd(PH[ids[ids.length - 1]].x.dt);
   const bg = document.createElement("div");
   bg.className = "shbg";
@@ -4887,7 +4887,7 @@ function cmpOpen(list, a, b){
   });
 }
 function upPick(trigger){
-  if (UPING) return toast("還在放上一批");
+  if (UPING) return toast("上一批檔案還在上傳中");
   if (!store.get(NMK).trim()) return nameSheet(() => upPick(trigger), trigger);
   const f = document.createElement("input");
   f.type = "file"; f.multiple = true; f.accept = "image/*,video/*"; f.hidden = true;
@@ -4895,14 +4895,14 @@ function upPick(trigger){
   document.body.appendChild(f); f.click();
 }
 const UPX = /\.(jpe?g|png|webp|gif|hei[cf]|avif|mp4|mov|m4v|webm|3gp|mkv)$/i;   // 主機收的（album.py 的 ALB_EXT、ALB_VID 去掉 ALB_VTS；test_album_upload 會對）
-const UPS = {"只能放照片、影片":"不是照片或影片", "不是照片或影片":"不是照片或影片", "打不開這個檔案":"打不開", "照片太大（最多 1 億像素）":"太大",
-  "檔案太大（照片最多 50 MB、影片 500 MB）":"太大", "沒放上去，再試一次":"沒傳上去"};   // 原因的短說法
+const UPS = {"只能上傳照片和影片":"不是照片或影片", "不是照片或影片":"不是照片或影片", "打不開這個檔案":"打不開", "照片太大（最多 1 億像素）":"過大",
+  "檔案太大（照片最多 50 MB、影片 500 MB）":"過大", "上傳失敗，請再試一次":"沒傳上去"};   // 原因的短說法
 function upSum(ok, why, one){                                // 放完的提示：只算照片、影片（放好幾個、幾個怎樣），不是照片影片的不算數，最後提一句
   const kind = [...why.keys()].some(m => UPS[m] === "不是照片或影片");
-  const parts = [...why].filter(([m]) => UPS[m] !== "不是照片或影片").map(([m, n]) => UPS[m] ? `有 ${n} 個${UPS[m]}` : `有 ${n} 個沒傳上去（${m}）`);
-  if (!parts.length && !kind) return D.up === 1 ? "傳好了，管理者確認後就會出現" : "傳好了";
+  const parts = [...why].filter(([m]) => UPS[m] !== "不是照片或影片").map(([m, n]) => UPS[m] ? `${ok ? "另有" : "有"} ${n} 個檔案${UPS[m]}` : `${ok ? "另有" : "有"} ${n} 個檔案沒傳上去（${m}）`);
+  if (!parts.length && !kind) return D.up === 1 ? "上傳完成，經管理員確認後就會顯示在相簿中" : "上傳完成";
   if (!ok && why.size === 1 && one && !kind) return [...why.keys()][0];   // 只放一個：直接說原因
-  return [ok ? `傳好 ${ok} 個` : "", ...parts, kind ? "只能放照片、影片" : ""].filter(Boolean).join("，");
+  return [ok ? `已上傳 ${ok} 個檔案` : "", ...parts, kind ? "只能上傳照片和影片" : ""].filter(Boolean).join("，");
 }
 const upLim = f => /^video\//.test(f.type) || /\.(mov|mp4|m4v|3gp|webm|mkv)$/i.test(f.name) ? 500 << 20 : 50 << 20;   // 影片 500 MB、照片 50 MB
 function upBox(){
@@ -4924,26 +4924,26 @@ function upOne(f, prog){
     x.upload.onprogress = e => { if (e.lengthComputable) prog(e.loaded / e.total); };
     x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch (e) {}
       res({ok:x.status === 200 && !!d.ok, message:d.message, stop:[403, 404, 409, 429, 507].includes(x.status)}); };
-    x.onerror = () => res({ok:false, message:"連不上，等一下再試", stop:true});
+    x.onerror = () => res({ok:false, message:"無法連線，請稍後再試", stop:true});
     x.send(f);
   });
 }
 async function upGo(files){
   const why = new Map(), add = (m, n) => n && why.set(m, (why.get(m) || 0) + n), one = files.length === 1;
   const no = files.filter(f => !UPX.test(f.name));            // 不收的先在手機上擋下來：不用傳、馬上知道
-  add("只能放照片、影片", no.length);
+  add("只能上傳照片和影片", no.length);
   files = files.filter(f => UPX.test(f.name));
   const big = files.filter(f => f.size > upLim(f));
   add("檔案太大（照片最多 50 MB、影片 500 MB）", big.length);
   files = files.filter(f => f.size <= upLim(f));
-  if (!files.length) return toast(why.size ? upSum(0, why, one) : "沒有選到照片");
+  if (!files.length) return toast(why.size ? upSum(0, why, one) : "尚未選取任何檔案");
   UPING = 1;
   const b = upBox();
   let ok = 0;
   for (let k = 0; k < files.length; k++) {
     upShow(b, k, files.length, 0);
     const r = await upOne(files[k], pr => upShow(b, k, files.length, pr));
-    if (r.ok) ok++; else { add(r.message || "沒放上去，再試一次", r.stop ? files.length - k : 1); if (r.stop) break; }   // 停下來的：後面沒放的也算同一個原因
+    if (r.ok) ok++; else { add(r.message || "上傳失敗，請再試一次", r.stop ? files.length - k : 1); if (r.stop) break; }   // 停下來的：後面沒放的也算同一個原因
   }
   upShow(b, files.length - 1, files.length, 1);
   setTimeout(() => { b.classList.remove("on"); dockSync(); }, T.mid);
@@ -4956,9 +4956,9 @@ async function upDel(i){
   try {
     const r = await fetch(BASE + "/up", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({del:PH[i].i})});
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) return toast(d.message || "沒有刪掉，等一下再試");
-  } catch (e) { return toast("連不上，等一下再試"); }
-  toast("刪掉了");
+    if (!r.ok) return toast(d.message || "刪除失敗，請稍後再試");
+  } catch (e) { return toast("無法連線，請稍後再試"); }
+  toast("已刪除");
   if (LB) lbBack(LB);
   setTimeout(reload, T.mid + 260);
 }
