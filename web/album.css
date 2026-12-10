@@ -75,7 +75,7 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .day:first-child{margin-top:6px}
 .dh{display:flex;align-items:baseline;gap:10px;margin:0 2px 12px;flex-wrap:wrap}
 .dh b{font-size:var(--fs-xl);font-weight:750;letter-spacing:-.01em}
-.dh span{font-size:var(--fs-s);color:var(--tx3);font-weight:500}
+.dh>span{font-size:var(--fs-s);color:var(--tx3);font-weight:500}
 .row{display:flex;gap:var(--gap);margin-bottom:var(--gap)}
 .ph{position:relative;flex:none;overflow:hidden;overflow:clip;contain:layout style;border-radius:var(--r-xs);background:var(--s2);cursor:zoom-in;
   opacity:0;transform:translate3d(0,10px,0) scale(.985);transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--dec)}
@@ -360,8 +360,8 @@ html.ios-dark,html.ios-dark body{background:#000}
 .day:first-child{margin-top:clamp(20px,4vw,40px)}
 .dh{display:grid;grid-template-columns:1fr auto;align-items:end;column-gap:16px;row-gap:2px;margin:0 2px clamp(14px,2.4vw,24px);padding-bottom:12px;border-bottom:var(--hair) solid var(--line)}
 .dh b{font-family:var(--serif);font-weight:600;font-size:clamp(19px,2.6vw,26px);letter-spacing:.03em}
-.dh span{font-size:var(--fs-s);color:var(--tx3);letter-spacing:.06em}
-.dh span:empty{display:none}
+.dh>span{font-size:var(--fs-s);color:var(--tx3);letter-spacing:.06em}
+.dh>span:empty{display:none}
 .row.feat{margin-bottom:calc(var(--gap) * 2 + 6px)}
 .row.feat .ph{border-radius:var(--r-sm)}
 @media (min-width:700px){.row.feat .ph{border-radius:var(--r-md)}}
@@ -529,8 +529,8 @@ html,body{touch-action:pan-x pan-y}
 .wall[data-z="2"] .dh,.wall[data-z="3"] .dh{grid-template-columns:auto 1fr auto;align-items:baseline;padding-bottom:8px;margin-bottom:10px}
 .wall[data-z="2"] .dh::before,.wall[data-z="3"] .dh::before{font-size:var(--fs-2xl);grid-row:auto}
 .wall[data-z="2"] .dh b,.wall[data-z="3"] .dh b{font-size:var(--fs-l)}
-.wall[data-z="3"] .dh span{justify-self:end}
-.wall[data-z="3"] .dh span.num{grid-column:2;grid-row:1}
+.wall[data-z="3"] .dh>span{justify-self:end}
+.wall[data-z="3"] .dh>span.num{grid-column:2;grid-row:1}
 .wall[data-z="2"] .bdg .lkt,.wall[data-z="3"] .bdg>span{display:none}
 .wall[data-z="2"] .bdg .vt{right:3px;bottom:3px;height:18px;padding:0 5px}
 
@@ -626,7 +626,7 @@ html,body{touch-action:pan-x pan-y}
 .dh,.mh{border-bottom:0;background:linear-gradient(90deg,var(--line),var(--line) 65%,transparent) left bottom/100% 1px no-repeat}
 @media (hover:hover) and (pointer:fine){
   @supports (animation-timeline:view()){
-    .dh b,.dh span,.dh .dsum{animation:chb linear both;animation-timeline:view();animation-range:entry 0% entry 45%}
+    .dh b,.dh>span,.dh .dsum{animation:chb linear both;animation-timeline:view();animation-range:entry 0% entry 45%}
   }
 }
 @keyframes chb{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
@@ -658,11 +658,11 @@ html,body{touch-action:pan-x pan-y}
 /* 章節：地點前面一個小圖釘、右邊幾張（前面不放 01、02 編號，使用者說有日期就夠） */
 .dh::before{content:none;display:none}
 .dh,.wall[data-z="2"] .dh,.wall[data-z="3"] .dh{grid-template-columns:1fr auto}
-.dh b,.dh span{grid-column:1}
-.dh span{display:block}   /* 一般文字排法：地名長時圖示跟著第一行，不會自己佔一行 */
-.dh span svg{display:inline;width:13px;height:13px;color:var(--g2);vertical-align:-2px;margin-right:4px}
-.dh span .dc{font-style:normal;opacity:.74;font-weight:500;white-space:nowrap}
-.dh span svg~.dc::before,.dh.oth span .dc::before{content:"·";margin:0 5px 0 1px;opacity:.65}
+.dh b,.dh>span{grid-column:1}
+.dh>span{display:block}   /* 一般文字排法：地名長時圖示跟著第一行，不會自己佔一行 */
+.dh>span svg{display:inline;width:13px;height:13px;color:var(--g2);vertical-align:-2px;margin-right:4px}
+.dh>span .dc{font-style:normal;opacity:.74;font-weight:500;white-space:nowrap}
+.dh>span svg~.dc::before,.dh.oth>span .dc::before{content:"·";margin:0 6px;font-weight:700}   /* 地點和張數中間的點：以前又淡一次看不清楚（使用者回報） */
 
 /* 照片：圓角大一點、電腦上指著時微浮起來（純合成層，避免大量格子重繪陰影） */
 .ph{border-radius:var(--r-sm)}
@@ -862,12 +862,12 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .day.cov{position:relative}
 .day.cov .dh{position:absolute;left:0;right:0;top:0;height:var(--fh);margin:0;padding:clamp(18px,3.2vw,40px);z-index:2;pointer-events:none;align-content:end;
   border-radius:var(--r-sm);overflow:hidden;color:#fff;background:none}
-.day.cov .dh b,.day.cov .dh span,.day.cov .dh .dsum{animation:none}
+.day.cov .dh b,.day.cov .dh>span,.day.cov .dh .dsum{animation:none}
 .day.cov.cov-hide .dh,.day.cov.cov-hide .row.feat .ph:not(.wt) .covs{opacity:0}
 @media (min-width:700px){.day.cov .dh{border-radius:var(--r-md)}}
 .day.cov .dh b{color:#fff;font-size:clamp(24px,3.8vw,58px);text-shadow:0 1px 3px rgba(0,0,0,.35),0 2px 18px rgba(0,0,0,.4)}
-.day.cov .dh span{color:rgba(255,255,255,.92);text-shadow:0 1px 3px rgba(0,0,0,.4)}
-.day.cov .dh span svg{color:#fff}
+.day.cov .dh>span{color:rgba(255,255,255,.92);text-shadow:0 1px 3px rgba(0,0,0,.4)}
+.day.cov .dh>span svg{color:#fff}
 .day.cov .dhr{color:rgba(255,255,255,.9);text-shadow:0 1px 3px rgba(0,0,0,.4)}
 .ph .covm{position:absolute;inset:0;pointer-events:none}
 .ph .covs{display:none}
@@ -976,7 +976,8 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 .dwx.wsnow svg{color:#8fc6ff}
 .dwx.wstorm svg{color:#a07cff}
 .day.cov .dh .dwx{display:flex;width:max-content;margin:8px 0 2px}
-.day.cov .dh .dwx,.day.cov .dh .dwx small{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.4)}
+.day.cov .dh .dwx{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.4)}
+.day.cov .dh .dwx small{color:rgba(255,255,255,.66)}   /* 高溫是主、低溫淡一點（使用者說看不出主次） */
 .day.cov .dh .dwx svg{color:#fff;filter:drop-shadow(0 1px 6px rgba(0,0,0,.35))}
 .smc .smw .dwx{margin:0;gap:10px;vertical-align:0;color:var(--tx)}   /* 天氣單獨一欄放右邊、放大（2026-12-11 使用者要求） */
 .smc .smw .dwx svg{width:32px;height:32px}
