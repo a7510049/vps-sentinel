@@ -34,6 +34,7 @@ ALB_INTRO = 80                                                    # 相簿介紹
 ALB_TIMES = (86400, 7 * 86400, 30 * 86400, 0)                     # 能選的期限（0 = 不會過期）
 ALB_MAX = 2000                                                    # 一本最多幾張
 ALB_PW_TRY = (5, 15 * 60)                                         # 同一個來源 15 分鐘錯 5 次先鎖住
+ALB_PROBE = (5, 10 * 60, 30 * 60)                                 # 同一個來源 10 分鐘試了 5 個不存在的相簿網址：30 分鐘打不開任何相簿
 ALB_COOKIE_H = 12                                                 # 輸對密碼後這個瀏覽器能看幾小時
 ALB_PRIVATE_PW = 12
 ALB_DEVS = (0, 1, 3)                                              # 幾支手機能看（0 = 不限）
@@ -58,6 +59,8 @@ ALB_CACHE_LOCK = threading.Lock()
 ALB_GC_LOCK = threading.Lock()
 ALB_SCAN_LOCKS = {}
 ALB_FAILS = {}                                                    # (相簿, 來源) → [輸錯的時間…]
+ALB_MISS = {}                                                     # 來源 → {試過的不存在網址: 時間}
+ALB_BAN = {}                                                      # 來源 → 暫停到什麼時候
 ALB_CPU = os.cpu_count() or 1
 ALB = {"d": None, "q": [], "again": set(), "ff": None, "geo_t": 0, "talk": None, "tpost": {}, "rx_t": {}, "di_t": {},
        "upev": {}, "upfl": {}, "idx": {}, "qcache": {}, "assets": {}, "ap": None, "req": 0, "procs": set(), "gc_t": 0, "vwant": set()}
@@ -5322,6 +5325,52 @@ def _alb_zip_name(used, name):
     return out
 
 
+def alb_ban_left(h):
+    """這個來源還要被暫停幾分鐘（0：沒被暫停）"""
+    ip = h.client_ip()
+    with ALB_LOCK:
+        until = ALB_BAN.get(ip, 0)
+        if until and until <= time.time():
+            ALB_BAN.pop(ip, None)
+            until = 0
+    return int((until - time.time()) // 60) + 1 if until else 0
+
+
+def alb_probe(h, key):
+    """有人試了不存在的相簿網址：同一個來源 10 分鐘試了 5 個不同的就暫停 30 分鐘、記一筆（會傳 Telegram）；主人、區網不算"""
+    ip, now = h.client_ip(), time.time()
+    if guard_safe(ip):
+        return
+    n_lim, win, ban = ALB_PROBE
+    with ALB_LOCK:
+        if ALB_BAN.get(ip, 0) > now:
+            return
+        seen = {k: t for k, t in (ALB_MISS.get(ip) or {}).items() if now - t < win}
+        seen[str(key)[:80]] = now
+        if len(seen) > 50:
+            seen = dict(sorted(seen.items(), key=lambda x: x[1])[-50:])
+        ALB_MISS[ip] = seen
+        _alb_cap_dict(ALB_MISS, 5000, 1000)
+        if len(seen) < n_lim:
+            return
+        ALB_MISS.pop(ip, None)
+        ALB_BAN[ip] = now + ban
+        _alb_cap_dict(ALB_BAN, 5000, 1000)
+    COL.add_event("warn", f"相簿亂試：{ip} 10 分鐘內試了 {len(seen)} 個不存在的相簿網址，已擋住 {ban // 60} 分鐘")
+
+
+def alb_gone_exp(code):
+    """過期但還沒清掉的相簿：回傳到期時間（收回的、從來沒有的都是 0）"""
+    if not ALB_KEY_RE.fullmatch(str(code or "")):
+        return 0
+    alb_all()
+    with ALB_LOCK:
+        for a in list((ALB["d"] or {}).values()):
+            if isinstance(a, dict) and a.get("exp") and hmac.compare_digest(str(a.get("code") or ""), code):
+                return int(a["exp"]) if a["exp"] <= time.time() else 0
+    return 0
+
+
 def alb_http(h, method):
     """/a/十碼 開頭的網址；回傳 True 表示處理好了"""
     path = urllib.parse.urlsplit(h.path).path
@@ -5347,9 +5396,15 @@ def alb_http(h, method):
         b, ct = ALB_ICONS[path]
         return h.send(200, b, ct, cache=True) or True
     m = re.fullmatch(r"/a/([A-Za-z0-9]{10})(/.*)?", path)
-    if not m:
-        return False
+    if not m:                                           # 網址不對（少打、多打、亂打）：記一筆，網頁照樣給，朋友看到「連結不正確」
+        alb_probe(h, path)
+        if method == "GET" and "." not in path.rsplit("/", 1)[-1]:
+            return h.send(404, alb_page(h), "text/html; charset=utf-8", csp=ALB_CSP) or True
+        return h.send(404, '{"error":"找不到"}') or True
     code, rest = m[1], m[2] or ""
+    left = alb_ban_left(h) if rest else 0                # 被暫停：網頁照樣給，裡面的資料、密碼都不給
+    if left:
+        return h.send(429, json.dumps({"ok": False, "block": left, "message": f"試了太多不存在的網址，{left} 分鐘後再試"}, ensure_ascii=False), cache=False) or True
     if rest == "" and method == "GET":
         return h.send(200, alb_page(h, code), "text/html; charset=utf-8", csp=ALB_CSP, etag=True) or True
     if method == "POST":
@@ -5361,8 +5416,11 @@ def alb_http(h, method):
     with ALB_LOCK:
         a = dict(alb_find(code) or {})
     if not a:
+        exp = alb_gone_exp(code)
+        if not exp:
+            alb_probe(h, code)
         time.sleep(1)
-        return h.send(404, json.dumps({"ok": False, "gone": True}), cache=False) or True
+        return h.send(404, json.dumps({"ok": False, "gone": True, **({"exp": exp} if exp else {})}), cache=False) or True
     if rest == "/open" and method == "POST":
         ip, now = h.client_ip(), time.time()
         key = (a["id"], ip)
