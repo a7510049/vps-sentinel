@@ -357,6 +357,15 @@ class PhotoUnit(unittest.TestCase):
         self.assertEqual(pm([(0xB4, 3, 2)]), "多重曝光")
         self.assertEqual(pm([(0xBD, 3, 3)]), "對焦包圍")
         self.assertIsNone(pm([(0xBB, 4, 0x01), (0x9E, 3, 0), (0xB4, 3, 1), (0xBD, 3, 0)]))   # 都沒開
+        # 動態範圍：智慧動態範圍（0x79）、亮部陰影（0xAD，兩個有號數：亮部、陰影）；都是 0 不寫
+        dr = lambda ents: maker(mk_exif("Panasonic", lambda at: b"Panasonic\0\0\0" + ifd(ents, at + 12))).get("dr")
+        hs = lambda a, b_: struct.pack("<hh", a, b_)
+        self.assertEqual(dr([(0xAD, 3, hs(-1, 2))]), "亮部陰影 亮部 −1、陰影 +2")
+        self.assertEqual(dr([(0xAD, 3, hs(0, 3))]), "亮部陰影 陰影 +3")
+        self.assertEqual(dr([(0x79, 3, 2), (0xAD, 3, hs(1, 0))]), "智慧動態範圍 標準、亮部陰影 亮部 +1")
+        self.assertEqual(dr([(0x79, 3, 3)]), "智慧動態範圍 高")
+        self.assertIsNone(dr([(0x79, 3, 0), (0xAD, 3, hs(0, 0))]))      # 你的五台松下都是這樣：不寫
+        self.assertIsNone(dr([(0xAD, 3, hs(9, 0))]))                   # 超出範圍的怪值不寫
         # 照片真正的大小（0x4B／0x4C）：RW2 裡的預覽只有 1920 寬，高解析模式是 12000×8000
         rs = maker(mk_exif("Panasonic", lambda at: b"Panasonic\0\0\0" + ifd([(0x4B, 4, 12000), (0x4C, 4, 8000)], at + 12)))
         self.assertEqual(rs.get("rs"), (12000, 8000))
