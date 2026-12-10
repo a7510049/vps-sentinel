@@ -17,7 +17,7 @@ ALB_HEIF = {".heic", ".heif", ".hif", ".avif"}
 ALB_RV = 1                                                        # 原檔直接播（只拿掉定位、不重新轉）的做法版本
 ALB_VV = 4                                                        # 舊的轉檔失敗記號失效，讓新做法再試一次
 ALB_XL = 3840                                                     # 大螢幕看大圖的清晰版：長邊幾點（有人在大螢幕打開才做）
-ALB_MV = 19                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度、松下 RW2 像素數和拍攝方式、機內動態範圍和特殊拍法、安卓動態照片、更多廠牌的相片風格、怪的相機資料不寫）
+ALB_MV = 20                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度、松下 RW2 像素數和拍攝方式、機內動態範圍和特殊拍法、安卓動態照片、更多廠牌的相片風格、怪的相機資料不寫、只有修改時間的圖、截圖程式）
 ALB_SHOW = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}    # 做不出小圖時，瀏覽器直接看得了原圖的
 ALB_VTS = {".mts", ".m2ts"}                                       # 相機的 AVCHD 影片：瀏覽器播不了外殼和杜比聲音，一律轉檔；朋友不能上傳
 ALB_VID = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv"} | ALB_VTS   # 影片（主機轉成 720p／1080p 的 H.264 給朋友看）
@@ -1905,9 +1905,13 @@ def alb_exif_tidy(t):
     uc = t.get("uc")                                   # iPhone 的螢幕截圖：使用者註解寫「Screenshot」
     if isinstance(uc, list) and b"screenshot" in bytes(v & 255 for v in uc[:64] if isinstance(v, int)).lower():
         x["ss"] = 1
+    if ALB_SSW.search(x.get("sw", "")):               # 截圖程式寫在「用什麼做的」（Snipping Tool、ShareX 這類）
+        x["ss"] = 1
     dt = next((d for d in (t.get("dt"), t.get("dt0")) if alb_dt_ok(d)), None)   # 相機時鐘沒設的「0000:00:00」這類不算
     if dt:
         x["dt"] = dt[:19]
+        if not alb_dt_ok(t.get("dt")):
+            x["dtm"] = 1                               # 只有「修改時間」、沒有拍攝時間：修圖、做圖程式存出來的網路圖片多半這樣，不算相機拍的證據
         oz = t.get("oz") or t.get("oz0")
         if isinstance(oz, str) and re.fullmatch(r"[+-](0\d|1[0-4]):[0-5]\d", oz):
             x["oz"] = oz
@@ -5235,15 +5239,17 @@ def alb_page(h=None, code=""):
 
 
 # 截圖的檔名：安卓、小米／華為、Windows、Mac、iPhone 存出來的（大小寫不分）
+ALB_SSW = re.compile(r"screenshot|screen ?shot|snipping|snagit|sharex|greenshot|lightshot|flameshot|截圖|截图|截屏|擷取|スクリーンショット", re.I)   # 截圖程式（EXIF 的 Software）
 ALB_SSN = re.compile(r"^(screenshot|screen ?shot|screen capture|scr_|螢幕擷取畫面|螢幕快照|螢幕截圖|屏幕截图|屏幕快照|截圖|截图|截屏|スクリーンショット)", re.I)
 
 
 def alb_other(m):
-    """不是相機拍的：截圖，或沒有相機型號也沒有拍攝時間（網路圖片、聊天軟體存下來的）"""
+    """不是相機拍的：截圖，或沒有相機型號也沒有拍攝時間（網路圖片、聊天軟體存下來的）
+    只有修改時間（dtm：修圖、做圖程式存出來的）不算拍攝時間，以前會被當成那天拍的照片"""
     if m.get("vid"):
         return False
     x = m.get("x") or {}
-    return bool(x.get("ss") or ALB_SSN.match(os.path.basename(m["n"])) or not (x.get("mk") or x.get("md") or x.get("dt")))
+    return bool(x.get("ss") or ALB_SSN.match(os.path.basename(m["n"])) or not (x.get("mk") or x.get("md") or (x.get("dt") and not x.get("dtm"))))
 
 
 def alb_gone(m, raw, ff):
