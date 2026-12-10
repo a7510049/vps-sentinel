@@ -235,7 +235,7 @@ html.ios-dark,html.ios-dark body{background:#000}
   .lb.info:not(.cmo) .infs{visibility:visible;transition:none}
   /* 資訊拉到快滿版：上面的日期時間變成資訊欄的標題列（同底色、細線），內容從它底下捲過去 */
   /* 高度跟 .infs 的上緣一樣（以前到 .lbt 底下 24px 為止，中間露出一條黑底）；內容不會捲到它底下，用實底不用毛玻璃 */
-  .lbt::after{content:"";position:absolute;left:0;right:0;top:0;height:calc(env(safe-area-inset-top) + 60px);z-index:-1;pointer-events:none;background:var(--bg);border-bottom:1px solid var(--line);opacity:0;transition:opacity var(--t-mid) var(--ease)}
+  .lbt::after{content:"";position:absolute;left:0;right:0;top:0;height:calc(env(safe-area-inset-top) + 60px);z-index:-1;pointer-events:none;background:var(--bg);border-bottom:var(--hair) solid var(--line);opacity:0;transition:opacity var(--t-mid) var(--ease)}
   .lbt .ttl b,.lbt .ttl small{transition:color var(--t-mid) var(--ease),text-shadow var(--t-mid) var(--ease)}
   .lb.up.info .lbt::after{opacity:1}
   /* 資訊、留言打開時下面那排（地點、分享、資訊鈕）淡掉：以前只是被資訊蓋住，iPhone 快速滑動、回彈露出縫時會跑出來 */
@@ -287,7 +287,7 @@ html.ios-dark,html.ios-dark body{background:#000}
 .ipl span{display:block;color:var(--tx3);font-size:var(--fs-s)}
 .ipl .go{margin-left:auto;color:var(--p);flex:none}
 .ipl .go svg{width:20px;height:20px}
-.imap{position:relative;height:156px;overflow:hidden;contain:layout paint;transform:translateZ(0);background:var(--map-bg);display:block;border-top:1px solid var(--line)}
+.imap{position:relative;height:156px;overflow:hidden;contain:layout paint;transform:translateZ(0);background:var(--map-bg);display:block;border-top:var(--hair) solid var(--line)}
 .ibox>.imap:first-child{border-top:0}   /* 卡片最上面就是地圖：分隔線會跟卡片外框疊成一條粗邊，像地圖沒鋪到頂 */
 .imap .tl{position:absolute;opacity:0;transition:opacity var(--t-mid) var(--ease);filter:var(--map-f)}
 .imap .tl.ok{opacity:1}
@@ -327,7 +327,7 @@ html.ios-dark,html.ios-dark body{background:#000}
 .izr .zs{position:absolute;top:0;bottom:0;left:50%;will-change:transform}   /* 自己一層：換張轉動時字不會每格重新對齊像素、停下來再跳一下 */
 .izr b{position:absolute;top:50%;margin-top:-.75em;transform:translateX(-50%);padding:0 5px;border-radius:var(--r-xs);background:var(--ring);font-size:var(--fs-xs);font-weight:650;line-height:1.5;color:var(--tx3);white-space:nowrap}
 .izr b.on{color:var(--tx);font-weight:750}
-.iex{display:grid;grid-template-columns:repeat(60,minmax(0,1fr));border-top:1px solid var(--line)}
+.iex{display:grid;grid-template-columns:repeat(60,minmax(0,1fr));border-top:var(--hair) solid var(--line)}
 .iex div{min-width:0;padding:12px 6px 10px;text-align:center;font-size:var(--fs-s);font-weight:650;white-space:nowrap;box-shadow:-1px 0 0 var(--line)}
 .iex div[data-r2]{box-shadow:-1px 0 0 var(--line),0 -1px 0 var(--line)}
 .iex small{display:block;font-size:var(--fs-2xs);font-weight:600;color:var(--tx3);letter-spacing:.05em;margin-bottom:2px}
@@ -355,7 +355,7 @@ html.ios-dark,html.ios-dark body{background:#000}
 /* 每一天是一章：襯線日期、細線 */
 .day{margin-top:clamp(40px,8vw,96px)}
 .day:first-child{margin-top:clamp(20px,4vw,40px)}
-.dh{display:grid;grid-template-columns:1fr auto;align-items:end;column-gap:16px;row-gap:2px;margin:0 2px clamp(14px,2.4vw,24px);padding-bottom:12px;border-bottom:1px solid var(--line)}
+.dh{display:grid;grid-template-columns:1fr auto;align-items:end;column-gap:16px;row-gap:2px;margin:0 2px clamp(14px,2.4vw,24px);padding-bottom:12px;border-bottom:var(--hair) solid var(--line)}
 .dh b{font-family:var(--serif);font-weight:600;font-size:clamp(19px,2.6vw,26px);letter-spacing:.03em}
 .dh span{font-size:var(--fs-s);color:var(--tx3);letter-spacing:.06em}
 .dh span:empty{display:none}
@@ -364,7 +364,7 @@ html.ios-dark,html.ios-dark body{background:#000}
 @media (min-width:700px){.row.feat .ph{border-radius:var(--r-md)}}
 
 .msec{margin-top:clamp(40px,8vw,96px)}
-.mh{padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:clamp(14px,2.4vw,24px)}
+.mh{padding-bottom:12px;border-bottom:var(--hair) solid var(--line);margin-bottom:clamp(14px,2.4vw,24px)}
 .mh b{font-family:var(--serif);font-weight:600;letter-spacing:.03em;font-size:clamp(19px,2.6vw,26px)}
 .foot{flex-direction:column;text-align:center;justify-content:center;gap:10px;padding-top:clamp(56px,10vw,120px)}
 .fin{display:flex;align-items:center;gap:16px;font-family:var(--serif);font-size:var(--fs-xl);font-weight:600;letter-spacing:.08em;color:var(--tx2)}
@@ -770,7 +770,7 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .iset div[data-r2]{box-shadow:-1px 0 0 var(--line),0 -1px 0 var(--line)}
 .iset div{padding:14px 6px 12px;text-align:center;box-shadow:-1px 0 0 var(--line)}
 .iset .gin.gb{width:28px;height:28px;display:block;margin:0 auto 6px}
-.iset.one{border-top:1px solid var(--line)}   /* 拍攝設定只有一格：接在光圈那排下面、同一張卡片，上下內距、圖和字的距離都跟光圈那排一樣 */
+.iset.one{border-top:var(--hair) solid var(--line)}   /* 拍攝設定只有一格：接在光圈那排下面、同一張卡片，上下內距、圖和字的距離都跟光圈那排一樣 */
 .iset.one div{grid-column:1/-1;padding:12px 6px 10px;box-shadow:none}
 .iset.one .gin.gb{margin-bottom:5px}
 .iset b{display:block;font-size:var(--fs-s);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:20px}
@@ -1134,7 +1134,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .cre svg{width:13px;height:13px}
 
 /* 看大圖：在這附近拍的其他照片 */
-.inear{padding:14px 16px 16px;border-top:1px solid var(--line)}
+.inear{padding:14px 16px 16px;border-top:var(--hair) solid var(--line)}
 .inh{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:26px;margin-bottom:12px}
 .inh b{font-size:var(--fs-s);font-weight:700}
 .inm{display:inline-flex;align-items:center;gap:8px}
@@ -1292,7 +1292,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .tml span{position:relative;display:block;font-size:var(--fs-xs);color:var(--tx3);overflow:hidden;text-overflow:ellipsis}
 .map.tm .route .rt0{opacity:.45}
 /* 色域圖、螢幕、白平衡 */
-.igam{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:6px;padding-top:15px;border-top:1px solid var(--line)}   /* 分隔線上下都 16：上面是 .ipw 的間距 10＋6，下面圖的外框剛好貼著 svg 上緣 */
+.igam{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:6px;padding-top:15px;border-top:var(--hair) solid var(--line)}   /* 分隔線上下都 16：上面是 .ipw 的間距 10＋6，下面圖的外框剛好貼著 svg 上緣 */
 .igam svg{width:118px;height:auto;flex:none;overflow:visible}   /* 圖＋字整組置中（以前靠左，右邊空 49px）；viewBox 剛好包住外框，左右上下不用另外補 */
 .igam .glc{fill:color-mix(in oklab,var(--tx) 5%,transparent);stroke:color-mix(in oklab,var(--tx) 22%,transparent);stroke-width:.5;stroke-linejoin:round}
 .igam .gsr{fill:none;stroke:var(--tx2);stroke-width:.6}
@@ -1310,7 +1310,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .scr svg{width:15px;height:15px;flex:none}
 .iscr{margin-top:6px}
 .kel{flex-basis:100%}
-.isty>i+div~.kel{margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
+.isty>i+div~.kel{margin-top:6px;padding-top:12px;border-top:var(--hair) solid var(--line)}
 .kh{display:flex;align-items:baseline;gap:8px}
 .kh span{font-size:var(--fs-s);font-weight:650;color:var(--tx2)}
 .kel b{font-size:var(--fs-m);font-weight:750}
@@ -1323,7 +1323,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .isty>.kel{flex:1 1 100%}
 /* 白平衡微調方格 */
 .wbs{flex:1 1 100%;display:flex;align-items:center;gap:12px}
-.isty>:is(i+div,.kel)~.wbs{margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
+.isty>:is(i+div,.kel)~.wbs{margin-top:6px;padding-top:12px;border-top:var(--hair) solid var(--line)}
 .wbs svg{width:72px;height:72px;flex:none;overflow:visible}
 .wbs small{display:block;font-size:var(--fs-2xs);font-weight:600;color:var(--tx3);letter-spacing:.05em}
 .wbs b{font-size:var(--fs-m);font-weight:750}
@@ -1341,7 +1341,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .ipw{display:grid;gap:10px}
 .ipw:empty{display:none}
 .ngb{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin:0;padding:0;color:var(--tx);font-size:var(--fs-s);font-weight:650;text-align:left;cursor:pointer}
-.ipw:not(:empty)+.ngb{box-sizing:content-box;margin-top:16px;padding-top:6px;border-top:1px solid var(--line)}   /* 分隔線上下都 16（下面 6＋開關一列多出來的 10）；兩個開關緊接著，像清單一列一列 */
+.ipw:not(:empty)+.ngb{box-sizing:content-box;margin-top:16px;padding-top:6px;border-top:var(--hair) solid var(--line)}   /* 分隔線上下都 16（下面 6＋開關一列多出來的 10）；兩個開關緊接著，像清單一列一列 */
 .ipw:empty+.ngb{margin-top:-10px}   /* 沒有直方圖時第一列就是開關：上面一樣 16 */
 .ngb svg{width:18px;height:18px;flex:none;color:var(--tx2)}
 .ngb span{flex:1}
@@ -1418,7 +1418,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 /* 拍攝習慣：一張卡、一種一行（左邊名稱＋最常用，右邊細長條，長條下面小字） */
 .gst{margin-top:12px;padding:6px 16px;border-radius:var(--r-lg);background:var(--s1);box-shadow:var(--sh-card)}
 .gsr{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:12px;padding:10px 0}
-.gsr+.gsr{border-top:1px solid var(--line)}
+.gsr+.gsr{border-top:var(--hair) solid var(--line)}
 .gsl{display:grid;gap:2px;min-width:0}
 .gsl small{color:var(--tx3);font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em}
 .gsl b{font-weight:750;font-size:var(--fs-m);white-space:nowrap;display:grid}
@@ -1512,6 +1512,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   --sh-card:0 0 0 0 transparent;
   --sh-float:0 4px 8px 2px rgba(16,16,16,.61);
   --sh-dock:0 1px 6px rgba(0,0,0,.15),0 0 0 .5px var(--line);
+  --hair:1px;
 }
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){
   --glass-sub:color-mix(in oklab,var(--tx3) 8%,transparent);
@@ -1619,7 +1620,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .ov-box{position:relative;z-index:1;width:100%;height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--tx);
   transform:translate3d(0,0,0);backface-visibility:hidden;transform-origin:0 0;overflow:hidden;isolation:isolate}
 .ov-bar{flex:none;position:relative;z-index:2;padding:calc(env(safe-area-inset-top) + 6px) max(var(--pad),env(safe-area-inset-right)) 10px max(var(--pad),env(safe-area-inset-left));
-  background:var(--bg);border-bottom:1px solid var(--line);touch-action:none}
+  background:var(--bg);border-bottom:var(--hair) solid var(--line);touch-action:none}
 .ov-handle{display:flex;justify-content:center;padding:2px 0 8px}
 .ov-handle i{width:36px;height:4px;border-radius:var(--r-pill);background:var(--s3)}
 .ov-hd{display:flex;align-items:center;gap:12px}
@@ -1921,7 +1922,7 @@ html.dock-off .hero .cv .hi{transition:none}
 
 /* ── 頂部極簡貼頂單行細條（底部全清空，讓照片滿版呈現） ── */
 .bar{top:0;left:0;right:0;border-radius:0;padding:calc(env(safe-area-inset-top) + 6px) max(var(--pad),env(safe-area-inset-right)) 6px max(var(--pad),env(safe-area-inset-left));min-height:calc(env(safe-area-inset-top) + 48px);
-  background:color-mix(in srgb,var(--bg) 92%,transparent);border:0;border-bottom:1px solid var(--line);box-shadow:none;
+  background:color-mix(in srgb,var(--bg) 92%,transparent);border:0;border-bottom:var(--hair) solid var(--line);box-shadow:none;
   transform:translate3d(0,-105%,0)}
 .bar .btl{flex-direction:row;align-items:baseline;gap:8px}
 .bar .btl b{width:auto;font-size:var(--fs-m)}
@@ -1949,7 +1950,7 @@ html.dock-off .hero .cv .hi{transition:none}
 .gbr{height:3px;background:var(--line)}
 .gbr i{background:color-mix(in oklab,var(--tx) 38%,transparent)}
 .gcam .gbr i{background:var(--grad)}
-.glz{border-top:1px solid var(--line);padding:6px 8px 8px;gap:2px}
+.glz{border-top:var(--hair) solid var(--line);padding:6px 8px 8px;gap:2px}
 .glz::before,.glr::before{display:none}
 .glr{grid-template-columns:16px minmax(0,1fr) minmax(42px,88px) 32px;gap:10px;padding:9px 10px;border-radius:var(--r-md)}
 .glr svg{width:15px;height:15px;stroke-width:1.8;color:var(--tx3)}
@@ -2007,4 +2008,12 @@ html.dock-off .hero .cv .hi{transition:none}
   .hero .cv .hi,.hero .cv .hi.ok,.hero .cv .hi.ok.kb{transform:none}
   .toast,.toast.on{transform:translate(-50%,0)}
   .selb.on{transition:none}
+}
+/* 細線：高解析度螢幕一律一個實際像素 */
+@media (min-resolution:2dppx){:root{--hair:.5px}}
+/* 電腦（有滑鼠）：浮起來的視窗不畫邊線，深色用一圈白光、淺色用柔影（使用者要求；按鈕、提示泡泡不套） */
+@media (hover:hover) and (pointer:fine){
+  :root{--sh-win:0 0 0 .5px rgba(255,255,255,.05),0 0 48px -6px rgba(255,255,255,.14),0 24px 60px -20px rgba(0,0,0,.7)}
+  @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){--sh-win:0 1px 2px rgba(0,0,0,.06),0 12px 40px -8px rgba(0,0,0,.18)}}
+  :root :is(.ov-box,.inf,.lbm,.kmenu,.sh,.smc,.upb){border-color:transparent;box-shadow:var(--sh-win)}
 }
