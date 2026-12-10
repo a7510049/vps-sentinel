@@ -920,7 +920,7 @@ def alb_req_post(h, a, th, d):
         rq = b.setdefault("req", {})
         r = rq.get(th) or {}
         if r.get("st") == "no" and now - r.get("t", 0) < ALB_REQ[2]:
-            return 429, {"ok": False, "st": "no", "message": "主人沒有放行"}
+            return 429, {"ok": False, "st": "no", "message": "管理者沒有放行"}
         if r.get("st") == "wait" and now - r.get("t", 0) < ALB_REQ[1]:
             return 200, {"ok": True, "st": "wait"}             # 一小時內送過：不重送通知
         if th not in rq and len([x for x in rq.values() if x.get("st") == "wait"]) >= ALB_REQ[0]:

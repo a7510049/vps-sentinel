@@ -637,7 +637,7 @@ async function devInfo(ret){                                 // ret：只回傳�
 let REQT = 0;
 function reqGate(st){
   clearTimeout(REQT);
-  gate("devs", "裝置數量達到上限", st ? "" : `<button type="button" class="btn" data-req>請求放行</button>`, st === "wait" ? "已送出，等主人放行" : st === "no" ? "主人沒有放行" : "");
+  gate("devs", "裝置數量達到上限", st ? "" : `<button type="button" class="btn" data-req>請求放行</button>`, st === "wait" ? "已送出，等管理者放行" : st === "no" ? "管理者沒有放行" : "");
   if (st !== "wait") return;
   const t0 = Date.now(), tick = async () => {
     if (!$(".gate") || Date.now() - t0 > 18e5) return;
@@ -4867,7 +4867,7 @@ const UPS = {"只能放照片、影片":"不是照片或影片", "不是照片�
 function upSum(ok, why, one){                                // 放完的提示：只算照片、影片（放好幾個、幾個怎樣），不是照片影片的不算數，最後提一句
   const kind = [...why.keys()].some(m => UPS[m] === "不是照片或影片");
   const parts = [...why].filter(([m]) => UPS[m] !== "不是照片或影片").map(([m, n]) => UPS[m] ? `有 ${n} 個${UPS[m]}` : `有 ${n} 個沒傳上去（${m}）`);
-  if (!parts.length && !kind) return D.up === 1 ? "傳好了，主人確認後就會出現" : "傳好了";
+  if (!parts.length && !kind) return D.up === 1 ? "傳好了，管理者確認後就會出現" : "傳好了";
   if (!ok && why.size === 1 && one && !kind) return [...why.keys()][0];   // 只放一個：直接說原因
   return [ok ? `傳好 ${ok} 個` : "", ...parts, kind ? "只能放照片、影片" : ""].filter(Boolean).join("，");
 }
