@@ -5004,7 +5004,7 @@ function toast(t){
   let el = $(".toast");
   if (!el) { el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite"); document.body.appendChild(el); }
   const put = t => {
-    const ok = /好了|刪掉了|開始下載|已複製/.test(t);        // 做完的事打勾，其他（提醒、出錯）用 i 圖示
+    const ok = /^(上傳完成|已刪除|開始下載|已複製)/.test(t);   // 做完的事打勾，其他（提醒、出錯）用 i 圖示；「已上傳 N 個檔案，另有…」有沒傳上去的，不打勾
     el.innerHTML = `${I(ok ? "ck" : "info")}<span>${esc(t)}</span>`; el.classList.toggle("ok", ok);
     el.classList.toggle("up", document.documentElement.classList.contains("selm"));   // 位置只在出現時決定，顯示中不跳
     el.classList.add("on");

@@ -994,7 +994,7 @@ def alb_req_post(h, a, th, d):
         rq = b.setdefault("req", {})
         r = rq.get(th) or {}
         if r.get("st") == "no" and now - r.get("t", 0) < ALB_REQ[2]:
-            return 429, {"ok": False, "st": "no", "message": "管理者沒有放行"}
+            return 429, {"ok": False, "st": "no", "message": "等待管理員核准"}
         if r.get("st") == "wait" and now - r.get("t", 0) < ALB_REQ[1]:
             return 200, {"ok": True, "st": "wait"}             # 一小時內送過：不重送通知
         if th not in rq and len([x for x in rq.values() if x.get("st") == "wait"]) >= ALB_REQ[0]:
@@ -1083,7 +1083,7 @@ def alb_upload(h, a, code):
     ok, _, _ = alb_dev_check(h, a, False)
     tok = alb_dev_tok(h, a)
     if not mode:
-        return 403, {"ok": False, "message": "這本相簿沒開放上傳"}
+        return 403, {"ok": False, "message": "上傳鎖定"}
     if not (alb_cookie_ok(h, a) and ok and tok and alb_dev_hash(tok) in (a.get("devs") or {})):   # 自己編的裝置代碼不算（不能換代碼繞過每人上限）
         return 403, {"ok": False, "message": "連線已過期，請重新開啟相簿再試一次"}
     th = alb_dev_hash(tok)
@@ -1092,13 +1092,13 @@ def alb_upload(h, a, code):
     if not who:
         return 400, {"ok": False, "message": "請先輸入你的名字"}
     if alb_has_link(who) or alb_has_code(who):
-        return 400, {"ok": False, "message": "名字只能放文字和表情"}
+        return 400, {"ok": False, "message": "名字只能使用文字和表情符號"}
     try:
         n = int(h.headers.get("Content-Length") or -1)
     except ValueError:
         n = -1
     if n <= 0:
-        return 411, {"ok": False, "message": "檔案是空的"}
+        return 411, {"ok": False, "message": "沒有檔案"}
     p = alb_path(a["dir"])
     if not p:
         return 404, {"ok": False, "message": "主機上找不到這本相簿的資料夾"}
