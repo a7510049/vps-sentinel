@@ -16,7 +16,7 @@ ALB_HEIF = {".heic", ".heif", ".hif", ".avif"}
 ALB_RV = 1                                                        # 原檔直接播（只拿掉定位、不重新轉）的做法版本
 ALB_VV = 4                                                        # 舊的轉檔失敗記號失效，讓新做法再試一次
 ALB_XL = 3840                                                     # 大螢幕看大圖的清晰版：長邊幾點（有人在大螢幕打開才做）
-ALB_MV = 18                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度、松下 RW2 像素數和拍攝方式、機內動態範圍和特殊拍法、安卓動態照片、更多廠牌的相片風格）
+ALB_MV = 19                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度、松下 RW2 像素數和拍攝方式、機內動態範圍和特殊拍法、安卓動態照片、更多廠牌的相片風格、怪的相機資料不寫）
 ALB_SHOW = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}    # 做不出小圖時，瀏覽器直接看得了原圖的
 ALB_VTS = {".mts", ".m2ts"}                                       # 相機的 AVCHD 影片：瀏覽器播不了外殼和杜比聲音，一律轉檔；朋友不能上傳
 ALB_VID = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv"} | ALB_VTS   # 影片（主機轉成 720p／1080p 的 H.264 給朋友看）
@@ -1362,7 +1362,7 @@ def alb_find(code):
 EXIF_T = {0x010F: "mk", 0x0110: "md", 0x0112: "ori", 0x0131: "sw", 0x0132: "dt0", 0x829A: "et", 0x829D: "f", 0x8822: "ep",
           0x8827: "iso", 0x9003: "dt", 0x9011: "oz", 0x9010: "oz0", 0x9204: "ev", 0x9207: "mm", 0x9209: "fla", 0x920A: "fl",
           0xA405: "f35", 0xA402: "em", 0xA403: "wb", 0xA432: "lsp", 0xA433: "lmk", 0xA434: "ln", 0xA406: "sc", 0xA002: "pw", 0xA003: "ph",
-          0x9214: "sa", 0x9206: "sd", 0xA20E: "fpx", 0xA20F: "fpy", 0xA210: "fpu", 0x9286: "uc"}
+          0x9214: "sa", 0x9206: "sd", 0xA20E: "fpx", 0xA20F: "fpy", 0xA210: "fpu", 0x9286: "uc", 0x8832: "rei", 0x8833: "isos"}
 GPS_T = {1: "latr", 2: "lat", 3: "lonr", 4: "lon", 5: "altr", 6: "alt", 7: "gts", 0x10: "dirr", 0x11: "dir", 0x1D: "gds"}
 TIFF_SZ = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4}
 
@@ -1547,36 +1547,62 @@ def alb_faces(t, ms, ori, irot, w, h):
     return out or None
 
 
+def alb_dt_ok(d):
+    """拍攝時間像不像真的（年 1800 起、月日時分秒在範圍內）"""
+    m = re.match(r"(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d)(?::(\d\d))?", d) if isinstance(d, str) else None
+    if not m:
+        return False
+    y, mo, dd, h, mi = (int(v) for v in m.groups()[:5])
+    try:
+        date(y, mo, dd)
+    except ValueError:
+        return False
+    return y >= 1800 and h < 24 and mi < 60 and int(m.group(6) or 0) < 60
+
+
 def alb_exif_tidy(t):
     """EXIF 的原始值換成網頁要的"""
     x = {}
     for k in ("mk", "md", "sw", "lmk", "ln"):
-        if isinstance(t.get(k), str) and t[k]:
-            x[k] = t[k][:80]
+        v = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", t[k]).strip() if isinstance(t.get(k), str) else ""   # 看不見的控制字元（畫面上變小方框）拿掉
+        if v:
+            x[k] = v[:80]
     uc = t.get("uc")                                   # iPhone 的螢幕截圖：使用者註解寫「Screenshot」
     if isinstance(uc, list) and b"screenshot" in bytes(v & 255 for v in uc[:64] if isinstance(v, int)).lower():
         x["ss"] = 1
-    dt = t.get("dt") or t.get("dt0")
-    if isinstance(dt, str) and re.match(r"\d{4}:\d\d:\d\d \d\d:\d\d", dt):
+    dt = next((d for d in (t.get("dt"), t.get("dt0")) if alb_dt_ok(d)), None)   # 相機時鐘沒設的「0000:00:00」這類不算
+    if dt:
         x["dt"] = dt[:19]
         oz = t.get("oz") or t.get("oz0")
-        if isinstance(oz, str) and re.fullmatch(r"[+-]\d\d:\d\d", oz):
+        if isinstance(oz, str) and re.fullmatch(r"[+-](0\d|1[0-4]):[0-5]\d", oz):
             x["oz"] = oz
         elif alb_gps_oz(x["dt"], t.get("g:gds"), t.get("g:gts")):   # 沒寫時區：拿定位附帶的世界標準時間算
             x["oz"] = alb_gps_oz(x["dt"], t.get("g:gds"), t.get("g:gts"))
     et = t.get("et")
-    if isinstance(et, tuple) and et[0] and et[1]:
+    if isinstance(et, tuple) and et[0] and et[1] and 0 < et[0] / et[1] <= 86400:   # 最長一天（星軌、長曝）
         x["et"] = [et[0], et[1]]
-    for k in ("f", "fl", "ev"):
+    for k, lo, hi in (("f", .5, 256), ("fl", .1, 5000), ("ev", -15, 15)):   # 不可能的光圈、焦距、曝光補償不寫
         v = _rat(t.get(k))
-        if v is not None and abs(v) < 100000:
+        if v is not None and lo <= v <= hi:
             x[k] = round(v, 2)
-    for k in ("iso", "f35", "fla", "wb", "mm", "ep", "em", "sc"):
+    for k in ("iso", "f35", "fla", "wb", "mm", "ep", "em", "sc", "isos", "rei"):
         v = t.get(k)
         if isinstance(v, list):
             v = v[0] if v else None
         if isinstance(v, int):
             x[k] = v
+    if x.get("iso") in (None, 0, 65535):               # 65535 是「超過上限」的代號：真的數字寫在 ISOSpeed／建議曝光指數
+        v = next((v for v in (x.get("isos"), x.get("rei")) if v and v != 65535), None)
+        x.pop("iso", None)
+        if v:
+            x["iso"] = v
+    x.pop("isos", None), x.pop("rei", None)
+    if not 0 < x.get("iso", 1) <= 10000000:
+        x.pop("iso")
+    if not 0 < x.get("f35", 1) <= 20000:
+        x.pop("f35")
+    if x.get("wb") not in (None, 0, 1):                # 白平衡只有自動、手動兩種
+        x.pop("wb")
     lsp = t.get("lsp")                                 # LensSpecification：變焦鏡頭的最短、最長焦距（手機寫的是幾顆鏡頭合起來，不算）
     if isinstance(lsp, list) and len(lsp) == 4 and not alb_is_phone(x):
         a, b_ = _rat(lsp[0]), _rat(lsp[1])
@@ -1741,7 +1767,7 @@ def alb_vmeta(path):
         w, h = h, w
     x = {}
     d = re.search(r"com\.apple\.quicktime\.creationdate\s*:\s*(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?([+-]\d\d):?(\d\d)?", info)
-    if d and d[1] > "1971":
+    if d and d[1] > "1971" and alb_dt_ok(f"{d[1]}:{d[2]}:{d[3]} {d[4]}:{d[5]}:{d[6]}"):
         x["dt"] = f"{d[1]}:{d[2]}:{d[3]} {d[4]}:{d[5]}:{d[6]}"
         x["oz"] = f"{d[7]}:{d[8] or '00'}"
     else:
@@ -1830,7 +1856,7 @@ def alb_et_avchd(path):
         return {}
     out = {}
     d = re.match(r"(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)(?:([+-]\d\d):?(\d\d))?", str(j.get("DateTimeOriginal") or ""))
-    if d and "1971" < d[1] < "2100":
+    if d and "1971" < d[1] < "2100" and alb_dt_ok(d[0][:19]):
         out["dt"] = f"{d[1]}:{d[2]}:{d[3]} {d[4]}:{d[5]}:{d[6]}"
         if d[7]:
             out["oz"] = f"{d[7]}:{d[8] or '00'}"
