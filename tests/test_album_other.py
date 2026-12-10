@@ -1,4 +1,8 @@
 """相簿：截圖、網路圖片判斷（收在最後的「其他圖片」）"""
+import os
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 from test_passkey import load_sentinel
@@ -37,6 +41,32 @@ class AlbumOther(unittest.TestCase):
         """什麼都沒有（聊天軟體存下來的、網路圖片）"""
         self.assertTrue(other({}))
         self.assertFalse(other({}, vid=1))                                           # 影片不分
+
+    def test_filename_date(self):
+        """檔名裡的日期：手機相機、三星、Pixel、WhatsApp（只有日期）；不合理、未來、截圖檔名不算"""
+        f = S.alb_fn_dt
+        self.assertEqual(f("IMG_20250601_101010.jpg"), ("2025:06:01 10:10:10", False))
+        self.assertEqual(f("PXL_20250601_101010123.jpg"), ("2025:06:01 10:10:10", False))
+        self.assertEqual(f("20250601_101010.jpg"), ("2025:06:01 10:10:10", False))
+        self.assertEqual(f("IMG-20250601-WA0001.jpg"), ("2025:06:01 12:00:00", True))
+        for n in ("IMG-20251399-WA0001.jpg", "IMG_20991231_101010.jpg", "S__12345.jpg", "IMG_1234.JPG", "1717200000000.jpg", "Screenshot_20250601-101010.png"):
+            self.assertEqual(f(n), (None, False), n)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "沒有 ffmpeg")
+    def test_stripped_photo_goes_back_to_its_day(self):
+        """拍攝資料被拿掉、檔名有日期：照檔名放回那天（不收在其他圖片）；WhatsApp 只有日期記 dtd"""
+        d = tempfile.mkdtemp()
+        try:
+            for n in ("IMG-20250601-WA0001.jpg", "20250602_080910.jpg", "S__123.jpg", "Screenshot_20250601-101010.jpg"):
+                subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=gray:s=64x48", "-frames:v", "1", os.path.join(d, n)], check=True)
+            meta = {n: S.alb_meta(os.path.join(d, n)) for n in os.listdir(d)}
+            wa, sm = meta["IMG-20250601-WA0001.jpg"], meta["20250602_080910.jpg"]
+            self.assertEqual((wa["x"]["dt"], wa["x"].get("dtd"), wa["x"].get("dtn")), ("2025:06:01 12:00:00", 1, 1))
+            self.assertEqual((sm["x"]["dt"], sm["x"].get("dtd")), ("2025:06:02 08:09:10", None))
+            for n, want in (("IMG-20250601-WA0001.jpg", False), ("20250602_080910.jpg", False), ("S__123.jpg", True), ("Screenshot_20250601-101010.jpg", True)):
+                self.assertEqual(S.alb_other({"n": n, **meta[n]}), want, n)
+        finally:
+            shutil.rmtree(d)
 
 
 if __name__ == "__main__":

@@ -803,7 +803,7 @@ const best = list => list.reduce((b, i) => (PH[i].qs ?? -1) > (PH[b].qs ?? -1) ?
 function stackCalc(){
   STK = new Map(); STKOF = new Map(); STKB = new Map();
   if (HUE) return;                                            // 照顏色排時前後不是同一時間拍的，不收成一疊
-  const sec = p => { const d = pd(p.x.dt); if (!d || p.x.dtf) return null; const m = /:(\d\d)$/.exec(p.x.dt.slice(0, 19)); return Date.UTC(d.y, d.mo - 1, d.d, d.h, d.mi, m ? +m[1] : 0) / 1000; };
+  const sec = p => { const d = pd(p.x.dt); if (!d || p.x.dtf || p.x.dtd) return null; const m = /:(\d\d)$/.exec(p.x.dt.slice(0, 19)); return Date.UTC(d.y, d.mo - 1, d.d, d.h, d.mi, m ? +m[1] : 0) / 1000; };
   let run = [], like = 0;                                     // like：這一串是因為長得像才收在一起（兩張就收）
   const brk = p => p.x.em === 2 || !!(p.x.ms && p.x.ms.bk);   // 相機標了自動包圍
   const end = () => {
@@ -909,7 +909,7 @@ function wxTag(k){
 }
 /* 每天的標題下面一行：這天從幾點拍到幾點（「☀ 早上 7:30 → 🌙 晚上 8:10」，白天太陽、晚上月亮） */
 function dayClock(list){
-  const ps = list.map(i => PH[i]).filter(p => !p.x.dtf && pd(p.x.dt)).sort((x, y) => x.x.dt < y.x.dt ? -1 : 1);
+  const ps = list.map(i => PH[i]).filter(p => !p.x.dtf && !p.x.dtd && pd(p.x.dt)).sort((x, y) => x.x.dt < y.x.dt ? -1 : 1);
   if (!ps.length) return "";
   const one = p => { const d = pd(p.x.dt), s = sunAlt(p), up = s ? s.a > -.83 : d.h >= 6 && d.h < 18; return `<span>${I(up ? "wsun" : "moon")}${ftod(p, d)}</span>`; };
   const a = ps[0], b = ps[ps.length - 1], same = pd(b.x.dt).h * 60 + pd(b.x.dt).mi - pd(a.x.dt).h * 60 - pd(a.x.dt).mi < 10;
@@ -1113,7 +1113,7 @@ function sunAlt(p){
   if ("_sa" in p) return p._sa;
   let out = null;
   const d = pd(p.x.dt), m = /^([+-])(\d\d):(\d\d)$/.exec(p.x.oz || "");
-  if (d && m && p.g && !p.x.dtf) {
+  if (d && m && p.g && !p.x.dtf && !p.x.dtd) {
     const r = Math.PI / 180, off = (m[1] === "-" ? -1 : 1) * (+m[2] * 60 + +m[3]);
     const ms = Date.UTC(d.y, d.mo - 1, d.d, d.h, d.mi, +p.x.dt.slice(17, 19) || 0) - off * 6e4;
     const T = (ms / 864e5 + 2440587.5 - 2451545) / 36525;
@@ -1136,6 +1136,7 @@ function lightOf(p){                                         // 太陽在地平�
 }
 const TOD = h => h < 5 ? "深夜" : h < 8 ? "清晨" : h < 11 ? "早上" : h < 13 ? "中午" : h < 17 ? "下午" : h < 19 ? "傍晚" : "晚上";
 function ftod(p, d){
+  if (p.x.dtd) return "";                                   // 檔名只有日期（WhatsApp）：不知道幾點，不寫時段
   let w = TOD(d.h); const s = sunAlt(p);
   if (s && w === "傍晚" && s.a < -6) w = "晚上";
   else if (s && !s.am && s.a <= 6 && s.a > -6 && d.h >= 15) w = "傍晚";   // 黃金時刻、藍調時刻的下午算傍晚
@@ -1185,7 +1186,7 @@ function scenesOf(list){
   const sc = [];
   let prev = null;
   list.forEach(i => {
-    const p = PH[i], d = p.x.dtf ? null : pd(p.x.dt), t = d ? d.h * 60 + d.mi : null;
+    const p = PH[i], d = p.x.dtf ? null : pd(p.x.dt), t = d && !p.x.dtd ? d.h * 60 + d.mi : null;
     let cut = !sc.length;
     if (!cut && prev && t != null && prev.t != null) {
       const gap = t - prev.t;
@@ -1200,7 +1201,7 @@ function scenesOf(list){
   return sc.length > 1 ? sc : null;
 }
 function sceneHead(s, k){
-  const ps = s.list.map(i => PH[i]), p0 = ps.find(p => !p.x.dtf && pd(p.x.dt)), d = p0 && pd(p0.x.dt), pl = Object.create(null);
+  const ps = s.list.map(i => PH[i]), p0 = ps.find(p => !p.x.dtf && !p.x.dtd && pd(p.x.dt)), d = p0 && pd(p0.x.dt), pl = Object.create(null);
   ps.forEach(p => { if (p.p) pl[p.p.n] = (pl[p.p.n] || 0) + 1; });
   const name = Object.keys(pl).sort((a, b) => pl[b] - pl[a])[0] || "", lt = Object.create(null);
   ps.forEach(p => { const l = lightOf(p); if (l) lt[l] = (lt[l] || 0) + 1; });
@@ -1236,7 +1237,7 @@ function srchText(p){
   if (p._st) return p._st;
   const d = p.x.dtf ? null : pd(p.x.dt), t = [], ms = p.x.ms || {}, L = lightOf(p), s = sunAlt(p);
   if (p.p) t.push(p.p.n, p.p.c || "", p.p.a || "");
-  if (d) t.push(`${d.y}年${d.mo}月${d.d}日`, `${d.mo}月${d.d}日`, `${d.mo}/${d.d}`, `${d.mo}月`, `星期${WD[d.wd]} 週${WD[d.wd]}`, TOD(d.h), dayNum(d.k) ? `第${dayNum(d.k)}天 第 ${dayNum(d.k)} 天` : "", dayWx(d));
+  if (d) t.push(`${d.y}年${d.mo}月${d.d}日`, `${d.mo}月${d.d}日`, `${d.mo}/${d.d}`, `${d.mo}月`, `星期${WD[d.wd]} 週${WD[d.wd]}`, p.x.dtd ? "" : TOD(d.h), dayNum(d.k) ? `第${dayNum(d.k)}天 第 ${dayNum(d.k)} 天` : "", dayWx(d));
   if (L) t.push(L, L === "黃金時刻" ? (s.am ? "日出" : "日落") : "");
   if (s && s.a <= -6) t.push("夜景");
   t.push(camName(p.x), lensName(p.x), ms.st || "", ms.lut || "", (ms.fx || []).join(" "), p.cs || "", p.hdr ? "hdr" : "", p.rw ? `raw ${p.rw}` : "");
@@ -1292,7 +1293,7 @@ function srchSugg(){                                         // 建議：這本�
   const cs = top(p => p.p && p.p.c, 8);
   add("地點", cs.length > 1 ? cs : top(p => p.p && p.p.n, 8));
   add("光線", ["黃金時刻", "日出", "日落", "藍調時刻", "夜景"]);
-  add("時間", [...new Set(base.filter(p => !p.x.dtf && pd(p.x.dt)).map(p => TOD(pd(p.x.dt).h)))].sort((a, b) => "清晨早上中午下午傍晚晚上深夜".indexOf(a) - "清晨早上中午下午傍晚晚上深夜".indexOf(b)));
+  add("時間", [...new Set(base.filter(p => !p.x.dtf && !p.x.dtd && pd(p.x.dt)).map(p => TOD(pd(p.x.dt).h)))].sort((a, b) => "清晨早上中午下午傍晚晚上深夜".indexOf(a) - "清晨早上中午下午傍晚晚上深夜".indexOf(b)));
   add("天氣", ["晴", "多雲", "陰", "雨", "雪", "霧"]);
   add("顏色", [...COLS.map(c => c[0]), "黑白"]);
   add("種類", ["影片", "原況", "hdr", "raw", "直", "橫", "愛心"]);
@@ -3245,7 +3246,7 @@ function tmac(el, pts, r, path, len){
   let labKey = "", labRaf = 0;
   function label(idx){
     const p = PH[pts[idx].i], d = p.x.dtf ? null : pd(p.x.dt);
-    const t1 = d ? `${dayNum(d.k) ? `第 ${dayNum(d.k)} 天・` : ""}${ftod(p, d)}` : "", t2 = p.p ? p.p.n : "", key = t1 + "|" + t2;
+    const t1 = d ? [dayNum(d.k) ? `第 ${dayNum(d.k)} 天` : "", ftod(p, d)].filter(Boolean).join("・") : "", t2 = p.p ? p.p.n : "", key = t1 + "|" + t2;
     if (key === labKey) return;
     labKey = key;
     lab.querySelector("b").textContent = t1;

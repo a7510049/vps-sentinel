@@ -17,7 +17,7 @@ ALB_HEIF = {".heic", ".heif", ".hif", ".avif"}
 ALB_RV = 1                                                        # 原檔直接播（只拿掉定位、不重新轉）的做法版本
 ALB_VV = 4                                                        # 舊的轉檔失敗記號失效，讓新做法再試一次
 ALB_XL = 3840                                                     # 大螢幕看大圖的清晰版：長邊幾點（有人在大螢幕打開才做）
-ALB_MV = 20                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度、松下 RW2 像素數和拍攝方式、機內動態範圍和特殊拍法、安卓動態照片、更多廠牌的相片風格、怪的相機資料不寫、只有修改時間的圖、截圖程式）
+ALB_MV = 21                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度、松下 RW2 像素數和拍攝方式、機內動態範圍和特殊拍法、安卓動態照片、更多廠牌的相片風格、怪的相機資料不寫、只有修改時間的圖、截圖程式、檔名裡的日期）
 ALB_SHOW = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}    # 做不出小圖時，瀏覽器直接看得了原圖的
 ALB_VTS = {".mts", ".m2ts"}                                       # 相機的 AVCHD 影片：瀏覽器播不了外殼和杜比聲音，一律轉檔；朋友不能上傳
 ALB_VID = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv"} | ALB_VTS   # 影片（主機轉成 720p／1080p 的 H.264 給朋友看）
@@ -2375,6 +2375,14 @@ def alb_meta_raw(path):
         t = {**t, **{k: v for k, v in raw["t"].items() if v not in (None, "", 0)}}
         spans = []                                     # 原始檔的定位不在預覽裡：不給下載原圖時本來就不給原始檔
     x, g, ori = alb_exif_tidy(t)
+    if not (x.get("mk") or x.get("md") or x.get("ss") or (x.get("dt") and not x.get("dtm"))):   # 拍攝資料被拿掉（LINE、WhatsApp 傳來的）：檔名有日期就照檔名放回那天
+        fdt, only = alb_fn_dt(path)
+        if fdt:
+            x.pop("dtm", None)
+            x["dt"] = fdt
+            x["dtn"] = 1                               # 日期是看檔名的
+            if only:
+                x["dtd"] = 1                           # 只有日期、不知道幾點（網頁不寫時段）
     try:
         more = pic_exif_more(exif[1]) if exif else {}
     except (struct.error, IndexError, ValueError, OverflowError):
@@ -5241,6 +5249,29 @@ def alb_page(h=None, code=""):
 # 截圖的檔名：安卓、小米／華為、Windows、Mac、iPhone 存出來的（大小寫不分）
 ALB_SSW = re.compile(r"screenshot|screen ?shot|snipping|snagit|sharex|greenshot|lightshot|flameshot|截圖|截图|截屏|擷取|スクリーンショット", re.I)   # 截圖程式（EXIF 的 Software）
 ALB_SSN = re.compile(r"^(screenshot|screen ?shot|screen capture|scr_|螢幕擷取畫面|螢幕快照|螢幕截圖|屏幕截图|屏幕快照|截圖|截图|截屏|スクリーンショット)", re.I)
+
+
+# 檔名裡的日期（拍攝資料被聊天軟體拿掉時用）：手機相機（IMG_20250601_101010、PXL_20250601_101010123、三星 20250601_101010）、WhatsApp（IMG-20250601-WA0001，只有日期）
+ALB_FNT = re.compile(r"^(?:IMG|PXL|MVIMG|PANO|BURST\d*)?[_-]?(20\d\d)(\d\d)(\d\d)[_-](\d\d)(\d\d)(\d\d)(?!\d{4})", re.I)
+ALB_FND = re.compile(r"^IMG-(20\d\d)(\d\d)(\d\d)-WA\d+", re.I)
+
+
+def alb_fn_dt(name):
+    """檔名裡的拍攝日期：(「2025:06:01 10:10:10」, 只有日期嗎)；認不出、日期不合理（不存在、未來）回 (None, False)"""
+    b = os.path.basename(str(name or ""))
+    m, only = ALB_FNT.match(b), False
+    if not m:
+        m, only = ALB_FND.match(b), True
+    if not m:
+        return None, False
+    v = [int(g) for g in m.groups()] + ([12, 0, 0] if only else [])
+    try:
+        t = datetime(*v)
+    except ValueError:
+        return None, False
+    if t > datetime.now() + timedelta(days=2):
+        return None, False
+    return t.strftime("%Y:%m:%d %H:%M:%S"), only
 
 
 def alb_other(m):
