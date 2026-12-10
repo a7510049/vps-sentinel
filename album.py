@@ -35,6 +35,8 @@ ALB_TIMES = (86400, 7 * 86400, 30 * 86400, 0)                     # 能選的期
 ALB_MAX = 2000                                                    # 一本最多幾張
 ALB_PW_TRY = (5, 15 * 60)                                         # 同一個來源 15 分鐘錯 5 次先鎖住
 ALB_PROBE = (5, 10 * 60, 30 * 60)                                 # 同一個來源 10 分鐘試了 5 個不存在的相簿網址：30 分鐘打不開任何相簿
+ALB_PROBE_HITS = 30                                               # 同一個來源 10 分鐘打了 30 次不存在的網址（同一個也算）：一樣封鎖
+ALB_PW_ALL = (30, 15 * 60)                                        # 一本相簿 15 分鐘被輸錯 30 次（不管從哪裡）：15 分鐘不收密碼、記一筆
 ALB_COOKIE_H = 12                                                 # 輸對密碼後這個瀏覽器能看幾小時
 ALB_PRIVATE_PW = 12
 ALB_DEVS = (0, 1, 3)                                              # 幾支手機能看（0 = 不限）
@@ -62,6 +64,9 @@ ALB_SCAN_LOCKS = {}
 ALB_FAILS = {}                                                    # (相簿, 來源) → [輸錯的時間…]
 ALB_MISS = {}                                                     # 來源 → {試過的不存在網址: 時間}
 ALB_BAN = {}                                                      # 來源 → 暫停到什麼時候
+ALB_HITS = {}                                                     # 來源 → [打不存在網址的時間…]
+ALB_PWALL = {}                                                    # 相簿 → {"t": [輸錯的時間…], "until": 暫停到什麼時候}
+ALB_PW_SEM = threading.BoundedSemaphore(2)                        # 算密碼很吃處理器：同時最多兩個在算，其他的請稍後再試
 ALB_CPU = os.cpu_count() or 1
 ALB = {"d": None, "q": [], "again": set(), "ff": None, "geo_t": 0, "talk": None, "tpost": {}, "rx_t": {}, "di_t": {},
        "upev": {}, "upfl": {}, "idx": {}, "qcache": {}, "assets": {}, "ap": None, "req": 0, "procs": set(), "gc_t": 0, "vwant": set()}
@@ -111,6 +116,48 @@ def alb_gen_do(fn, quick):
         with ALB_LOCK:
             ALB["req"] = max(0, ALB["req"] - 1)
 ALB_KEY_RE = re.compile(r"[A-Za-z0-9]{10}")
+
+
+def alb_src(ip):
+    """限流用的來源：IPv6 一整段 /48 當成同一個人（一般人、免費通道拿到的都是一段 /48，換位址不能重新計算）"""
+    s = str(ip or "")
+    if ":" in s:
+        try:
+            return str(ipaddress.ip_network(s, strict=False).supernet(new_prefix=48))
+        except ValueError:
+            return s[:64]
+    return s
+
+
+def alb_safe(ip):
+    """主人、區網不算亂試；client_ip 給的 IPv6 是一段網路（…/64），要拆開來看"""
+    s = str(ip or "")
+    if "/" not in s:
+        return guard_safe(s)
+    try:
+        n = ipaddress.ip_network(s, strict=False)
+    except ValueError:
+        return False
+    a = n.network_address
+    if a.is_loopback or a.is_private or a.is_link_local:
+        return True
+    now = time.time()
+    for k, t in list(GUARD["ok"].items()):
+        try:
+            if now - t < 7 * 86400 and ipaddress.ip_address(k) in n:
+                return True
+        except ValueError:
+            pass
+    return False
+
+
+def alb_eq(x, y):
+    """固定時間比較；先轉成位元組，cookie 或網址裡夾了中文、怪字也不會出錯"""
+    return hmac.compare_digest(str(x).encode("utf-8", "replace"), str(y).encode("utf-8", "replace"))
+
+
+def alb_exp_ok(exp):
+    return bool(re.fullmatch(r"[0-9]{1,12}", exp or "")) and time.time() < int(exp)
 
 
 def _alb_cap_dict(d, cap=5000, drop=1000):
@@ -525,7 +572,7 @@ def alb_plain_ok(h, a, th):
     for part in (h.headers.get("Cookie") or "").split(";"):
         k, _, v = part.strip().partition("=")
         if k == f"vsap_{a['id']}":
-            return hmac.compare_digest(v, alb_pl_val(a, th))
+            return alb_eq(v, alb_pl_val(a, th))
     return False
 
 
@@ -641,7 +688,7 @@ def alb_own_ok(h, a):
     """主人挑照片時看小圖（帶短時間的通行證，不用密碼、不佔手機名額）"""
     v = (urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("own") or [""])[0]
     exp = v.split(".")[0]
-    return exp.isdigit() and time.time() < int(exp) and hmac.compare_digest(v, alb_own_val(a, exp))
+    return alb_exp_ok(exp) and alb_eq(v, alb_own_val(a, exp))
 
 
 ALB_FONT = {"f": None}
@@ -985,6 +1032,40 @@ def alb_up_flush(key):
         COL.add_event("info", f"相簿上傳：{e['who']} 在「{e['name']}」放了 {e['n']} 個" + ("，等你確認" if e["pend"] else ""))
 
 
+def alb_up_dirfd(p, sub):
+    """打開「朋友放的/名字」資料夾（沒有就建），回傳資料夾 fd；中間任何一層是捷徑就回 None"""
+    fds = []
+    try:
+        fds.append(os.open(p, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW))
+        for name in (ALB_UPDIR, sub):
+            if not name or "/" in name or name in (".", ".."):
+                raise OSError("資料夾名稱不對")
+            try:
+                os.mkdir(name, 0o755, dir_fd=fds[-1])
+                if os.geteuid() == 0:
+                    os.chown(name, 1000, 1000, dir_fd=fds[-1], follow_symlinks=False)
+            except FileExistsError:
+                pass
+            fds.append(os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fds[-1]))
+        return fds.pop()
+    except OSError:
+        return None
+    finally:
+        for fd in fds:
+            os.close(fd)
+
+
+def alb_up_rmtmp(dfd, tmpn):
+    try:
+        os.remove(tmpn, dir_fd=dfd)
+    except OSError:
+        pass
+    try:
+        os.close(dfd)
+    except OSError:
+        pass
+
+
 def alb_upload(h, a, code):
     """朋友上傳一個檔案（POST /a/十碼/up?n=檔名&w=名字，內容就是檔案本身）"""
     h.close_connection = True                          # 上傳完（或沒收下）就斷線，沒讀的資料不會留在連線上
@@ -993,7 +1074,7 @@ def alb_upload(h, a, code):
     tok = alb_dev_tok(h, a)
     if not mode:
         return 403, {"ok": False, "message": "這本相簿沒開放上傳"}
-    if not (alb_cookie_ok(h, a) and ok and tok):
+    if not (alb_cookie_ok(h, a) and ok and tok and alb_dev_hash(tok) in (a.get("devs") or {})):   # 自己編的裝置代碼不算（不能換代碼繞過每人上限）
         return 403, {"ok": False, "message": "重新打開相簿再試"}
     th = alb_dev_hash(tok)
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query)
@@ -1063,20 +1144,12 @@ def alb_upload_go(h, a, mode, th, who, n, p, name, ext, busy):
             return 404, {"ok": False, "message": "這本相簿已經看不到了"}
         sub = alb_up_folder(b, th, who)
         alb_save(all_)
-    dst = os.path.join(p, ALB_UPDIR, sub)
-    try:
-        for d in (os.path.join(p, ALB_UPDIR), dst):
-            if not os.path.isdir(d):
-                os.mkdir(d, 0o755)
-                if os.geteuid() == 0:
-                    os.chown(d, 1000, 1000)
-    except OSError:
+    dfd = alb_up_dirfd(p, sub)                         # 一層一層開資料夾、不跟著捷徑走：資料夾被偷換成捷徑也寫不到別的地方
+    if dfd is None:
         return 500, {"ok": False, "message": "沒放上去，再試一次"}
-    if os.path.islink(os.path.join(p, ALB_UPDIR)) or os.path.islink(dst):
-        return 500, {"ok": False, "message": "沒放上去，再試一次"}
-    tmp = os.path.join(dst, f".vsup-{secrets.token_hex(6)}.part")
+    tmpn = f".vsup-{secrets.token_hex(6)}.part"
     try:
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        fd = os.open(tmpn, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=dfd)
         try:
             if os.geteuid() == 0:
                 os.fchown(fd, 1000, 1000)              # 雲端硬碟程式用 1000 在跑，要是它的才改得動
@@ -1097,22 +1170,17 @@ def alb_upload_go(h, a, mode, th, who, n, p, name, ext, busy):
         if not alb_sniff(head, ext):
             raise ValueError("不是照片或影片")
         with ALB_LOCK:
-            final = alb_up_name(dst, name, ext)
-            os.rename(tmp, os.path.join(dst, final))
+            final = alb_up_name(f"/proc/self/fd/{dfd}", name, ext)
+            os.rename(tmpn, final, src_dir_fd=dfd, dst_dir_fd=dfd)
         final = f"{ALB_UPDIR}/{sub}/{final}"
+        os.close(dfd)
     except ValueError as e:
         h.close_connection = True
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+        alb_up_rmtmp(dfd, tmpn)
         return 415, {"ok": False, "message": str(e)}
     except OSError:
         h.close_connection = True
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+        alb_up_rmtmp(dfd, tmpn)
         return 500, {"ok": False, "message": "沒放上去，再試一次"}
     pid = alb_pid(final)
     m = alb_meta(os.path.join(p, final))
@@ -5387,7 +5455,7 @@ def alb_cookie_ok(h, a):
         k, _, v = part.strip().partition("=")
         if k == alb_cookie_name(a):
             exp = v.split(".")[0]
-            if exp.isdigit() and int(exp) > time.time() and hmac.compare_digest(v, alb_cookie_val(a, exp)):
+            if alb_exp_ok(exp) and alb_eq(v, alb_cookie_val(a, exp)):
                 return True
     return False
 
@@ -5475,7 +5543,7 @@ def _alb_zip_name(used, name):
 
 def alb_ban_left(h):
     """這個來源還要被暫停幾分鐘（0：沒被暫停）"""
-    ip = h.client_ip()
+    ip = alb_src(h.client_ip())
     with ALB_LOCK:
         until = ALB_BAN.get(ip, 0)
         if until and until <= time.time():
@@ -5485,10 +5553,11 @@ def alb_ban_left(h):
 
 
 def alb_probe(h, key):
-    """有人試了不存在的相簿網址：同一個來源 10 分鐘試了 5 個不同的就暫停 30 分鐘、記一筆（會傳 Telegram）；主人、區網不算"""
-    ip, now = h.client_ip(), time.time()
-    if guard_safe(ip):
+    """有人試了不存在的相簿網址：同一個來源 10 分鐘試了 5 個不同的（或同一個打了 30 次）就暫停 30 分鐘、記一筆（會傳 Telegram）；主人、區網不算"""
+    raw, now = h.client_ip(), time.time()
+    if alb_safe(raw):
         return
+    ip = alb_src(raw)
     n_lim, win, ban = ALB_PROBE
     with ALB_LOCK:
         if ALB_BAN.get(ip, 0) > now:
@@ -5499,12 +5568,31 @@ def alb_probe(h, key):
             seen = dict(sorted(seen.items(), key=lambda x: x[1])[-50:])
         ALB_MISS[ip] = seen
         _alb_cap_dict(ALB_MISS, 5000, 1000)
-        if len(seen) < n_lim:
+        hits = [t for t in ALB_HITS.get(ip, []) if now - t < win][-ALB_PROBE_HITS:] + [now]
+        ALB_HITS[ip] = hits
+        _alb_cap_dict(ALB_HITS, 5000, 1000)
+        if len(seen) < n_lim and len(hits) < ALB_PROBE_HITS:
             return
         ALB_MISS.pop(ip, None)
+        ALB_HITS.pop(ip, None)
         ALB_BAN[ip] = now + ban
         _alb_cap_dict(ALB_BAN, 5000, 1000)
-    COL.add_event("warn", f"相簿亂試：{ip} 10 分鐘內試了 {len(seen)} 個不存在的相簿網址，已封鎖 {ban // 60} 分鐘")
+    many = f"{len(seen)} 個不存在的相簿網址" if len(seen) >= n_lim else f"不存在的相簿網址 {len(hits)} 次"
+    COL.add_event("warn", f"相簿亂試：{ip} 10 分鐘內試了{many}，已封鎖 {ban // 60} 分鐘")
+
+
+def alb_pw_wrong(a, safe, now):
+    """記一次輸錯；整本 15 分鐘錯 30 次（不管從哪裡來）就先不收密碼、記一筆（會傳 Telegram）"""
+    if safe:
+        return
+    n, win = ALB_PW_ALL
+    with ALB_LOCK:
+        al = ALB_PWALL.setdefault(a["id"], {"t": [], "until": 0})
+        al["t"] = [t for t in al["t"] if now - t < win][-n:] + [now]
+        if len(al["t"]) < n or al.get("until", 0) > now:
+            return
+        al["until"], al["t"] = now + win, []
+    COL.add_event("warn", f"相簿亂試：「{a.get('name') or '相簿'}」{win // 60} 分鐘內密碼錯了 {n} 次，先暫停輸入 {win // 60} 分鐘")
 
 
 def alb_gone_exp(code):
@@ -5570,25 +5658,37 @@ def alb_http(h, method):
         time.sleep(1)
         return h.send(404, json.dumps({"ok": False, "gone": True, **({"exp": exp} if exp else {})}), cache=False) or True
     if rest == "/open" and method == "POST":
-        ip, now = h.client_ip(), time.time()
+        raw_ip, now = h.client_ip(), time.time()
+        ip, safe = alb_src(raw_ip), alb_safe(raw_ip)
         key = (a["id"], ip)
+        busy = json.dumps({"ok": False, "message": "有點忙，請幾秒後再試"}, ensure_ascii=False)
         with ALB_LOCK:
+            al = ALB_PWALL.get(a["id"]) or {}
+            if not safe and al.get("until", 0) > now:       # 這本被亂猜太多次：先不收密碼（已經進來的朋友不受影響）
+                left = int(al["until"] - now) // 60 + 1
+                return h.send(429, json.dumps({"ok": False, "message": f"嘗試太多次，請 {left} 分鐘後再試"}, ensure_ascii=False)) or True
             tries = [t for t in ALB_FAILS.get(key, []) if now - t < ALB_PW_TRY[1]]
             if len(tries) >= ALB_PW_TRY[0]:
                 ALB_FAILS[key] = tries
                 left = int(ALB_PW_TRY[1] - (now - tries[0])) // 60 + 1
                 return h.send(429, json.dumps({"ok": False, "message": f"嘗試太多次，請 {left} 分鐘後再試"}, ensure_ascii=False)) or True
+            if not ALB_PW_SEM.acquire(blocking=False):
+                return h.send(429, busy) or True
             tries.append(now)                              # 先記一次再驗證：防止同一瞬間並發繞過 5 次上限
             ALB_FAILS[key] = tries
-            if len(ALB_FAILS) > 5000:
-                for k in [k for k, v in ALB_FAILS.items() if not v or now - v[-1] >= ALB_PW_TRY[1]]:
+            if len(ALB_FAILS) > 5000:                      # 只清過期的；還在時間內的不能被洗掉（亂猜的人灌滿也刪不到自己的紀錄）
+                for k in [k for k, v in ALB_FAILS.items() if not v or now - v[-1] >= max(ALB_PW_TRY[1], 3600)]:
                     ALB_FAILS.pop(k, None)
-                _alb_cap_dict(ALB_FAILS, 5000, 1000)
-        raw = h.read_body(1024)
+                _alb_cap_dict(ALB_FAILS, 50000, 5000)
+        try:
+            raw = h.read_body(1024)
+            ok = raw is not None and alb_pw_ok(a, h.jbody(raw).get("pw"))
+        finally:
+            ALB_PW_SEM.release()
         if raw is None:
             return h.send(400, '{"ok":false,"message":"請求格式不對"}') or True
-        pw = h.jbody(raw).get("pw")
-        if not alb_pw_ok(a, pw):
+        if not ok:
+            alb_pw_wrong(a, safe, now)
             time.sleep(1)
             return h.send(401, json.dumps({"ok": False, "message": "密碼錯誤"}, ensure_ascii=False)) or True
         with ALB_LOCK:
@@ -5604,7 +5704,7 @@ def alb_http(h, method):
             return h.send(403, '{"ok":false}') or True
         ok, why, _ = alb_dev_check(h, a, False)
         tok = alb_dev_tok(h, a)
-        if not (alb_cookie_ok(h, a) and ok and tok):
+        if not (alb_cookie_ok(h, a) and ok and tok and alb_dev_hash(tok) in (a.get("devs") or {})):   # 自己編的裝置代碼不算（不能換代碼重複按、洗留言）
             return h.send(403, json.dumps({"ok": False, "message": "重新打開相簿再試"}, ensure_ascii=False)) or True
         raw = h.read_body(4096)
         if raw is None:
@@ -5615,7 +5715,7 @@ def alb_http(h, method):
         tok = alb_dev_tok(h, a)
         if not (tok and alb_cookie_ok(h, a)):
             return h.send(403, json.dumps({"ok": False, "message": "重新打開相簿再試"}, ensure_ascii=False), cache=False) or True
-        ip, now = h.client_ip(), time.time()
+        ip, now = alb_src(h.client_ip()), time.time()
         with ALB_LOCK:                                   # 同一個來源一小時最多請求 5 次（換很多裝置代碼洗通知也擋得住）
             key = ("req", ip)
             hits = [t for t in ALB_FAILS.get(key, []) if now - t < 3600]
@@ -5653,7 +5753,7 @@ def alb_http(h, method):
         return h.send(code2, json.dumps(out, ensure_ascii=False), cache=False) or True
     if method != "GET":
         return h.send(404, '{"error":"找不到"}') or True
-    own = bool(re.fullmatch(r"/i/[0-9a-f]{12}/[slqvmd]", rest)) and alb_own_ok(h, a)   # 主人挑照片
+    own = bool(re.fullmatch(r"/i/[0-9a-f]{12}/[sl]", rest)) and alb_own_ok(h, a)   # 主人挑照片：只給小圖、大圖
     if not own and not alb_cookie_ok(h, a):
         return h.send(401, json.dumps({"ok": False, "pw": True}), cache=False) or True
     if not own:
