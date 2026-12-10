@@ -1386,6 +1386,7 @@ function morphOpen(panel, origin, scrim, inner, opts = {}){
   st.an.finished.then(fin, fin);
   return st;
 }
+const srcBack = (el, ms) => { el.classList.remove("morph-src"); if (anim()) runAn(el, [{opacity:0}, {opacity:1}], {duration:ms, easing:FADE}); };   // 關閉時原本的按鈕跟著視窗淡出慢慢淡回來，不一下子跳出來
 function morphClose(panel, origin, scrim, inner, done, opts = {}){
   const st = panel._mst || (panel._mst = {}), dur = opts.dur || 260, mode = opts.mode, hideO = opts.hideOrigin !== undefined ? opts.hideOrigin : st.hideO !== false;
   let fin = 0, revT = 0;
@@ -1395,7 +1396,7 @@ function morphClose(panel, origin, scrim, inner, done, opts = {}){
     setTimeout(end, dur + 200);
     st.an.playbackRate = -1.3;
     const rem = Math.max(90, Math.round((st.an.currentTime || dur * .4) / 1.3));
-    if (st.origin && hideO) revT = setTimeout(() => { if (!fin && st.origin) st.origin.classList.remove("morph-src"); }, Math.round(rem * .32));
+    if (st.origin && hideO) revT = setTimeout(() => { if (!fin && st.origin) srcBack(st.origin, Math.round(rem * .68)); }, Math.round(rem * .32));
     if (st.opA) st.opA.cancel();
     if (st.shdA) st.shdA.cancel();
     st.cl = [runAn(panel, [{opacity:parseFloat(getComputedStyle(panel).opacity) || 1}, {opacity:0}], {duration:Math.round(rem * .78), delay:Math.round(rem * .22), easing:FADE, fill:"forwards"})];
@@ -1434,7 +1435,7 @@ function morphClose(panel, origin, scrim, inner, done, opts = {}){
       cl.push(runAn(shd, [{opacity:1, transform:fromT}, {opacity:0, transform:`${opts.from ? fromT + " " : ""}scale(.97)`}], {duration:Math.round(cd * .4), easing:FADE, fill:"forwards"}));
     }
     /* 展開還原平滑同步：先在 32% 露回原位（若有隱藏），內容隨容器縮回 72% 柔滑淡出、外框 22%→100% 連續收尾，無空殼與閃爍 */
-    if (tgtEl && hideO) revT = setTimeout(() => { if (!fin && tgtEl) tgtEl.classList.remove("morph-src"); }, Math.round(cd * .32));
+    if (tgtEl && hideO) revT = setTimeout(() => { if (!fin && tgtEl) srcBack(tgtEl, Math.round(cd * .68)); }, Math.round(cd * .32));
     cl.push(runAn(panel, [{opacity:1}, {opacity:0}], {duration:Math.round(cd * .78), delay:Math.round(cd * .22), easing:FADE, fill:"forwards"}));
     const ma = runAn(panel, [{transform:fromT, clipPath:f.end}, {transform:f.t, clipPath:f.c}], {duration:cd, easing:EASE, fill:"forwards"});
     cl.push(ma); ma.finished.then(end, end);
@@ -2034,6 +2035,7 @@ function draw(){
 let OV = null, CMP = null;
 function dockSync(){
   document.documentElement.classList.toggle("dock-off", !!(LB || SS || SH || OV || CMP || $(".upb.on")));
+  document.documentElement.classList.toggle("hero-off", !!(LB || SS));   // 封面慢慢推近只在整個畫面被蓋住時停；搜尋、統計還看得到封面就繼續輪播
 }
 function hasMapStage(){
   return !WHO && !!D && !!D.loc && !D.private && ALL.some(p => p.g && !p.u && !p.broken);   // 私人分享不連外面的地圖（2026-12-10 使用者要求）

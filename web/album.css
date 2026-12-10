@@ -1826,7 +1826,7 @@ html.splx #spl .spt{animation:none;opacity:0;transition:opacity var(--t-fast) va
 .hero .cv .lq{filter:blur(24px);transform:scale(1.15)}
 .hero .cv .hi{opacity:0;transform:scale(1.08) translate3d(var(--hx,0%),var(--hy,0%),0);will-change:opacity,transform}
 html.splx .hero .cv .hi{transition:opacity 1.3s var(--ease),transform 7.8s linear}
-html.dock-off .hero .cv .hi{transition:none}
+html.hero-off .hero .cv .hi{transition:none}
 .hero .cv .hi.ok{opacity:1;transform:scale(1.01) translate3d(0,0,0)}
 .hero .cv .hi.ok.kb{transform:scale(1.08) translate3d(var(--kx,-1.2%),var(--ky,-.5%),0)}
 .hdots{position:absolute;top:clamp(8px,1.6vw,16px);right:clamp(10px,2vw,20px);z-index:4;display:flex;align-items:center;gap:2px}
