@@ -1451,10 +1451,11 @@ html:not(.splx) #spl{animation:splSafe var(--t-mid) 12s forwards}
 @keyframes splIn{from{opacity:0;transform:scale(.94)}}
 html.splx #spl{opacity:0;pointer-events:none}
 /* 細線進度條：載入超過半秒才淡入顯示，平常快到看不見 */
-#spl .spb{position:absolute;left:50%;top:calc(50% + clamp(54px,13vmin,72px) * .5 + 22px);translate:-50% 0;width:clamp(64px,16vmin,88px);height:2px;border-radius:var(--r-pill);overflow:hidden;background:var(--line);opacity:0;animation:spbIn var(--t-mid) var(--ease) .55s forwards}
-#spl .spb i{display:block;height:100%;background:var(--tx);transform:scaleX(0);transform-origin:0 50%;transition:transform var(--t-mid) var(--dec)}
+#spl .spb,.gate .spb{position:absolute;left:50%;top:calc(50% + clamp(54px,13vmin,72px) * .5 + 22px);translate:-50% 0;width:clamp(64px,16vmin,88px);height:2px;border-radius:var(--r-pill);overflow:hidden;background:var(--line);opacity:0;animation:spbIn var(--t-mid) var(--ease) .55s forwards}
+#spl .spb i,.gate .spb i{display:block;height:100%;background:var(--tx);transform:scaleX(0);transform-origin:0 50%;transition:transform var(--t-mid) var(--dec)}
 @keyframes spbIn{to{opacity:1}}
-html.splx #spl .spb{animation:none;opacity:0;transition:opacity var(--t-fast) var(--ease)}
+html.splx #spl .spb{animation-play-state:paused}   /* 要進去了：線留著跟整個開場一起淡掉，才看得到跑滿（album.js 的 splFull） */
+.gate .spb{position:fixed;top:var(--by,50%);z-index:3;animation-delay:0s}   /* 輸入密碼後：線出現在密碼框的位置，馬上看得到 */
 
 /* 離開畫面、按截圖快速鍵時照片先糊掉（album.js 的 shy）：一下子蓋上，回來慢慢淡掉 */
 body::after{content:"";position:fixed;inset:0;z-index:var(--z-shy);pointer-events:none;visibility:hidden;opacity:0;
@@ -1469,7 +1470,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 #shyc small{font-size:var(--fs-s);color:var(--tx2)}
 
 /* 圓角裡的進度條、長條：裡面那條在動（位移、縮放）時，有些瀏覽器只照方框切、不照圓角切，顏色會從圓角溢出去；用 clip-path 照圓角切 */
-.ubar,.vtr i,#spl .spb{clip-path:inset(0 round var(--r-pill))}
+.ubar,.vtr i,#spl .spb,.gate .spb{clip-path:inset(0 round var(--r-pill))}
 .gsb span i{border-radius:inherit}
 
 /* 種類篩選的選單（上面那條的篩選鈕） */

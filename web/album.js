@@ -408,11 +408,12 @@ function mapLabels(el, cx, cy, z, W, H, avoid){
    光圈是六片葉片（.iris i）邊轉邊往外移，只動位移、旋轉，交給顯示卡；以前裁切整頁（clip-path），每一格都要重畫整頁，手機會掉格 */
 let SPLQ = [], SPLN = 0;
 const SPLT = 5;                                               // 開場要等的：照片清單、封面、兩個中文字型、主執行緒閒下來
-function splStep(){                                           // 進度線往前一格
-  const b = document.querySelector("#spl .spb i"); SPLN = Math.min(SPLT, SPLN + 1);
-  if (b) b.style.transform = `scaleX(${SPLN / SPLT})`;
+function splSet(){                                            // 開場、輸入密碼後的進度線一起畫
+  document.querySelectorAll("#spl .spb i, .gate .spb i").forEach(b => { b.style.transform = `scaleX(${SPLN / SPLT})`; });
   const s = document.getElementById("spl"); if (s) s.style.setProperty("--spk", (.25 + .75 * SPLN / SPLT).toFixed(2));   // 後面的光跟著進度亮起來
 }
+function splStep(){ SPLN = Math.min(SPLT, SPLN + 1); splSet(); }   // 進度線往前一格
+function splFull(){ SPLN = SPLT; splSet(); }                  // 要進去了：不管還差哪一格（字型晚到不等了）都跑滿，跟淡出同時跑，不多等
 function afterSpl(fn){                                        // 畫面外的東西等開場跑完、閒下來才做，不跟開場動畫搶
   const go = () => (window.requestIdleCallback ? requestIdleCallback(fn, {timeout:600}) : setTimeout(fn, 60));
   document.getElementById("spl") ? SPLQ.push(go) : go();
@@ -421,6 +422,7 @@ function splGo(fn, fast){
   const s = document.getElementById("spl");
   if (!s || s.dataset.go) return fn && fn();
   s.dataset.go = 1;
+  splFull();
   const wait = Math.max(fast ? 32 : 0, (fast ? 220 : 280) - performance.now());
   setTimeout(() => {
     let done = 0;
@@ -700,6 +702,7 @@ function askPw(){
   let inp;
   const f = gate("lock", "這本相簿上了鎖", `<div class="pwbar"><input type="password" autocomplete="current-password" enterkeyhint="go" aria-label="密碼" placeholder="輸入密碼"><button type="submit" class="pwgo" aria-label="打開相簿">${I("r")}</button></div><div class="msg"></div>`, "輸入密碼即可瀏覽", () => { if (inp && document.activeElement !== inp && matchMedia("(pointer:fine)").matches) inp.focus({preventScroll:true}); });
   inp = f.querySelector("input");
+  if (document.fonts && document.fonts.load) ["400", "700"].forEach(w => document.fonts.load(`${w} 16px "LINE Seed TW"`, "相簿").catch(() => {}));   // 打密碼時先把中文字型載好，解開後不用再等
   const g = $(".gate"), bar = f.querySelector(".pwbar"), btn = f.querySelector("button"), msg = f.querySelector(".msg");
   inp.addEventListener("input", () => { bar.classList.remove("err"); msg.textContent = ""; });
   f.addEventListener("submit", async e => {
@@ -716,7 +719,11 @@ function askPw(){
       const d = await r.json().catch(() => ({}));
       if (r.ok) {
         inp.blur();
+        SPLN = 0;
         if (!anim() || !g) return boot();
+        const br = bar.getBoundingClientRect();                // 密碼框的位置換成進度線：解開到進去之間看得到在跑
+        g.insertAdjacentHTML("beforeend", `<div class="spb" aria-hidden="true"><i></i></div>`);
+        g.style.setProperty("--by", `${Math.round(br.top + br.height / 2)}px`);
         g.classList.add("out");
         document.body.appendChild(g);
         const vf = g.querySelector(".gvf");
@@ -1923,6 +1930,7 @@ function draw(){
     HEROH = 0; BARON = null; BARDOWN = false; onScroll();
     const cg = $(".gate.out");
     if (cg) {
+      splFull();
       if (anim()) {
         const rm = () => { if (cg.isConnected) cg.remove(); };
         runAn(cg, [{opacity:1}, {opacity:0}], {duration:360, easing:FADE, fill:"forwards"}).finished.then(rm, rm);
