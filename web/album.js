@@ -5399,12 +5399,11 @@ function smapGo(k, force){
   if (c) {
     const n = dayNum(k);
     const tag = `<i class="smtag num"><em aria-hidden="true"></em>${n ? `同步足跡・第 ${n} 天` : "同步足跡"}</i>`;
-    const txt = d ? `${tag}<b>${esc(fday(d, YR))}${wxTag(k)}</b>${dayPlaces(k) ? `<span>${I("pin")}${esc(dayPlaces(k))}</span>` : ""}` : `${tag}<b>當日位置</b>`;
+    const wx = d ? wxTag(k) : "", txt = d ? `${tag}<b>${esc(fday(d, YR))}</b>${dayPlaces(k) ? `<span>${I("pin")}${esc(dayPlaces(k))}</span>` : ""}` : `${tag}<b>當日位置</b>`;
     if (c.dataset.k !== k || !c.firstElementChild) {
       c.dataset.k = k;
-      c.innerHTML = `<div class="smct">${txt}</div>`;   // 展開、收起兩顆鈕拿掉（2026-12-11 使用者要求；標題列有地圖、同步足跡鈕）
-      const tx = c.querySelector(".smct");
-      if (tx && anim()) tx.animate([{opacity:0, transform:"translateY(5px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC});
+      c.innerHTML = `<div class="smct">${txt}</div>${wx ? `<div class="smw">${wx}</div>` : ""}`;   // 展開、收起兩顆鈕拿掉（2026-12-11 使用者要求）；天氣單獨一欄放右邊，換天滑進來時不會跳
+      if (anim()) c.querySelectorAll(".smct,.smw").forEach(tx => tx.animate([{opacity:0, transform:"translateY(5px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}));
     }
   }
 }
