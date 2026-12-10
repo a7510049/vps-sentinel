@@ -1186,7 +1186,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .gbn{display:flex;align-items:center;gap:8px;margin-top:auto;font-size:var(--fs-s);color:var(--tx3)}
 .gbn .av{width:24px;height:24px;border-radius:50%;flex:none;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:var(--fs-xs);background:color-mix(in oklab,var(--seed) 22%,var(--s2));color:var(--p)}
 .gbn b{color:var(--tx2);font-weight:650;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gbn .cx{margin-left:auto}
+.gbn .cx{margin-left:auto;margin-right:-10px}   /* 按鈕比圖示寬 14px、× 在圖示裡又縮 3px：往外推，看得到的 × 右緣跟卡片左邊文字一樣離邊 16 */
 .gbn>span{flex:none;white-space:nowrap}
 .gbf{max-width:560px;margin:16px auto 0}
 @keyframes gbin{from{opacity:0;transform:translate3d(0,10px,0) scale(.97)}}
@@ -1457,12 +1457,11 @@ html.splx #spl{opacity:0;pointer-events:none}
 html.splx #spl .spb{animation-play-state:paused}   /* 要進去了：線留著跟整個開場一起淡掉，才看得到跑滿（album.js 的 splFull） */
 .gate .spb{position:fixed;top:var(--by,50%);z-index:3;animation-delay:0s}   /* 輸入密碼後：線出現在密碼框的位置，馬上看得到 */
 
-/* 私人分享（2026-12-10 使用者選的：封面左上標籤＋虛線框、標題列「私人」、最下面寫規則；沒有分享鈕） */
+/* 私人分享（2026-12-10 使用者選的：封面左上標籤＋虛線框、標題列底下一條虛線、最下面寫規則；沒有分享鈕） */
 .hero .pvframe{position:absolute;inset:10px;z-index:2;border:1.5px dashed var(--pv-line);border-radius:calc(var(--r-xl) - 10px);pointer-events:none}
 .hero .pvchip{position:absolute;top:20px;left:clamp(20px,3.6vw,48px);z-index:3;height:30px;padding:0 12px;font-size:var(--fs-xs)}
 .hero .pvchip svg{width:14px;height:14px;color:var(--tx)}
-.bar .btl .pvtag{flex:none;display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:var(--r-pill);background:var(--glass2);color:var(--tx2);font-size:var(--fs-2xs);font-weight:600;white-space:nowrap}
-.bar .btl .pvtag svg{width:12px;height:12px}
+.bar.pv{box-shadow:none;border-bottom:1.5px dashed color-mix(in oklab,var(--tx3) 70%,transparent)}   /* 私人相簿：標題列底下一條虛線（使用者要求，不另寫字） */
 .pvrules{display:grid;gap:10px;justify-items:start;margin:4px auto 14px;text-align:left;color:var(--tx2)}
 .pvrules div{display:flex;align-items:center;gap:10px}
 .foot .pvrules svg{width:16px;height:16px;margin:0;flex:none;color:var(--tx3)}
