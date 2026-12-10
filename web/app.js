@@ -1535,8 +1535,8 @@ function albumModal(node, name){
   };
   const oneTabBody = (a, k) => k === "basic"
     ? `<div class="almsec"><h4>名稱與介紹</h4>
-        <div class="almrw col"><div class="almrh">${I("edit")}<span>相簿名稱</span></div><input class="field" data-almk="name" maxlength="40" value="${esc(a.name)}"></div>
-        <div class="almrw col"><div class="almrh">${I("quote")}<span>封面介紹</span><small class="alms">選填・最多 300 字</small></div><textarea class="field" data-almk="intro" rows="2" maxlength="300" placeholder="寫幾句話，放在封面下面">${esc(a.intro || "")}</textarea>
+        <div class="almrw col"><div class="almrh">${I("edit")}<span>相簿名稱</span></div><input class="field" data-almk="name" maxlength="20" value="${esc(a.name)}"></div>
+        <div class="almrw col"><div class="almrh">${I("quote")}<span>封面介紹</span><small class="alms">選填・最多 80 字</small></div><textarea class="field" data-almk="intro" rows="2" maxlength="80" placeholder="寫幾句話，放在封面下面">${esc(a.intro || "")}</textarea>
           <div class="almin end"><button type="button" class="ubtn sm" data-alm="meta">儲存文字</button></div></div></div>
       <div class="almsec"><h4>誰能看</h4>${tg("private", a.private, "私人分享", "lock")}${srow("clock", "能看多久", "secs", ALMT, -1, almLeft(a))}${srow("devices", "幾台設備", "dev", ALMD, a.dev, a.dev ? `${a.ndev} 台在看` : "不限")}
         <div class="almrw col"><div class="almrh">${I("lock")}<span>存取密碼</span><small class="alms">${a.pw ? "已設定" : "沒有"}</small></div>
@@ -1557,7 +1557,7 @@ function albumModal(node, name){
       <div class="pklist almdirs">${F.subs.length ? F.subs.map(x => `<button type="button" class="pkrow" data-almdir="${esc((dir ? dir + "/" : "") + x.name)}">${I("folder")}<span><b>${esc(x.name)}</b><small>${x.n ? `${x.n} 張照片` : "沒有照片"}</small></span>${CHEV}</button>`).join("")
         : `<div class="pkrow"><span><small>沒有其他子資料夾</small></span></div>`}</div>
       <div class="tfootbar"><button type="button" class="ubtn" data-alm="use"${F.n ? "" : " disabled"}>${F.n ? `用這個資料夾（${F.n} 張）` : "這個資料夾裡沒有照片"}</button></div>`,
-    opts: () => `<div class="almsec"><h4>相簿資訊</h4><div class="almrw col"><div class="almrh">${I("edit")}<span>相簿名稱</span></div><input class="field" data-almk="name" maxlength="40" value="${esc(dir.split("/").pop() || "相簿")}"></div></div>
+    opts: () => `<div class="almsec"><h4>相簿資訊</h4><div class="almrw col"><div class="almrh">${I("edit")}<span>相簿名稱</span></div><input class="field" data-almk="name" maxlength="20" value="${esc(dir.split("/").pop() || "相簿")}"></div></div>
       <div class="almsec"><h4>誰能看</h4>${tg("private", o.private, "私人分享", "lock")}${srow("clock", "能看多久", "secs", ALMT, o.secs)}${srow("devices", "幾台設備", "dev", ALMD, o.dev)}
         <div class="almrw col"><div class="almrh">${I("lock")}<span>存取密碼</span></div><input class="field" data-almk="pw" type="password" maxlength="64" autocomplete="new-password" placeholder="${o.private ? "至少 12 個字" : "留空表示不設密碼"}"></div></div>
       <div class="almsec"><h4>能做什麼</h4>${srow("dl", "允許下載", "dl", o.private ? ALMDL.slice(0, 2) : ALMDL, o.dl, dlSide(o.dl, o.loc))}${srow("upl", "朋友放照片", "up", ALMUP, o.up, upSide(o.up))}${srow("disk", "朋友最多放", "uq", ALMUQ, o.uq, "一個人最多四分之一", o.up ? ' data-almuq' : ' data-almuq hidden')}${tg("loc", o.loc, "顯示拍攝地點和地圖", "mpin")}${tg("talk", o.talk, "朋友可以按愛心、留言", "chat")}${tg("shy", o.shy, "離開畫面、截圖時照片變糊", "shield")}${tg("snap", o.snap, "按截圖鍵就鎖住那台設備", "lock")}</div>

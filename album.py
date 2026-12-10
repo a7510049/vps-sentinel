@@ -29,7 +29,8 @@ ALB_TALK = os.path.join(DATA_DIR, "album-talk.json")              # 朋友的愛
 ALB_TALK_MAX = (300, 20, 200, 3000)                               # 一則留言幾個字、名字幾個字、一張最多幾則、一本最多幾則
 ALB_RX = ("😂", "😮", "👍", "🥹")                                # 愛心以外能按的表情
 ALB_GB = "_gb"                                                    # 留言簿（整本的留言）存在 album-talk.json 這個代號底下
-ALB_INTRO = 300                                                   # 相簿介紹最多幾個字
+ALB_NAME = 20                                                     # 相簿名稱最多幾個字（手機封面最多兩行；使用者 2026-12-10 定）
+ALB_INTRO = 80                                                    # 相簿介紹最多幾個字（手機上約四行，封面不會被撐長）
 ALB_TIMES = (86400, 7 * 86400, 30 * 86400, 0)                     # 能選的期限（0 = 不會過期）
 ALB_MAX = 2000                                                    # 一本最多幾張
 ALB_PW_TRY = (5, 15 * 60)                                         # 同一個來源 15 分鐘錯 5 次先鎖住
@@ -1137,8 +1138,8 @@ def alb_up_drop(a, pids):
 
 
 def alb_clean_name(s, dflt=""):
-    s = re.sub(r"[\x00-\x1f<>]", "", str(s or "")).strip()[:40]
-    return s or dflt
+    s = re.sub(r"[\x00-\x1f<>]", "", str(s or "")).strip()[:ALB_NAME]
+    return s or str(dflt or "")[:ALB_NAME]
 
 
 def alb_add(d):
