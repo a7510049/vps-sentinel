@@ -2156,7 +2156,7 @@ def alb_raw_meta(path):
         if ms:
             out["ms"] = ms
     if tiff:
-        rs = pic_raw_size(head)                         # 感光元件的大小（照片資訊寫這個，不寫預覽的）
+        rs = pic_raw_size(head) or pic_oly_size(head)   # 感光元件的大小（照片資訊寫這個，不寫預覽的；OM 的 ORF 寫在製造商資料）
         if rs:
             out["rs"] = rs
         try:                                           # 製造商資料：Nikon 的 NEF 預覽裡沒有，原始檔本身才有
@@ -2311,7 +2311,7 @@ def alb_index(a, scan=True):
                 for pid, m in ph.items():                      # 保留掃描期間背景標上的壞圖記號
                     cm = cur_ph.get(pid)
                     if cm and cm.get("sz") == m.get("sz") and cm.get("mt") == m.get("mt"):
-                        if cm.get("bad") and not m.get("bad"):
+                        if cm.get("bad") and not m.get("bad") and cm.get("mv") == m.get("mv"):   # 照片資訊重讀過（新版讀得懂了）就不沿用舊的壞圖記號
                             m["bad"] = cm["bad"]
                         if cm.get("vbad", 0) > m.get("vbad", 0):
                             m["vbad"] = cm["vbad"]

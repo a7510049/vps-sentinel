@@ -1369,6 +1369,49 @@ def pic_jpeg_gm(path, apple_stops=None):
 PIC_RAW = {".rw2", ".arw", ".cr2", ".cr3", ".nef", ".nrw", ".raf", ".orf", ".dng", ".pef", ".srw", ".rwl", ".3fr", ".iiq", ".x3f", ".srf", ".sr2", ".erf", ".kdc", ".mrw", ".raw"}
 
 
+def pic_oly_sub(b, s, sub, want):
+    """Olympus／OM 製造商資料（從 s 開始）裡某個子目錄（0x2020 CameraSettings、0x2040 ImageProcessing）的幾個標籤；偏移從製造商資料開頭算"""
+    if b[s:s + 8] == b"OLYMPUS\0" and b[s + 8:s + 10] in (b"II", b"MM"):
+        e, ifd = ("<" if b[s + 8:s + 10] == b"II" else ">"), 12
+    elif b[s:s + 12] == b"OM SYSTEM\0\0\0" and b[s + 12:s + 14] in (b"II", b"MM"):
+        e, ifd = ("<" if b[s + 12:s + 14] == b"II" else ">"), 16
+    else:
+        return {}
+    for _k, tag, typ, _c, vo, _e in pic_tiff_walk(b, s, e, ifd, 1, "m"):
+        if tag == sub:
+            off = struct.unpack_from(e + "I", b, vo)[0] if typ in (4, 13) else vo - s   # 子目錄：寫位置，或直接放在值裡
+            return {t2: pic_tval(b, ty2, c2, v2, e2) for _k2, t2, ty2, c2, v2, e2 in pic_tiff_walk(b, s, e, off, 2, "q") if t2 in want}
+    return {}
+
+
+def pic_oly_mkn(b):
+    """ORF 的製造商資料從哪裡開始（Exif 的 MakerNote）；不是 Olympus／OM 的回 None"""
+    try:
+        for kind, tag, _t, _c, vo, _e in pic_tiff_walk(b):
+            if tag == 0x927C and kind == "x":
+                return vo if b[vo:vo + 8] == b"OLYMPUS\0" or b[vo:vo + 12] == b"OM SYSTEM\0\0\0" else None
+    except (struct.error, IndexError, ValueError):
+        pass
+    return None
+
+
+def pic_oly_size(b):
+    """ORF 的照片大小（ImageProcessing 的 CropWidth／Height，5184×3888 這種；原始資料那層多了邊）"""
+    s = pic_oly_mkn(b)
+    d = pic_oly_sub(b, s, 0x2040, (0x614, 0x615)) if s is not None else {}
+    w, h = d.get(0x614), d.get(0x615)
+    return (w, h) if isinstance(w, int) and isinstance(h, int) and 64 <= w <= 65535 and 64 <= h <= 65535 else None
+
+
+def pic_oly_preview(b, s):
+    """Olympus／OM 的原始檔（ORF）：大預覽圖在製造商資料的 CameraSettings（0x2020）裡，0x101 開始、0x102 長度（從製造商資料開頭算）"""
+    st = pic_oly_sub(b, s, 0x2020, (0x101, 0x102))
+    o, n = st.get(0x101), st.get(0x102)
+    if isinstance(o, int) and isinstance(n, int) and o and n:
+        return [(s + o, n), (o, n)]                    # 照規格從製造商資料開頭算；有的機型寫的是整個檔案的位置，兩個都試
+    return []
+
+
 def pic_raw_jpeg(path):
     """回傳 (開始, 長度) 或 None：挑最大的那張 JPEG"""
     try:
@@ -1383,8 +1426,10 @@ def pic_raw_jpeg(path):
                 cands += pic_cr3_jpeg(f, size)
             elif head[:2] in (b"II", b"MM"):
                 b = head if size <= len(head) else head + f.read(min(size, 4 << 20) - len(head))
-                offs, lens = {}, {}
+                offs, lens, mkn = {}, {}, None
                 for kind, tag, typ, cnt, vo, e in pic_tiff_walk(b, max_end=size):
+                    if tag == 0x927C and kind == "x":
+                        mkn = vo
                     if tag == 0x2E and typ == 7 and cnt > 1024:   # Panasonic RW2：JpgFromRaw（可大於 4MB）
                         cands.append((vo, cnt))
                     elif tag in (0x201, 0x111, 0x202, 0x117):
@@ -1397,6 +1442,8 @@ def pic_raw_jpeg(path):
                 for k, o in offs.items():
                     if k in lens:
                         cands.append((o, lens[k]))
+                if mkn is not None:
+                    cands += pic_oly_preview(b, mkn)
             good = []
             for o, n in cands:
                 if 0 < o and 512 < n <= (64 << 20) and o + n <= size:
