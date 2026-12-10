@@ -80,3 +80,19 @@ class Toggle(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoOutside(unittest.TestCase):
+    """私人分享不連任何外面的服務：地名只查內建的機場、景點、城市；查不到就沒有"""
+    def test_offline_place(self):
+        boom = mock.Mock(side_effect=AssertionError("連外了"))
+        with mock.patch.multiple(S, alb_geo_ask=boom, alb_poi_near=boom, alb_wikidata_zh=boom, alb_bdc_zh=boom), \
+                mock.patch.object(S, "alb_places", lambda: {}):
+            self.assertEqual(S.alb_place(25.0777, 121.2328, wait=True, off=True)["ap"], 1)    # 在機場裡
+            self.assertEqual(S.alb_place(25.0340, 121.5645, off=True)["n"], "台北101")
+            self.assertIsNone(S.alb_place(10.0, -150.0, wait=True, off=True))              # 太平洋中間：沒有就不寫
+        boom.assert_not_called()
+
+    def test_known_place_reused(self):
+        with mock.patch.object(S, "alb_places", lambda: {f"{25.0340:.3f},{121.5645:.3f}": {"n": "某處", "a": "", "c": "台北", "cc": "TW", "v": 99}}):
+            self.assertEqual(S.alb_place(25.0340, 121.5645, off=True)["n"], "某處")

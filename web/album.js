@@ -459,8 +459,10 @@ function closeAccess(changed = false){
   swClear(changed ? D.access || "1" : undefined);
   location.reload();
 }
-function checkAccess(){
+function checkAccess(tick){
   if (!D || accessEnded || document.hidden) return;
+  if (tick && !D.private && (navigator.onLine === false || performance.now() - accessAt < 55000)) return;   // 一般分享一分鐘問一次、沒網路先不問（省電）；私人分享照舊 10 秒，連不上 20 秒就關
+
   if (accessCheck) return accessCheck;
   const stop = new AbortController();
   const timeout = setTimeout(() => stop.abort(), 4000);
@@ -482,7 +484,8 @@ function checkAccess(){
   })();
   return accessCheck;
 }
-setInterval(checkAccess, 10000);
+setInterval(() => checkAccess(true), 10000);
+addEventListener("online", () => checkAccess());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   if (D?.private && performance.now() - accessAt > 10000) document.body.style.visibility = "hidden";
@@ -494,7 +497,7 @@ async function boot(){
   if (!/^[A-Za-z0-9]{10}$/.test(CODE)) return gate("lnkx", "連結錯誤", "", "請確認網址是否正確");
   let r;
   SWOK = await swOn();                                       // 不能在背景解開的瀏覽器（例如 LINE 裡面的）跟主機說一聲，照舊給一般圖片
-  try { r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store"}); }
+  try { r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store"}); MTAG = r.headers.get("ETag") || ""; }
   catch (e) {
     if (navigator.onLine === false) { addEventListener("online", () => location.reload(), {once:true}); return gate("wifix", "網路中斷", `<button type="button" class="btn" data-retry>再試一次</button>`, "連線恢復後會自動打開"); }
     return gate("plug", "無法連線", `<button type="button" class="btn" data-retry>再試一次</button>`); }   // 瀏覽器不會說為什麼連不上，所以不寫原因
@@ -523,7 +526,7 @@ async function boot(){
   document.title = D.name;
   if (!PH.length) return gate("phq", "這本相簿還沒有照片", D.up ? `<button type="button" class="btn" data-up>放照片</button>` : "");
   draw();
-  if (D.prep || D.vprep || (D.loc && ALL.some(p => p.g && !p.p))) REFT = setTimeout(refresh, D.prep ? 4000 : 6000);
+  if (D.prep || D.vprep || (D.loc && !D.private && ALL.some(p => p.g && !p.p))) REFT = setTimeout(refresh, D.prep ? 4000 : 6000);
 }
 /* 影片、原況照片：這台手機播得了原檔（H.264、HEVC）就直接播原檔，主機不用轉；播不了（或播的時候出錯 _nor／_nol）才用主機轉好的 */
 const RC = (() => { const v = document.createElement("video"), ok = c => { try { return !!v.canPlayType(`video/mp4; codecs="${c}"`); } catch (e) { return false; } };
@@ -641,7 +644,7 @@ function reqGate(st){
   if (st !== "wait") return;
   const t0 = Date.now(), tick = async () => {
     if (!$(".gate") || Date.now() - t0 > 18e5) return;
-    if (!document.hidden) try {
+    if (!document.hidden && navigator.onLine !== false) try {
       const r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store"});
       const x = r.status === 403 ? await r.json().catch(() => ({})) : {};
       if (!x.full) return boot();                              // 放行了（或被擋、收回）：重新走一遍
@@ -662,13 +665,22 @@ async function reqSend(b){
   } catch (e) { toast("無法連線"); }
   b.disabled = false;
 }
-let REF = 0, REFT = 0;
+let REF = 0, REFT = 0, MTAG = "";
+function refSched(){                                       // 下一次什麼時候再問：主機還在做就一直看到做完；15 分鐘後改 30 秒看一次
+  const want = ALL.some(p => (p._wv && p.vr === -1) || (p._wm && !p.lv));   // 這台手機請主機轉的還沒好
+  clearTimeout(REFT);
+  const work = D.prep || D.vprep || want;
+  if (work ? ++REF : !D.private && ALL.some(p => p.g && !p.p) && ++REF < 5) REFT = setTimeout(refresh, !work ? 8000 : REF > 150 ? 30000 : D.prep ? 4000 : 12000);
+}
 async function refresh(){                                  // 地名、首次轉檔進度在主機背景慢慢跑：好了即時補上去
   if (document.hidden) { document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); }, {once:true}); return; }
+  if (navigator.onLine === false) { addEventListener("online", refresh, {once:true}); return; }   // 沒網路：先不問，連上再問
   try {
-    const r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store"});
+    const r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store", headers:MTAG ? {"If-None-Match":MTAG} : {}});
     if ([401, 403, 404, 410].includes(r.status)) return closeAccess();
+    if (r.status === 304) return refSched();               // 沒變：主機只回一句，不用重畫
     if (!r.ok) return;
+    MTAG = r.headers.get("ETag") || "";
     const d = await r.json(), by = Object.fromEntries((d.photos || []).map(p => [p.i, p]));
     if (d.access !== D.access) return closeAccess(true);
     const wasPrep = !!D.prep;
@@ -697,10 +709,7 @@ async function refresh(){                                  // 地名、首次轉
       if (tx) tx.textContent = pl; else s.insertAdjacentHTML("afterbegin", I("pin") + esc(pl));
     });
     deckSync();
-    const want = ALL.some(p => (p._wv && p.vr === -1) || (p._wm && !p.lv));   // 這台手機請主機轉的還沒好
-    clearTimeout(REFT);
-    const work = D.prep || D.vprep || want;                 // 主機還在做：一直看到做完（以前 8 分鐘、一小時就不看了，進度條卡住，做好了也不會出現）；15 分鐘後改 30 秒看一次
-    if (work ? ++REF : ALL.some(p => p.g && !p.p) && ++REF < 5) REFT = setTimeout(refresh, !work ? 8000 : REF > 150 ? 30000 : D.prep ? 4000 : 12000);
+    refSched();
   } catch (e) {}
 }
 function gate(ic, title, form, sub, onReady){
@@ -2022,7 +2031,7 @@ function dockSync(){
   document.documentElement.classList.toggle("dock-off", !!(LB || SS || SH || OV || CMP || $(".upb.on")));
 }
 function hasMapStage(){
-  return !WHO && !!D && !!D.loc && ALL.some(p => p.g && !p.u && !p.broken);
+  return !WHO && !!D && !!D.loc && !D.private && ALL.some(p => p.g && !p.u && !p.broken);   // 私人分享不連外面的地圖（2026-12-10 使用者要求）
 }
 function gearSummary(){
   const PS = ALL.filter(p => !p.u && !p.o);
@@ -5267,7 +5276,7 @@ let SMK = "", SMIO = null, SMAP_FIN = null, SMAP_OFF = store.get("vsa-smap-off")
 function smapOn(){
   if (SMAP_FIN) SMAP_FIN();
   const wr = $(".wwrap"), a = $(".smap"); if (!wr || !a) return false;
-  const avail = innerWidth >= 1200 && D.loc && !WHO && !HUE && PH.some(p => p.g && pd(p.x.dt));
+  const avail = innerWidth >= 1200 && D.loc && !D.private && !WHO && !HUE && PH.some(p => p.g && pd(p.x.dt));
   const on = avail && !SMAP_OFF;
   const was = wr.classList.contains("side");
   wr.classList.toggle("side", !!on); a.hidden = !on;
@@ -5867,9 +5876,12 @@ function infoHTML(p){
   if (p.g) {
     const [lat, lon, alt, dir0] = p.g, dir = dir0 != null && Number.isFinite(Number(dir0)) ? Number(dir0) : null;
     const nm = p.p ? p.p.n : "拍攝地點", sub = p.p && p.p.a ? p.p.a : `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+    if (D.private) hm += !p.p ? (nearHTML(p) ? `<div class="ibox">${nearHTML(p)}</div>` : "") : `<div class="ibox"><div class="ipl"><span class="pi">${I("pin")}</span><span><b>${esc(nm)}</b><span>${esc(sub)}</span></span></div>${nearHTML(p)}</div>`;   // 私人分享：不放外面的地圖、不連到地圖網站
+    else {
     const mu = esc(mapUrl(lat, lon, nm, p.p && p.p.cc));
     hm += `<div class="ibox"><a class="imap" href="${mu}"${mapTgt(p.p && p.p.cc)} aria-label="在地圖上打開">${dir != null ? `<span class="cone" style="transform:rotate(${dir}deg)"></span>` : ""}<span class="pin"></span><span class="attr">© Esri</span></a>
       <a class="ipl" href="${mu}"${mapTgt(p.p && p.p.cc)}><span class="pi">${I("pin")}</span><span><b>${esc(nm)}</b><span>${esc(sub)}</span></span><span class="go">${I("ext")}</span></a>${nearHTML(p)}</div>`;
+    }
   }
   const fe = f35 || (fl ? Math.round(fl) : 0);
   const zr = zoomOf(x), zh = zr ? zoomRing(zr, fl) : "";

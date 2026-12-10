@@ -570,6 +570,9 @@ class Album(Server):
         pid = manifest["photos"][0]["i"]
         self.assertNotIn("q", manifest["photos"][0])
         hdr["Cookie"] += "; " + headers["Set-Cookie"].split(";", 1)[0]
+        tag = headers["ETag"]                                    # 照片清單沒變：只回「沒變」，不再傳整份（朋友手機省電）
+        status, body, _ = self.req("GET", base + "/m", hdr={**hdr, "If-None-Match": tag})
+        self.assertEqual((status, body), (304, b""))
         status, body, headers = self.req("GET", base + "/access", hdr=hdr)
         self.assertEqual((status, json.loads(body), headers["Cache-Control"]), (200, {"access": rev}, "no-store"))
         self.assertEqual(self.call({"action": "edit", "id": aid, "pw": ""})[0], 400)

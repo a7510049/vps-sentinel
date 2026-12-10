@@ -3744,7 +3744,7 @@ def alb_worker():
                     m = idx["ph"][pid]
                     if os.path.exists(alb_cfile(alb_ckey(a, pid, m), "s")):
                         alb_qa_make(a, pid, m)
-                if a.get("loc") and aid in alb_all():
+                if a.get("loc") and not a.get("private") and aid in alb_all():   # 私人分享不問地名、天氣伺服器
                     hid = alb_hid(a)
                     for pid in idx.get("order", []):
                         if aid not in alb_all():
@@ -4784,10 +4784,27 @@ def alb_place_out(ent, lat, lon):
     return r
 
 
-def alb_place(lat, lon, wait=False):
+def alb_place_off(lat, lon):
+    """私人分享不連外面（2026-12-10 使用者要求）：只用內建的機場範圍、亞洲景點、機場城市；都沒有回 None（網頁就不寫地名）"""
+    ap = alb_airport_at(lat, lon)
+    nc = alb_near_city(lat, lon, 30)
+    far = nc or alb_near_city(lat, lon, 300)            # 只用來知道是哪一國（挑景點要），城市還是只寫 30 公里內的
+    cc = ap[1] if ap else far["cc"] if far else ""
+    if ap:
+        return {"n": ap[0], "a": "", "c": (nc or {}).get("c") or ap[0], "cc": cc, "ap": 1}
+    lm = alb_lm_pick(lat, lon, cc) if cc else ""
+    if lm:
+        return {"n": lm, "a": "", "c": nc["c"] if nc else lm, "cc": cc}
+    return nc
+
+
+def alb_place(lat, lon, wait=False, off=False):
     k = f"{lat:.3f},{lon:.3f}"
     d = alb_places()
     ent = d.get(k)
+    if off:                                             # 不連外面：主機已經知道的照用，不知道的只查內建資料（不記下來）
+        r = ent if ent is not None else alb_place_off(lat, lon)
+        return alb_place_out(r, lat, lon) if r else None
     now = time.time()
     if ent is not None and (not wait or (ent.get("v", 0) >= ALB_PLV and not ent.get("tmp")) or (ent.get("tmp") and now - ent.get("tmp_t", 0) < 3600)):
         return alb_place_out(ent, lat, lon)
@@ -5194,7 +5211,7 @@ def alb_manifest(a, th=""):
             it["x"] = {**it["x"], "dt": it["x"].get("dt") or time.strftime("%Y:%m:%d %H:%M:%S", time.localtime(m["mt"])), "dtf": 1}
         if a["loc"] and m.get("g") and not alb_up_who(m["n"]):   # 朋友放的照片不給別人看到他的定位
             it["g"] = m["g"]
-            pl = alb_place(m["g"][0], m["g"][1])
+            pl = alb_place(m["g"][0], m["g"][1], off=bool(a.get("private")))
             if pl:
                 it["p"] = {"n": pl["n"], "a": pl.get("a", ""), "c": pl.get("c") or pl["n"], "cc": alb_cc_fix(pl), **({"ap": 1} if pl.get("ap") else {})}
                 if (pl.get("v", 0) < ALB_PLV and not pl.get("tmp")) or (pl.get("tmp") and time.time() - pl.get("tmp_t", 0) >= 3600):
@@ -5223,7 +5240,7 @@ def alb_manifest(a, th=""):
     rdy = 1 if not tot_n else round(done_n / tot_n, 2)
     pl_miss = any("g" in x and "p" not in x and time.time() - ALB_WXF.get(f"p{x['g'][0]:.3f},{x['g'][1]:.3f}", 0) >= 3600 for x in out)
     cv_miss = any("raw" not in x and not x["v"].endswith(f"c{ALB_CV}") for x in out)   # 有照片還是以前的做法：叫背景重做（舊的照常給人看）
-    if rdy < 1 or vdone < vtot or qa_miss or cv_miss or (a["loc"] and (old_pl or wx_miss or pl_miss)):
+    if rdy < 1 or vdone < vtot or qa_miss or cv_miss or (a["loc"] and not a.get("private") and (old_pl or wx_miss or pl_miss)):
         alb_kick(a["id"])
     wmo = a.get("wm") if a.get("wm") and not wm_bake else ""
     res = {"ok": True, "name": a["name"], "photos": out, "dl": alb_dl(a), "loc": a["loc"], "exp": a["exp"], "es": a.get("es") or a.get("t0", 0), "wmo": wmo, "wx": wx, "intro": a.get("intro", ""), "gb": talk.get(ALB_GB, {}).get("cm", []) if a.get("talk", True) else [],
@@ -5634,7 +5651,10 @@ def alb_http(h, method):
                 extra.append(("Set-Cookie", f"vsap_{a['id']}={alb_pl_val(a, th)}; Path=/a/{code}; Max-Age={400 * 86400}; HttpOnly; SameSite=Strict" + sec))
             elif f"vsap_{a['id']}=" in (h.headers.get("Cookie") or ""):
                 extra.append(("Set-Cookie", f"vsap_{a['id']}=; Path=/a/{code}; Max-Age=0; HttpOnly; SameSite=Strict" + sec))
-            return h.send(200, json.dumps(alb_manifest(a, th), ensure_ascii=False, separators=(",", ":")), extra=extra) or True
+            body = json.dumps(alb_manifest(a, th), ensure_ascii=False, separators=(",", ":"))
+            tag = f'"{page_tag(body.encode())}"'           # 朋友那頁定時問：沒變只回「沒變」，不再傳整份（省朋友手機的電和流量）
+            same = tag in [t.strip() for t in (h.headers.get("If-None-Match") or "").split(",")]
+            return h.send(304 if same else 200, "" if same else body, extra=[*extra, ("ETag", tag)]) or True
         if rest == "/access":                        # 只驗通行證、設備與期限，已開啟的相簿定期查，不需要重建清單
             return h.send(200, json.dumps({"access": a.get("access_rev", "")})) or True
     if rest == "/k" and not own:                       # 這支手機解開照片的鑰匙（album-sw.js 來拿）
@@ -5665,7 +5685,7 @@ def alb_http(h, method):
     if m:                                              # 地圖底圖與透明地名層：主機幫忙拿 Esri 灰階／深色圖塊（免金鑰，朋友不用連外面）
         dark, ref = bool(m[1]), bool(m[2])
         z, x, y = int(m[3]), int(m[4]), int(m[5])
-        if not a["loc"] or not alb_tile_ok(a, z, x, y):
+        if not a["loc"] or a.get("private") or not alb_tile_ok(a, z, x, y):   # 私人分享不拿外面的地圖
             return h.send(404, '{"error":"找不到"}') or True
         b = alb_tile(z, x, y, dark=dark, ref=ref)
         if not b:
