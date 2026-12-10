@@ -3980,6 +3980,7 @@ function openLb(i, from){
     if (iv) iv.fade(bgOp, 0, cd, EXIT);
   }
   S.close = close;
+  S.sub = () => { if (el.classList.contains("mo")) { lbMenu(false); return true; } if (S.info) { setInfo(false); return true; } return false; };   // 返回鍵：開著選單、資訊、留言先收那一層（跟 Esc 一樣），照片留著
   /* 旁邊的面板：照片資訊（info）或留言（cm），同時只開一個 */
   function setInfo(on, kind){
     kind = on ? kind || "info" : "";
@@ -4519,7 +4520,7 @@ function dropOverlays(mode){
 }
 addEventListener("popstate", () => {
   if (POPSKIP) { POPSKIP--; if (!POPSKIP && POPQ.length) { while (POPQ.length) history.pushState(POPQ.shift(), ""); } return; }
-  if (CMP) CMP.close(); else if (SS) SS.close(); else if (LB) LB.close(); else if (SH) SH.close(); else if (OV) OV.close(); else if (SEL.on) selOff(); });
+  if (CMP) CMP.close(); else if (SS) SS.close(); else if (LB) { if (LB.sub && LB.sub()) histPush({lb:1}); else LB.close(); } else if (SH) SH.close(); else if (OV) OV.close(); else if (SEL.on) selOff(); });
 
 /* ── 愛心、留言 ── */
 async function talk(i, body){
@@ -5203,7 +5204,11 @@ function show(start, day){
   };
   el.addEventListener("pointerup", ssup); el.addEventListener("pointercancel", ssup);
   histPush({ss:1});
-  if (matchMedia("(pointer:fine)").matches && el.requestFullscreen) el.requestFullscreen().then(() => { if (S.closing && document.fullscreenElement === el) document.exitFullscreen().catch(() => {}); }).catch(() => {});
+  if (matchMedia("(pointer:fine)").matches && el.requestFullscreen) el.requestFullscreen().then(() => {
+    if (S.closing && document.fullscreenElement === el) return document.exitFullscreen().catch(() => {});
+    const fsOut = () => { if (document.fullscreenElement) return; document.removeEventListener("fullscreenchange", fsOut); if (SS === S && !S.closing) lbBack(S); };   // 按 Esc 退出全螢幕（瀏覽器先拿走這一下）：播放回憶一起關，不用按兩次
+    document.addEventListener("fullscreenchange", fsOut);
+  }).catch(() => {});
   if (anim()) el.animate([{opacity:0}, {opacity:1}], {duration:T.slow, easing:EASE});
   go(at, true);
   poke();
