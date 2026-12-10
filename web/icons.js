@@ -32,6 +32,7 @@ const ICONS = {
   "chevron-right": '<path d="m9 5 7 7-7 7"/>',
   "arrow-back": '<path d="m12 5-7 7 7 7M5 12h15"/>',
   "link": '<path d="M10.5 13.5 8 16a3.5 3.5 0 1 1-5-5l2.5-2.5a3.5 3.5 0 0 1 5 0"/><path d="M13.5 10.5 16 8a3.5 3.5 0 1 1 5 5l-2.5 2.5a3.5 3.5 0 0 1-5 0"/><path d="m9 15 6-6"/>',
+  "link-off": '<path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 0 1 4.5 7.2"/><path d="M8 12h1M3 3l18 18"/>',
   "upload": '<path d="M12 21V8m-5 5 5-5 5 5M4 3h16"/>',
   "play": '<path d="m8 5 11 7-11 7z"/>',
   "pause": '<path d="M8 5v14M16 5v14"/>',
@@ -95,6 +96,8 @@ const ICONS = {
   "lock-check": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3m-6 5 1.5 1.5L14 15"/>',
   "devices": '<rect x="2" y="5" width="14" height="10" rx="2"/><path d="M6 19h6"/><rect x="17" y="9" width="5" height="10" rx="1.5"/>',
   "phone": '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17h2"/>',
+  "phone-off": '<path d="M17 13V5a2 2 0 0 0-2-2H9.5M7 7v12a2 2 0 0 0 2 2h6a2 2 0 0 0 1.7-.9"/><path d="m3 3 18 18"/>',
+  "phone-lock": '<rect x="7" y="3" width="10" height="18" rx="2"/><rect x="9.5" y="11" width="5" height="4" rx="1"/><path d="M10.5 11V9.8a1.5 1.5 0 0 1 3 0V11"/>',
   "qr-code": '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM20 14v.01M14 20h.01M17 20h3v-3"/>',
   // 設定、外觀
   "plug": '<path d="M9 3v4m6-4v4M6 7h12v4a6 6 0 0 1-12 0zM12 17v4"/>',

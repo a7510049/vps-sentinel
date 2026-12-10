@@ -28,6 +28,7 @@ const P = {
   photo:ICONS["photo"],
   off:ICONS["photo-off"],
   clock:ICONS["clock"], ext:ICONS["external"],
+  lnkx:ICONS["link-off"], ban:ICONS["ban"], wifix:ICONS["wifi-off"], plug:ICONS["plug"], alrt:ICONS["alert-circle"], devs:ICONS["devices"], phx:ICONS["phone-off"], phlk:ICONS["phone-lock"],   // 門口頁面：每種情況一個圖示
   zip:ICONS["remote-download"],
   play:ICONS["play"],   // 三角形往左一點：看起來置中
   pause:ICONS["pause"],
@@ -490,21 +491,21 @@ document.addEventListener("visibilitychange", () => {
 addEventListener("pagehide", () => { if (D) document.body.style.visibility = "hidden"; });
 addEventListener("pageshow", e => { if (e.persisted) checkAccess(); });
 async function boot(){
-  if (!/^[A-Za-z0-9]{10}$/.test(CODE)) return gate("off", "相簿連結不正確", "", "請確認分享網址是否完整");
+  if (!/^[A-Za-z0-9]{10}$/.test(CODE)) return gate("lnkx", "相簿連結不正確", "", "請確認分享網址是否完整");
   let r;
   SWOK = await swOn();                                       // 不能在背景解開的瀏覽器（例如 LINE 裡面的）跟主機說一聲，照舊給一般圖片
   try { r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store"}); }
   catch (e) {
-    if (navigator.onLine === false) { addEventListener("online", () => location.reload(), {once:true}); return gate("off", "沒有網路", `<button type="button" class="btn" data-retry>再試一次</button>`, "連上網路後會自動打開"); }
-    return gate("off", "連不上，等一下再試", `<button type="button" class="btn" data-retry>再試一次</button>`); }
+    if (navigator.onLine === false) { addEventListener("online", () => location.reload(), {once:true}); return gate("wifix", "沒有網路", `<button type="button" class="btn" data-retry>再試一次</button>`, "連上網路後會自動打開"); }
+    return gate("plug", "連不上，等一下再試", `<button type="button" class="btn" data-retry>再試一次</button>`); }
   if (r.status === 429) { const x = await r.json().catch(() => ({}));   // 試了太多不存在的相簿網址：主機暫停這個來源
-    return gate("clock", "暫時無法開啟相簿", "", `試了太多不存在的網址，${x.block || 30} 分鐘後再試`); }
+    return gate("ban", "暫時無法開啟相簿", "", `試了太多不存在的網址，${x.block || 30} 分鐘後再試`); }
   if (r.status === 401) { swClear(); return askPw(); }
   if (r.status === 403) { swClear(); const x = await r.json().catch(() => ({}));
-    if (x.browser) return gate("lock", "請用瀏覽器開啟私人相簿", "", "請在 Safari、Chrome 或其他支援背景解密的瀏覽器開啟連結");
-    if (x.lock) return gate("phone", "這台裝置已被停用", "", "偵測到截圖，請待主人解除");
-    return gate("phone", x.ban ? "這台裝置無法觀看這本相簿" : "名額已經滿了", "", x.ban ? "" : "這本相簿僅限指定裝置觀看"); }
-  if (r.status === 503) return gate("off", "相簿暫時無法開啟", `<button type="button" class="btn" data-retry>再試一次</button>`);
+    if (x.browser) return gate("ext", "請用瀏覽器開啟私人相簿", "", "請在 Safari、Chrome 或其他支援背景解密的瀏覽器開啟連結");
+    if (x.lock) return gate("phlk", "這台裝置已被停用", "", "偵測到截圖，請待主人解除");
+    return gate(x.ban ? "phx" : "devs", x.ban ? "這台裝置無法觀看這本相簿" : "名額已經滿了", "", x.ban ? "" : "這本相簿僅限指定裝置觀看"); }
+  if (r.status === 503) return gate("alrt", "相簿暫時無法開啟", `<button type="button" class="btn" data-retry>再試一次</button>`);
   if (!r.ok) { const x = r.status === 404 ? await r.json().catch(() => ({})) : {};
     if (r.status === 404 || r.status === 410) { swClear(); [NMK, "vsa-di-" + CODE].forEach(store.del); }   // 收回、過期：這台留下的名字與背景快取一起清掉
     if (x.exp > 0) { const d = new Date(x.exp * 1000); return gate("clock", "這本相簿已經過期了", "", `${d.getMonth() + 1} 月 ${d.getDate()} 日到期`); }   // 過期的寫哪天到期；收回的、從來沒有的不分開說
