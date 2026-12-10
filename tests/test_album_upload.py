@@ -1,6 +1,9 @@
 """相簿：朋友上傳不收的檔案在手機上先擋、失敗寫出原因；打不開的檔案朋友那頁不放"""
+import json
 import os
 import re
+import shutil
+import subprocess
 import unittest
 
 from test_passkey import load_sentinel
@@ -20,12 +23,18 @@ class Upload(unittest.TestCase):
             self.assertEqual(bool(pat.search("a" + ext)), ext in host, ext)
             self.assertEqual(bool(pat.search("A" + ext.upper())), ext in host, ext)
 
+    @unittest.skipUnless(shutil.which("node"), "沒有 node")
     def test_reasons_shown(self):
-        """有成功也有失敗時寫原因；不收的、太大的都算進沒放上去的"""
+        """放完的提示：放好幾個，再一種原因一段「幾個怎樣」；只放一個就直接說原因"""
+        src = JS[JS.index("const UPS ="):JS.index("const upLim")].replace("const UPS", "var UPS")
+        cases = [[1, {"只能放照片、影片": 1, "打不開這個檔案": 1}, False], [0, {"只能放照片、影片": 2}, False], [0, {"不是照片或影片": 1}, True],
+                 [0, {"檔案太大（照片最多 50 MB、影片 500 MB）": 1}, True], [3, {"相簿滿了": 2}, False], [2, {}, False]]
+        js = src + "\nconst D = {up: 2};\nfor (const [ok, w, one] of " + json.dumps(cases, ensure_ascii=False) + ") console.log(upSum(ok, new Map(Object.entries(w)), one));"
+        out = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertEqual(out, ["放好 1 個，1 個不是照片或影片，1 個打不開", "2 個不是照片或影片", "不是照片或影片",
+                               "檔案太大（照片最多 50 MB、影片 500 MB）", "放好 3 個，2 個沒放上去（相簿滿了）", "放好了"])
         body = JS[JS.index("async function upGo"):JS.index("addEventListener(\"beforeunload\"")]
-        self.assertIn("files.length + big.length + no.length - ok", body)
-        self.assertIn("沒放上去：${why.join", body)
-        self.assertIn('why.push("只能放照片、影片")', body)
+        self.assertIn("toast(upSum(ok, why, one))", body)
 
     def test_gone(self):
         """做不出小圖的：只有 WebP、AVIF 又開放下載原圖才留著讓瀏覽器試，其他朋友看不到"""

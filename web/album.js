@@ -4814,7 +4814,14 @@ function upPick(trigger){
   document.body.appendChild(f); f.click();
 }
 const UPX = /\.(jpe?g|png|webp|gif|hei[cf]|avif|mp4|mov|m4v|webm|3gp|mkv)$/i;   // 主機收的（album.py 的 ALB_EXT、ALB_VID 去掉 ALB_VTS；test_album_upload 會對）
-const upWhy = m => m === "不是照片或影片" ? "只能放照片、影片" : m;   // 同一種原因寫成同一句
+const UPS = {"只能放照片、影片":"不是照片或影片", "不是照片或影片":"不是照片或影片", "打不開這個檔案":"打不開", "照片太大（最多 1 億像素）":"太大",
+  "檔案太大（照片最多 50 MB、影片 500 MB）":"太大", "沒放上去，再試一次":"沒放上去"};   // 原因的短說法
+function upSum(ok, why, one){                                // 放完的提示：放好幾個，再一種原因一段「幾個怎樣」
+  const parts = [...why].map(([m, n]) => UPS[m] ? `${n} 個${UPS[m]}` : `${n} 個沒放上去（${m}）`);
+  if (!parts.length) return D.up === 1 ? "放好了，主人確認後就會出現" : "放好了";
+  if (!ok && why.size === 1 && one) return [...why.keys()][0];   // 只放一個：直接說原因
+  return [ok ? `放好 ${ok} 個` : "", ...parts].filter(Boolean).join("，");
+}
 const upLim = f => /^video\//.test(f.type) || /\.(mov|mp4|m4v|3gp|webm|mkv)$/i.test(f.name) ? 500 << 20 : 50 << 20;   // 影片 500 MB、照片 50 MB
 function upBox(){
   let b = $(".upb");
@@ -4840,26 +4847,26 @@ function upOne(f, prog){
   });
 }
 async function upGo(files){
-  const why = [], no = files.filter(f => !UPX.test(f.name));   // 不收的先在手機上擋下來：不用傳、馬上知道
-  if (no.length) why.push("只能放照片、影片");
+  const why = new Map(), add = (m, n) => n && why.set(m, (why.get(m) || 0) + n), one = files.length === 1;
+  const no = files.filter(f => !UPX.test(f.name));            // 不收的先在手機上擋下來：不用傳、馬上知道
+  add("只能放照片、影片", no.length);
   files = files.filter(f => UPX.test(f.name));
   const big = files.filter(f => f.size > upLim(f));
-  if (big.length) why.push("檔案太大（照片最多 50 MB、影片 500 MB）");
+  add("檔案太大（照片最多 50 MB、影片 500 MB）", big.length);
   files = files.filter(f => f.size <= upLim(f));
-  if (!files.length) return toast(why.join("；") || "沒有選到照片");
+  if (!files.length) return toast(why.size ? upSum(0, why, one) : "沒有選到照片");
   UPING = 1;
   const b = upBox();
-  let ok = 0, err = "";
+  let ok = 0;
   for (let k = 0; k < files.length; k++) {
     upShow(b, k, files.length, 0);
     const r = await upOne(files[k], pr => upShow(b, k, files.length, pr));
-    if (r.ok) ok++; else { err = upWhy(r.message || "沒有放上去"); if (!why.includes(err)) why.push(err); if (r.stop) break; }
+    if (r.ok) ok++; else { add(r.message || "沒放上去，再試一次", r.stop ? files.length - k : 1); if (r.stop) break; }   // 停下來的：後面沒放的也算同一個原因
   }
   upShow(b, files.length - 1, files.length, 1);
   setTimeout(() => { b.classList.remove("on"); dockSync(); }, T.mid);
   UPING = 0;
-  const miss = files.length + big.length + no.length - ok;
-  toast(!ok ? why.join("；") || err : miss ? `放好 ${ok} 個，${miss} 個沒放上去：${why.join("；")}` : D.up === 1 ? "放好了，主人確認後就會出現" : "放好了");
+  toast(upSum(ok, why, one));
   if (ok && D.up !== 1) reload();
 }
 addEventListener("beforeunload", e => { if (UPING) { e.preventDefault(); e.returnValue = ""; } });
