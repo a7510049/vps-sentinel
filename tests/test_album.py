@@ -323,9 +323,10 @@ class Album(Server):
         for bad in ("看這裡 https://evil.com", "去 evil . com", "javascript:alert(1)", "www.x.tw"):
             self.assertEqual(post({"i": pid, "s": bad, "n": "小明"})[0], 400)            # 留言不能放連結
         self.assertEqual(post({"i": pid, "s": "好看", "n": "bit.ly/x"})[0], 400)
-        s, b, _ = post({"i": pid, "s": "好看\u202e<script>", "n": "小明"})
+        self.assertEqual(post({"i": pid, "s": "好看<script>", "n": "小明"})[0], 400)      # 只能放文字和表情：程式碼不收
+        s, b, _ = post({"i": pid, "s": "好看\u202e耶", "n": "小明"})
         c = json.loads(b)["cm"][0]
-        self.assertEqual((c["n"], c["s"], c["me"]), ("小明", "好看 <script>", True))
+        self.assertEqual((c["n"], c["s"], c["me"]), ("小明", "好看耶", True))           # 改方向的隱形字元拿掉
         self.assertEqual(post({"i": pid, "s": "再一則", "n": "小明"})[0], 429)            # 太快
         time.sleep(3.1)
         s, b, _ = post({"i": pid, "s": "同意", "n": "小明", "re": c["id"]})          # 回覆那一則
@@ -348,7 +349,7 @@ class Album(Server):
         p = json.loads(b)["photos"][0]
         self.assertEqual((p["me"], p["cm"][0]["me"]), (False, False))
         s, t = self.call({"action": "talk", "id": aid})
-        self.assertEqual(([x["s"] for x in t["c"]], t["likes"][0]["n"]), (["再回", "同意", "好看 <script>"], 1))
+        self.assertEqual(([x["s"] for x in t["c"]], t["likes"][0]["n"]), (["再回", "同意", "好看耶"], 1))
         self.assertEqual(next(x for x in self.call({"action": "devs", "id": aid})[1]["devs"] if x.get("nm"))["nm"], "小明")
         s, t = self.call({"action": "talkdel", "id": aid, "i": pid, "cid": c["id"]})
         self.assertEqual([x["s"] for x in t["c"]], ["再回", "同意"])                  # 回覆留著

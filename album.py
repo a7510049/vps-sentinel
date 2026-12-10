@@ -5,6 +5,7 @@ sentinel.py 用 include("album.py") 載入到自己裡面，兩邊共用同一�
 import calendar
 import resource
 import struct
+import unicodedata
 import zipfile
 
 ALB_FILE = os.path.join(DATA_DIR, "albums.json")                  # 相簿清單（加密，SEAL_FILES）
@@ -271,26 +272,56 @@ def alb_talk_of(a, th=""):
         nms = []                                        # 誰按了愛心：留過名字的手機才寫得出名字
         for h in reversed(likes):
             nm = (devs.get(h) or {}).get("nm")
-            if nm and nm not in nms:
+            if nm and nm not in nms and alb_talk_ok({"n": nm}):
                 nms.append(nm)
         rx = {}
         for e in reacts.values():
             rx[e] = rx.get(e, 0) + 1
         out[pid] = {"lk": len(likes), "me": th in likes, "rx": rx, "mr": reacts.get(th, ""), "lkn": nms[:6],
-                    "cm": [{"id": c["id"], "n": c["n"], "s": c["s"], "t": int(c["t"]), "me": c["d"] == th, **({"r": c["r"]} if c.get("r") else {})} for c in cmts]}
+                    "cm": [{"id": c["id"], "n": c["n"], "s": c["s"], "t": int(c["t"]), "me": c["d"] == th, **({"r": c["r"]} if c.get("r") else {})} for c in cmts if alb_talk_ok(c)]}
     return out
 
 
 def alb_clean_txt(s, n):
-    return re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]", " ", str(s or ""))).strip()[:n]
+    """朋友寫的字只留文字、數字、標點、符號、表情：看不見的控制字元、改方向的字元、私人造字拿掉；
+    表情組合要的連接字元（👨‍👩‍👧）和國旗用的標記字元留著"""
+    out = []
+    for ch in str(s or "")[:n * 4]:
+        cat = unicodedata.category(ch)
+        if cat[0] == "Z" or ch in "\t\n\r\v\f":
+            out.append(" ")
+        elif cat[0] in "LMNPS" or ch == "\u200d" or "\U000E0020" <= ch <= "\U000E007F":
+            out.append(ch)
+    return re.sub(r"\s+", " ", "".join(out)).strip()[:n]
 
 
 ALB_LINK = re.compile(r"(?:\b(?:javascript|data|vbscript|file|mailto|intent|blob):|[a-z][a-z0-9+.-]*:/|www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)*\s*[.。．]\s*(?:com|net|org|info|biz|io|co|me|tw|cn|hk|jp|kr|us|uk|ru|ly|gl|gg|cc|tv|xyz|top|app|dev|link|site|online|club|shop|vip|tk|ml|ga|cf|to|im|ai)\b|[a-z0-9]+\.[a-z]{2,}/)", re.I)
 
 
+ALB_DOTW = re.compile(r"[a-z0-9]\s*(?:dot|點|点)\s*(?:com|net|org|info|io|co|me|tw|cn|hk|jp|cc|ly|gl|app|xyz|top|shop|vip|link|site)\b")
+ALB_BARE = re.compile(r"[a-z0-9-]{2,}\.[a-z][a-z0-9-]+\b")             # 中間沒空白的「英文.英文」：少見的網域結尾（.store、.page）也算
+ALB_IP = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])")
+
+
+def alb_norm(s):
+    """比對用：全形、圈圈字、怪的句點換成一般的英文字母和句點（存起來的還是原本的字）"""
+    return re.sub(r"[。｡․‧∙・·•]", ".", unicodedata.normalize("NFKC", s or "")).lower()
+
+
 def alb_has_link(s):
-    """留言、名字只能是文字、表情符號：看起來像網址的一律不收"""
-    return bool(ALB_LINK.search(s or ""))
+    """留言、名字只能是文字、表情符號：看起來像網址的一律不收（全形字、圈圈字、dot com、字母中間加空白、IP 也算）"""
+    n = alb_norm(s)
+    return bool(ALB_LINK.search(n) or ALB_DOTW.search(n) or ALB_BARE.search(n) or ALB_IP.search(n) or ALB_LINK.search(re.sub(r"\s+", "", n)))
+
+
+def alb_has_code(s):
+    """像網頁標籤的（< 後面接英文字母、斜線、驚嘆號）不收；<3、(>_<) 這種顏文字可以"""
+    return bool(re.search(r"<\s*[a-z/!?]", alb_norm(s)))
+
+
+def alb_talk_ok(c):
+    """舊的留言也檢查一次：有網址、程式碼的不顯示（資料不刪）"""
+    return not any(alb_has_link(str(c.get(k) or "")) or alb_has_code(str(c.get(k) or "")) for k in ("n", "s"))
 
 
 def alb_talk_post(a, th, d):
@@ -341,6 +372,8 @@ def alb_talk_post(a, th, d):
                 return 400, {"ok": False, "message": "先寫你的名字"}
             if alb_has_link(txt) or alb_has_link(name):
                 return 400, {"ok": False, "message": "留言不能放連結"}
+            if alb_has_code(txt) or alb_has_code(name):
+                return 400, {"ok": False, "message": "留言只能放文字和表情"}
             if now - ALB["tpost"].get((a["id"], th), 0) < 3:
                 return 429, {"ok": False, "message": "慢一點，等幾秒再留"}
             ALB["tpost"][(a["id"], th)] = now
@@ -900,8 +933,8 @@ def alb_upload(h, a, code):
     who = alb_clean_txt((q.get("w") or [""])[0], ALB_TALK_MAX[1])
     if not who:
         return 400, {"ok": False, "message": "先寫你的名字"}
-    if alb_has_link(who):
-        return 400, {"ok": False, "message": "名字不能放連結"}
+    if alb_has_link(who) or alb_has_code(who):
+        return 400, {"ok": False, "message": "名字只能放文字和表情"}
     try:
         n = int(h.headers.get("Content-Length") or -1)
     except ValueError:
