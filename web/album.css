@@ -424,14 +424,23 @@ img,video,.ph img,.zw img,.mk img,.hero img{-webkit-touch-callout:none;-webkit-u
 .sb[data-cm].on svg{fill:currentColor;stroke:currentColor}
 .burst{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;box-shadow:0 0 0 2px #ff4d6a;pointer-events:none;animation:burst var(--t-slow) var(--dec) forwards}
 @keyframes burst{from{transform:scale(.6);opacity:1}to{transform:scale(2.4);opacity:0}}
-.vbar{display:none;align-items:center;gap:10px}
+.vbar{display:none;align-items:center;gap:6px;padding:3px;margin-bottom:8px;box-sizing:border-box;border-radius:var(--r-pill)}   /* 跟下面的分享、愛心同一種玻璃底：亮的畫面上也看得到進度條 */
 .lb.isv .vbar{display:flex}
-.vpp{width:36px;height:36px;display:grid;place-items:center;flex:none}
+.vpp{width:44px;height:40px;display:grid;place-items:center;flex:none;position:relative}
+.vpp::after{content:"";position:absolute;inset:-2px 0}   /* 看起來 44×40，點得到 44×44 */
 .vpp svg{width:20px;height:20px}
-.vtr{flex:1;height:22px;position:relative;cursor:pointer}
-.vtr i{position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;border-radius:var(--r-pill);overflow:hidden;background:rgba(255,255,255,.28)}
-.vtr b{position:absolute;inset:0;border-radius:inherit;background:#fff;transform:translateX(-100%)}
-.vt0,.vt1{font-size:var(--fs-xs);color:rgba(255,255,255,.8);min-width:32px}
+.vtr{flex:1;height:32px;margin:0 6px;position:relative;cursor:pointer;touch-action:none}   /* 左右留半個拉把：在頭尾時不貼到時間 */
+.vtr i{position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;border-radius:var(--r-pill);overflow:hidden;background:rgba(255,255,255,.32)}
+.vtr b,.vtr u{position:absolute;inset:0;border-radius:inherit;transform:translateX(-100%)}
+.vtr b{background:#fff}
+.vtr u{pointer-events:none}
+.vtr u::after{content:"";position:absolute;right:-6px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4);opacity:0}   /* 拉把：滑鼠指著、拖的時候出現；手機一直在 */
+.vtr:hover u::after,.vtr.drag u::after{opacity:1}
+@media (hover:none){.vtr u::after{opacity:1}}
+.vt0,.vt1{font-size:var(--fs-xs);color:rgba(255,255,255,.86);flex:none}   /* 寬度照影片總長度先留好（album.js vSync），9:59 到 10:00 進度條不被擠動 */
+.vt0{text-align:right}
+.vt1{text-align:left;margin-right:4px}
+.lb.bare.vpeek .lbb{opacity:1;transform:none;pointer-events:auto}   /* 電腦播放中動滑鼠：控制列回來，停 2 秒再藏（album.js vpeek） */
 .zw video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity var(--t-mid) var(--ease);pointer-events:none}
 .zw.von .vv,.zw.moving .lvv{opacity:1}   /* 影片：畫出第一格才淡進來（album.js 的 von） */
 .zw .awp{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity var(--t-mid) var(--ease);pointer-events:none}
@@ -1710,7 +1719,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .kmenu button:disabled{opacity:.35;pointer-events:none}
 
 /* 大圖一律為全黑暗房，按鈕與膠囊在手機／電腦皆維持一致的列毛玻璃與四周等寬細框 */
-.lb .rb,.tbar,.rxp{background:var(--btn-f);color:rgba(255,255,255,.92);
+.lb .rb,.tbar,.vbar,.rxp{background:var(--btn-f);color:rgba(255,255,255,.92);
   -webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);
   border:1px solid transparent;box-shadow:var(--sh-btn)}
 .lb .rb.on,.tbar .sb[data-inf].on,.rxp button.on{background:var(--btn-fh);color:#fff}

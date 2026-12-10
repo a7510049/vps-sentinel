@@ -3348,7 +3348,7 @@ function openLb(i, from){
     <div class="lbt"><button class="rb" data-x aria-label="關閉">${I("x")}</button><div class="ttl"><b></b><small class="num"></small></div><button class="rb lvb" data-lv aria-label="原況">${I("live")}</button><button class="rb" data-more aria-label="更多" aria-expanded="false">${I("more")}</button>
       <div class="lbm" role="menu"><button role="menuitem" data-ssi>${I("play")}<span>從這張開始播放</span></button><button role="menuitem" data-cmpb hidden>${I("cmp")}<span>跟同一疊的比較</span></button>${D.dl ? `<a role="menuitem" data-dl download>${I("dl")}<span>${D.dl > 1 ? "下載原圖" : "下載"}</span></a>` : ""}<button role="menuitem" class="bad" data-del hidden>${I("trash")}<span>刪掉</span></button></div></div>
     <button class="rb nav l" aria-label="上一張">${I("l")}</button><button class="rb nav r" aria-label="下一張">${I("r")}</button>
-    <div class="lbb"><div class="vbar"><button class="vpp" data-vpp aria-label="播放">${I("play")}</button><span class="vt0 num">0:00</span><div class="vtr" data-vseek><i><b></b></i></div><span class="vt1 num"></span><button class="vpp" data-vmu aria-label="聲音">${I("snd")}</button></div>
+    <div class="lbb"><div class="vbar"><button class="vpp" data-vpp aria-label="播放">${I("play")}</button><span class="vt0 num">0:00</span><div class="vtr" data-vseek><i><b></b></i><u></u></div><span class="vt1 num"></span><button class="vpp" data-vmu aria-label="聲音">${I("snd")}</button></div>
       <div class="lbr"><div class="cap"><b></b><span></span></div><div class="tbar">${D.private ? "" : `<button class="sb" data-shr aria-label="分享這張">${I("shr")}</button>`}${D.talk ? `<button class="sb" data-lk aria-label="愛心（按住選其他表情）">${I("heart")}<span class="num"></span></button><button class="sb rxb" data-rx aria-label="其他表情" hidden>${I("smile")}<span class="num"></span></button><button class="sb" data-cm aria-label="留言">${I("chat")}<span class="num"></span></button>` : ""}<button class="sb" data-inf aria-label="照片資訊">${I("info")}</button></div></div></div><div class="infs"><div class="inf"></div></div>${D.talk ? `<div class="inf cmp"></div>` : ""}${STRIP ? `<div class="lbs"><div class="lbsr"></div></div>` : ""}`;
   if (anim()) el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = 0; });   // 上下兩排按鈕先藏好再放上畫面（以前放上去後才藏，會先閃一下）
   document.body.appendChild(el);
@@ -3365,7 +3365,20 @@ function openLb(i, from){
   };
   const calmWake = (arm = true) => { clearTimeout(S.calmT); el.classList.remove("calm"); if (arm) calmArm(); };
   el.addEventListener("pointerdown", e => { if (e.target.closest(".lbt,.lbb,.lbs,.nav,.inf,.cmp")) calmWake(true); }, {passive:true});
-  el.addEventListener("pointermove", e => { if (e.pointerType === "mouse" && !S.closing) calmWake(true); }, {passive:true});
+  el.addEventListener("pointermove", e => { if (e.pointerType === "mouse" && !S.closing) { calmWake(true); vPeek(); } }, {passive:true});
+  function vPeek(){                                          // 電腦播放影片時動滑鼠：控制列回來，2 秒沒動（也沒指著、沒在拖）再藏
+    const v = el.querySelector(".slide.cur video.vv");
+    if (!v || v.paused || !el.classList.contains("bare")) return;
+    el.classList.add("vpeek"); clearTimeout(S.vpT);
+    const hide = () => { if (LB !== S) return; if ($(".lbb:hover", el) || $(".vtr.drag", el)) { S.vpT = setTimeout(hide, 2000); return; } el.classList.remove("vpeek"); };
+    S.vpT = setTimeout(hide, 2000);
+  }
+  { const tr = $(".vtr", el);                                // 進度條：按下就跳到那裡，按著可以拖
+    const seek = e => { const v = vid(), r = tr.getBoundingClientRect(); if (v && v.getAttribute("src") && isFinite(v.duration) && r.width) { v.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * v.duration; vSync(); } };
+    tr.addEventListener("pointerdown", e => { if (e.button) return; tr.classList.add("drag"); try { tr.setPointerCapture(e.pointerId); } catch (er) {} seek(e); });
+    tr.addEventListener("pointermove", e => { if (tr.classList.contains("drag")) seek(e); });
+    const up = () => tr.classList.remove("drag");
+    tr.addEventListener("pointerup", up); tr.addEventListener("pointercancel", up); }
   { const b = S.from ? (S.from.closest ? S.from.closest(".hlc,.inp,.fmi,.mk,.tmb,[data-shi]") : null) : null; if (b && !b.closest(".lb")) S.ob = b; }   // 從精選／跑馬燈／地圖泡泡／地點清單打開：空著的是那個來源元件，不誤藏底下照片牆
   const W = () => stage.clientWidth, H = () => stage.clientHeight;
   const mk = () => { const s = document.createElement("div"); s.className = "slide"; s.innerHTML = `<div class="zw"></div>`; track.appendChild(s); return s; };
@@ -3533,18 +3546,20 @@ function openLb(i, from){
     el.classList.toggle("isv", isVid(p));
     if (!isVid(p)) return;
     const vb = $(".vbar", el), pl = v && !v.paused;
+    if (!pl) { el.classList.remove("vpeek"); clearTimeout(S.vpT); }
     vb.querySelector("[data-vpp]").innerHTML = I(pl ? "pause" : "play");
     vb.querySelector("[data-vmu]").innerHTML = I(v && v.muted ? "mute" : "snd");
     const t = v && v.currentTime || 0, T0 = v && isFinite(v.duration) ? v.duration : p.vd;
     vb.querySelector(".vt0").textContent = dur(t); vb.querySelector(".vt1").textContent = dur(T0);
+    const tw = `${dur(T0).length - .5}ch`; vb.querySelector(".vt0").style.width = vb.querySelector(".vt1").style.width = tw;   // 照總長度留寬度（冒號比數字窄半格）
     vPos(v, T0);
     if (pl && !vSync.raf) { const go = () => { const w = vid(); if (!w || w.paused || w.ended || !isVid(PH[S.i])) { vSync.raf = 0; return; } vPos(w, isFinite(w.duration) ? w.duration : PH[S.i].vd); vSync.raf = requestAnimationFrame(go); }; vSync.raf = requestAnimationFrame(go); }
     const big = cur().querySelector(".vbig"); if (big) big.innerHTML = p.vr === 1 ? I("play") : p.vr === 0 ? I("x") : `<i class="spin"></i>`;
     const vst = cur().querySelector(".vstat"); if (vst && p.vr !== -1) vst.remove();
   }
   function vPos(v, T0){                                     // 進度條每格畫面照播放時間走（等速，不是一秒跳四下）
-    const t = v && v.currentTime || 0, i = $(".vtr b", el);
-    i.style.transform = `translateX(${((T0 ? Math.min(1, t / T0) : 0) - 1) * 100}%)`;
+    const t = v && v.currentTime || 0, k = `translateX(${((T0 ? Math.min(1, t / T0) : 0) - 1) * 100}%)`;
+    $(".vtr b", el).style.transform = k; $(".vtr u", el).style.transform = k;   // 進度和拉把一起走
   }
   function vToggle(){
     const v = vid(), p = PH[S.i]; if (!v || !isVid(p)) return;
@@ -3889,7 +3904,7 @@ function openLb(i, from){
     if (S.closing) return; S.closing = 1; clearInterval(vAmbT); vAmbT = 0;
     if (iv) iv.solid(false);
     if (RXP) RXP.close();
-    clearTimeout(S.bqT); clearTimeout(S.fastT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.palT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(S.calmT); clearTimeout(tapT);
+    clearTimeout(S.bqT); clearTimeout(S.fastT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.palT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(S.vpT); clearTimeout(S.calmT); clearTimeout(tapT);
     if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; }
     if (S.pre) { S.pre = 0; el.style.visibility = ""; }
     finish();
@@ -4345,8 +4360,7 @@ function openLb(i, from){
     if (e.target.closest("[data-ssi]")) return show(S.i);
     if (e.target.closest("[data-vpp]")) return vToggle();
     if (e.target.closest("[data-vmu]")) { const v = vid(); if (v) { v.muted = !v.muted; vSync(); } return; }
-    const sk = e.target.closest("[data-vseek]");
-    if (sk) { const v = vid(), r = sk.getBoundingClientRect(); if (v && v.src && isFinite(v.duration)) { v.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * v.duration; vSync(); } return; }
+    if (e.target.closest("[data-vseek]")) return;              // 跳到哪一段在按下、拖的時候就做了（下面 vtr 的 pointerdown）
     if (e.target.closest("[data-lk]")) return performance.now() - (S.rxHold || 0) < 800 ? undefined : like(S.i, e.target.closest("[data-lk]"), social);
     if (e.target.closest("[data-rx]")) return rxPick(S.i, e.target.closest("[data-rx]"), social);
     if (e.target.closest("[data-cm]")) return setInfo(S.info !== "cm", "cm");
