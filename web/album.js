@@ -28,7 +28,7 @@ const P = {
   photo:ICONS["photo"],
   off:ICONS["photo-off"],
   clock:ICONS["clock"], ext:ICONS["external"],
-  lnkx:ICONS["link-off"], ban:ICONS["ban"], wifix:ICONS["wifi-off"], plug:ICONS["plug"], alrt:ICONS["alert-circle"], devs:ICONS["devices"], phx:ICONS["phone-off"], phlk:ICONS["phone-lock"], phq:ICONS["photo-question"],   // 門口頁面：每種情況一個圖示
+  lnkx:ICONS["link-off"], ban:ICONS["ban"], wifix:ICONS["wifi-off"], plug:ICONS["plug"], alrt:ICONS["alert-circle"], devs:ICONS["devices"], phx:ICONS["phone-off"], phlk:ICONS["phone-lock"], prv:ICONS["user-private"], phq:ICONS["photo-question"],   // 門口頁面：每種情況一個圖示
   zip:ICONS["remote-download"],
   play:ICONS["play"],   // 三角形往左一點：看起來置中
   pause:ICONS["pause"],
@@ -503,7 +503,7 @@ async function boot(){
     return gate("plug", "無法連線", `<button type="button" class="btn" data-retry>再試一次</button>`); }   // 瀏覽器不會說為什麼連不上，所以不寫原因
   if (r.status === 429) { const x = await r.json().catch(() => ({}));   // 試了太多不存在的相簿網址：主機暫停這個來源
     return gate("ban", "異常行為", "", `嘗試太多亂輸的網址，請 ${x.block || 30} 分鐘後再試`); }
-  if (r.status === 401) { swClear(); return askPw(); }
+  if (r.status === 401) { swClear(); const x = await r.json().catch(() => ({})); return askPw(!!x.pv); }   // pv：私人分享，門口寫「私人相簿」
   if (r.status === 403) { swClear(); const x = await r.json().catch(() => ({}));
     if (x.browser) return gate("ext", "不安全的環境", "", "請在 Safari、Chrome 或其他瀏覽器開啟");
     if (x.lock) return gate("phlk", "違規行為", "", "偵測到截圖，請聯絡管理者解除");
@@ -746,9 +746,14 @@ function gate(ic, title, form, sub, onReady){
   }, true);
   return card;
 }
-function askPw(){
+function pvRules(){                                          // 私人分享：最下面寫清楚規則（只寫這本真的有的）
+  const r = [["prv", "只有拿到密碼的人看得到"], ["lock", D.dl ? "不能分享" : "不能下載、不能分享"]];
+  if (D.snap) r.push(["phlk", "按截圖鍵這支手機會被鎖住"]);
+  return `<div class="pvrules">${r.map(([i, t]) => `<div>${I(i)}<span>${t}</span></div>`).join("")}</div>`;
+}
+function askPw(pv){
   let inp;
-  const f = gate("lock", "相簿已鎖定", `<div class="pwbar"><input type="password" autocomplete="current-password" enterkeyhint="go" aria-label="密碼" placeholder=""><button type="submit" class="pwgo" aria-label="打開相簿">${I("r")}</button></div><div class="msg"></div>`, "請輸入密碼", () => { if (inp && document.activeElement !== inp && matchMedia("(pointer:fine)").matches) inp.focus({preventScroll:true}); });
+  const f = gate(pv ? "prv" : "lock", pv ? "私人相簿" : "相簿已鎖定", `<div class="pwbar"><input type="password" autocomplete="current-password" enterkeyhint="go" aria-label="密碼" placeholder=""><button type="submit" class="pwgo" aria-label="打開相簿">${I("r")}</button></div><div class="msg"></div>`, "請輸入密碼", () => { if (inp && document.activeElement !== inp && matchMedia("(pointer:fine)").matches) inp.focus({preventScroll:true}); });
   inp = f.querySelector("input");
   if (document.fonts && document.fonts.load) ["400", "700"].forEach(w => document.fonts.load(`${w} 16px "LINE Seed TW"`, "相簿").catch(() => {}));   // 打密碼時先把中文字型載好，解開後不用再等
   const g = $(".gate"), bar = f.querySelector(".pwbar"), btn = f.querySelector("button"), msg = f.querySelector(".msg");
@@ -1961,17 +1966,17 @@ function draw(){
   const FIND = ALL.filter(p => !p.u).length >= 12;                // 照片夠多才放搜尋
   const pl = (D.places || []).slice(0, 3).join("・");
   $("#app").innerHTML = `
-    <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" data-i="${esc(cover.i)}" src="${sdr(cover)}">
+    <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" data-i="${esc(cover.i)}" src="${sdr(cover)}">${D.private ? `<i class="pvframe" aria-hidden="true"></i><span class="chip pvchip">${I("prv")}<span>私人分享</span></span>` : ""}
       <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
         <div class="hmeta"><button class="chip go" data-ss aria-label="播放回憶">${I("play")}<span>回憶</span></button>${FIND ? `<button class="chip ic" data-find aria-label="搜尋" title="搜尋">${I("find")}<span>搜尋</span></button>` : ""}${D.dl ? `<button class="chip ic" data-sel aria-label="下載" title="下載">${I("dl")}<span>下載</span></button>` : ""}${D.up ? `<button class="chip ic" data-up aria-label="放照片" title="放照片">${I("up")}<span>放照片</span></button>` : ""}</div></div></div></header>
-    <div class="bar"><div class="btl"><b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${IOS ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-ov="map" aria-label="旅程地圖" title="旅程地圖（整趟總覽）" hidden>${I("pin")}</button><button class="chip bact" data-ov="gear" aria-label="器材與統計" title="器材與統計" hidden>${I("cam")}</button><button class="chip bact" data-smapon aria-label="同步足跡側欄" title="同步足跡側欄（隨捲動跟隨當日）" aria-pressed="false" hidden>${I("loc")}</button><button class="chip bact" data-kind aria-label="種類" title="篩選種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋" title="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片" title="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載" title="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放" title="播放幻燈片">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
+    <div class="bar"><div class="btl"><b>${esc(D.name)}</b>${D.private ? `<span class="pvtag">${I("prv")}私人</span>` : ""}<small class="num">${cntTxt()}</small></div>${IOS ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-ov="map" aria-label="旅程地圖" title="旅程地圖（整趟總覽）" hidden>${I("pin")}</button><button class="chip bact" data-ov="gear" aria-label="器材與統計" title="器材與統計" hidden>${I("cam")}</button><button class="chip bact" data-smapon aria-label="同步足跡側欄" title="同步足跡側欄（隨捲動跟隨當日）" aria-pressed="false" hidden>${I("loc")}</button><button class="chip bact" data-kind aria-label="種類" title="篩選種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋" title="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片" title="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載" title="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放" title="播放幻燈片">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
     <section class="deck" aria-label="相簿摘要" hidden></section>
     <nav class="who" hidden></nav>
     <section class="hl" hidden></section>
     <div class="cityf" hidden></div>
     <div class="wwrap"><main id="photos" class="wall" tabindex="-1" aria-label="照片牆" data-z="${ZL}"></main><aside class="smap" hidden><div class="smv"></div><div class="smc"></div></aside></div>
     ${D.talk ? `<section class="gbk"></section>` : ""}
-    <footer class="foot">${finCol()}<div class="fin">${esc(D.name)}</div>${D.exp ? `<span class="fexp">${expRing()}${left(D.exp)}</span>` : ""}</footer>
+    <footer class="foot">${D.private ? pvRules() : ""}${finCol()}<div class="fin">${esc(D.name)}</div>${D.exp ? `<span class="fexp">${expRing()}${left(D.exp)}</span>` : ""}</footer>
     <div class="scrub" aria-hidden="true"><div class="stk2"></div><i class="sth"><span class="sbl num"><img class="sbi" alt="" hidden><b></b></span></i></div>`;
   const hi = $(".hero .hi");
   const reveal = () => splGo(() => {
@@ -2836,7 +2841,7 @@ let SHYT = 0, SHARING = 0;
 function shy(on, ms){
   if (on && (!(D && D.shy !== false) || SHARING)) return;   // 主人在權限裡關掉了，或正在開系統分享面板
   clearTimeout(SHYT);
-  if (on && !document.getElementById("shyc")) document.body.insertAdjacentHTML("beforeend", `<div id="shyc" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c5 0 8.6 4.2 9.7 6.2a1.6 1.6 0 0 1 0 1.6 17 17 0 0 1-2.6 3.3M6.5 6.6A16.6 16.6 0 0 0 2.3 11.2a1.6 1.6 0 0 0 0 1.6C3.4 14.8 7 19 12 19a9.6 9.6 0 0 0 4.9-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg><b>照片先藏起來了</b><small>回到這個畫面就會清楚</small></div>`);
+  if (on && !document.getElementById("shyc")) document.body.insertAdjacentHTML("beforeend", `<div id="shyc" aria-hidden="true">${D && D.private ? `${I("prv")}<b>私人相簿</b>` : `<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c5 0 8.6 4.2 9.7 6.2a1.6 1.6 0 0 1 0 1.6 17 17 0 0 1-2.6 3.3M6.5 6.6A16.6 16.6 0 0 0 2.3 11.2a1.6 1.6 0 0 0 0 1.6C3.4 14.8 7 19 12 19a9.6 9.6 0 0 0 4.9-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg><b>照片先藏起來了</b>`}<small>回到這個畫面就會清楚</small></div>`);
   document.documentElement.classList.toggle("shy", on); shyBlock(on);
   if (on && ms) SHYT = setTimeout(() => shy(false), ms);
 }
@@ -2862,7 +2867,11 @@ addEventListener("keydown", e => {                            // PrintScreen、M
 addEventListener("keyup", e => { if (e.key === "PrintScreen") { snapHit(); shy(true, 6000); } }, true);
 addEventListener("pointerdown", () => { if (document.hasFocus() && !document.hidden) shy(false); }, true);
 const SHYB = e => { if (document.documentElement.classList.contains("shy")) { e.preventDefault(); e.stopPropagation(); } };   // 糊著的時候不能捲動（只在糊著時掛上，平常捲動不用等程式）
-function shyBlock(on){ ["wheel", "touchmove"].forEach(t => (on ? addEventListener : removeEventListener)(t, SHYB, {capture:true, passive:false})); }
+const SHYM = e => { if (document.documentElement.classList.contains("shy")) e.stopPropagation(); };   // 糊著的時候滑鼠移過去，後面的東西不能有反應（標題列滑出、提示、指著變色）
+function shyBlock(on){
+  ["wheel", "touchmove"].forEach(t => (on ? addEventListener : removeEventListener)(t, SHYB, {capture:true, passive:false}));
+  ["pointermove", "pointerover", "pointerout", "mousemove", "mouseover", "mouseout"].forEach(t => (on ? addEventListener : removeEventListener)(t, SHYM, {capture:true, passive:true}));
+}
 ["copy", "cut", "selectstart", "dragstart"].forEach(t => addEventListener(t, e => { if (!(e.target.closest && e.target.closest("input,textarea,[contenteditable]"))) e.preventDefault(); }));   // 整頁不能複製（輸入框照樣能用）   // 不能按右鍵、長按另存
 addEventListener("dragstart", e => { if (e.target.tagName === "IMG") e.preventDefault(); });
 {                                                            // 點照片自己判斷：往下滑關掉大圖後，手機有時不送 click，要等一下才點得開
@@ -3339,7 +3348,7 @@ function openLb(i, from){
       <div class="lbm" role="menu"><button role="menuitem" data-ssi>${I("play")}<span>從這張開始播放</span></button><button role="menuitem" data-cmpb hidden>${I("cmp")}<span>跟同一疊的比較</span></button>${D.dl ? `<a role="menuitem" data-dl download>${I("dl")}<span>${D.dl > 1 ? "下載原圖" : "下載"}</span></a>` : ""}<button role="menuitem" class="bad" data-del hidden>${I("trash")}<span>刪掉</span></button></div></div>
     <button class="rb nav l" aria-label="上一張">${I("l")}</button><button class="rb nav r" aria-label="下一張">${I("r")}</button>
     <div class="lbb"><div class="vbar"><button class="vpp" data-vpp aria-label="播放">${I("play")}</button><span class="vt0 num">0:00</span><div class="vtr" data-vseek><i><b></b></i></div><span class="vt1 num"></span><button class="vpp" data-vmu aria-label="聲音">${I("snd")}</button></div>
-      <div class="lbr"><div class="cap"><b></b><span></span></div><div class="tbar"><button class="sb" data-shr aria-label="分享這張">${I("shr")}</button>${D.talk ? `<button class="sb" data-lk aria-label="愛心（按住選其他表情）">${I("heart")}<span class="num"></span></button><button class="sb rxb" data-rx aria-label="其他表情" hidden>${I("smile")}<span class="num"></span></button><button class="sb" data-cm aria-label="留言">${I("chat")}<span class="num"></span></button>` : ""}<button class="sb" data-inf aria-label="照片資訊">${I("info")}</button></div></div></div><div class="infs"><div class="inf"></div></div>${D.talk ? `<div class="inf cmp"></div>` : ""}${STRIP ? `<div class="lbs"><div class="lbsr"></div></div>` : ""}`;
+      <div class="lbr"><div class="cap"><b></b><span></span></div><div class="tbar">${D.private ? "" : `<button class="sb" data-shr aria-label="分享這張">${I("shr")}</button>`}${D.talk ? `<button class="sb" data-lk aria-label="愛心（按住選其他表情）">${I("heart")}<span class="num"></span></button><button class="sb rxb" data-rx aria-label="其他表情" hidden>${I("smile")}<span class="num"></span></button><button class="sb" data-cm aria-label="留言">${I("chat")}<span class="num"></span></button>` : ""}<button class="sb" data-inf aria-label="照片資訊">${I("info")}</button></div></div></div><div class="infs"><div class="inf"></div></div>${D.talk ? `<div class="inf cmp"></div>` : ""}${STRIP ? `<div class="lbs"><div class="lbsr"></div></div>` : ""}`;
   if (anim()) el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = 0; });   // 上下兩排按鈕先藏好再放上畫面（以前放上去後才藏，會先閃一下）
   document.body.appendChild(el);
   const iv = iosVeil("lb", el);

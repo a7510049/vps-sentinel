@@ -13,7 +13,7 @@
   --z-bar:5; --z-veil:50; --z-toast:60; --z-spl:70; --z-shy:80;
   --seed:#4a7dff; --gap:3px; --pad:16px; --rh:150px; --wmax:1600px;
   color-scheme:dark;
-  --bg:#08090c; --s1:#121318; --s2:#1a1b22; --s3:#24262e; --tx:#f1f2f6; --tx2:#b9bcc8; --tx3:#7f8392; --line:rgba(255,255,255,.08);
+  --bg:#08090c; --s1:#121318; --s2:#1a1b22; --s3:#24262e; --tx:#f1f2f6; --tx2:#b9bcc8; --tx3:#7f8392; --line:rgba(255,255,255,.08); --pv-line:rgba(255,255,255,.5);
   --p:color-mix(in oklab,var(--seed) 55%,#fff); --on-p:#06091a; --bad:#ffb4ab; --on-bad:#111;
   --glass:rgba(18,19,24,.62); --glass-solid:rgba(18,19,24,.94); --glass2:rgba(255,255,255,.1); --hl:inset 0 1px 0 rgba(255,255,255,.07);
   --sh-card:0 18px 48px -22px rgba(0,0,0,.85); --sh-pop:0 10px 30px -8px rgba(0,0,0,.5);
@@ -1456,6 +1456,17 @@ html.splx #spl{opacity:0;pointer-events:none}
 @keyframes spbIn{to{opacity:1}}
 html.splx #spl .spb{animation-play-state:paused}   /* 要進去了：線留著跟整個開場一起淡掉，才看得到跑滿（album.js 的 splFull） */
 .gate .spb{position:fixed;top:var(--by,50%);z-index:3;animation-delay:0s}   /* 輸入密碼後：線出現在密碼框的位置，馬上看得到 */
+
+/* 私人分享（2026-12-10 使用者選的：封面左上標籤＋虛線框、標題列「私人」、最下面寫規則；沒有分享鈕） */
+.hero .pvframe{position:absolute;inset:10px;z-index:2;border:1.5px dashed var(--pv-line);border-radius:calc(var(--r-xl) - 10px);pointer-events:none}
+.hero .pvchip{position:absolute;top:20px;left:clamp(20px,3.6vw,48px);z-index:3;height:30px;padding:0 12px;font-size:var(--fs-xs)}
+.hero .pvchip svg{width:14px;height:14px;color:var(--tx)}
+.bar .btl .pvtag{flex:none;display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:var(--r-pill);background:var(--glass2);color:var(--tx2);font-size:var(--fs-2xs);font-weight:600;white-space:nowrap}
+.bar .btl .pvtag svg{width:12px;height:12px}
+.pvrules{display:grid;gap:10px;justify-items:start;margin:4px auto 14px;text-align:left;color:var(--tx2)}
+.pvrules div{display:flex;align-items:center;gap:10px}
+.foot .pvrules svg{width:16px;height:16px;margin:0;flex:none;color:var(--tx3)}
+html.shy body::after{pointer-events:auto;cursor:default}   /* 糊著的時候滑鼠指到的是這層，後面的按鈕不會變色 */
 
 /* 離開畫面、按截圖快速鍵時照片先糊掉（album.js 的 shy）：一下子蓋上，回來慢慢淡掉 */
 body::after{content:"";position:fixed;inset:0;z-index:var(--z-shy);pointer-events:none;visibility:hidden;opacity:0;

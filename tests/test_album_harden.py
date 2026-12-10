@@ -150,6 +150,15 @@ class Cookie(Base):
             self.assertEqual(call(f"/i/0123456789ab/{k}?own={own}")[0], 401, k)
 
 
+class Gate(Base):
+    def test_private_gate_flag(self):
+        code, out, _ = call("/m")
+        self.assertEqual(code, 401); self.assertNotIn("pv", out)
+        S.ALB["d"][ID]["private"] = True
+        code, out, _ = call("/m")
+        self.assertEqual(code, 401); self.assertTrue(out["pv"])   # 門口寫「私人相簿」
+
+
 class Probe(Base):
     def test_same_fake_code_many_times(self):
         for _ in range(29):                                      # 一直對同一個假網址輸密碼

@@ -5802,7 +5802,7 @@ def alb_http(h, method):
         return h.send(404, '{"error":"找不到"}') or True
     own = bool(re.fullmatch(r"/i/[0-9a-f]{12}/[sl]", rest)) and alb_own_ok(h, a)   # 主人挑照片：只給小圖、大圖
     if not own and not alb_cookie_ok(h, a):
-        return h.send(401, json.dumps({"ok": False, "pw": True}), cache=False) or True
+        return h.send(401, json.dumps({"ok": False, "pw": True, **({"pv": True} if a.get("private") else {})}), cache=False) or True   # pv：門口寫「私人相簿」
     if not own:
         if a.get("private") and rest in ("/m", "/access", "/k") and not (ALB_E and _seal_lib()):
             return h.send(503, '{"error":"照片加密暫時無法使用"}') or True
