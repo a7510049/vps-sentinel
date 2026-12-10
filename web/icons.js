@@ -69,7 +69,7 @@ const ICONS = {
   "logout": '<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4m5-12 4 4-4 4m4-4H9"/>',
   "zoom-in": '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M8 10.5h5m-2.5-2.5v5"/>',
   "zoom-out": '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M8 10.5h5"/>',
-  "send": '<path d="M4 12h15m-6-6 6 6-6 6"/>',
+  "send": '<path d="M21 3 3 10.5l7.5 3L14 21z"/><path d="M10.5 13.5 21 3"/>',
   "backspace": '<path d="M20 5H9l-6 7 6 7h11a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z"/><path d="m12 9 6 6m0-6-6 6"/>',
   "select": '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
   // 狀態
