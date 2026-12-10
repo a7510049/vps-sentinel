@@ -271,7 +271,7 @@ html.ios-dark,html.ios-dark body{background:#000}
   .inf{left:auto;top:12px;right:12px;bottom:12px;height:auto;width:396px;border-radius:var(--r-xl);scrollbar-gutter:stable;
     background-color:var(--glass-modal);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);
     border:1px solid var(--glass-b);box-shadow:var(--sh-float);
-    transform:translate3d(calc(100% + 24px),0,0);padding:18px 20px 24px}
+    transform:translate3d(calc(100% + 64px),0,0);padding:18px 20px 24px}   /* 關起來推遠一點：邊緣光（--sh-win）最遠伸出約 42px，以前只推 24px 右邊會露一條（使用者回報） */
   .inf::before{display:none}
   .lb.info .stage{bottom:0;right:416px;overflow:hidden;overflow:clip}
   .lb.info .lbt,.lb.info .lbb{padding-right:430px}
