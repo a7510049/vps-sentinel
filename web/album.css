@@ -161,6 +161,8 @@ html.ios-dark,html.ios-dark body{background:#000}
 .lbt{top:0;padding-top:calc(env(safe-area-inset-top) + 8px);padding-bottom:22px}
 .lbb{bottom:0;padding-bottom:calc(env(safe-area-inset-bottom) + 8px);padding-top:22px}
 .lbt::before,.lbb::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(rgba(0,0,0,.36),transparent);transition:opacity var(--t-slow) var(--ease)}
+.lbt::before{bottom:-28px;-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);-webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent)}   /* 上面一條往下變淡的毛玻璃（使用者要求），日期和按鈕坐在上面 */
+.lbt .rb{-webkit-backdrop-filter:none;backdrop-filter:none}   /* 後面已經有毛玻璃，按鈕不再自己模糊 */
 .lbb::before{background:linear-gradient(transparent,rgba(0,0,0,.44))}
 .lb.ng .lbt::before,.lb.ng .lbb::before{opacity:0}
 .lb.bare .lbt,.lb.zm .lbt,.lb.calm .lbt{opacity:0;transform:translate3d(0,-10px,0);pointer-events:none}
@@ -341,7 +343,7 @@ html.ios-dark,html.ios-dark body{background:#000}
 .ikv .icp{display:inline-flex;align-items:center;color:var(--tx3)}
 .ikv .icp svg{width:14px;height:14px}
 .idl{display:flex;gap:8px;margin-top:16px}
-.idl a,.idl button{flex:1;height:46px;border-radius:var(--r-pill);display:flex;align-items:center;justify-content:center;gap:8px;background:color-mix(in oklab,var(--tx) 8%,transparent);border:1px solid var(--line);font-weight:650;font-size:var(--fs-s);transition:transform var(--sp-fast)}
+.idl a,.idl button{flex:1;height:46px;border-radius:var(--r-pill);display:flex;align-items:center;justify-content:center;gap:8px;background:color-mix(in oklab,var(--tx) 10%,transparent);border:1px solid transparent;font-weight:650;font-size:var(--fs-s);transition:transform var(--sp-fast)}
 .idl a:active,.idl button:active{transform:scale(.96)}
 .idl svg{width:17px;height:17px}
 .idl .pr{background:var(--tx);color:var(--bg);border-color:transparent}
@@ -500,7 +502,7 @@ img,video,.ph img,.zw img,.mk img,.hero img{-webkit-touch-callout:none;-webkit-u
   transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--ease)}
 .ssc span{flex:1;text-align:center;font-weight:600;font-size:var(--fs-s);color:rgba(255,255,255,.8)}
 .ssn{position:absolute;left:0;right:0;top:50%;margin-top:-26px;display:none;justify-content:space-between;padding:0 max(18px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left));z-index:2;pointer-events:none;transition:opacity var(--t-mid) var(--ease)}
-.ssc .rb,.ssn .rb{background:rgba(14,16,22,.48);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);border:1px solid rgba(255,255,255,.18)}
+.ssc .rb,.ssn .rb{background:var(--btn-f);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);border:1px solid transparent;box-shadow:var(--sh-btn)}
 .ssn .rb{width:52px;height:52px;pointer-events:auto}
 @media (hover:hover) and (min-width:700px){.ssn{display:flex}}
 .ss.bare .ssc{opacity:0;transform:translateY(-12px);pointer-events:none}
@@ -1513,6 +1515,9 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   --sh-float:0 4px 8px 2px rgba(16,16,16,.61);
   --sh-dock:0 1px 6px rgba(0,0,0,.15),0 0 0 .5px var(--line);
   --hair:1px;
+  --btn-f:rgba(255,255,255,.14);   /* 照片上的按鈕：無邊、淡淡的實心（使用者選 B） */
+  --btn-fh:rgba(255,255,255,.22);   /* 指著、打開 */
+  --sh-btn:0 8px 24px -10px rgba(0,0,0,.5);
 }
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){
   --glass-sub:color-mix(in oklab,var(--tx3) 8%,transparent);
@@ -1557,8 +1562,8 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .bar .chip:not(.go):active{background:var(--glass-sub);transform:scale(.93)}
 @media (hover:hover) and (pointer:fine){.bar .chip:not(.go):hover{background:var(--glass-sub);filter:none}}
 @media (min-width:900px){
-  .bar .chip:not(.go){background:var(--glass-sub);border:1px solid var(--line)}
-  .bar .chip[data-smapon].on{background:color-mix(in oklab,var(--p) 18%,transparent);color:var(--p);border-color:color-mix(in oklab,var(--p) 36%,transparent)}
+  .bar .chip:not(.go){background:var(--glass-sub);border:1px solid transparent}
+  .bar .chip[data-smapon].on{background:color-mix(in oklab,var(--p) 22%,transparent);color:var(--p)}
 }
 
 /* ── 共用原點形變狀態：展開瞬間原卡片隱身，縮回著陸瞬間接手顯示（零殘影重疊） ── */
@@ -1684,7 +1689,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 
 /* 內容卡片與浮動面板（對齊 DESIGN.md 第 7 節：浮動卡片／視窗用浮層玻璃，浮動按鈕用列玻璃） */
 .sh,.smc,.upb{background-color:var(--glass-modal);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);border:1px solid var(--glass-b);box-shadow:var(--sh-float)}
-.mback,.rplay{background-color:var(--glass);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);border:1px solid var(--glass-b);box-shadow:var(--sh-float)}
+.mback,.rplay{background-color:var(--glass);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);border:1px solid transparent;box-shadow:var(--sh-btn)}
 
 /* 連拍疊：收合狀態加上細微堆疊層次感，一眼辨識是一疊照片 */
 .ph.stkc{box-shadow:0 -2px 0 -1px color-mix(in oklab,var(--tx) 28%,transparent),0 -5px 0 -3px color-mix(in oklab,var(--tx) 14%,transparent)}
@@ -1707,12 +1712,12 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .kmenu button:disabled{opacity:.35;pointer-events:none}
 
 /* 大圖一律為全黑暗房，按鈕與膠囊在手機／電腦皆維持一致的列毛玻璃與四周等寬細框 */
-.lb .rb,.tbar,.rxp{background:rgba(14,16,20,.52);color:rgba(255,255,255,.92);
+.lb .rb,.tbar,.rxp{background:var(--btn-f);color:rgba(255,255,255,.92);
   -webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);
-  border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 24px -8px rgba(0,0,0,.45)}
-.lb .rb.on,.tbar .sb[data-inf].on,.rxp button.on{background:rgba(255,255,255,.2);color:#fff}
+  border:1px solid transparent;box-shadow:var(--sh-btn)}
+.lb .rb.on,.tbar .sb[data-inf].on,.rxp button.on{background:var(--btn-fh);color:#fff}
 .lb .rb.arm{background:var(--bad);color:var(--on-bad)}
-@media (hover:hover) and (pointer:fine){.lb .rb:not(.arm):hover,.tbar .sb:hover{background:rgba(255,255,255,.16)}}
+@media (hover:hover) and (pointer:fine){.lb .rb:not(.arm):hover,.tbar .sb:hover{background:var(--btn-fh)}}
 
 /* ── 上鎖相簿密碼頁：無邊界多彩極光暈染背景＋無框藝廊取景窗入口（純 GPU 位移，不疊毛玻璃） ── */
 .gate{min-height:100svh;grid-template-columns:minmax(0,1fr);isolation:isolate}
@@ -1842,7 +1847,7 @@ html.dock-off .hero .cv .hi{transition:none}
 .hsub .hfl img{width:17px;height:12px;border-radius:2.5px}
 .hintro{margin:10px 0 0;max-width:56ch;color:rgba(255,255,255,.86);font-size:clamp(14px,1.5vw,20px);line-height:1.68;letter-spacing:.02em;text-wrap:pretty;text-shadow:0 1px 12px rgba(0,0,0,.36)}
 .hmeta{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.hero .chip{height:44px;padding:0 17px 0 14px;justify-content:center;line-height:1;background:rgba(14,16,22,.42);color:#fff;border:1px solid rgba(255,255,255,.22);box-shadow:none;
+.hero .chip{height:44px;padding:0 17px 0 14px;justify-content:center;line-height:1;background:var(--btn-f);color:#fff;border:1px solid transparent;box-shadow:var(--sh-btn);
   -webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float)}
 .hero .chip svg{width:17px;height:17px;flex:none;color:currentColor}
 .hero .chip span{line-height:1;overflow:visible}

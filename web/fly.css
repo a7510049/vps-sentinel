@@ -206,7 +206,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
   background:conic-gradient(transparent 0 70%,color-mix(in oklab,var(--tw-arr) 3%,transparent) 86%,color-mix(in oklab,var(--tw-arr) 13%,transparent) 99.6%,color-mix(in oklab,var(--tw-arr) 45%,transparent) 99.6%);animation:spin calc(var(--t-long) * 5) steps(90) infinite}   /* 雷達掃描：只轉動；每秒轉 20 下就夠順（每格都轉很耗電） */
 .rbox.off .rsweep{animation-play-state:paused}[data-motion="off"] .rsweep{display:none}@media (prefers-reduced-motion:reduce){.rsweep{display:none}}
 .radar .rcv{display:block;width:100%;height:auto;aspect-ratio:1;cursor:pointer;touch-action:manipulation}
-.fzm{margin-left:auto;padding:2px;gap:2px;border-radius:var(--r-pill);background:var(--glass-sub);border:1px solid var(--line)}
+.fzm{margin-left:auto;padding:2px;gap:2px;border-radius:var(--r-pill);background:var(--glass-sub);border:1px solid transparent}
 .fzm button,.fzm button:first-child,.fzm button:last-child,.fzm button.on{height:26px;padding:0 10px;border-radius:var(--r-pill);background:transparent}
 .fzm button::before{background:var(--pill-bg);box-shadow:var(--pill-sh);transform:none}
 .fzm button.on{color:var(--on-pc);font-weight:500}
@@ -217,16 +217,16 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .frmap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 .frsc{position:absolute;left:0;right:0;top:0;height:calc(env(safe-area-inset-top) + 150px);background:linear-gradient(var(--tw-bg) 40%,transparent);pointer-events:none}
 .frtop{position:absolute;top:calc(env(safe-area-inset-top) + 12px);left:12px;right:136px;display:flex;align-items:center;gap:10px;pointer-events:none}
-.frtop>*{pointer-events:auto}.frtop .icbtn{background:var(--glass-bg);box-shadow:var(--sh-float)}
+.frtop>*{pointer-events:auto}.frtop .icbtn{background:var(--glass-bg);box-shadow:var(--sh-btn)}
 .frname{font-size:var(--fs-l);font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tw-txt);text-shadow:0 1px 8px var(--tw-bg)}
 .frbar{position:absolute;top:calc(env(safe-area-inset-top) + 64px);left:12px;right:12px;display:flex;justify-content:center;pointer-events:none}
-.frchips{pointer-events:auto;max-width:420px;width:100%;padding:4px;gap:2px;border-radius:var(--r-pill);background:var(--glass-bg);box-shadow:var(--sh-float)}
+.frchips{pointer-events:auto;max-width:420px;width:100%;padding:4px;gap:2px;border-radius:var(--r-pill);background:var(--glass-bg);box-shadow:var(--sh-btn)}
 .frchips button,.frchips button:first-child,.frchips button:last-child,.frchips button.on{position:relative;z-index:1;height:36px;border-radius:var(--r-pill);background:transparent;box-shadow:none;color:var(--tx2);font-weight:500}
 .frchips button::before{background:var(--pill-bg);box-shadow:var(--pill-sh);transform:none}
 .frchips button.on{color:var(--on-pc);font-weight:500}
 @media (hover:hover){.frchips button:not(.on):hover{color:var(--tx)}}
 .frzm{position:absolute;right:12px;top:calc(env(safe-area-inset-top) + 12px);display:flex;gap:8px}
-.frzm .icbtn{background:var(--glass-bg);box-shadow:var(--sh-float);transition:background-color var(--t-fast) var(--ease),color var(--tsel)}
+.frzm .icbtn{background:var(--glass-bg);box-shadow:var(--sh-btn);transition:background-color var(--t-fast) var(--ease),color var(--tsel)}
 .frzm .icbtn.on{color:var(--on-pc)}   /* 常走路線開著 */
 .frcard{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 76px);max-width:420px;margin:0 auto;background:var(--glass-bg);border-radius:var(--r-xl);padding:16px;box-shadow:var(--sh-float)}
 .frch{display:flex;align-items:center;gap:10px}.frch>div{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px}.frch>div>.sub{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* 「國泰航空・客機」不換行 */

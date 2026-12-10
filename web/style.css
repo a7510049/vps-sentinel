@@ -1833,6 +1833,9 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 :is(.hxb,.lfc,.ipb,.lbl:not(.form .lbl) button,.rng button,.iconbtn)::after{content:"";position:absolute;top:min(0px, calc(50% - 22px));bottom:min(0px, calc(50% - 22px));left:min(0px, calc(50% - 22px));right:min(0px, calc(50% - 22px))}
 /* 細線：高解析度螢幕一律一個實際像素 */
 @media (min-resolution:2dppx){:root{--hair:.5px}}
+/* 浮在地圖上的按鈕：柔影（使用者選 B：無邊、淡實心） */
+[data-mode="dark"]{--sh-btn:0 8px 24px -10px rgba(0,0,0,.55)}
+[data-mode="light"]{--sh-btn:0 6px 18px -8px rgba(0,0,0,.18)}
 /* 電腦（有滑鼠）：浮起來的視窗（對話框、選單、雷達卡片）深色用一圈白光、淺色用柔影（使用者要求，按鈕不套） */
 @media (hover:hover) and (pointer:fine){
   [data-mode="dark"]{--sh-win:0 0 0 .5px rgba(255,255,255,.05),0 0 48px -6px rgba(255,255,255,.14),0 24px 60px -20px rgba(0,0,0,.7)}
