@@ -491,25 +491,26 @@ document.addEventListener("visibilitychange", () => {
 addEventListener("pagehide", () => { if (D) document.body.style.visibility = "hidden"; });
 addEventListener("pageshow", e => { if (e.persisted) checkAccess(); });
 async function boot(){
-  if (!/^[A-Za-z0-9]{10}$/.test(CODE)) return gate("lnkx", "相簿連結不正確", "", "請確認分享網址是否完整");
+  if (!/^[A-Za-z0-9]{10}$/.test(CODE)) return gate("lnkx", "連結錯誤", "", "請確認網址是否正確");
   let r;
   SWOK = await swOn();                                       // 不能在背景解開的瀏覽器（例如 LINE 裡面的）跟主機說一聲，照舊給一般圖片
   try { r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store"}); }
   catch (e) {
-    if (navigator.onLine === false) { addEventListener("online", () => location.reload(), {once:true}); return gate("wifix", "沒有網路", `<button type="button" class="btn" data-retry>再試一次</button>`, "連上網路後會自動打開"); }
-    return gate("plug", "連不上，等一下再試", `<button type="button" class="btn" data-retry>再試一次</button>`); }
+    if (navigator.onLine === false) { addEventListener("online", () => location.reload(), {once:true}); return gate("wifix", "網路中斷", `<button type="button" class="btn" data-retry>再試一次</button>`, "連線恢復後會自動恢復"); }
+    return gate("plug", "無法連線", `<button type="button" class="btn" data-retry>再試一次</button>`); }   // 瀏覽器不會說為什麼連不上，所以不寫原因
   if (r.status === 429) { const x = await r.json().catch(() => ({}));   // 試了太多不存在的相簿網址：主機暫停這個來源
-    return gate("ban", "暫時無法開啟相簿", "", `試了太多不存在的網址，${x.block || 30} 分鐘後再試`); }
+    return gate("ban", "異常行為", "", `嘗試太多亂輸的網址，請 ${x.block || 30} 分鐘後再試`); }
   if (r.status === 401) { swClear(); return askPw(); }
   if (r.status === 403) { swClear(); const x = await r.json().catch(() => ({}));
-    if (x.browser) return gate("ext", "請用瀏覽器開啟私人相簿", "", "請在 Safari、Chrome 或其他支援背景解密的瀏覽器開啟連結");
-    if (x.lock) return gate("phlk", "這台裝置已被停用", "", "偵測到截圖，請待主人解除");
-    return gate(x.ban ? "phx" : "devs", x.ban ? "這台裝置無法觀看這本相簿" : "名額已經滿了", "", x.ban ? "" : "這本相簿僅限指定裝置觀看"); }
-  if (r.status === 503) return gate("alrt", "相簿暫時無法開啟", `<button type="button" class="btn" data-retry>再試一次</button>`);
+    if (x.browser) return gate("ext", "不安全的環境", "", "請在 Safari、Chrome 或其他瀏覽器開啟");
+    if (x.lock) return gate("phlk", "違規行為", "", "偵測到截圖，請聯絡管理者解除");
+    return gate(x.ban ? "phx" : "devs", x.ban ? "設備已被禁止" : "裝置數量達到上限"); }
+  if (r.status >= 500) { const x = await r.json().catch(() => ({}));   // 主機給的原因（例如照片加密、浮水印暫時不能用）寫在下面
+    return gate("alrt", "主機異常", `<button type="button" class="btn" data-retry>再試一次</button>`, typeof x.error === "string" ? x.error.slice(0, 40) : ""); }
   if (!r.ok) { const x = r.status === 404 ? await r.json().catch(() => ({})) : {};
     if (r.status === 404 || r.status === 410) { swClear(); [NMK, "vsa-di-" + CODE].forEach(store.del); }   // 收回、過期：這台留下的名字與背景快取一起清掉
-    if (x.exp > 0) { const d = new Date(x.exp * 1000); return gate("clock", "這本相簿已經過期了", "", `${d.getMonth() + 1} 月 ${d.getDate()} 日到期`); }   // 過期的寫哪天到期；收回的、從來沒有的不分開說
-    return gate("off", "這本相簿已經看不到了", "", "連結已經收回或過期"); }
+    if (x.exp > 0) { const d = new Date(x.exp * 1000); return gate("clock", "相簿已失效", "", `已於 ${d.getMonth() + 1} 月 ${d.getDate()} 日到期`); }   // 過期的寫哪天到期；收回的、從來沒有的不分開說
+    return gate("off", "相簿已銷毀", "", "網址已收回或不存在"); }
   D = await r.json();
   accessAt = performance.now();
   splStep();
@@ -707,7 +708,7 @@ function gate(ic, title, form, sub, onReady){
 }
 function askPw(){
   let inp;
-  const f = gate("lock", "這本相簿上了鎖", `<div class="pwbar"><input type="password" autocomplete="current-password" enterkeyhint="go" aria-label="密碼" placeholder="輸入密碼"><button type="submit" class="pwgo" aria-label="打開相簿">${I("r")}</button></div><div class="msg"></div>`, "輸入密碼即可瀏覽", () => { if (inp && document.activeElement !== inp && matchMedia("(pointer:fine)").matches) inp.focus({preventScroll:true}); });
+  const f = gate("lock", "相簿已鎖定", `<div class="pwbar"><input type="password" autocomplete="current-password" enterkeyhint="go" aria-label="密碼" placeholder=""><button type="submit" class="pwgo" aria-label="打開相簿">${I("r")}</button></div><div class="msg"></div>`, "請輸入密碼", () => { if (inp && document.activeElement !== inp && matchMedia("(pointer:fine)").matches) inp.focus({preventScroll:true}); });
   inp = f.querySelector("input");
   if (document.fonts && document.fonts.load) ["400", "700"].forEach(w => document.fonts.load(`${w} 16px "LINE Seed TW"`, "相簿").catch(() => {}));   // 打密碼時先把中文字型載好，解開後不用再等
   const g = $(".gate"), bar = f.querySelector(".pwbar"), btn = f.querySelector("button"), msg = f.querySelector(".msg");
@@ -739,7 +740,7 @@ function askPw(){
         boot();
         return;
       }
-      msg.textContent = d.message || "密碼不對";
+      msg.textContent = d.message || "密碼錯誤";
       bar.classList.add("err");
       if (anim()) runAn(bar, [{transform:"translate3d(0,0,0)"}, {transform:"translate3d(-7px,0,0)"}, {transform:"translate3d(6px,0,0)"}, {transform:"translate3d(-4px,0,0)"}, {transform:"translate3d(0,0,0)"}], {duration:320, easing:EASE});
       inp.select();

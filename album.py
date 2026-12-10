@@ -5356,7 +5356,7 @@ def alb_probe(h, key):
         ALB_MISS.pop(ip, None)
         ALB_BAN[ip] = now + ban
         _alb_cap_dict(ALB_BAN, 5000, 1000)
-    COL.add_event("warn", f"相簿亂試：{ip} 10 分鐘內試了 {len(seen)} 個不存在的相簿網址，已擋住 {ban // 60} 分鐘")
+    COL.add_event("warn", f"相簿亂試：{ip} 10 分鐘內試了 {len(seen)} 個不存在的相簿網址，已封鎖 {ban // 60} 分鐘")
 
 
 def alb_gone_exp(code):
@@ -5404,7 +5404,7 @@ def alb_http(h, method):
     code, rest = m[1], m[2] or ""
     left = alb_ban_left(h) if rest else 0                # 被暫停：網頁照樣給，裡面的資料、密碼都不給
     if left:
-        return h.send(429, json.dumps({"ok": False, "block": left, "message": f"試了太多不存在的網址，{left} 分鐘後再試"}, ensure_ascii=False), cache=False) or True
+        return h.send(429, json.dumps({"ok": False, "block": left, "message": f"嘗試太多亂輸的網址，請 {left} 分鐘後再試"}, ensure_ascii=False), cache=False) or True
     if rest == "" and method == "GET":
         return h.send(200, alb_page(h, code), "text/html; charset=utf-8", csp=ALB_CSP, etag=True) or True
     if method == "POST":
@@ -5429,7 +5429,7 @@ def alb_http(h, method):
             if len(tries) >= ALB_PW_TRY[0]:
                 ALB_FAILS[key] = tries
                 left = int(ALB_PW_TRY[1] - (now - tries[0])) // 60 + 1
-                return h.send(429, json.dumps({"ok": False, "message": f"錯太多次，{left} 分鐘後再試"}, ensure_ascii=False)) or True
+                return h.send(429, json.dumps({"ok": False, "message": f"嘗試太多次，請 {left} 分鐘後再試"}, ensure_ascii=False)) or True
             tries.append(now)                              # 先記一次再驗證：防止同一瞬間並發繞過 5 次上限
             ALB_FAILS[key] = tries
             if len(ALB_FAILS) > 5000:
@@ -5442,7 +5442,7 @@ def alb_http(h, method):
         pw = h.jbody(raw).get("pw")
         if not alb_pw_ok(a, pw):
             time.sleep(1)
-            return h.send(401, json.dumps({"ok": False, "message": "密碼不對"}, ensure_ascii=False)) or True
+            return h.send(401, json.dumps({"ok": False, "message": "密碼錯誤"}, ensure_ascii=False)) or True
         with ALB_LOCK:
             ALB_FAILS.pop(key, None)
         exp = now + ALB_COOKIE_H * 3600
