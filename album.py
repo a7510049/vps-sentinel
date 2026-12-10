@@ -4829,6 +4829,13 @@ def alb_other(m):
     return bool(x.get("ss") or ALB_SSN.match(os.path.basename(m["n"])) or not (x.get("mk") or x.get("md") or x.get("dt")))
 
 
+def alb_gone(m, raw, ff):
+    """打不開的檔案（做不出小圖、瀏覽器也看不了原圖）：朋友那頁不放、整包下載也不放，主人在雲端硬碟裡照樣看得到
+    ff＝主機有 ffmpeg：沒有的話每張都做不出小圖，不算壞掉（照舊列出來）"""
+    ext = os.path.splitext(m["n"])[1].lower()             # JPG、PNG、GIF ffmpeg 打不開，瀏覽器也打不開；WebP、AVIF 看 ffmpeg 版本，讓瀏覽器試原圖
+    return bool(ff and m.get("bad")) and not (raw and not alb_up_who(m["n"]) and ext in ALB_SHOW and ext in (".webp", ".avif"))
+
+
 def alb_manifest(a, th=""):
     idx = alb_index(a)
     talk = alb_talk_of(a, th) if a.get("talk", True) else {}
@@ -4836,12 +4843,13 @@ def alb_manifest(a, th=""):
     out, places, hid, upd = [], {}, alb_hid(a), a.get("upd") or {}
     vdone = vtot = 0                                   # 影片、原況照片會動的那段：轉好幾個／總共幾個（照片好了還在轉，進度條要算進去）
     raw = alb_raw_ok(a)
+    ff = bool(alb_ff())
     old_pl = False
     root = alb_root() or ""
     wm_bake = alb_wm_bake(a)
     wm = (a.get("wm") or "") if wm_bake else ""
     for pid in idx.get("order", []):
-        if pid in hid:
+        if pid in hid or alb_gone(ph[pid], raw, ff):
             continue
         m = ph[pid]
         ck = alb_ckey(a, pid, m, root, wm)
@@ -5443,9 +5451,10 @@ def alb_http(h, method):
             try:
                 with zipfile.ZipFile(h.wfile, "w", zipfile.ZIP_STORED, allowZip64=True) as z:
                     hid, used = alb_hid(a), set()
+                    raw_ok, ff_ok = alb_raw_ok(a), bool(alb_ff())
                     for pid in idx.get("order", []):
                         meta = idx["ph"][pid]
-                        if pid in hid or (pick is not None and pid not in pick) or (dlm < 2 and meta.get("bad")):
+                        if pid in hid or (pick is not None and pid not in pick) or (dlm < 2 and meta.get("bad")) or alb_gone(meta, raw_ok, ff_ok):
                             continue
                         strip_loc = not a["loc"] or bool(alb_up_who(meta["n"]))
                         dt6 = _alb_zip_dt(meta.get("mt", 0))

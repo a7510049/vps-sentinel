@@ -4813,6 +4813,8 @@ function upPick(trigger){
   f.addEventListener("change", () => { const fs = [...f.files]; f.remove(); if (fs.length) upGo(fs); }, {once:true});
   document.body.appendChild(f); f.click();
 }
+const UPX = /\.(jpe?g|png|webp|gif|hei[cf]|avif|mp4|mov|m4v|webm|3gp|mkv)$/i;   // 主機收的（album.py 的 ALB_EXT、ALB_VID 去掉 ALB_VTS；test_album_upload 會對）
+const upWhy = m => m === "不是照片或影片" ? "只能放照片、影片" : m;   // 同一種原因寫成同一句
 const upLim = f => /^video\//.test(f.type) || /\.(mov|mp4|m4v|3gp|webm|mkv)$/i.test(f.name) ? 500 << 20 : 50 << 20;   // 影片 500 MB、照片 50 MB
 function upBox(){
   let b = $(".upb");
@@ -4838,22 +4840,26 @@ function upOne(f, prog){
   });
 }
 async function upGo(files){
+  const why = [], no = files.filter(f => !UPX.test(f.name));   // 不收的先在手機上擋下來：不用傳、馬上知道
+  if (no.length) why.push("只能放照片、影片");
+  files = files.filter(f => UPX.test(f.name));
   const big = files.filter(f => f.size > upLim(f));
+  if (big.length) why.push("檔案太大（照片最多 50 MB、影片 500 MB）");
   files = files.filter(f => f.size <= upLim(f));
-  if (!files.length) return toast(big.length ? "檔案太大（照片最多 50 MB、影片 500 MB）" : "沒有選到照片");
+  if (!files.length) return toast(why.join("；") || "沒有選到照片");
   UPING = 1;
   const b = upBox();
   let ok = 0, err = "";
   for (let k = 0; k < files.length; k++) {
     upShow(b, k, files.length, 0);
     const r = await upOne(files[k], pr => upShow(b, k, files.length, pr));
-    if (r.ok) ok++; else { err = r.message || "沒有放上去"; if (r.stop) break; }
+    if (r.ok) ok++; else { err = upWhy(r.message || "沒有放上去"); if (!why.includes(err)) why.push(err); if (r.stop) break; }
   }
   upShow(b, files.length - 1, files.length, 1);
   setTimeout(() => { b.classList.remove("on"); dockSync(); }, T.mid);
   UPING = 0;
-  const miss = files.length + big.length - ok;
-  toast(!ok ? err : miss ? `放好 ${ok} 個，${miss} 個沒放上去` : D.up === 1 ? "放好了，主人確認後就會出現" : "放好了");
+  const miss = files.length + big.length + no.length - ok;
+  toast(!ok ? why.join("；") || err : miss ? `放好 ${ok} 個，${miss} 個沒放上去：${why.join("；")}` : D.up === 1 ? "放好了，主人確認後就會出現" : "放好了");
   if (ok && D.up !== 1) reload();
 }
 addEventListener("beforeunload", e => { if (UPING) { e.preventDefault(); e.returnValue = ""; } });
