@@ -16,7 +16,7 @@ ALB_HEIF = {".heic", ".heif", ".hif", ".avif"}
 ALB_RV = 1                                                        # 原檔直接播（只拿掉定位、不重新轉）的做法版本
 ALB_VV = 4                                                        # 舊的轉檔失敗記號失效，讓新做法再試一次
 ALB_XL = 3840                                                     # 大螢幕看大圖的清晰版：長邊幾點（有人在大螢幕打開才做）
-ALB_MV = 17                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度、松下 RW2 像素數和拍攝方式、機內動態範圍和特殊拍法、安卓動態照片）
+ALB_MV = 18                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度、松下 RW2 像素數和拍攝方式、機內動態範圍和特殊拍法、安卓動態照片、更多廠牌的相片風格）
 ALB_SHOW = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}    # 做不出小圖時，瀏覽器直接看得了原圖的
 ALB_VTS = {".mts", ".m2ts"}                                       # 相機的 AVCHD 影片：瀏覽器播不了外殼和杜比聲音，一律轉檔；朋友不能上傳
 ALB_VID = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv"} | ALB_VTS   # 影片（主機轉成 720p／1080p 的 H.264 給朋友看）
@@ -2030,8 +2030,12 @@ def alb_meta(path):
     mrs = ms.pop("rs", None)                           # 製造商資料寫的照片大小（松下 RW2）
     if list(ms) == ["sl"]:
         ms = {}
-    if not all(k in ms for k in ("is", "af", "sub", "sh", "dr", "pm")):   # 有裝 ExifTool：補自己讀不到的防手震、對焦方式、偵測到的主體、快門種類、機內動態範圍、特殊拍法
-        for k, v in pic_et_maker(path, x.get("mk"), raw=ext in PIC_RAW).items():
+    if not all(k in ms for k in ("is", "af", "sub", "sh", "dr", "pm", "st")):   # 有裝 ExifTool：補自己讀不到的防手震、對焦方式、偵測到的主體、快門種類、機內動態範圍、特殊拍法、相片風格
+        et = pic_et_maker(path, x.get("mk"), raw=ext in PIC_RAW, model=x.get("md") or "")
+        if "st" in ms:                                 # 風格自己讀到的優先（名字跟著自己的）
+            et.pop("sl", None)
+            et.pop("st", None)
+        for k, v in et.items():
             ms.setdefault(k, v)
     if raw and raw.get("rs"):
         x["rs"] = list(raw["rs"])                      # 原始檔感光元件的寬高（照片資訊的像素數）

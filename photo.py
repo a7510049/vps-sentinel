@@ -419,27 +419,32 @@ PIC_PANA_PM = {0x1001: "高解析模式", 0x408: "景深合成", 0x04: "後對�
                0x18: "4K 連拍", 0x28: "4K 連拍", 0x48: "4K 連拍"}   # VideoBurstMode（0xBB）：松下的特殊拍法
 PIC_PANA_BK = {1: 3, 2: 3, 3: 5, 4: 5, 5: 7, 6: 7}    # 包圍曝光：幾張
 PIC_PANA_GR = {1: "粒子 弱", 2: "粒子 標準", 3: "粒子 強"}
-PIC_FUJI_FM = {0x000: "PROVIA／標準", 0x120: "ASTIA／柔和", 0x200: "Velvia／鮮豔", 0x400: "Velvia", 0x500: "PRO Neg. Std",
+PIC_FUJI_FM = {0x000: "PROVIA／標準", 0x100: "F1 攝影棚人像", 0x110: "F1a 攝影棚人像 加強飽和", 0x120: "ASTIA／柔和",
+               0x130: "F1c 攝影棚人像 加強銳利", 0x300: "F3 攝影棚人像 Ex", 0x200: "Velvia／鮮豔", 0x400: "Velvia", 0x500: "PRO Neg. Std",
                0x501: "PRO Neg. Hi", 0x600: "經典正片 CLASSIC CHROME", 0x700: "ETERNA／電影", 0x800: "經典負片 CLASSIC Neg.",
-               0x900: "ETERNA 漂白效果", 0xa00: "懷舊負片 NOSTALGIC Neg.", 0xb00: "REALA ACE"}
+               0x900: "ETERNA 漂白效果", 0xa00: "懷舊負片 NOSTALGIC Neg.", 0xb00: "REALA ACE", 0xc00: "FORTE CHROME"}
 PIC_FUJI_BW = {0x300: "單色", 0x301: "單色＋紅色濾鏡", 0x302: "單色＋黃色濾鏡", 0x303: "單色＋綠色濾鏡", 0x310: "棕褐色",
                0x500: "ACROS", 0x501: "ACROS＋紅色濾鏡", 0x502: "ACROS＋黃色濾鏡", 0x503: "ACROS＋綠色濾鏡"}
 PIC_FUJI_GR = {16: "粒子 弱・小", 32: "粒子 弱", 48: "粒子 強・小", 64: "粒子 強"}
 PIC_FUJI_CC = {32: "色彩效果 弱", 64: "色彩效果 強"}
 PIC_SONY_ST = {"Standard": "標準", "Vivid": "鮮豔", "Portrait": "人像", "Landscape": "風景", "Sunset": "日落", "Nightview": "夜景",
                "BW": "黑白", "Neutral": "中性", "Clear": "清晰", "Deep": "深色", "Light": "淺色", "Autumnleaves": "秋葉",
-               "Sepia": "棕褐色", "VV2": "VV2", "FL": "FL", "IN": "IN", "SH": "SH"}
+               "Sepia": "棕褐色", "VV2": "VV2", "FL": "FL", "IN": "IN", "SH": "SH", "Real": "真實", "AdobeRGB": "Adobe RGB"}
 PIC_CANON_ST = {0x81: "標準", 0x82: "人像", 0x83: "風景", 0x84: "中性", 0x85: "忠實", 0x86: "單色", 0x87: "自動", 0x88: "細緻",
-                0x21: "使用者自訂 1", 0x22: "使用者自訂 2", 0x23: "使用者自訂 3"}
+                0x21: "使用者自訂 1", 0x22: "使用者自訂 2", 0x23: "使用者自訂 3",
+                0x41: "下載的風格 1", 0x42: "下載的風格 2", 0x43: "下載的風格 3",   # 從 Canon 官網下載、裝進相機的風格
+                0x01: "標準", 0x02: "人像", 0x03: "高飽和度", 0x04: "Adobe RGB", 0x05: "低飽和度", 0x06: "色彩矩陣 1", 0x07: "色彩矩陣 2"}   # 舊機
+PIC_NIKON_CR = {"DREAM", "MORNING", "POP", "SUNDAY", "SOMBER", "DRAMATIC", "SILENCE", "BLEACHED", "MELANCHOLIC", "PURE", "DENIM", "TOY",
+                "SEPIA", "BLUE", "RED", "PINK", "CHARCOAL", "GRAPHITE", "BINARY", "CARBON"}   # 創意優化校準：相機寫的字沒人整理過，不當成自訂
 PIC_NIKON_ST = {"STANDARD": "標準", "NEUTRAL": "中性", "VIVID": "鮮豔", "MONOCHROME": "單色", "PORTRAIT": "人像",
                 "LANDSCAPE": "風景", "FLAT": "平面", "AUTO": "自動", "RICH TONE PORTRAIT": "豐富色調人像",
                 "FLAT MONOCHROME": "平面單色", "DEEP TONE MONOCHROME": "深色調單色"}
 
 
-# 理光 GR III／IV 的影像控制（ImageTone，照 ExifTool；33024 起是 GR IV Monochrome）
+# 理光 GR III／IV 的影像控制（ImageTone，照 ExifTool；33024 起是 GR IV Monochrome，自訂 1～3 也寫 33024，分不出來）
 PIC_RICOH_ST = {256: "標準", 257: "鮮豔", 258: "單色", 259: "柔和單色", 260: "硬調單色", 261: "高反差黑白", 262: "正片",
                 263: "漂白效果", 264: "復古", 265: "HDR 色調", 266: "交叉沖印", 267: "負片",
-                33024: "標準", 33025: "紮實", 33026: "柔和", 33027: "高對比", 33028: "粗顆粒", 33029: "HDR 色調"}
+                33024: "標準或自訂", 33025: "紮實", 33026: "柔和", 33027: "高對比", 33028: "粗顆粒", 33029: "HDR 色調"}
 
 
 PIC_PANA_SH = {0: "m", 1: "e", 2: "efc"}               # 快門種類（照 ExifTool）：m 機械、e 電子、efc 電子前簾
@@ -455,6 +460,20 @@ PIC_MKN_TAGS = {
     "nikon": {0x23, 0x34, 0xB7},
     "ricoh": {0x4F},
 }
+
+
+def pic_nikon_style(d):
+    """Nikon 的 PictureControlData：內建的寫名字；自己存的寫「自訂（以○○為基礎）」；創意優化校準、認不得的不寫"""
+    if d[:2] not in (b"01", b"02", b"03"):
+        return None
+    o, ob = (8, 28) if d[:2] == b"03" else (4, 24)
+    pc = d[o:o + 20].split(b"\0")[0].decode("ascii", "replace").strip().upper()
+    pb = d[ob:ob + 20].split(b"\0")[0].decode("ascii", "replace").strip().upper()   # PictureControlBase：自己存的是從哪個改的
+    if pc in PIC_NIKON_ST:
+        return PIC_NIKON_ST[pc]
+    if pc and pc not in PIC_NIKON_CR and pb in PIC_NIKON_ST and pb != pc:
+        return f"自訂（以{PIC_NIKON_ST[pb]}為基礎）"
+    return None
 
 
 def pic_mkn_walk(b, more):
@@ -667,12 +686,10 @@ def pic_maker(b, more):
             out["fp"] = fp
     elif name == "nikon":
         t = v.get(0x23)
-        if t and t[0] == 7 and isinstance(t[1], bytes) and t[1][:2] in (b"01", b"02", b"03"):
-            o = 8 if t[1][:2] == b"03" else 4
-            pc = t[1][o:o + 20].split(b"\0")[0].decode("ascii", "replace").strip().upper()
-            if pc in PIC_NIKON_ST:
-                out["sl"] = "優化校準"
-                out["st"] = PIC_NIKON_ST[pc]
+        st = pic_nikon_style(t[1]) if t and t[0] == 7 and isinstance(t[1], bytes) else None
+        if st:
+            out["sl"] = "優化校準"
+            out["st"] = st
         if num(0x34) in PIC_NIKON_SH:                  # ShutterMode
             out["sh"] = PIC_NIKON_SH[num(0x34)]
         fp = pic_nikon_af(*(raw.get(0xB7) or (b"", "<")))
@@ -1694,8 +1711,29 @@ PIC_ET_TAGS = ("ImageStabilization", "VibrationReduction", "FocusMode", "FocusMo
                "DynamicRangeExpansion", "Gradation",
                # 特殊拍法（pm）：高解析、景深合成、HDR、多重曝光、即時合成這類（松下自己讀得到，讀到的優先）
                "StackedImage", "MultipleExposureMode", "PixelShiftActive", "PixelShiftShots", "CompositeImageMode", "HDR", "HDRSetting",
-               "MultiFrameNoiseReduction", "FocusBracketing")
-PIC_ET_MAKES = re.compile(r"SONY|CANON|NIKON|OLYMPUS|OM DIGITAL|OM SYSTEM|FUJIFILM|PENTAX|RICOH|PANASONIC|LEICA", re.I)
+               "MultiFrameNoiseReduction", "FocusBracketing",
+               # 相片風格（st）：OM／Olympus 圖像模式和藝術濾鏡、Sigma 色彩模式、賓得士自訂影像（其他家自己讀得到）
+               "PictureMode", "ArtFilter", "ImageTone")
+PIC_ET_MAKES = re.compile(r"SONY|CANON|NIKON|OLYMPUS|OM DIGITAL|OM SYSTEM|FUJIFILM|PENTAX|RICOH|PANASONIC|LEICA|SIGMA", re.I)
+# 照 ExifTool 的英文值（小寫、去掉空白）；表上沒有的不寫
+PIC_ET_OLY_PM = {"vivid": "鮮豔", "natural": "自然", "muted": "平淡", "portrait": "人像", "i-enhance": "i-Finish", "e-portrait": "e-Portrait",
+                 "colorcreator": "色彩創作", "underwater": "水中", "colorprofile1": "色彩設定檔 1", "colorprofile2": "色彩設定檔 2",
+                 "colorprofile3": "色彩設定檔 3", "monochromeprofile1": "單色設定檔 1", "monochromeprofile2": "單色設定檔 2",
+                 "monochromeprofile3": "單色設定檔 3", "monochromeprofile4": "單色設定檔 4", "monotone": "單色", "sepia": "棕褐色"}
+PIC_ET_OLY_ART = {"softfocus": "柔焦", "popart": "普普藝術", "pale&lightcolor": "淡雅色彩", "lighttone": "柔光", "pinhole": "針孔",
+                  "grainyfilm": "粗粒子底片", "underwater": "水中", "diorama": "立體模型", "crossprocess": "交叉沖印", "fisheye": "魚眼",
+                  "drawing": "素描", "gentlesepia": "柔和棕褐色", "dramatictone": "戲劇色調", "punk": "龐克", "sparkle": "星光",
+                  "watercolor": "水彩", "keyline": "線條", "miniature": "微縮", "reflection": "倒影", "fragmented": "碎片",
+                  "vintage": "復古", "partialcolor": "局部色彩", "bleachbypass": "漂白效果", "instantfilm": "即時底片"}
+PIC_ET_SIGMA = {"standard": "標準", "vivid": "鮮豔", "neutral": "中性", "portrait": "人像", "landscape": "風景", "cinema": "電影",
+                "sunsetred": "夕陽紅", "forestgreen": "森林綠", "fovclassicblue": "FOV 經典藍", "fovclassicyellow": "FOV 經典黃",
+                "tealandorange": "青橙", "monochrome": "單色", "b&w": "黑白", "sepia": "棕褐色", "powderblue": "粉藍", "warmgold": "暖金"}
+PIC_ET_PTX = {"natural": "自然", "bright": "明亮", "portrait": "人像", "landscape": "風景", "vibrant": "鮮豔", "monochrome": "單色",
+              "muted": "柔和", "reversalfilm": "正片", "bleachbypass": "漂白效果", "radiant": "豔麗", "crossprocessing": "交叉處理",
+              "flat": "平淡", "standard": "標準", "hard": "硬調", "soft": "柔和", "vivid": "鮮豔", "monotone": "單色",
+              "softmonotone": "柔和單色", "hardmonotone": "硬調單色", "hi-contrastb&w": "高反差黑白", "positivefilm": "正片",
+              "bleachbypass2": "漂白效果", "retro": "復古", "hdrtone": "HDR 色調", "crossprocessing2": "交叉沖印", "negativefilm": "負片",
+              "solid": "紮實", "highcontrast": "高對比", "grainy": "粗顆粒"}
 PIC_ET_SEM = threading.Semaphore(2)                          # 同時最多兩個，建相簿時不吃光處理器
 PIC_ET_ST = {"v": "", "t": 0, "err": ""}
 
@@ -1722,9 +1760,29 @@ def pic_et_run(args, data=b"", bins=None, timeout=20):
         return None
 
 
-def pic_et_map(d):
-    """ExifTool 給的英文值 → {is 防手震, af 對焦方式, sub 偵測到的主體, sh 快門種類, dr 機內動態範圍, pm 特殊拍法}；認不得的不寫（不會冒出英文）"""
-    out = {}
+def pic_et_style(d, make):
+    """相片風格（自己讀不到的幾家）：OM／Olympus 圖像模式（藝術濾鏡寫哪一種）、Sigma 色彩模式、賓得士自訂影像"""
+    k = lambda x: re.sub(r"\s", "", str(x or "").split(";")[0]).lower()
+    mk = str(make or "").upper()
+    if re.search(r"OLYMPUS|OM DIGITAL|OM SYSTEM", mk):
+        pm, art = k(d.get("PictureMode")), k(d.get("ArtFilter"))
+        for suf in ("", "iii", "ii", "i"):            # Pop Art II、Watercolor I 這種：後面的羅馬數字照寫
+            if art and art != "off" and art.endswith(suf) and art[:len(art) - len(suf)] in PIC_ET_OLY_ART:
+                return {"sl": "藝術濾鏡", "st": PIC_ET_OLY_ART[art[:len(art) - len(suf)]] + (" " + suf.upper() if suf else "")}
+        if pm in PIC_ET_OLY_PM:
+            return {"sl": "圖像模式", "st": PIC_ET_OLY_PM[pm]}
+    elif "SIGMA" in mk:
+        if k(d.get("PictureMode")) in PIC_ET_SIGMA:
+            return {"sl": "色彩模式", "st": PIC_ET_SIGMA[k(d.get("PictureMode"))]}
+    elif re.search(r"PENTAX|RICOH", mk):
+        if k(d.get("ImageTone")) in PIC_ET_PTX:
+            return {"sl": "自訂影像" if "PENTAX" in mk else "影像控制", "st": PIC_ET_PTX[k(d.get("ImageTone"))]}
+    return {}
+
+
+def pic_et_map(d, make=""):
+    """ExifTool 給的英文值 → {is 防手震, af 對焦方式, sub 偵測到的主體, sh 快門種類, dr 機內動態範圍, pm 特殊拍法, sl／st 相片風格}；認不得的不寫（不會冒出英文）"""
+    out = dict(pic_et_style(d, make))
     v = lambda k: str(d.get(k) if d.get(k) is not None else "").strip().lower()
     for k in ("ImageStabilization", "VibrationReduction"):
         s = v(k)
@@ -1834,7 +1892,7 @@ def pic_et_map(d):
     return out
 
 
-def pic_et_maker(path, make, raw=False):
+def pic_et_maker(path, make, raw=False, model=""):
     """用 ExifTool 補自己讀不到的製造商資料（只給照片開頭：JPEG 2 MB、原始檔 16 MB）"""
     if not PIC_ET_MAKES.search(str(make or "")) or not pic_et_bin():
         return {}
@@ -1852,7 +1910,8 @@ def pic_et_maker(path, make, raw=False):
         return {}
     if not isinstance(j, dict):
         return {}
-    return pic_et_map({k.split(":", 1)[1]: x for k, x in j.items() if k.startswith("MakerNotes:") and k.split(":", 1)[1] in PIC_ET_TAGS})
+    return pic_et_map({k.split(":", 1)[1]: x for k, x in j.items() if k.startswith("MakerNotes:") and k.split(":", 1)[1] in PIC_ET_TAGS},
+                      f"{make} {model}")
 
 
 def pic_et_get(url, cap):
