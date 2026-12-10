@@ -1747,7 +1747,9 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .gate .card .pwgo svg{width:18px;height:18px}
 .gate .card .pwgo:active{transform:scale(.92)}
 .gate .card .pwgo:disabled{opacity:.45}
-.gate .card .btn{margin-top:16px;height:50px}
+.gate .card .btn{margin-top:32px;height:50px}
+.gate .card h2+.btn{margin-top:22px}   /* 跟密碼頁一樣：最後一行字到下面的框、按鈕都是 32 */
+.gate .card :is(h2,p){text-wrap:balance}   /* 窄手機換行時兩行差不多長，不會剩一兩個字掉到下一行 */
 
 /* ── 捲動頂部安全漸層遮罩 ── */
 body::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(env(safe-area-inset-top) + 64px);z-index:calc(var(--z-bar) - 1);pointer-events:none;opacity:0;
