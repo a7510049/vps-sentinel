@@ -4816,11 +4816,12 @@ function upPick(trigger){
 const UPX = /\.(jpe?g|png|webp|gif|hei[cf]|avif|mp4|mov|m4v|webm|3gp|mkv)$/i;   // 主機收的（album.py 的 ALB_EXT、ALB_VID 去掉 ALB_VTS；test_album_upload 會對）
 const UPS = {"只能放照片、影片":"不是照片或影片", "不是照片或影片":"不是照片或影片", "打不開這個檔案":"打不開", "照片太大（最多 1 億像素）":"太大",
   "檔案太大（照片最多 50 MB、影片 500 MB）":"太大", "沒放上去，再試一次":"沒放上去"};   // 原因的短說法
-function upSum(ok, why, one){                                // 放完的提示：放好幾個，再一種原因一段「幾個怎樣」
-  const parts = [...why].map(([m, n]) => UPS[m] ? `${n} 個${UPS[m]}` : `${n} 個沒放上去（${m}）`);
-  if (!parts.length) return D.up === 1 ? "放好了，主人確認後就會出現" : "放好了";
-  if (!ok && why.size === 1 && one) return [...why.keys()][0];   // 只放一個：直接說原因
-  return [ok ? `放好 ${ok} 個` : "", ...parts].filter(Boolean).join("，");
+function upSum(ok, why, one){                                // 放完的提示：只算照片、影片（放好幾個、幾個怎樣），不是照片影片的不算數，最後提一句
+  const kind = [...why.keys()].some(m => UPS[m] === "不是照片或影片");
+  const parts = [...why].filter(([m]) => UPS[m] !== "不是照片或影片").map(([m, n]) => UPS[m] ? `${n} 個${UPS[m]}` : `${n} 個沒放上去（${m}）`);
+  if (!parts.length && !kind) return D.up === 1 ? "放好了，主人確認後就會出現" : "放好了";
+  if (!ok && why.size === 1 && one && !kind) return [...why.keys()][0];   // 只放一個：直接說原因
+  return [ok ? `放好 ${ok} 個` : "", ...parts, kind ? "只能放照片、影片" : ""].filter(Boolean).join("，");
 }
 const upLim = f => /^video\//.test(f.type) || /\.(mov|mp4|m4v|3gp|webm|mkv)$/i.test(f.name) ? 500 << 20 : 50 << 20;   // 影片 500 MB、照片 50 MB
 function upBox(){
