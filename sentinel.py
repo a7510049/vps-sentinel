@@ -4881,6 +4881,8 @@ def ev_line(e):
         return "✅ " + t
     if t.startswith("相簿上傳："):
         return "📥 " + t[5:]                           # 朋友在分享的相簿放了照片
+    if t.startswith("相簿請求："):
+        return "📲 " + t[5:]                           # 名額滿了，有裝置請你放行
     if t.startswith("相簿亂試："):
         return "🚫 " + t[5:]                           # 有人一直試不存在的相簿網址、被擋住
     if t.startswith("相簿截圖："):

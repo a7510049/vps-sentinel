@@ -496,7 +496,7 @@ async function boot(){
   SWOK = await swOn();                                       // 不能在背景解開的瀏覽器（例如 LINE 裡面的）跟主機說一聲，照舊給一般圖片
   try { r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store"}); }
   catch (e) {
-    if (navigator.onLine === false) { addEventListener("online", () => location.reload(), {once:true}); return gate("wifix", "網路中斷", `<button type="button" class="btn" data-retry>再試一次</button>`, "連線恢復後會自動恢復"); }
+    if (navigator.onLine === false) { addEventListener("online", () => location.reload(), {once:true}); return gate("wifix", "網路中斷", `<button type="button" class="btn" data-retry>再試一次</button>`, "連線恢復後會自動打開"); }
     return gate("plug", "無法連線", `<button type="button" class="btn" data-retry>再試一次</button>`); }   // 瀏覽器不會說為什麼連不上，所以不寫原因
   if (r.status === 429) { const x = await r.json().catch(() => ({}));   // 試了太多不存在的相簿網址：主機暫停這個來源
     return gate("ban", "異常行為", "", `嘗試太多亂輸的網址，請 ${x.block || 30} 分鐘後再試`); }
@@ -504,7 +504,8 @@ async function boot(){
   if (r.status === 403) { swClear(); const x = await r.json().catch(() => ({}));
     if (x.browser) return gate("ext", "不安全的環境", "", "請在 Safari、Chrome 或其他瀏覽器開啟");
     if (x.lock) return gate("phlk", "違規行為", "", "偵測到截圖，請聯絡管理者解除");
-    return gate(x.ban ? "phx" : "devs", x.ban ? "設備已被禁止" : "裝置數量達到上限"); }
+    if (x.full) return reqGate(x.req || "");
+    return gate("phx", "裝置已被禁止"); }
   if (r.status >= 500) { const x = await r.json().catch(() => ({}));   // 主機給的原因（例如照片加密、浮水印暫時不能用）寫在下面
     return gate("alrt", "主機異常", `<button type="button" class="btn" data-retry>再試一次</button>`, typeof x.error === "string" ? x.error.slice(0, 40) : ""); }
   if (!r.ok) { const x = r.status === 404 ? await r.json().catch(() => ({})) : {};
@@ -608,7 +609,7 @@ function iosVer(u){
   if (+v[1] === 18 && +v[2] >= 6 && sv !== 18) return "";
   return +v[1] >= 18 ? v[1] : `${v[1]}.${v[2]}`;
 }
-async function devInfo(){
+async function devInfo(ret){                                 // ret：只回傳這台的資料（請求放行時一起送）
   try {
     const u = navigator.userAgent, ud = navigator.userAgentData, w = Math.min(screen.width, screen.height), h = Math.max(screen.width, screen.height);
     let hi = {}; if (ud && ud.getHighEntropyValues) hi = await ud.getHighEntropyValues(["model", "platformVersion", "fullVersionList"]).catch(() => ({}));
@@ -626,10 +627,40 @@ async function devInfo(){
     const [bn, bv0] = brwOf(u, ud), bv = bn === "Chrome" && fv && /Chrome/.test(fv.brand) ? parseInt(fv.version, 10) : bn === "Safari" ? sv || "" : parseInt(bv0, 10) || "";
     const br = `${bn} ${bv}`.trim();
     const k = JSON.stringify({m, os, br, sc:ios || /Android/.test(u) ? `${w}×${h}` : `${screen.width}×${screen.height}`});   // 手機寫直的、電腦寫橫的
+    if (ret) return JSON.parse(k);
     if (store.get("vsa-di-" + CODE) === k) return;                 // 一樣就不再送
     const r = await fetch(BASE + "/di", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:k});
     if (r.ok) store.set("vsa-di-" + CODE, k);
   } catch (e) {}
+}
+/* 名額滿了：請主人放行（主機傳 Telegram 給主人）；送出後每 10 秒看一次，放行了就直接進去，最多等 30 分鐘 */
+let REQT = 0;
+function reqGate(st){
+  clearTimeout(REQT);
+  gate("devs", "裝置數量達到上限", st ? "" : `<button type="button" class="btn" data-req>請求放行</button>`, st === "wait" ? "已送出，等主人放行" : st === "no" ? "主人沒有放行" : "");
+  if (st !== "wait") return;
+  const t0 = Date.now(), tick = async () => {
+    if (!$(".gate") || Date.now() - t0 > 18e5) return;
+    if (!document.hidden) try {
+      const r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store"});
+      const x = r.status === 403 ? await r.json().catch(() => ({})) : {};
+      if (!x.full) return boot();                              // 放行了（或被擋、收回）：重新走一遍
+      if (x.req === "no") return reqGate("no");
+    } catch (e) {}
+    REQT = setTimeout(tick, 10000);
+  };
+  REQT = setTimeout(tick, 10000);
+}
+async function reqSend(b){
+  b.disabled = true;
+  try {
+    const r = await fetch(BASE + "/req", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({i:await devInfo(true) || {}})});
+    const x = await r.json().catch(() => ({}));
+    if (x.in) return boot();
+    if (r.ok || x.st === "no") return reqGate(r.ok ? "wait" : "no");
+    toast(x.message || "沒有送出，等一下再試");
+  } catch (e) { toast("無法連線"); }
+  b.disabled = false;
 }
 let REF = 0, REFT = 0;
 async function refresh(){                                  // 地名、首次轉檔進度在主機背景慢慢跑：好了即時補上去
@@ -2843,6 +2874,7 @@ addEventListener("dragstart", e => { if (e.target.tagName === "IMG") e.preventDe
 }
 document.addEventListener("click", e => {
   if (e.target.closest("[data-retry]")) return boot();
+  { const rq = e.target.closest("[data-req]"); if (rq) return rq.disabled || reqSend(rq); }
   if (e.target.closest("[data-clrflt]")) { CITY = ""; GEAR = ""; KIND = ""; SQ = ""; HUE = 0; if (OV) lbBack(OV, "jump"); return whoSet(WHO, true); }
   const t = e.target.closest(".ph");
   if (t && SEL.on) { if (!e.detail) selFlip(+t.dataset.i); return; }   // 鍵盤按的才在這裡切換（手指、滑鼠在 pointerup）

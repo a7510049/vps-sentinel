@@ -1519,7 +1519,8 @@ function albumModal(node, name){
     if (view === "list") {
       const n = D && D.list ? D.list.length : 0;
       const pend = D && D.list ? D.list.reduce((t, a) => t + (a.npend || 0), 0) : 0;   // 右邊膠囊只放要你處理的（DESIGN 10-1）；新增相簿在最下面
-      head.innerHTML = `${IC("album", "")}<div class="thead-t"><h3>相簿分享</h3><p>${esc(name)}${D ? `・${n ? `${n} 本分享中` : "還沒分享"}` : ""}</p></div>${pend ? tBadge(`${pend} 張待確認`, "act") : ""}`;
+      const nreq = D && D.list ? D.list.reduce((t, a) => t + (a.nreq || 0), 0) : 0;
+      head.innerHTML = `${IC("album", "")}<div class="thead-t"><h3>相簿分享</h3><p>${esc(name)}${D ? `・${n ? `${n} 本分享中` : "還沒分享"}` : ""}</p></div>${pend || nreq ? tBadge([pend ? `${pend} 張待確認` : "", nreq ? `${nreq} 台等放行` : ""].filter(Boolean).join("・"), "act") : ""}`;
       return;
     }
     const cfg = {
@@ -1528,7 +1529,7 @@ function albumModal(node, name){
       one: ["list", a ? a.name : "相簿設定", a ? meta(a) : name],
       photos: ["back", "挑照片", a ? a.name : ""],
       pend: ["back", "朋友放的照片", a ? a.name : ""],
-      devs: ["back", "看過的設備", a ? a.name : ""],
+      devs: ["back", "看過的裝置", a ? a.name : ""],
       talk: ["back", "留言與愛心", a ? a.name : ""],
     }[view] || ["list", "相簿分享", name];
     head.innerHTML = `<button type="button" class="iconbtn almback" data-alm="${cfg[0]}" title="返回">${I("back")}</button><div class="thead-t"><h3>${esc(cfg[1])}</h3><p>${esc(cfg[2])}</p></div>`;
@@ -1538,11 +1539,11 @@ function albumModal(node, name){
         <div class="almrw col"><div class="almrh">${I("edit")}<span>相簿名稱</span></div><input class="field" data-almk="name" maxlength="20" value="${esc(a.name)}"></div>
         <div class="almrw col"><div class="almrh">${I("quote")}<span>封面介紹</span><small class="alms">選填・最多 80 字</small></div><textarea class="field" data-almk="intro" rows="2" maxlength="80" placeholder="寫幾句話，放在封面下面">${esc(a.intro || "")}</textarea>
           <div class="almin end"><button type="button" class="ubtn sm" data-alm="meta">儲存文字</button></div></div></div>
-      <div class="almsec"><h4>誰能看</h4>${tg("private", a.private, "私人分享", "lock")}${srow("clock", "能看多久", "secs", ALMT, -1, almLeft(a))}${srow("devices", "幾台設備", "dev", ALMD, a.dev, a.dev ? `${a.ndev} 台在看` : "不限")}
+      <div class="almsec"><h4>誰能看</h4>${tg("private", a.private, "私人分享", "lock")}${srow("clock", "能看多久", "secs", ALMT, -1, almLeft(a))}${srow("devices", "幾台裝置", "dev", ALMD, a.dev, a.dev ? `${a.ndev} 台在看` : "不限")}
         <div class="almrw col"><div class="almrh">${I("lock")}<span>存取密碼</span><small class="alms">${a.pw ? "已設定" : "沒有"}</small></div>
           <div class="almin"><input class="field" data-almk="pw" type="password" maxlength="64" autocomplete="new-password" placeholder="${a.private ? "至少 12 個字" : a.pw ? "輸入新密碼更換" : "不設密碼"}"><button type="button" class="ubtn sm" data-alm="pw">${a.pw ? "更換" : "設定"}</button>${a.pw && !a.private ? `<button type="button" class="ubtn sm ghost" data-alm="nopw">拿掉</button>` : ""}</div></div></div>`
     : `<div class="almsec"><h4>下載與協作</h4>${srow("dl", "允許下載", "dl", a.private ? ALMDL.slice(0, 2) : ALMDL, a.dl, dlSide(a.dl, a.loc))}${srow("upl", "朋友放照片", "up", ALMUP, a.up || 0, upSide(a.up || 0))}${srow("disk", "朋友最多放", "uq", ALMUQ, a.uq || 1, `已放 ${almGB(a.uused || 0)}`, a.up ? ' data-almuq' : ' data-almuq hidden')}${tg("talk", a.talk, "朋友可以按愛心、留言", "chat")}</div>
-      <div class="almsec"><h4>隱私與呈現</h4>${tg("loc", a.loc, "顯示拍攝地點和地圖", "mpin")}${tg("shy", a.shy !== false, "離開畫面、截圖時照片變糊", "shield")}${tg("snap", a.snap, "按截圖鍵就鎖住那台設備", "lock")}
+      <div class="almsec"><h4>隱私與呈現</h4>${tg("loc", a.loc, "顯示拍攝地點和地圖", "mpin")}${tg("shy", a.shy !== false, "離開畫面、截圖時照片變糊", "shield")}${tg("snap", a.snap, "按截圖鍵就鎖住那台裝置", "lock")}
         <div class="almrw">${I("music")}<span>幻燈片配樂</span><small class="alms">${a.mu ? esc(a.mu) : "放一首歌進資料夾就有"}</small></div>
         <div class="almrw col"><div class="almrh">${I("edit")}<span>浮水印</span><small class="alms">${a.wm ? (a.wmok ? "印在照片上" : "只蓋在畫面上") : "沒有"}</small></div>
           <div class="almin"><input class="field" data-almk="wm" maxlength="24" value="${esc(a.wm)}" placeholder="例如 © 你的名字"><button type="button" class="ubtn sm" data-alm="wm">${a.wm ? "更換" : "加上"}</button>${a.wm ? `<button type="button" class="ubtn sm ghost" data-alm="nowm">拿掉</button>` : ""}</div></div></div>`;
@@ -1551,16 +1552,16 @@ function albumModal(node, name){
     list: () => { const ms = mobShare(), lbl = ms ? "分享連結" : "複製連結", ic = I(ms ? "share" : "copy"); return D.list.length
       ? `<div class="almgrid">${D.list.map(a => `<div class="almcard" data-almid="${esc(a.id)}" role="button" tabindex="0"><span class="almcv">${cover(a)}</span>
           <button type="button" class="almcpy" data-almcp="${esc(a.id)}" title="${lbl}" aria-label="${lbl}">${ic}</button>
-          <span class="almcap"><b>${esc(a.name)}</b><small>${meta(a)}</small></span>${a.pw || a.dev || a.npend ? `<span class="almbdg${a.npend ? " pend" : ""}">${a.npend ? `${I("upl")}<em>${a.npend}</em>` : ""}${a.pw ? I("lock") : ""}${a.dev ? `<em>${a.ndev}／${a.dev}</em>` : ""}</span>` : ""}</div>`).join("")}</div>`
+          <span class="almcap"><b>${esc(a.name)}</b><small>${meta(a)}</small></span>${a.pw || a.dev || a.npend || a.nreq ? `<span class="almbdg${a.npend || a.nreq ? " pend" : ""}">${a.npend ? `${I("upl")}<em>${a.npend}</em>` : ""}${a.nreq ? `${I("bell")}<em>${a.nreq}</em>` : ""}${a.pw ? I("lock") : ""}${a.dev ? `<em>${a.ndev}／${a.dev}</em>` : ""}</span>` : ""}</div>`).join("")}</div>`
       : tNone("還沒有分享的相簿；選一個雲端硬碟的資料夾就能分享"); },
     pick: () => `<div class="almcrumb"><button type="button" data-almdir="">雲端硬碟</button>${dir ? dir.split("/").map((p, i, a) => `<span>/</span><button type="button" data-almdir="${esc(a.slice(0, i + 1).join("/"))}">${esc(p)}</button>`).join("") : ""}</div>
       <div class="pklist almdirs">${F.subs.length ? F.subs.map(x => `<button type="button" class="pkrow" data-almdir="${esc((dir ? dir + "/" : "") + x.name)}">${I("folder")}<span><b>${esc(x.name)}</b><small>${x.n ? `${x.n} 張照片` : "沒有照片"}</small></span>${CHEV}</button>`).join("")
         : `<div class="pkrow"><span><small>沒有其他子資料夾</small></span></div>`}</div>
       <div class="tfootbar"><button type="button" class="ubtn" data-alm="use"${F.n ? "" : " disabled"}>${F.n ? `用這個資料夾（${F.n} 張）` : "這個資料夾裡沒有照片"}</button></div>`,
     opts: () => `<div class="almsec"><h4>相簿資訊</h4><div class="almrw col"><div class="almrh">${I("edit")}<span>相簿名稱</span></div><input class="field" data-almk="name" maxlength="20" value="${esc(dir.split("/").pop() || "相簿")}"></div></div>
-      <div class="almsec"><h4>誰能看</h4>${tg("private", o.private, "私人分享", "lock")}${srow("clock", "能看多久", "secs", ALMT, o.secs)}${srow("devices", "幾台設備", "dev", ALMD, o.dev)}
+      <div class="almsec"><h4>誰能看</h4>${tg("private", o.private, "私人分享", "lock")}${srow("clock", "能看多久", "secs", ALMT, o.secs)}${srow("devices", "幾台裝置", "dev", ALMD, o.dev)}
         <div class="almrw col"><div class="almrh">${I("lock")}<span>存取密碼</span></div><input class="field" data-almk="pw" type="password" maxlength="64" autocomplete="new-password" placeholder="${o.private ? "至少 12 個字" : "留空表示不設密碼"}"></div></div>
-      <div class="almsec"><h4>能做什麼</h4>${srow("dl", "允許下載", "dl", o.private ? ALMDL.slice(0, 2) : ALMDL, o.dl, dlSide(o.dl, o.loc))}${srow("upl", "朋友放照片", "up", ALMUP, o.up, upSide(o.up))}${srow("disk", "朋友最多放", "uq", ALMUQ, o.uq, "一個人最多四分之一", o.up ? ' data-almuq' : ' data-almuq hidden')}${tg("loc", o.loc, "顯示拍攝地點和地圖", "mpin")}${tg("talk", o.talk, "朋友可以按愛心、留言", "chat")}${tg("shy", o.shy, "離開畫面、截圖時照片變糊", "shield")}${tg("snap", o.snap, "按截圖鍵就鎖住那台設備", "lock")}</div>
+      <div class="almsec"><h4>能做什麼</h4>${srow("dl", "允許下載", "dl", o.private ? ALMDL.slice(0, 2) : ALMDL, o.dl, dlSide(o.dl, o.loc))}${srow("upl", "朋友放照片", "up", ALMUP, o.up, upSide(o.up))}${srow("disk", "朋友最多放", "uq", ALMUQ, o.uq, "一個人最多四分之一", o.up ? ' data-almuq' : ' data-almuq hidden')}${tg("loc", o.loc, "顯示拍攝地點和地圖", "mpin")}${tg("talk", o.talk, "朋友可以按愛心、留言", "chat")}${tg("shy", o.shy, "離開畫面、截圖時照片變糊", "shield")}${tg("snap", o.snap, "按截圖鍵就鎖住那台裝置", "lock")}</div>
       <div class="tfootbar"><button type="button" class="ubtn" data-alm="make">建立分享連結</button></div>`,
     one: () => { const a = curA(); if (!a) return pane.list();
       const ms = mobShare();
@@ -1568,10 +1569,11 @@ function albumModal(node, name){
           <div class="codebox almurl"><code data-alm="cp" title="點一下複製連結">${esc(link(a))}</code><button type="button" class="ubtn sm ghost copybtn" data-alm="copy">${I(ms ? "share" : "copy")}${ms ? "分享" : "複製"}</button></div>
           <div class="almchips">${chipsHTML(a)}</div>
         </div></div>
+      ${a.nreq ? `<button type="button" class="almnew hot" data-alm="devs">${I("devices")}<span>想看的裝置</span><small>${a.nreq} 台等你放行</small>${CHEV}</button>` : ""}
       ${a.nup ? `<button type="button" class="almnew${a.npend ? " hot" : ""}" data-alm="pend">${I("upl")}<span>朋友放的照片</span><small>${a.npend ? `${a.npend} 個等你確認` : `共 ${a.nup} 個`}</small>${CHEV}</button>` : ""}
       <div class="almacts"><a href="${esc(link(a))}" target="_blank" rel="noopener noreferrer">${EXT}<span>打開看看</span><small>預覽相簿</small></a>
         <button type="button" data-alm="photos">${I("album")}<span>挑照片</span><small class="num">${a.n}／${a.all - (a.npend || 0)}</small></button>
-        <button type="button" data-alm="devs">${I("devices")}<span>看過的設備</span><small class="num">${a.nlock ? `${I("lock")}${a.nlock}・` : ""}${a.ndev}${a.dev ? `／${a.dev}` : ""}</small></button>
+        <button type="button" data-alm="devs">${I("devices")}<span>看過的裝置</span><small class="num">${a.nlock ? `${I("lock")}${a.nlock}・` : ""}${a.ndev}${a.dev ? `／${a.dev}` : ""}</small></button>
         <button type="button" data-alm="talk">${I("chat")}<span>留言</span><small class="num">${a.ncm}${a.nlk ? `・♥ ${a.nlk}` : ""}</small></button></div>
       <div class="seg almtab" data-slide><button type="button" class="${tab === "basic" ? "on" : ""}" data-almtab="basic">基本與權限</button><button type="button" class="${tab === "more" ? "on" : ""}" data-almtab="more">互動與保護</button></div>
       <div class="almtbody swgrid">
@@ -1584,9 +1586,17 @@ function albumModal(node, name){
       return `<div class="almpkh"><b>已選 <span class="num">${n}</span>／${PK.photos.length} 張</b><button type="button" class="ubtn sm ghost" data-alm="pkall">${n === PK.photos.length ? "取消全選" : "全選"}</button></div>
       <div class="almpk">${PK.photos.map(p => `<button type="button" class="${p.hid ? "off" : ""}" data-almp="${esc(p.i)}" aria-pressed="${!p.hid}">${qurl(p.q) ? `<img class="lq" alt="" src="${qurl(p.q)}">` : ""}<img alt="" loading="lazy" src="${esc(thumbUrl(PK, p.i, p.v))}"><i>${I("ok")}</i>${p.vd ? `<em class="num">${Math.floor(p.vd / 60)}:${String(Math.round(p.vd % 60)).padStart(2, "0")}</em>` : ""}</button>`).join("")}</div>
       <div class="tfootbar"><button type="button" class="ubtn" data-alm="pksave"${n ? "" : " disabled"}>${n ? "儲存挑選結果" : "至少留一張"}</button></div>`; },
-    devs: () => `${DV.devs.length || DV.dev ? `<div class="almpkh"><b>${DV.dev ? `限 ${DV.dev} 台・已用 ${DV.devs.length} 台` : `${DV.devs.length} 台設備看過`}</b></div>` : ""}
-      ${DV.devs.length ? `<div class="pklist">${DV.devs.map(d => `<div class="pkrow almdv">${almIcon(d)}<span><b>${esc(almDv(d)[0])}</b>${almDv(d)[1] ? `<small>${esc(almDv(d)[1])}</small>` : ""}<small>${d.lk ? `${almAgo(d.lk)}按了截圖，鎖住了` : `${almAgo(d.t)}・看了 ${d.c} 次`}</small></span>${d.lk ? `<button type="button" class="ubtn sm" data-almunlk="${esc(d.h)}">解除</button>` : ""}<button type="button" class="ubtn sm ghost bad" data-almkick="${esc(d.h)}">踢掉</button></div>`).join("")}</div>`
-        : tNone("還沒有人打開；朋友打開連結後會列在這裡")}`
+    devs: () => { const R = DV.reqs || [], B = DV.bans || [], L = DV.devs,
+        row = (d, sub, btns, short) => { const i2 = short ? [(d.i || {}).os, (d.i || {}).br].filter(Boolean).join("・") : almDv(d)[1];   // 請求那列有兩個按鈕：只寫系統・瀏覽器
+          return `<div class="pkrow almdv">${almIcon(d)}<span><b>${esc(almDv(d)[0])}</b>${i2 ? `<small>${esc(i2)}</small>` : ""}<small>${sub}</small></span>${btns}</div>`; };
+      if (!R.length && !L.length && !B.length) return tNone("還沒有人打開；朋友打開連結後會列在這裡");
+      return `${R.length ? `<div class="almpkh"><b>${R.length} 台等你放行</b></div>
+      <div class="pklist">${R.map(d => row(d, `${almAgo(d.t)}請求`, `<button type="button" class="ubtn sm ghost" data-almdeny="${esc(d.h)}">不要</button><button type="button" class="ubtn sm" data-almallow="${esc(d.h)}">放行</button>`, 1)).join("")}</div>` : ""}
+      ${L.length || DV.dev ? `<div class="almpkh"><b>${DV.dev ? `限 ${DV.dev} 台・已用 ${L.length} 台${L.length > DV.dev ? `（多放行 ${L.length - DV.dev} 台）` : ""}` : `${L.length} 台裝置看過`}</b></div>` : ""}
+      ${L.length ? `<div class="pklist">${L.map(d => row(d, d.lk ? `${almAgo(d.lk)}按了截圖，鎖住了` : d.t ? `${almAgo(d.t)}・看了 ${d.c} 次${d.ok ? "・你放行的" : ""}` : "你放行的・還沒打開",
+        `${d.lk ? `<button type="button" class="ubtn sm" data-almunlk="${esc(d.h)}">解除</button>` : ""}<button type="button" class="ubtn sm ghost bad" data-almkick="${esc(d.h)}">踢掉</button>`)).join("")}</div>` : ""}
+      ${B.length ? `<div class="almpkh"><b>踢掉的 ${B.length} 台</b></div>
+      <div class="pklist">${B.map(d => row(d, d.t ? `${almAgo(d.t)}踢掉` : "踢掉了", `<button type="button" class="ubtn sm ghost" data-almunban="${esc(d.h)}">恢復</button>`)).join("")}</div>` : ""}`; }
   };
   const pkImg = p => `${qurl(p.q) ? `<img class="lq" alt="" src="${qurl(p.q)}">` : ""}<img alt="" loading="lazy" src="${esc(thumbUrl(PK, p.i, p.v))}"><i>${I("ok")}</i>`;
   pane.pend = () => { const L = PK.pend, n = L.filter(p => p.sel).length, np = L.filter(p => p.sel && p.pend).length, who = [...new Set(L.map(p => p.u))];
@@ -1686,7 +1696,7 @@ function albumModal(node, name){
         if (k === "private") { toast(t.checked ? "已開啟私人分享" : "已關閉私人分享"); return draw(); }
         if (k === "loc") side("dl", dlSide(curA().dl, t.checked));
         toast({talk:["朋友可以按愛心、留言", "關掉了，之前的留言還留著"], loc:["朋友看得到地點", "地點藏起來了，下載只提供壓縮版"],
-          shy:["離開畫面、截圖時照片會變糊", "照片不會變糊了"], snap:["按截圖鍵就鎖住那台設備", "按截圖鍵不會鎖住了"]}[k]?.[t.checked ? 0 : 1] || "改好了");
+          shy:["離開畫面、截圖時照片會變糊", "照片不會變糊了"], snap:["按截圖鍵就鎖住那台裝置", "按截圖鍵不會鎖住了"]}[k]?.[t.checked ? 0 : 1] || "改好了");
       }
     });
     v.addEventListener("click", async e => {
@@ -1721,7 +1731,7 @@ function albumModal(node, name){
         }
         const a = curA();
         if (k === "secs") { toast(val ? `從現在起 ${sb.textContent}` : "不會過期了"); if (a) { side("secs", almLeft(a)); const sp = head.querySelector(".thead-t p"); if (sp) txt(sp, meta(a)); } }
-        if (k === "dev") { toast(val ? `只給 ${val} 台設備看` : "幾台設備都能看"); if (a) { side("dev", val ? `${a.ndev} 台在看` : "不限"); const ch = v.querySelector(".almchips"); if (ch) ch.innerHTML = chipsHTML(a); } }
+        if (k === "dev") { toast(val ? `只給 ${val} 台裝置看` : "幾台裝置都能看"); if (a) { side("dev", val ? `${a.ndev} 台在看` : "不限"); const ch = v.querySelector(".almchips"); if (ch) ch.innerHTML = chipsHTML(a); } }
         if (k === "dl") { toast(["朋友不能下載了", "只能下載壓縮圖", "可以下載原圖"][val]); if (a) { const ch = v.querySelector(".almchips"); if (ch) ch.innerHTML = chipsHTML(a); } }
         if (k === "up") { toast(["朋友不能放照片了", "朋友放的要你確認", "朋友放的馬上出現"][val]); if (a && val === 2 && a.npend) { const nw = v.querySelector(".almnew"); if (nw) { nw.classList.remove("hot"); const sm = nw.querySelector("small"); if (sm) txt(sm, `共 ${a.nup} 個`); } } }
         if (k === "uq") toast(`朋友最多放 ${val} GB`);
@@ -1765,9 +1775,16 @@ function albumModal(node, name){
         if (await run({action:"edit", id:cur, unlock:ul.dataset.almunlk})) { const x = await run({action:"devs", id:cur}); if (x) { DV = x; draw(); toast("解除了"); } }
         return;
       }
+      const dvAct = async (body, msg) => { if (await run({action:"edit", id:cur, ...body})) { const x = await run({action:"devs", id:cur}); if (x) { DV = x; draw(); toast(msg); } } };
+      const aw = t.closest("[data-almallow],[data-almdeny],[data-almunban]");
+      if (aw) {
+        if (aw.dataset.almallow) return dvAct({allow:aw.dataset.almallow}, "放行了，朋友那邊會自己打開");
+        if (aw.dataset.almdeny) return dvAct({deny:aw.dataset.almdeny}, "不放行，這台一天內不能再請求");
+        return dvAct({unban:aw.dataset.almunban}, "恢復了，再打開時會佔一個名額");
+      }
       const kk = t.closest("[data-almkick]");
       if (kk) {
-        if (!await modal({icon:"ban", cls:"bad", title:"踢掉這台設備？", text:"這台設備之後打不開這本相簿。", ok:"踢掉"})) return;
+        if (!await modal({icon:"ban", cls:"bad", title:"踢掉這台裝置？", text:"這台裝置之後打不開這本相簿，可以再恢復。", ok:"踢掉"})) return;
         if (await run({action:"edit", id:cur, kick:kk.dataset.almkick})) { const x = await run({action:"devs", id:cur}); if (x) { DV = x; draw(); toast("踢掉了"); } }
         return;
       }
@@ -3140,12 +3157,12 @@ function devOs(){
   return /iPhone|iPad/.test(u) || (/Mac/.test(u) && navigator.maxTouchPoints > 1) ? "ios" : /Android/.test(u) ? "android"
     : /Mac/.test(u) ? "mac" : /Windows/.test(u) ? "win" : /Linux|CrOS/.test(u) ? "linux" : "";
 }
-/* 相簿「看過的設備」：名字寫型號（朋友那頁送來的 i.m），下面一行系統・瀏覽器・螢幕 */
+/* 相簿「看過的裝置」：名字寫型號（朋友那頁送來的 i.m），下面一行系統・瀏覽器・螢幕 */
 function almDv(d){
   const i = d.i || {}, [n0, b0] = String(d.n || "").split("・"), m = devModel(i.m) || n0 || "裝置";
   return [d.nm ? `${d.nm}・${m}` : m, [i.os, i.br || b0, i.sc].filter(Boolean).join("・")];
 }
-function almIcon(d){                       // 看過的設備照系統放圖示（iPhone、iPad、Mac 蘋果，安卓、Windows 各自的）
+function almIcon(d){                       // 看過的裝置照系統放圖示（iPhone、iPad、Mac 蘋果，安卓、Windows 各自的）
   const i = d.i || {}, o = String(i.os || ""), n = `${i.m || ""} ${d.n || ""}`;
   const os = /^iOS|iPadOS/.test(o) || /iPhone|iPad/.test(n) ? "ios" : /^macOS/.test(o) || /Mac/.test(n) ? "mac" : /^Android/.test(o) || /Android|SM-|Pixel/.test(n) ? "android" : /^Windows/.test(o) || /Windows/.test(n) ? "win" : "";
   return devIcon({os, dev:""});

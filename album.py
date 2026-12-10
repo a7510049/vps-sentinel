@@ -39,6 +39,7 @@ ALB_COOKIE_H = 12                                                 # 輸對密碼
 ALB_PRIVATE_PW = 12
 ALB_DEVS = (0, 1, 3)                                              # 幾支手機能看（0 = 不限）
 ALB_DEVKEEP = 60                                                  # 看過的手機最多記幾支
+ALB_REQ = (20, 3600, 86400)                                       # 名額滿了請求放行：每本最多記 20 個請求；同一台一小時送一次；被拒絕的一天後才能再送
 ALB_DLS = (0, 1, 2)                                               # 下載：不給、只給壓縮圖、給原圖
 ALB_UPDIR = "朋友放的"                                             # 朋友上傳的放這個資料夾下面，一支手機一個資料夾
 ALB_UPS = (0, 1, 2)                                               # 朋友上傳：不開放、要主人確認、直接放上去
@@ -609,7 +610,7 @@ def alb_dev_check(h, a, register):
         dirty = False
         if not d:
             if lim and len(devs) >= lim:
-                return False, "full", ""
+                return False, "full", new
             d = devs[th] = {"n": alb_ua_name(h.headers.get("User-Agent")), "t0": now, "t": 0, "c": 0}
             dirty = True
             if len(devs) > ALB_DEVKEEP:
@@ -887,13 +888,62 @@ def alb_snap_lock(a, th):
     return True
 
 
+def alb_dev_clean(d):
+    """朋友那頁送來的型號、系統、瀏覽器、螢幕：只收短字，拿掉控制字元和角括號"""
+    if not isinstance(d, dict):
+        return {}
+    cl = lambda v, n: re.sub(r"[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]", "", str(v or ""))[:n].strip()
+    i = {k: cl(d.get(k), n) for k, n in (("m", 48), ("os", 24), ("br", 24), ("sc", 16))}
+    return {k: v for k, v in i.items() if v}
+
+
+def alb_req_state(a, th):
+    """這台請求放行到哪了：wait 等主人、no 被拒絕（一天內不能再送）、"" 還沒送或可以再送"""
+    r = (a.get("req") or {}).get(th) or {}
+    if r.get("st") == "no" and time.time() - r.get("t", 0) < ALB_REQ[2]:
+        return "no"
+    return "wait" if r.get("st") == "wait" else ""
+
+
+def alb_req_post(h, a, th, d):
+    """名額滿了的裝置請求放行：記一筆、傳 Telegram；同一台一小時一次、被拒絕的一天後才能再送、每本最多 20 個"""
+    now = time.time()
+    with ALB_LOCK:
+        all_ = alb_all()
+        b = all_.get(a["id"])
+        if not b:
+            return 404, {"ok": False}
+        if th in (b.get("devs") or {}):
+            return 200, {"ok": True, "in": True}               # 已經放行了
+        if th in (b.get("ban") or []) or th in (b.get("lock") or {}):
+            return 403, {"ok": False, "message": "這台裝置不能請求"}
+        rq = b.setdefault("req", {})
+        r = rq.get(th) or {}
+        if r.get("st") == "no" and now - r.get("t", 0) < ALB_REQ[2]:
+            return 429, {"ok": False, "st": "no", "message": "主人沒有放行"}
+        if r.get("st") == "wait" and now - r.get("t", 0) < ALB_REQ[1]:
+            return 200, {"ok": True, "st": "wait"}             # 一小時內送過：不重送通知
+        if th not in rq and len([x for x in rq.values() if x.get("st") == "wait"]) >= ALB_REQ[0]:
+            return 429, {"ok": False, "message": "請求太多了，請稍後再試"}
+        nm = alb_ua_name(h.headers.get("User-Agent"))
+        rq[th] = {"n": nm, "i": alb_dev_clean(d.get("i") if isinstance(d, dict) else None), "t": now, "st": "wait"}
+        while len(rq) > ALB_REQ[0] * 2:                         # 舊的拒絕紀錄先清
+            rq.pop(min(rq, key=lambda k: (rq[k].get("st") == "wait", rq[k].get("t", 0))))
+        try:
+            alb_save(all_)
+        except OSError:
+            return 503, {"ok": False, "message": "暫時存不了，請稍後再試"}
+        name = b["name"]
+    m = (rq[th]["i"].get("m") or nm)[:40]
+    COL.add_event("info", f"相簿請求：{m} 想看「{name}」，名額已滿，到相簿分享放行")
+    return 200, {"ok": True, "st": "wait"}
+
+
 def alb_dev_info(a, th, d):
     """朋友那頁送來這台的型號、系統、瀏覽器、螢幕（主人「看過的設備」看得到）；只收短字，拿掉控制字元"""
     if not isinstance(d, dict):
         return False
-    cl = lambda v, n: re.sub(r"[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]", "", str(v or ""))[:n].strip()
-    i = {k: cl(d.get(k), n) for k, n in (("m", 48), ("os", 24), ("br", 24), ("sc", 16))}
-    i = {k: v for k, v in i.items() if v}
+    i = alb_dev_clean(d)
     now = time.time()
     with ALB_LOCK:
         all_ = alb_all()
@@ -1267,9 +1317,26 @@ def alb_edit(d):
         if "kick" in d:                                   # 踢掉一支手機：之後這支打不開
             th = str(d["kick"])
             if th in (a.get("devs") or {}):
-                a["devs"].pop(th)
+                dv = a["devs"].pop(th)
                 (a.get("lock") or {}).pop(th, None)
                 a["ban"] = (a.get("ban") or [])[-199:] + [th]
+                bx = a.setdefault("banx", {})             # 踢掉的記名字，主人才認得出要恢復哪一台
+                bx[th] = {"n": dv.get("n", ""), "nm": dv.get("nm", ""), "i": dv.get("i") or {}, "t": time.time()}
+                for k in [k for k in bx if k not in a["ban"]] + sorted(bx, key=lambda k: bx[k].get("t", 0))[:max(0, len(bx) - 60)]:
+                    bx.pop(k, None)
+        if "unban" in d:                                  # 恢復踢掉的：再打開時重新佔一個名額
+            th = str(d["unban"])
+            a["ban"] = [x for x in a.get("ban") or [] if x != th]
+            (a.get("banx") or {}).pop(th, None)
+        if "allow" in d:                                  # 放行請求的裝置：名額滿了也放（主人自己決定）
+            th = str(d["allow"])
+            r = (a.get("req") or {}).pop(th, None)
+            if r and th not in (a.get("ban") or []):
+                a.setdefault("devs", {})[th] = {"n": r.get("n", ""), "i": r.get("i") or {}, "t0": time.time(), "t": 0, "c": 0, "ok": 1}
+        if "deny" in d:                                   # 不放行：一天內這台不能再請求
+            r = (a.get("req") or {}).get(str(d["deny"]))
+            if r:
+                r["st"], r["t"] = "no", time.time()
         if "hide" in d and isinstance(d["hide"], list):
             idx = alb_index(a, scan=False)
             a["hide"] = [x for x in d["hide"] if isinstance(x, str) and x in (idx.get("ph") or {})][:ALB_MAX]
@@ -1354,7 +1421,7 @@ def alb_list():
                     "pw": bool(a.get("pw")), "private": bool(a.get("private")), "loc": a["loc"], "dl": alb_dl(a), "views": a.get("views", 0), "last": a.get("last", 0),
                     "n": len([x for x in ph if x not in hid]), "all": len(ph), "cv": alb_cover(a, idx), "ready": 1 if not pt else round(pd / pt, 2),
                     "dev": a.get("dev") or 0, "ndev": len(a.get("devs") or {}), "wm": a.get("wm") or "", "wmok": not a.get("wm") or alb_wm_bake(a),
-                    "talk": a.get("talk", True), "shy": a.get("shy", True), "snap": bool(a.get("snap")), "nlock": len(a.get("lock") or {}), "mu": (idx.get("mu") or {}).get("n", ""), "up": alb_up(a), "intro": a.get("intro", ""),
+                    "talk": a.get("talk", True), "shy": a.get("shy", True), "snap": bool(a.get("snap")), "nlock": len(a.get("lock") or {}), "nreq": len([x for x in (a.get("req") or {}).values() if x.get("st") == "wait"]), "mu": (idx.get("mu") or {}).get("n", ""), "up": alb_up(a), "intro": a.get("intro", ""),
                     "npend": len([x for x in a.get("pend") or [] if x in (idx.get("ph") or {})]),
                     "uq": alb_uq(a), "uused": alb_up_used(a)[0],
                     "nup": len([m for m in (idx.get("ph") or {}).values() if alb_up_who(m.get("n", "")) and not m.get("of")]),
@@ -5463,6 +5530,24 @@ def alb_http(h, method):
             return h.send(400, '{"ok":false,"message":"請求格式不對"}') or True
         code2, out = alb_talk_post(a, alb_dev_hash(tok), h.jbody(raw))
         return h.send(code2, json.dumps(out, ensure_ascii=False), cache=False) or True
+    if rest == "/req" and method == "POST":            # 名額滿了：請主人放行這台
+        tok = alb_dev_tok(h, a)
+        if not (tok and alb_cookie_ok(h, a)):
+            return h.send(403, json.dumps({"ok": False, "message": "重新打開相簿再試"}, ensure_ascii=False), cache=False) or True
+        ip, now = h.client_ip(), time.time()
+        with ALB_LOCK:                                   # 同一個來源一小時最多請求 5 次（換很多裝置代碼洗通知也擋得住）
+            key = ("req", ip)
+            hits = [t for t in ALB_FAILS.get(key, []) if now - t < 3600]
+            if len(hits) >= 5:
+                ALB_FAILS[key] = hits
+                return h.send(429, json.dumps({"ok": False, "message": "請求太多了，請稍後再試"}, ensure_ascii=False), cache=False) or True
+            ALB_FAILS[key] = hits + [now]
+            _alb_cap_dict(ALB_FAILS, 5000, 1000)
+        raw = h.read_body(1024)
+        if raw is None:
+            return h.send(400, '{"ok":false}', cache=False) or True
+        code2, out = alb_req_post(h, a, alb_dev_hash(tok), h.jbody(raw))
+        return h.send(code2, json.dumps(out, ensure_ascii=False), cache=False) or True
     if rest == "/di" and method == "POST":             # 這台是什麼設備（型號、系統、瀏覽器、螢幕）
         tok = alb_dev_tok(h, a)
         ok, _, _ = alb_dev_check(h, a, False)
@@ -5498,9 +5583,16 @@ def alb_http(h, method):
         if a.get("private") and rest == "/m" and urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("pl") == ["1"]:
             return h.send(403, '{"browser":true}') or True
         ok, why, new = alb_dev_check(h, a, rest == "/m")
-        if not ok:
-            return h.send(403, json.dumps({"ok": False, why: True}), cache=False) or True
         sec = "; Secure" if h.https() else ""
+        if not ok:
+            out, extra = {"ok": False, why: True}, []
+            if why == "full" and rest == "/m":                 # 名額滿了：給這台代碼（才能請求放行），告訴它請求到哪了
+                tok = new or alb_dev_tok(h, a)
+                if tok:
+                    out["req"] = alb_req_state(a, alb_dev_hash(tok))
+                if new:
+                    extra = [("Set-Cookie", f"vsad_{a['id']}={new}; Path=/a/{code}; Max-Age={400 * 86400}; HttpOnly; SameSite=Strict" + sec)]
+            return h.send(403, json.dumps(out), cache=False, extra=extra) or True
         if rest == "/m":
             extra = [("Set-Cookie", f"vsad_{a['id']}={new}; Path=/a/{code}; Max-Age={400 * 86400}; HttpOnly; SameSite=Strict" + sec)] if new else []
             th = alb_dev_hash(new or alb_dev_tok(h, a))
@@ -5786,7 +5878,11 @@ def alb_api(d):
             with ALB_LOCK:
                 devs = {k: dict(v) for k, v in (a.get("devs") or {}).items()}
                 lk = dict(a.get("lock") or {})
-            return 200, {"ok": True, "dev": a.get("dev") or 0, "devs": [{"h": k, **v, **({"lk": lk[k]} if k in lk else {})} for k, v in sorted(devs.items(), key=lambda x: (x[0] not in lk, -x[1].get("t", 0)))]}
+                reqs = [{"h": k, **v} for k, v in (a.get("req") or {}).items() if v.get("st") == "wait"]
+                bx = a.get("banx") or {}
+                bans = [{"h": k, **(bx.get(k) or {})} for k in reversed(a.get("ban") or [])]
+            return 200, {"ok": True, "dev": a.get("dev") or 0, "devs": [{"h": k, **v, **({"lk": lk[k]} if k in lk else {})} for k, v in sorted(devs.items(), key=lambda x: (x[0] not in lk, -x[1].get("t", 0)))],
+                         "reqs": sorted(reqs, key=lambda x: -x.get("t", 0)), "bans": bans[:60]}
         idx = alb_index(a)                             # 挑照片：小圖用短時間的通行證看
         hid, out, pend, upd = set(a.get("hide") or []), [], set(a.get("pend") or []), a.get("upd") or {}
         root, wm = alb_root() or "", (a.get("wm") or "") if alb_wm_bake(a) else ""
