@@ -694,7 +694,7 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 /* 去過的城市：一個城市一張卡（三張照片＋國旗、城市、日期、張數），點了只看那個城市 */
 .cities{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(200px,240px);gap:12px;overflow-x:auto;margin:0 calc(-1 * var(--pad)) 14px;padding:4px var(--pad) 10px;scroll-snap-type:x mandatory;scroll-padding:0 var(--pad)}
 .cities[hidden]{display:none}
-.cty{display:flex;flex-direction:column;gap:10px;padding:8px 8px 12px;border-radius:var(--r-lg);background:var(--s1);box-shadow:var(--sh-card);text-align:left;color:inherit;scroll-snap-align:start;
+.cty{display:flex;flex-direction:column;gap:10px;padding:8px 8px 12px;border-radius:var(--r-lg);background:var(--card-f);box-shadow:var(--sh-card);text-align:left;color:inherit;scroll-snap-align:start;
   transition:transform var(--sp-fast)}
 .cty:active{transform:scale(.97)}
 @media (hover:hover) and (pointer:fine){.cty:hover{transform:translate3d(0,-2px,0)}}
@@ -1107,7 +1107,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .ihl{position:absolute;top:6px;left:6px;font-size:var(--fs-xs);color:var(--tx);font-weight:650;line-height:1;padding:4px 8px;border-radius:var(--r-pill);background:color-mix(in oklab,var(--s1) 84%,transparent)}   /* 「暗部有一片全黑」放在直方圖裡、出問題那一邊的角落：不另佔一行，換照片時下面不會跳（以前下面一行「暗……亮」，2026-12-09 使用者要求減法拿掉） */
 .ihl.hi{left:auto;right:6px}
 @media (min-width:900px){
-  .gear{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,440px);column-gap:16px;align-items:stretch}
+  .gear{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,440px);column-gap:12px;align-items:stretch}   /* 跟右邊圖表卡之間的距離一樣 12 */
   .gear .mh{grid-column:1 / -1}
   .gear .gcams{grid-column:1}
   .gear .gcams:last-child{grid-column:1 / -1}
@@ -1662,6 +1662,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .ov-gear .stats .stv .sgb button.on{background:var(--p)}
 .ov-gear .stats .stv .sgb>i{background:var(--line)}
 .ov-gear .gear{margin-top:clamp(22px,3.6vw,38px);max-width:min(var(--wmax),1120px)}
+.ov-gear .gear .mh{margin-left:0;margin-right:0}   /* 「器材」標題跟上面的數字框、下面的卡片同一條邊（以前內縮 2px） */
 @media (max-width:699px){.ov-gear .stats[data-n="3"] .st:last-child,.ov-gear .stats[data-n="5"] .st:last-child{grid-column:1 / -1}}
 @media (min-width:700px){
   .ov-gear .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -1959,7 +1960,7 @@ html.hero-off .hero .cv .hi{transition:none}
 .gcam .gbr i{background:var(--grad)}
 .glz{border-top:var(--hair) solid var(--line);padding:6px 8px 8px;gap:2px}
 .glz::before,.glr::before{display:none}
-.glr{grid-template-columns:16px minmax(0,1fr) minmax(42px,88px) 32px;gap:10px;padding:9px 10px;border-radius:var(--r-md)}
+.glr{grid-template-columns:16px minmax(0,1fr) minmax(42px,88px) 32px;gap:10px;padding:9px 8px;border-radius:var(--r-md)}   /* 左右 8：鏡頭圖示、張數跟上面相機那行的圖示、張數同一條線 */
 .glr svg{width:15px;height:15px;stroke-width:1.8;color:var(--tx3)}
 .glr.on{background:color-mix(in oklab,var(--tx) 7%,transparent)}
 .glr.on svg,.glr.on small{color:var(--p)}

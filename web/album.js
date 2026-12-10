@@ -3230,7 +3230,7 @@ function tmac(el, pts, r, path, len){
   const lastF = days.map(() => "");
   function seat(k){                                           // 指針、每格填到哪、說明泡泡（不超出兩頭）
     const u = pos(k), x = trkL + u * trkW, rk = Math.round(k);   // 兩頭留指針的半徑，不會壓到播放鈕、跑出畫面
-    const lx = Math.max(Math.min(0, x - 18), Math.min(Math.max(barW - labW, x - labW + 18), x - labW / 2));   // 泡泡不超出兩頭，但箭頭不擠到圓角上
+    const lx = Math.max(0, Math.min(barW - labW, x - labW / 2));   // 泡泡不超出兩頭（以前到最右邊會多出 5px，跟地圖右邊對不齊）；指針離兩頭 13px，箭頭不會碰到圓角
     hd.style.translate = `${x.toFixed(1)}px 0 0`;
     lab.style.transform = `translate3d(${lx.toFixed(1)}px,0,0)`; lab.style.setProperty("--ax", `${(x - lx).toFixed(1)}px`);
     let curD = -1;
