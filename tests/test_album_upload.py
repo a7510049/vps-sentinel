@@ -31,8 +31,8 @@ class Upload(unittest.TestCase):
                  [0, {"檔案太大（照片最多 50 MB、影片 500 MB）": 1}, True], [3, {"相簿滿了": 2}, False], [2, {}, False]]
         js = src + "\nconst D = {up: 2};\nfor (const [ok, w, one] of " + json.dumps(cases, ensure_ascii=False) + ") console.log(upSum(ok, new Map(Object.entries(w)), one));"
         out = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout.splitlines()
-        self.assertEqual(out, ["放好 1 個，1 個打不開，只能放照片、影片", "只能放照片、影片", "只能放照片、影片",
-                               "放好 2 個，只能放照片、影片", "檔案太大（照片最多 50 MB、影片 500 MB）", "放好 3 個，2 個沒放上去（相簿滿了）", "放好了"])
+        self.assertEqual(out, ["傳好 1 個，有 1 個打不開，只能放照片、影片", "只能放照片、影片", "只能放照片、影片",
+                               "傳好 2 個，只能放照片、影片", "檔案太大（照片最多 50 MB、影片 500 MB）", "傳好 3 個，有 2 個沒傳上去（相簿滿了）", "傳好了"])
         body = JS[JS.index("async function upGo"):JS.index("addEventListener(\"beforeunload\"")]
         self.assertIn("toast(upSum(ok, why, one))", body)
 
