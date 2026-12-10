@@ -2687,7 +2687,7 @@ function onScroll(){
     const dy = y - LASTY;
     LASTY = y;
     const maxY = Math.max(0, document.documentElement.scrollHeight - innerHeight);
-    if (y <= H + 80 || y >= maxY - 40 || BARHOVER || $(".kmenu")) BARDOWN = false;
+    if (y <= H - 90 || y >= maxY - 40 || BARHOVER || $(".kmenu")) BARDOWN = false;   // 剛捲過封面時往下捲也算「往下看」，不先冒出來再收（以前到封面下 80px 前都強制出現，使用者回報第一次往下捲會誤跳出來）
     else if (dy > 14) BARDOWN = true;
     else if (dy < -10) BARDOWN = false;
     const barOn = y > H - 90 && !BARDOWN;
