@@ -1560,6 +1560,119 @@ def alb_dt_ok(d):
     return y >= 1800 and h < 24 and mi < 60 and int(m.group(6) or 0) < 60
 
 
+# 照片資訊的最後一關（使用者要求：超大、超出範圍的值不能讓別的地方出問題）：只有固定幾種值的欄位只收那幾種；
+# 數字超出可能的範圍就不寫（不硬改成上限，改了反而是錯的值）；字有長度上限、拿掉控制字元；清單有筆數上限；太深的不留
+ALB_ENUM = {"ep": range(9), "mm": (*range(7), 255), "sc": range(4), "em": range(3), "wb": (0, 1), "fla": range(0x80), "f35e": (1,)}
+ALB_RNG = {"f": (.5, 256), "fl": (.1, 5000), "ev": (-15, 15), "iso": (1, 10 ** 7), "f35": (1, 20000), "fps": (.1, 1000),
+           "vb": (.01, 10000), "fd": (.02, 1000)}
+ALB_DR_RNG = {"ra": (-1000, 10000), "sp": (0, 200), "gp": (-90.5, 90.5)}
+
+
+def _fin(v, lo=-1e15, hi=1e15):
+    """有限的數字、在範圍裡（True／False 不算數字）"""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and lo <= v <= hi
+
+
+def _alb_gval(v, depth=0):
+    """不認得的欄位：數字要有限、字 120 個以內、清單 16 筆以內、最多三層；回傳 None 表示不要"""
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return v if _fin(v, -1e9, 1e9) else None
+    if isinstance(v, str):
+        v = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", v).strip()[:120]
+        return v or None
+    if depth >= 2:
+        return None
+    if isinstance(v, (list, tuple)):
+        out = [w for w in (_alb_gval(w, depth + 1) for w in list(v)[:16]) if w is not None]
+        return out or None
+    if isinstance(v, dict):
+        out = {str(k)[:16]: w for k, w in ((k, _alb_gval(w, depth + 1)) for k, w in list(v.items())[:40]) if w is not None}
+        return out or None
+    return None
+
+
+def alb_guard(m):
+    """照片資訊存起來之前檢查一次（相機資料、製造商資料、ExifTool、影片都走這裡）"""
+    if not isinstance(m, dict):
+        return m
+    w, h = m.get("w"), m.get("h")
+    if not (_fin(w, 1, 10 ** 6) and _fin(h, 1, 10 ** 6)):
+        m["w"], m["h"] = 4, 3
+    if m.get("ori") not in range(1, 9):
+        m["ori"] = 1
+    for k, lo, hi in (("dur", 0, 30 * 86400), ("hd", 0, 64), ("sz", 0, 1e15)):
+        if k in m and not _fin(m[k], lo, hi):
+            m.pop(k)
+    g = m.get("g")
+    if g is not None:
+        g = list(g) + [None] * (4 - len(g)) if isinstance(g, (list, tuple)) and len(g) >= 2 else None
+        if g and _fin(g[0], -90, 90) and _fin(g[1], -180, 180):
+            g = g[:4]
+            g[2] = g[2] if _fin(g[2], -1000, 100000) else None              # 海拔：海底到平流層氣球
+            g[3] = round(g[3] % 360, 2) if _fin(g[3]) else None           # 拍攝方向轉成 0～360
+            m["g"] = g
+        else:
+            m["g"] = None
+    x, out = m.get("x") if isinstance(m.get("x"), dict) else {}, {}
+    for k, v in x.items():
+        if k in ALB_ENUM:
+            if isinstance(v, int) and not isinstance(v, bool) and v in ALB_ENUM[k]:
+                out[k] = v
+        elif k in ALB_RNG:
+            if _fin(v, *ALB_RNG[k]):
+                out[k] = v
+        elif k == "et":                                # 快門：最快 1/100000 秒、最長一天
+            if isinstance(v, (list, tuple)) and len(v) == 2 and all(_fin(n, 1, 10 ** 9) for n in v) and 1e-5 <= v[0] / v[1] <= 86400:
+                out[k] = [v[0], v[1]]
+        elif k == "zr":
+            if isinstance(v, (list, tuple)) and len(v) == 2 and _fin(v[0], .1, 5000) and _fin(v[1], v[0], 5000):
+                out[k] = list(v)
+        elif k == "rs":
+            if isinstance(v, (list, tuple)) and len(v) == 2 and all(_fin(n, 1, 10 ** 6) for n in v):
+                out[k] = list(v)
+        elif k == "afp":
+            if isinstance(v, (list, tuple)) and len(v) == 3 and all(_fin(n, 0, 1) for n in v):
+                out[k] = list(v)
+        elif k == "fcs":
+            fc = [list(f) for f in (v if isinstance(v, (list, tuple)) else [])[:5] if isinstance(f, (list, tuple)) and len(f) == 4 and all(_fin(n, 0, 1) for n in f)]
+            if fc:
+                out[k] = fc
+        elif k == "dr":
+            dr = {a: b for a, b in (v.items() if isinstance(v, dict) else ()) if a in ALB_DR_RNG and _fin(b, *ALB_DR_RNG[a])}
+            if dr:
+                out[k] = dr
+        elif k in ("mk", "md", "sw", "lmk", "ln"):
+            v = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", v).strip()[:80] if isinstance(v, str) else ""
+            if v:
+                out[k] = v
+        elif k == "ms":
+            ms = {}
+            for a, b in (v.items() if isinstance(v, dict) else ()):
+                if a == "k":
+                    if _fin(b, 1800, 15000):
+                        ms[a] = b
+                elif a == "ws":                        # 白平衡微調：圖只畫到 ±9 格
+                    if isinstance(b, (list, tuple)) and len(b) == 3 and _fin(b[0], -9, 9) and _fin(b[1], -9, 9) and b[2] in ("ab", "rb"):
+                        ms[a] = list(b)
+                elif a == "bk":
+                    if _fin(b, 0, 100):
+                        ms[a] = b
+                else:
+                    b = _alb_gval(b, 1)
+                    if b is not None:
+                        ms[a] = b
+            if ms:
+                out[k] = ms
+        else:
+            v = _alb_gval(v)
+            if v is not None:
+                out[k] = v
+    m["x"] = out
+    return m
+
+
 def alb_exif_tidy(t):
     """EXIF 的原始值換成網頁要的"""
     x = {}
@@ -1953,6 +2066,10 @@ def alb_vfix(m):
 
 
 def alb_meta(path):
+    return alb_guard(alb_meta_raw(path))
+
+
+def alb_meta_raw(path):
     """一張照片的資訊：{w, h, x: 相機資訊, g: [緯度, 經度, 高度, 方向], ori, tx: EXIF 在檔案裡的位置, gs: 定位資料的位置}"""
     ext = os.path.splitext(path)[1].lower()
     if ext in ALB_VID:
