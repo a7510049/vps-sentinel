@@ -394,6 +394,7 @@ class Album(Server):
         self.assertEqual(up("a.jpg", photo(), "")[0], 403)                             # 沒打開過相簿
         self.assertEqual(up("a.jpg", photo(), who="")[0], 400)                         # 要寫名字
         self.assertEqual(up("a.txt", b"hello")[0], 415)                                # 不是照片
+        self.assertEqual(up("a.mts", b"\x47" + b"\0" * 187)[0], 415)                   # 相機的 AVCHD 影片：只看雲端硬碟裡本來就有的，朋友不能放
         self.assertEqual(up("a.jpg", b"<html>not a photo</html>")[0], 415)             # 副檔名騙人
         bomb = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", 20000, 20000) + b"\x08\x02\x00\x00\x00" + b"\x00" * 64
         self.assertEqual(up("b.png", bomb)[0], 415)                                    # 炸彈圖（4 億像素）

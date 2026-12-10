@@ -16,9 +16,10 @@ ALB_HEIF = {".heic", ".heif", ".hif", ".avif"}
 ALB_RV = 1                                                        # 原檔直接播（只拿掉定位、不重新轉）的做法版本
 ALB_VV = 4                                                        # 舊的轉檔失敗記號失效，讓新做法再試一次
 ALB_XL = 3840                                                     # 大螢幕看大圖的清晰版：長邊幾點（有人在大螢幕打開才做）
-ALB_MV = 16                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度、松下 RW2 像素數和拍攝方式、機內動態範圍和特殊拍法）
+ALB_MV = 17                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度、松下 RW2 像素數和拍攝方式、機內動態範圍和特殊拍法、安卓動態照片）
 ALB_SHOW = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}    # 做不出小圖時，瀏覽器直接看得了原圖的
-ALB_VID = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv"}        # 影片（主機轉成 720p 的 H.264 給朋友看）
+ALB_VTS = {".mts", ".m2ts"}                                       # 相機的 AVCHD 影片：瀏覽器播不了外殼和杜比聲音，一律轉檔；朋友不能上傳
+ALB_VID = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv"} | ALB_VTS   # 影片（主機轉成 720p／1080p 的 H.264 給朋友看）
 ALB_AUD = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wav"}   # 資料夾裡放一首歌：幻燈片的背景音樂
 ALB_VMAX = 20 * 60                                                # 影片最長幾秒（太長的不放）
 ALB_LIVE = 3.6                                                    # 跟照片同名、這麼短的影片算原況照片會動的那段
@@ -912,7 +913,7 @@ def alb_upload(h, a, code):
         return 404, {"ok": False, "message": "主機上找不到這本相簿的資料夾"}
     name = os.path.basename((q.get("n") or [""])[0])
     ext = os.path.splitext(name)[1].lower()
-    if ext not in ALB_EXT | ALB_VID:
+    if ext not in ALB_EXT | ALB_VID or ext in ALB_VTS:
         return 415, {"ok": False, "message": "只能放照片、影片"}
     lim = ALB_UP_MAX if ext in ALB_VID else ALB_UP_PIC
     if n > lim:
@@ -1728,6 +1729,13 @@ def alb_vmeta(path):
         return {"w": 4, "h": 3, "x": {}, "g": None, "ori": 1, "gs": [], "vid": 1, "dur": 0, "bad": 1, "mv": ALB_MV}
     dur = int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3])
     w, h = int(v[1]), int(v[2])
+    vline = re.search(r"Stream #[^\n]*Video: [^\n]*", info)[0]
+    sar = re.search(r"\[SAR (\d+):(\d+) DAR", vline)   # 像素不是正方形（AVCHD 1440×1080 要拉成 16:9）
+    sar = (int(sar[1]), int(sar[2])) if sar and int(sar[2]) and sar[1] != sar[2] else None
+    if sar and .5 <= sar[0] / sar[1] <= 2:
+        w = round(w * sar[0] / sar[1] / 2) * 2
+    else:
+        sar = None
     r = re.search(r"(?:rotate\s*:\s*|rotation of )(-?\d+)", info)
     if r and abs(int(r[1])) % 180 == 90:
         w, h = h, w
@@ -1789,10 +1797,133 @@ def alb_vmeta(path):
                 x["gm"] = "S-Log" + gm[1][5:6]
     except OSError:
         pass
+    if not x.get("dt") and os.path.splitext(path)[1].lower() in ALB_VTS:   # AVCHD：拍攝時間寫在影像資料裡，一般讀法讀不到，交給 ExifTool
+        et = alb_et_avchd(path)
+        for k in ("dt", "oz", "mk", "md"):
+            if et.get(k):
+                x[k] = et[k]
+        if not g and et.get("g"):
+            g = et["g"]
     out = {"w": w, "h": h, "x": x, "g": g, "ori": 1, "gs": [], "vid": 1, "dur": round(dur, 2), "mv": ALB_MV}
+    if re.search(r"\b(top|bottom) first\b|\btop coded first", vline):   # 交錯掃描（AVCHD 1080i 這類）：轉檔、封面先去掉鋸齒
+        out["il"] = 1
+    if sar:
+        out["sar"] = 1
     if v and re.search(r"arib-std-b67|smpte2084", v[0]):   # HDR 影片（iPhone 的 HLG／杜比視界、相機的 HLG）
         out["hdr"] = "hlg" if "arib" in v[0] else "pq"
     return out
+
+
+def alb_et_avchd(path):
+    """AVCHD 的拍攝時間、廠牌、型號、定位（寫在 H.264 的附加資料裡）：用 ExifTool 讀開頭 16 MB；沒裝回 {}"""
+    if not pic_et_bin():
+        return {}
+    try:
+        with alb_safe_open(path) as f:
+            data = f.read(16 << 20)
+    except OSError:
+        return {}
+    r = pic_et_run(["-j", "-fast", "-q", "-q", "-H264:DateTimeOriginal", "-H264:Make", "-H264:Model", "-H264:GPSLatitude#", "-H264:GPSLongitude#", "-"], data)
+    try:
+        j = json.loads(r.stdout.decode("utf-8", "replace"))[0] if r and r.stdout else {}
+    except (ValueError, IndexError):
+        return {}
+    out = {}
+    d = re.match(r"(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)(?:([+-]\d\d):?(\d\d))?", str(j.get("DateTimeOriginal") or ""))
+    if d and "1971" < d[1] < "2100":
+        out["dt"] = f"{d[1]}:{d[2]}:{d[3]} {d[4]}:{d[5]}:{d[6]}"
+        if d[7]:
+            out["oz"] = f"{d[7]}:{d[8] or '00'}"
+    for k, t in (("mk", "Make"), ("md", "Model")):
+        if isinstance(j.get(t), str) and j[t].strip():
+            out[k] = j[t].strip()[:60]
+    try:
+        lat, lon = float(j["GPSLatitude"]), float(j["GPSLongitude"])
+        if -90 <= lat <= 90 and -180 <= lon <= 180 and (lat or lon):
+            out["g"] = [round(lat, 6), round(lon, 6), None, None]
+    except (KeyError, TypeError, ValueError):
+        pass
+    return out
+
+
+ALB_MP_MAX = 64 << 20                                             # 動態照片的短片最大多大（只有幾秒，太大的不理）
+
+
+def alb_motion(path):
+    """安卓的動態照片（Samsung、Google Pixel）：照片後面接著一段 MP4；回 (從第幾個位元組開始, 多長) 或 None
+    Google 新版（Container 的 MotionPhoto 項目，長度從檔尾算回來）、Google 舊版（MicroVideoOffset）、
+    Samsung 舊款（檔尾的 SEF 目錄裡 MotionPhoto_Data）、HEIC 的 mpvd 盒子；找到的位置開頭一定要是 MP4 的 ftyp 才算"""
+    try:
+        with alb_safe_open(path) as f:
+            size = os.fstat(f.fileno()).st_size
+            head = f.read(256 << 10)
+
+            def ok(off, ln):
+                if not (0 < off < size and 16 <= ln <= ALB_MP_MAX and off + ln <= size):
+                    return None
+                f.seek(off)
+                b = f.read(12)
+                return (off, ln) if len(b) == 12 and b[4:8] == b"ftyp" and 8 <= struct.unpack(">I", b[:4])[0] <= 256 else None
+            if head[4:8] == b"ftyp":                   # HEIC／AVIF：最上層的 mpvd 盒子
+                pos = 0
+                for _ in range(64):
+                    f.seek(pos)
+                    bh = f.read(16)
+                    if len(bh) < 8:
+                        break
+                    bs, bt, hl = struct.unpack(">I", bh[:4])[0], bh[4:8], 8
+                    if bs == 1 and len(bh) == 16:
+                        bs, hl = struct.unpack(">Q", bh[8:16])[0], 16
+                    elif bs == 0:
+                        bs = size - pos
+                    if bs < hl:
+                        break
+                    if bt == b"mpvd":
+                        return ok(pos + hl, bs - hl)
+                    pos += bs
+                return None
+            xmp = head.decode("latin-1")
+            if re.search(r"MotionPhoto(?:=\"|>)\s*1|MicroVideo(?:=\"|>)\s*1", xmp):
+                items = [((re.search(r"Semantic(?:=\"|>)\s*(\w+)", it) or [None, ""])[1], int((re.search(r"Length(?:=\"|>)\s*(\d+)", it) or [None, "0"])[1]))
+                         for it in re.findall(r"<Container:Item\b(.*?)(?:/>|</Container:Item>)", xmp, re.S)]
+                k = next((i for i, it in enumerate(items) if it[0] == "MotionPhoto"), None)
+                if k is not None:                      # 影片是 MotionPhoto 那一項，後面的項目接在它後面
+                    tail = sum(n for _, n in items[k:])
+                    r = ok(size - tail, items[k][1])
+                    if r:
+                        return r
+                mo = re.search(r"MicroVideoOffset(?:=\"|>)\s*(\d+)", xmp)
+                if mo:
+                    r = ok(size - int(mo[1]), int(mo[1]))
+                    if r:
+                        return r
+            f.seek(max(0, size - (64 << 10)))          # Samsung：檔尾 SEF 目錄（…SEFH 目錄、長度、SEFT）
+            t = f.read()
+            if t[-4:] != b"SEFT" or len(t) < 8:
+                return None
+            ln = struct.unpack("<I", t[-8:-4])[0]
+            if not 12 <= ln <= len(t) - 8 or t[-8 - ln:-4 - ln] != b"SEFH":
+                return None
+            d, dpos = t[-8 - ln:-8], size - 8 - ln
+            for e in range(12, 12 + 12 * min(struct.unpack("<I", d[8:12])[0], 64), 12):
+                if e + 12 > len(d):
+                    break
+                noff, bsz = struct.unpack("<II", d[e + 4:e + 12])
+                if not 8 <= bsz <= noff <= dpos:
+                    continue
+                f.seek(dpos - noff)
+                bh = f.read(8 + 32)
+                nl = struct.unpack("<I", bh[4:8])[0] if len(bh) >= 8 else 0
+                if bh[8:8 + nl] == b"MotionPhoto_Data":
+                    return ok(dpos - noff + 8 + nl, bsz - 8 - nl)
+    except (OSError, struct.error, ValueError):
+        return None
+    return None
+
+
+def alb_vfix(m):
+    """影片畫面要先處理的：交錯掃描先去掉鋸齒（一格一格，不加倍格數，省處理器）、像素不是正方形先拉成正方形"""
+    return ("bwdif=mode=send_frame," if m.get("il") else "") + ("scale='trunc(iw*sar/2)*2':ih,setsar=1," if m.get("sar") else "")
 
 
 def alb_meta(path):
@@ -1941,6 +2072,10 @@ def alb_meta(path):
         out["rw"] = 1
         if not raw:
             out["bad"] = 1
+    if ext in (".jpg", ".jpeg", ".heic", ".heif", ".avif"):   # 安卓的動態照片：短片藏在同一個檔案裡
+        mp = alb_motion(path)
+        if mp:
+            out["mp"] = list(mp)
     return out
 
 
@@ -2155,7 +2290,7 @@ def alb_index(a, scan=True):
                     m["lv"] = lv
                     changed = True
             elif not m.get("vid"):
-                lv = by_of.get(pid)
+                lv = by_of.get(pid) or ({"n": m["n"], "sz": m["sz"], "mt": m["mt"], "mp": m["mp"]} if m.get("mp") else None)   # 安卓動態照片：會動的那段在自己裡面
                 if m.get("lv") != lv:
                     m["lv"] = lv
                     changed = True
@@ -2586,7 +2721,7 @@ def alb_make(a, pid, m, edge=2048, force=False):
     out_s = ["-f", "webp", *wout_s] if use_webp else ["-f", "image2pipe", *jout_s]
     out_q = ["-f", "webp", *wout_q] if use_webp else ["-f", "image2pipe", *jout_q]
     scale = f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))':flags=lanczos"
-    vf, tf = rot + scale, None
+    vf, tf = rot + (alb_vfix(m) if m.get("vid") else "") + scale, None
     hv = H = rawb = None
     if ext in ALB_HEIF and not m.get("vid"):           # HEIC：自己拆拼圖交給 ffmpeg 解（ffmpeg 6 打不開 HEIC）
         H = pic_heif(src)
@@ -3059,7 +3194,8 @@ def alb_vmake(a, pid, m, kind, solo=False):
     for hdr, snd, lean in tries:                       # 轉不出來時退一步再試：不壓 HDR、不要聲音、少用幾條執行緒
         if a.get("id") and a["id"] not in alb_all():
             return False
-        ok, err = alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd if kind == "v" else 0, lean or solo or ALB_CPU <= 2, m.get("dur", 4))
+        ok, err = alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd if kind == "v" else 0, lean or solo or ALB_CPU <= 2, m.get("dur", 4),
+                           pre=alb_vfix(m) if kind == "v" else "", sub=(m.get("lv") or {}).get("mp") if kind == "m" else None)
         if ok:
             return True
     if a.get("id") and a["id"] not in alb_all():
@@ -3095,10 +3231,10 @@ def alb_rmake(a, pid, m, kind):
     if alb_vinfo(ck, kind):
         return True
     name = m["n"] if kind == "r" else (m.get("lv") or {}).get("n")
-    if not name:
+    if not name or (kind == "n" and (m.get("lv") or {}).get("mp")):   # 動態照片的短片在照片裡面：轉檔那條處理
         return False
     cmd, src = alb_ff_src(os.path.join(p, name))
-    c = alb_rcodec(alb_ff_info(os.path.join(p, name))) if cmd else None
+    c = alb_rcodec(alb_ff_info(os.path.join(p, name))) if cmd and os.path.splitext(name)[1].lower() not in ALB_VTS else None   # AVCHD 一律轉檔
     if not c:
         return False
     for snd in (1, 2) if kind == "r" else (0,):        # 聲音先照原樣，裝不進 MP4 再轉成 AAC（聲音轉很快）
@@ -3110,14 +3246,16 @@ def alb_rmake(a, pid, m, kind):
     return False
 
 
-def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None):
+def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None, pre="", sub=None):
     """真的叫 ffmpeg 轉一次；回 (成功, 錯誤訊息)
-    copy＝編碼（h264／hevc／hevc10）：不重新轉，只拿掉定位這些資料、整理成邊下載邊播的 MP4（snd 1＝聲音照原樣、2＝聲音轉 AAC）"""
+    copy＝編碼（h264／hevc／hevc10）：不重新轉，只拿掉定位這些資料、整理成邊下載邊播的 MP4（snd 1＝聲音照原樣、2＝聲音轉 AAC）
+    sub＝[開始, 長度]：安卓動態照片，短片在照片檔案裡面（容器裡用 subfile 讀那一段；本機先切出來給 ffmpeg）"""
     edge = 1280 if ALB_CPU <= 1 else 1440 if kind == "m" else 1920   # 1 核主機維持 720p 避免超載，多核主機 1080p；原況照片那段 1440（只有幾秒，看的是照片，快一半）
     vf, tf = f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2", None
     if hdr:                                            # HDR 影片：先縮小再自然滾降高光壓成 BT.709 SDR（避免泛灰與過豔）
         vf = (f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))',zscale=t=linear:npl=203,format=gbrpf32le,"
               "zscale=p=bt709,tonemap=hable:desat=1.5,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,pad=ceil(iw/2)*2:ceil(ih/2)*2")
+    vf = pre + vf                                      # 交錯掃描、像素不是正方形的先處理（alb_vfix）
     ff = alb_ff()
     mount = ff[1] if ff else None
     tdir = cdir = None
@@ -3151,7 +3289,9 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None):
                 "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-threads", "1" if lean else str(min(16, max(2, ALB_CPU // 2))),   # 核心多就多用幾條
                 *(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000"] if snd == 2 else []),
                 *(["-c:a", "aac", "-b:a", "128k", "-ac", "2"] if snd else []), "-movflags", "+faststart", "-f", "mp4", tmp]
-        with (open(os.devnull, "rb") if mount else alb_safe_open(os.path.join(p, name))) as fin:
+        if mount and sub:
+            args[args.index(src)] = f"subfile,,start,{int(sub[0])},end,{int(sub[0]) + int(sub[1])},,:{src}"
+        with (open(os.devnull, "rb") if mount else alb_motion_clip(os.path.join(p, name), sub) if sub else alb_safe_open(os.path.join(p, name))) as fin:
             rc, _, serr = alb_run_proc(alb_ff_wrap([*cmd, "-v", "error", "-nostdin", "-y", "-progress", "pipe:1", "-nostats", *args], mount),
                                        aid=a.get("id"), stdin=fin, timeout=max(3600, dur * 60), stall=ALB_STALL,   # 慢慢轉沒關係，卡住才停
                                        popen_kw=alb_ff_popen_kw(mount))
@@ -3190,6 +3330,29 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None):
         except (OSError, subprocess.SubprocessError):
             pass
     return ok, err
+
+
+def alb_motion_clip(path, sub):
+    """動態照片的短片切出來放進一個看不到名字的暫存檔（ffmpeg 要能往回找，不能用管線）"""
+    off, ln = int(sub[0]), int(sub[1])
+    if not 0 < ln <= ALB_MP_MAX:
+        raise ValueError("短片大小不對")
+    t = tempfile.TemporaryFile()  # noqa: SIM115
+    try:
+        with alb_safe_open(path) as f:
+            f.seek(off)
+            left = ln
+            while left > 0:
+                b = f.read(min(left, 1 << 20))
+                if not b:
+                    break
+                t.write(b)
+                left -= len(b)
+        t.seek(0)
+        return t
+    except OSError:
+        t.close()
+        raise
 
 
 def alb_vstore(ck, kind, f, extra=None):
