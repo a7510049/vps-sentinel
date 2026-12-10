@@ -2841,7 +2841,7 @@ let SHYT = 0, SHARING = 0;
 function shy(on, ms){
   if (on && (!(D && D.shy !== false) || SHARING)) return;   // 主人在權限裡關掉了，或正在開系統分享面板
   clearTimeout(SHYT);
-  if (on && !document.getElementById("shyc")) document.body.insertAdjacentHTML("beforeend", `<div id="shyc" aria-hidden="true">${D && D.private ? `${I("prv")}<b>相簿保護中</b>` : `<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c5 0 8.6 4.2 9.7 6.2a1.6 1.6 0 0 1 0 1.6 17 17 0 0 1-2.6 3.3M6.5 6.6A16.6 16.6 0 0 0 2.3 11.2a1.6 1.6 0 0 0 0 1.6C3.4 14.8 7 19 12 19a9.6 9.6 0 0 0 4.9-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg><b>相簿保護中</b>`}<small>回到這個畫面就會清楚</small></div>`);
+  if (on && !document.getElementById("shyc")) document.body.insertAdjacentHTML("beforeend", `<div id="shyc" aria-hidden="true">${D && D.private ? `${I("prv")}<b>相簿保護中</b>` : `<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c5 0 8.6 4.2 9.7 6.2a1.6 1.6 0 0 1 0 1.6 17 17 0 0 1-2.6 3.3M6.5 6.6A16.6 16.6 0 0 0 2.3 11.2a1.6 1.6 0 0 0 0 1.6C3.4 14.8 7 19 12 19a9.6 9.6 0 0 0 4.9-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg><b>相簿保護中</b>`}<small>回到相簿就會恢復</small></div>`);
   document.documentElement.classList.toggle("shy", on); shyBlock(on);
   if (on && ms) SHYT = setTimeout(() => shy(false), ms);
 }
