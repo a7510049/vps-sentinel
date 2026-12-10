@@ -459,6 +459,7 @@ PIC_MKN_TAGS = {
     "canon": {0x04, 0x26, 0x3C, 0x95, 0xA0},
     "nikon": {0x23, 0x34, 0xB7},
     "ricoh": {0x4F},
+    "apple": {0x2D},
 }
 
 
@@ -496,6 +497,9 @@ def pic_mkn_walk(b, more):
     if b[s:s + 6] == b"RICOH\0" and b[s + 6:s + 8] in (b"II", b"MM"):   # GR III／IV：「RICOH\0」＋位元組順序，IFD 從開頭算第 8 個位元組
         e = "<" if b[s + 6:s + 8] == b"II" else ">"
         return "ricoh", pic_tiff_walk(b, s, e, 8, 1, "m"), (s, e)
+    if b[s:s + 10] == b"Apple iOS\0" and b[s + 12:s + 14] in (b"II", b"MM"):   # iPhone：「Apple iOS\0」＋版本＋位元組順序，IFD 從第 14 個位元組，偏移從製造商資料開頭算
+        e = "<" if b[s + 12:s + 14] == b"II" else ">"
+        return "apple", pic_tiff_walk(b, s, e, 14, 1, "m"), (s, e)
     if b[s:s + 8] == b"OLYMPUS\0" and b[s + 8:s + 10] in (b"II", b"MM"):   # Olympus／OM：偏移從製造商資料開頭算
         e = "<" if b[s + 8:s + 10] == b"II" else ">"
         return "olympus", pic_tiff_walk(b, s, e, 12, 1, "m"), (s, e)
@@ -695,6 +699,8 @@ def pic_maker(b, more):
         fp = pic_nikon_af(*(raw.get(0xB7) or (b"", "<")))
         if fp:
             out["fp"] = fp
+    elif name == "apple":
+        kv = num(0x2D)                                 # ColorTemperature（iPhone 12 以後才有）：自動白平衡算出來的色溫
     elif name == "ricoh":
         out["sl"] = "影像控制"
         if num(0x4F) in PIC_RICOH_ST:
