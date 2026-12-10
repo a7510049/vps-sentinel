@@ -28,7 +28,7 @@ const P = {
   photo:ICONS["photo"],
   off:ICONS["photo-off"],
   clock:ICONS["clock"], ext:ICONS["external"],
-  lnkx:ICONS["link-off"], ban:ICONS["ban"], wifix:ICONS["wifi-off"], plug:ICONS["plug"], alrt:ICONS["alert-circle"], devs:ICONS["devices"], phx:ICONS["phone-off"], phlk:ICONS["phone-lock"],   // 門口頁面：每種情況一個圖示
+  lnkx:ICONS["link-off"], ban:ICONS["ban"], wifix:ICONS["wifi-off"], plug:ICONS["plug"], alrt:ICONS["alert-circle"], devs:ICONS["devices"], phx:ICONS["phone-off"], phlk:ICONS["phone-lock"], phq:ICONS["photo-question"],   // 門口頁面：每種情況一個圖示
   zip:ICONS["remote-download"],
   play:ICONS["play"],   // 三角形往左一點：看起來置中
   pause:ICONS["pause"],
@@ -519,7 +519,7 @@ async function boot(){
   if (!ALL.some(p => !p.u) && ALL.length) WHO = ALL[0].u;
   PH = pickW();
   document.title = D.name;
-  if (!PH.length) return gate("photo", "這本相簿還沒有照片", D.up ? `<button type="button" class="btn" data-up>放照片</button>` : "");
+  if (!PH.length) return gate("phq", "這本相簿還沒有照片", D.up ? `<button type="button" class="btn" data-up>放照片</button>` : "");
   draw();
   if (D.prep || D.vprep || (D.loc && ALL.some(p => p.g && !p.p))) REFT = setTimeout(refresh, D.prep ? 4000 : 6000);
 }
