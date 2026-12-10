@@ -543,13 +543,13 @@ class Album(Server):
 
     def test_6_private_sharing_and_access(self):
         add = {"action": "add", "dir": "旅行/台北"}
-        self.assertEqual(self.call(add)[0], 400)
-        self.assertEqual(self.call({**add, "pw": "1234"})[0], 400)
-        pw = "private-test-password"
-        status, data = self.call({**add, "pw": pw})
+        status, data = self.call({**add, "pw": "1234"})          # 私人分享的密碼一律主機產生，自己打的不用
         self.assertEqual(status, 200)
         aid = data["id"]
         a = next(a for a in data["list"] if a["id"] == aid)
+        pw = a["pwt"]
+        self.assertEqual(len(pw), 16)
+        self.assertNotEqual(pw, "1234")
         self.assertTrue(a["private"])
         self.assertEqual((a["loc"], a["dl"]), (False, 0))
         self.assertAlmostEqual(a["exp"] - a["t0"], 86400)

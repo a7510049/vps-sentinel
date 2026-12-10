@@ -796,6 +796,19 @@ def alb_new_code():
     return "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(10))
 
 
+ALB_PV = {"dl": 0, "loc": False, "shy": True, "snap": True}      # 私人分享打開時改成最強的設定；關掉時改回打開前的（ALB_PV0 是新建就私人的相簿的「原本」）
+ALB_PV0 = {"dl": 2, "loc": True, "shy": True, "snap": False}
+
+
+def alb_gen_pw():
+    """私人分享的密碼：主機產生 16 位，一定有大寫、小寫、數字、符號；去掉 0 O 1 l I 這些容易看錯的，符號只用手機好打、貼到 LINE 不會壞的"""
+    up, lo, dg, sy = "ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnpqrstuvwxyz", "23456789", "!@#$%&*?-_+="
+    r = secrets.SystemRandom()
+    c = [r.choice(up), r.choice(lo), r.choice(dg), r.choice(sy)] + [r.choice(up + lo + dg + sy) for _ in range(12)]
+    r.shuffle(c)
+    return "".join(c)
+
+
 def alb_pw_hash(pw):
     salt = os.urandom(16)
     return {"s": salt.hex(), "h": hashlib.pbkdf2_hmac("sha256", pw.encode(), salt, 200000).hex()}
@@ -1208,9 +1221,7 @@ def alb_add(d):
     raw_s = d.get("secs")
     secs = (int(raw_s) if raw_s is not None and raw_s != "" and not isinstance(raw_s, bool)
             and str(raw_s).isdigit() and int(raw_s) in ALB_TIMES else ALB_TIMES[0 if private else 1])
-    pw = str(d.get("pw") or "")
-    if private and not ALB_PRIVATE_PW <= len(pw.strip()) <= len(pw) <= 64:
-        return False, f"私人分享的密碼要 {ALB_PRIVATE_PW}～64 個字", {}
+    pw = alb_gen_pw() if private else str(d.get("pw") or "")   # 私人分享一律主機產生密碼
     if pw and not 4 <= len(pw) <= 64:
         return False, "密碼要 4～64 個字", {}
     now = time.time()
@@ -1223,6 +1234,8 @@ def alb_add(d):
          "k": secrets.token_hex(16), "dev": dev_v if not isinstance(dev_v, bool) and dev_v in ALB_DEVS else 0, "devs": {}, "ban": [], "hide": [],
          "wm": alb_clean_wm(d.get("wm")), "talk": d.get("talk", True) is not False, "shy": d.get("shy", True) is not False, "snap": d.get("snap") is True, "lock": {},
          "up": up_v if not isinstance(up_v, bool) and up_v in ALB_UPS else 0, "upd": {}, "pend": [], "uq": uq_v if not isinstance(uq_v, bool) and uq_v in ALB_UQ else 1}
+    if private:
+        a["pwt"], a["pv0"] = pw, dict(ALB_PV0)                 # 密碼原文跟網址一樣加密存著，主人隨時能複製；關掉私人分享時設定回到一般分享的樣子
     if private and a["wm"] and not alb_wm_bake(a):
         return False, "主機目前無法把這個浮水印印在照片上", {}
     if a["dir"] == ".":
@@ -1251,6 +1264,8 @@ def alb_edit(d):
     pw, pw_h = "", None
     if "private" in d and not isinstance(d["private"], bool):
         return False, "私人分享設定格式不對"
+    gen = alb_gen_pw() if d.get("private") is True or d.get("pwnew") is True else ""
+    gen_h = alb_pw_hash(gen) if gen else None              # 可能用得到的新密碼先在鎖外算好
     if "pw" in d:
         pw = str(d.get("pw") or "")
         if pw and not 4 <= len(pw) <= 64:
@@ -1263,8 +1278,9 @@ def alb_edit(d):
             return False, "這本已經收回了"
         private = d.get("private", bool(a.get("private")))
         wm = alb_clean_wm(d["wm"]) if "wm" in d else a.get("wm", "")
-        if private and ("pw" in d or not a.get("private")) and len(pw.strip()) < ALB_PRIVATE_PW:
-            return False, f"私人分享的密碼要 {ALB_PRIVATE_PW}～64 個字"
+        on, off = private and not a.get("private"), not private and a.get("private")
+        if private and "pw" in d:
+            return False, "私人分享的密碼由主機產生，要換就按「換一組」"
         if private and wm and ("private" in d or "wm" in d) and not alb_wm_bake({"wm": wm}):
             return False, "主機目前無法把這個浮水印印在照片上"
         if "name" in d:
@@ -1275,6 +1291,22 @@ def alb_edit(d):
             if alb_has_link(t):
                 return False, "介紹不能放連結"
             a["intro"] = t
+        if on:                                            # 打開：記下原本的設定，改成最強，主機產生新密碼
+            a["pv0"] = {**{k: a.get(k, ALB_PV0[k]) for k in ALB_PV}, "pw": a.get("pw"), "pwt": a.get("pwt")}
+            a.update(ALB_PV)
+            a["pw"], a["pwt"], a["k"] = gen_h, gen, secrets.token_hex(16)
+        elif off:                                         # 關掉：被私人分享改掉的改回去（打開期間自己改過的照留），密碼回到原本的
+            pv = a.pop("pv0", None) or {}
+            for k, f in ALB_PV.items():
+                if k in pv and a.get(k) == f:
+                    a[k] = pv[k]
+            if "pw" in pv:
+                a["pw"], a["k"] = pv["pw"], secrets.token_hex(16)
+                a["pwt"] = pv.get("pwt")
+                if not a["pwt"]:
+                    a.pop("pwt", None)
+        elif private and d.get("pwnew") is True:          # 換一組：舊的立刻失效
+            a["pw"], a["pwt"], a["k"] = gen_h, gen, secrets.token_hex(16)
         if "private" in d:
             a["private"] = private
             a["dl"] = alb_dl(a)
@@ -1345,12 +1377,13 @@ def alb_edit(d):
             a["wm"] = wm
         if "pw" in d:
             a["pw"] = pw_h
+            a.pop("pwt", None)                             # 自己打的密碼不留原文
             a["k"] = secrets.token_hex(16)                 # 換密碼：之前輸對的瀏覽器要重輸
         if "secs" in d and not isinstance(d["secs"], bool) and str(d["secs"]).isdigit() and int(d["secs"]) in ALB_TIMES:
             s = int(d["secs"])
             a["exp"] = time.time() + s if s else 0
             a["es"] = time.time()                          # 這次的期限從什麼時候算（朋友那頁畫剩下多少）
-        if d.keys() & {"private", "loc", "dl", "dev", "pw", "secs", "hide", "noup", "wm"}:
+        if d.keys() & {"private", "loc", "dl", "dev", "pw", "pwnew", "secs", "hide", "noup", "wm"}:
             a["access_rev"] = secrets.token_hex(8)
         alb_save(all_)
     if isinstance(d.get("noup"), list):
@@ -1418,7 +1451,7 @@ def alb_list():
                 if vd < vt:
                     prog["vp"] = [vd, vt]
         out.append({**prog, "id": a["id"], "code": a["code"], "name": a["name"], "dir": a["dir"], "exp": a["exp"], "t0": a["t0"],
-                    "pw": bool(a.get("pw")), "private": bool(a.get("private")), "loc": a["loc"], "dl": alb_dl(a), "views": a.get("views", 0), "last": a.get("last", 0),
+                    "pw": bool(a.get("pw")), "pwt": a.get("pwt", "") if a.get("private") else "", "private": bool(a.get("private")), "loc": a["loc"], "dl": alb_dl(a), "views": a.get("views", 0), "last": a.get("last", 0),
                     "n": len([x for x in ph if x not in hid]), "all": len(ph), "cv": alb_cover(a, idx), "ready": 1 if not pt else round(pd / pt, 2),
                     "dev": a.get("dev") or 0, "ndev": len(a.get("devs") or {}), "wm": a.get("wm") or "", "wmok": not a.get("wm") or alb_wm_bake(a),
                     "talk": a.get("talk", True), "shy": a.get("shy", True), "snap": bool(a.get("snap")), "nlock": len(a.get("lock") or {}), "nreq": len([x for x in (a.get("req") or {}).values() if x.get("st") == "wait"]), "mu": (idx.get("mu") or {}).get("n", ""), "up": alb_up(a), "intro": a.get("intro", ""),

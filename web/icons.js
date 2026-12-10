@@ -118,6 +118,7 @@ const ICONS = {
   "photo": '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
   "photo-off": '<path d="M9 4h10a2 2 0 0 1 2 2v9M3 9v9a2 2 0 0 0 2 2h10"/><circle cx="16" cy="9" r="1.5"/><path d="m3 16 4-4 4.5 4.5"/><path d="m3 3 18 18"/>',
   "photo-question": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9.6 10a2.4 2.4 0 1 1 3.4 2.2c-.6.3-1 .8-1 1.4v.4"/><path d="M12 16.8h.01"/>',
+  "user-private": '<circle cx="12" cy="8" r="4" stroke-dasharray="3.14 3.14"/><path d="M4 20c1.8-3.5 5-5 8-5s6.2 1.5 8 5" stroke-dasharray="3 2.6"/>',   // 私人分享：虛線的人像（看不清是誰）
   "stack": '<rect x="7" y="7" width="13" height="13" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>',
   "volume": '<path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4Z"/><path d="M15.5 9a4 4 0 0 1 0 6M18.3 6.5a7.5 7.5 0 0 1 0 11"/>',
   "volume-off": '<path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4Z"/><path d="m16 9.5 5 5m0-5-5 5"/>',
