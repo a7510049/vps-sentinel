@@ -5692,6 +5692,8 @@ def alb_http(h, method):
         keys = [((a["id"], ip), mul) for ip, mul in srcs]
         tok = alb_dev_tok(h, a)
         known = bool(tok) and alb_dev_hash(tok) in (a.get("devs") or {})   # 這台以前打開過（代碼是隨機的，外人猜不到）
+        if known:                                         # 每支手機也算次數：代碼被複製到很多台，加起來也只有 5 次
+            keys.append(((a["id"], "dev", alb_dev_hash(tok)), 1))
 
         def too_many():
             al = ALB_PWALL.get(a["id"]) or {}

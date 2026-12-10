@@ -95,6 +95,13 @@ class Guess(Base):
         self.assertEqual(call("/open", "POST", cookie=f"vsad_{ID}={tok}", body={"pw": PW}, ip="45.34.0.1")[0], 200)
         self.assertEqual(call("/open", "POST", cookie=f"vsad_{ID}={'ef' * 16}", body={"pw": PW}, ip="45.34.0.2")[0], 429)
 
+    def test_known_device_counted_everywhere(self):
+        tok = "cd" * 16
+        S.ALB["d"][ID]["devs"][S.alb_dev_hash(tok)] = {"n": "x", "t0": 1, "t": 1, "c": 1}
+        for i in range(5):                                       # 同一個手機代碼從不同地方猜
+            self.assertEqual(call("/open", "POST", cookie=f"vsad_{ID}={tok}", body={"pw": "0000"}, ip=f"46.0.{i}.1")[0], 401)
+        self.assertEqual(call("/open", "POST", cookie=f"vsad_{ID}={tok}", body={"pw": PW}, ip="46.0.9.1")[0], 429)
+
     def test_album_wide_pause_and_event(self):
         for i in range(30):
             self.assertEqual(call("/open", "POST", body={"pw": "0000"}, ip=f"45.33.{i}.9")[0], 401)
