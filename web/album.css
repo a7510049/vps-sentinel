@@ -165,8 +165,9 @@ html.ios-dark,html.ios-dark body{background:#000}
 .lbt .rb{-webkit-backdrop-filter:none;backdrop-filter:none}   /* 後面已經有毛玻璃，按鈕不再自己模糊 */
 .lbb::before{background:linear-gradient(transparent,rgba(0,0,0,.44))}
 .lb.ng .lbt::before,.lb.ng .lbb::before{opacity:0}
-.lb.bare .lbt,.lb.zm .lbt,.lb.calm .lbt{opacity:0;transform:translate3d(0,-10px,0);pointer-events:none}
-.lbt .rb{transition:opacity var(--t-fast) var(--ease),transform var(--sp-fast),background var(--t-fast) var(--ease)}
+.lb.bare .lbt,.lb.zm .lbt,.lb.calm .lbt{transform:translate3d(0,-10px,0);pointer-events:none}
+.lb:is(.bare,.zm,.calm) .lbt>:is(.rb,.ttl),.lb:is(.bare,.zm,.calm) .lbt::before{opacity:0}   /* 不淡整條：整條半透明時瀏覽器算不出後面的模糊，淡完才一下子模糊（使用者回報縮放時毛玻璃突然出現）；改成字、按鈕、玻璃各自淡 */
+.lbt>:is(.rb,.ttl){transition:opacity var(--t-fast) var(--ease),transform var(--sp-fast),background var(--t-fast) var(--ease)}
 .lb.up.info .lbt .rb{opacity:0;transform:scale(.8);pointer-events:none}
 .lb.bare .lbb,.lb.zm .lbb,.lb.calm .lbb{opacity:0;transform:translate3d(0,10px,0);pointer-events:none}
 /* 上面中間：日期、時間兩行（學 iOS／Google，取代張數） */
@@ -1928,7 +1929,7 @@ html.hero-off .hero .cv .hi{transition:none}
 .bar{top:0;left:0;right:0;border-radius:0;padding:calc(env(safe-area-inset-top) + 6px) max(var(--pad),env(safe-area-inset-right)) 6px max(var(--pad),env(safe-area-inset-left));min-height:calc(env(safe-area-inset-top) + 48px);
   background:transparent;border:0;box-shadow:none;
   transform:translate3d(0,calc(-105% - 32px),0)}   /* 藏起來時連下面淡出的那段毛玻璃一起推出畫面 */
-.bar::before{content:"";position:absolute;left:0;right:0;top:0;bottom:-30px;z-index:-1;pointer-events:none;background:var(--glass-header);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);-webkit-mask-image:linear-gradient(#000 0,#000 40%,rgba(0,0,0,.82) 55%,rgba(0,0,0,.55) 68%,rgba(0,0,0,.28) 80%,rgba(0,0,0,.08) 92%,transparent);mask-image:linear-gradient(#000 0,#000 40%,rgba(0,0,0,.82) 55%,rgba(0,0,0,.55) 68%,rgba(0,0,0,.28) 80%,rgba(0,0,0,.08) 92%,transparent)}   /* 往下變淡的毛玻璃，不畫分隔線（使用者要求）；底色和模糊用同一個遮罩一起慢慢淡掉，不會多一條灰白霧帶 */
+.bar::before{content:"";position:absolute;left:-40px;right:-40px;top:-40px;bottom:-30px;z-index:-1;pointer-events:none;background:var(--glass-header);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);-webkit-mask-image:linear-gradient(#000 0,#000 calc(40px + (100% - 40px) * .4),rgba(0,0,0,.82) calc(40px + (100% - 40px) * .55),rgba(0,0,0,.55) calc(40px + (100% - 40px) * .68),rgba(0,0,0,.28) calc(40px + (100% - 40px) * .8),rgba(0,0,0,.08) calc(40px + (100% - 40px) * .92),transparent);mask-image:linear-gradient(#000 0,#000 calc(40px + (100% - 40px) * .4),rgba(0,0,0,.82) calc(40px + (100% - 40px) * .55),rgba(0,0,0,.55) calc(40px + (100% - 40px) * .68),rgba(0,0,0,.28) calc(40px + (100% - 40px) * .8),rgba(0,0,0,.08) calc(40px + (100% - 40px) * .92),transparent)}   /* 左右上各伸出畫面 40px：Safari 模糊到畫面邊緣會變黑（使用者回報），讓變黑那段落在畫面外；往下變淡的毛玻璃，不畫分隔線（使用者要求）；底色和模糊用同一個遮罩一起慢慢淡掉，不會多一條灰白霧帶 */
 .bar .btl .pvi{flex:none;align-self:center;display:inline-flex;color:var(--tx2)}.bar .btl .pvi svg{width:17px;height:17px}   /* 私人相簿：名稱前一個虛線人像（使用者選的，取代底下的虛線） */
 .bar .btl{flex-direction:row;align-items:baseline;gap:8px}
 .bar .btl b{width:auto;font-size:var(--fs-m)}
