@@ -897,6 +897,7 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 
 /* 電腦看大圖：下面一排極簡小圖，平時低調淡著，移上去才清晰 */
 .lb.strip .stage,.lb.strip.info .stage{bottom:70px}
+.lb.strip.bare:not(.info) .stage{bottom:0}   /* 沉浸模式縮圖列藏起來了，照片用整個高度、上下置中（使用者要求）；頂端不動，點一下的縮放動畫照樣從原位置接 */
 .lb.strip .lbb{bottom:70px}
 .lb.strip .lbb::before{bottom:-70px;background:linear-gradient(transparent 0%,rgba(0,0,0,.34) 52%,rgba(0,0,0,.64) 100%)}
 .lbs{position:absolute;left:0;right:0;bottom:0;height:70px;z-index:2;overflow-x:auto;padding:10px 20px 14px;opacity:.62;transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--ease)}
