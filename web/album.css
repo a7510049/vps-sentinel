@@ -953,19 +953,14 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 .smr{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;overflow:visible}
 .smr polyline{fill:none;stroke:var(--g2);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 9;opacity:.9}
 .sml .mk{z-index:2}
-.smc{position:absolute;left:14px;right:14px;top:14px;z-index:3;padding:12px 14px 12px 16px;border-radius:var(--r-lg);background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:var(--sh-pop);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:8px;row-gap:3px}
+.smc{position:absolute;left:14px;right:14px;top:14px;z-index:3;padding:12px 14px 12px 16px;border-radius:var(--r-lg);background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:var(--sh-pop);display:grid;grid-template-columns:minmax(0,1fr);align-items:start;row-gap:3px}
 .smc:empty{display:none}
 .smc .smct{min-width:0;display:grid;gap:3px}
-.smc .smca{display:flex;align-items:center;gap:4px;flex:none}
-.smc .smca button{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--tx2);background:var(--glass-sub);transition:background var(--t-fast) var(--dec),transform var(--sp-fast)}
-.smc .smca button svg{width:15px;height:15px}
-.smc .smca button:active{transform:scale(.92)}
-@media (hover:hover) and (pointer:fine){.smc .smca button:hover{background:color-mix(in oklab,var(--tx) 14%,transparent);color:var(--tx)}}
 .smc .smtag{display:inline-flex;align-items:center;gap:6px;font-style:normal;font-size:var(--fs-xs);font-weight:700;letter-spacing:.08em;color:var(--p);justify-self:start}
 .smc .smtag em{width:6px;height:6px;border-radius:50%;background:var(--p);box-shadow:0 0 0 3px color-mix(in oklab,var(--p) 22%,transparent);flex:none}
 .smc b{font-family:var(--serif);font-size:var(--fs-xl);font-weight:600}
-.smc span{display:flex;align-items:flex-start;gap:4px;color:var(--tx2);font-size:var(--fs-s);min-width:0}
-.smc span svg{width:13px;height:13px;color:var(--g2);flex:none;margin-top:calc((1lh - 13px) / 2)}   /* 地名好幾行時圖示跟第一行對齊 */
+.smc .smct>span{display:flex;align-items:flex-start;gap:4px;color:var(--tx2);font-size:var(--fs-s);min-width:0}
+.smc .smct>span svg{width:13px;height:13px;color:var(--g2);flex:none;margin-top:calc((1lh - 13px) / 2)}   /* 地名好幾行時圖示跟第一行對齊 */
 .day.cov .row.feat .bdg .lkt{left:auto;right:12px;top:12px;bottom:auto}
 .day.cov .row.feat .bdg .lvt{left:12px;top:12px}
 
@@ -1929,7 +1924,7 @@ html.hero-off .hero .cv .hi{transition:none}
 .bar{top:0;left:0;right:0;border-radius:0;padding:calc(env(safe-area-inset-top) + 6px) max(var(--pad),env(safe-area-inset-right)) 6px max(var(--pad),env(safe-area-inset-left));min-height:calc(env(safe-area-inset-top) + 48px);
   background:transparent;border:0;box-shadow:none;
   transform:translate3d(0,calc(-105% - 32px),0)}   /* 藏起來時連下面淡出的那段毛玻璃一起推出畫面 */
-.bar::before{content:"";position:absolute;left:0;right:0;top:0;bottom:-30px;z-index:-1;pointer-events:none;background:linear-gradient(var(--glass-header) 30%,transparent);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);-webkit-mask-image:linear-gradient(#000 50%,transparent);mask-image:linear-gradient(#000 50%,transparent)}   /* 往下變淡的毛玻璃，不畫分隔線（使用者要求） */
+.bar::before{content:"";position:absolute;left:0;right:0;top:0;bottom:-30px;z-index:-1;pointer-events:none;background:var(--glass-header);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);-webkit-mask-image:linear-gradient(#000 0,#000 40%,rgba(0,0,0,.82) 55%,rgba(0,0,0,.55) 68%,rgba(0,0,0,.28) 80%,rgba(0,0,0,.08) 92%,transparent);mask-image:linear-gradient(#000 0,#000 40%,rgba(0,0,0,.82) 55%,rgba(0,0,0,.55) 68%,rgba(0,0,0,.28) 80%,rgba(0,0,0,.08) 92%,transparent)}   /* 往下變淡的毛玻璃，不畫分隔線（使用者要求）；底色和模糊用同一個遮罩一起慢慢淡掉，不會多一條灰白霧帶 */
 .bar .btl .pvi{flex:none;align-self:center;display:inline-flex;color:var(--tx2)}.bar .btl .pvi svg{width:17px;height:17px}   /* 私人相簿：名稱前一個虛線人像（使用者選的，取代底下的虛線） */
 .bar .btl{flex-direction:row;align-items:baseline;gap:8px}
 .bar .btl b{width:auto;font-size:var(--fs-m)}

@@ -2906,7 +2906,6 @@ document.addEventListener("click", e => {
   if (inBmenu) kmenuOff();
   if (e.target.closest("[data-bmore]")) return bmenu(e.target.closest("[data-bmore]"));
   { const ov = e.target.closest("[data-ov]"); if (ov) { const srcEl = inBmenu ? $("[data-bmore]") : (ov.closest(".smap") || ov); return openStage(ov.dataset.ov, srcEl); } }
-  if (e.target.closest("[data-smapx]")) return smapToggle(false);
   { const sb = e.target.closest("[data-smapon]"); if (sb) return smapToggle(SMAP_OFF, sb); }
   if (e.target.closest("[data-gbgo]")) { const g = $(".gbk"); if (g) g.scrollIntoView({behavior:anim() ? "smooth" : "auto", block:"start"}); return; }
   { const up = e.target.closest("[data-up]"); if (up) return SEL.on || upPick(inBmenu ? $("[data-bmore]") : up); }
@@ -5401,9 +5400,9 @@ function smapGo(k, force){
     const n = dayNum(k);
     const tag = `<i class="smtag num"><em aria-hidden="true"></em>${n ? `同步足跡・第 ${n} 天` : "同步足跡"}</i>`;
     const txt = d ? `${tag}<b>${esc(fday(d, YR))}${wxTag(k)}</b>${dayPlaces(k) ? `<span>${I("pin")}${esc(dayPlaces(k))}</span>` : ""}` : `${tag}<b>當日位置</b>`;
-    if (c.dataset.k !== k || !c.querySelector(".smca")) {
+    if (c.dataset.k !== k || !c.firstElementChild) {
       c.dataset.k = k;
-      c.innerHTML = `<div class="smct">${txt}</div><div class="smca"><button type="button" data-ov="map" aria-label="展開整趟旅程地圖" title="展開整趟旅程地圖">${I("full")}</button><button type="button" data-smapx aria-label="收起同步足跡" title="收起同步足跡">${I("x")}</button></div>`;
+      c.innerHTML = `<div class="smct">${txt}</div>`;   // 展開、收起兩顆鈕拿掉（2026-12-11 使用者要求；標題列有地圖、同步足跡鈕）
       const tx = c.querySelector(".smct");
       if (tx && anim()) tx.animate([{opacity:0, transform:"translateY(5px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC});
     }
