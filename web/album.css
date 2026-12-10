@@ -563,7 +563,7 @@ html,body{touch-action:pan-x pan-y}
   max-width:calc(100% - var(--pad) * 2);transform:translate(-50%,calc(100% + 40px));transition:transform var(--t-mid) var(--ease)}
 .selb.on{transform:translate(-50%,0);transition:transform var(--sp)}
 .selb b{padding:0 8px 0 2px;font-size:var(--fs-m);font-weight:700;white-space:nowrap;min-width:6.5em}
-.selb .sx{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--tx2)}
+.selb .sx{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--tx2);background:var(--glass-sub)}   /* 跟右邊按鈕一樣有底：左右兩端看得到的邊都離膠囊 6 */
 .selb .sx svg{width:20px;height:20px}
 .selb .chip{flex:none;-webkit-backdrop-filter:none;backdrop-filter:none;white-space:nowrap;transition:opacity var(--t-fast) var(--ease),transform var(--sp-fast)}
 .selb .chip:active{transform:scale(.95)}
@@ -1124,6 +1124,8 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .cmt.rep{padding-left:42px}
 .cmt+.cmt.rep{box-shadow:none;padding-top:2px}
 .cmt.rep .av{width:24px;height:24px;font-size:var(--fs-xs)}
+.cmt .cx{margin:2px -10px 0 0}                        /* 刪除的 × 跟頭像中心同高、看得到的右緣離邊跟左邊頭像一樣 */
+.cmt.rep .cx{margin-top:-2px}
 .crep{margin-top:2px;font-size:var(--fs-xs);font-weight:650;color:var(--tx3);padding:4px 0}
 .crep:active{color:var(--p)}
 .cre{display:flex;align-items:center;gap:6px;justify-self:start;height:28px;padding:0 4px 0 12px;border-radius:var(--r-pill);background:var(--s2);font-size:var(--fs-xs);font-weight:650;color:var(--tx2)}
@@ -1669,6 +1671,12 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   .ov-bar{padding:14px 24px;background:transparent}
   .ov-handle{display:none}
   .ov-map .map{height:clamp(380px,52dvh,560px)}
+}
+@media (min-width:960px) and (hover:hover) and (pointer:fine){   /* 電腦：浮在中間的視窗不放返回鈕，點外面或按 Esc 關（使用者要求）；標題對齊下面內容的左邊 */
+  .ov-x{display:none}
+  :is(.ov-gear,.ov-map) .ov-bar{padding-left:var(--pad);padding-right:var(--pad)}
+  .ov-map .ov-hd{max-width:calc(var(--wmax) - var(--pad) * 2);margin:0 auto}
+  .ov-gear .ov-hd{max-width:min(calc(var(--wmax) - var(--pad) * 2),calc(1120px - var(--pad) * 2));margin:0 auto}
 }
 @media (min-width:1120px){.ov-gear .stats{margin-left:auto;margin-right:auto}}
 @media (min-width:1200px){.smap{top:64px;height:calc(100dvh - 84px);border:1px solid var(--line)}}
