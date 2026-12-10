@@ -1090,30 +1090,32 @@ function capLine(p){
 }
 
 /* 單行左右淡出淡入：與頂部日期時間共用，只有文字或設備真的改變才依滑動方向換行，沒變就不閃 */
+/* 每一行有固定的格子（row）：標題兩格、下面說明三格，行數變了其他行也不會移動（以前沒有的行會收起來，舊字淡出後整塊跳一下） */
 function slideRow(e, row, key, setFn, go, dir){
-  if (e.dataset.v === key) return;
+  if (e.dataset.v === key && e.dataset.r === String(row)) return;
   const w = e.parentNode, had = !!e.dataset.v;
-  w.querySelectorAll(`.tgh[data-r="${row}"]`).forEach(g => g.remove());
+  (e._gh || []).forEach(g => g.remove()); e._gh = [];
   if (go && had) {
-    const g = e.cloneNode(true); g.classList.add("tgh"); g.dataset.r = row; g.setAttribute("aria-hidden", "true");
-    g.style.gridArea = `${row}/1`; g.hidden = false; w.appendChild(g);
+    const g = e.cloneNode(true); g.classList.add("tgh"); g.setAttribute("aria-hidden", "true");
+    g.style.gridArea = `${e.dataset.r || row}/1`; g.hidden = false; w.appendChild(g); e._gh.push(g);   // 舊字留在原本的格子淡出
     g.animate([{opacity:1, translate:"0 0"}, {opacity:0, translate:`${-dir * 18}px 0`}], {duration:T.fast, easing:EXIT, fill:"forwards"}).onfinish = () => g.remove();
   }
   e.getAnimations().forEach(a => a.cancel());
-  e.dataset.v = key; e.style.gridArea = `${row}/1`;
+  e.dataset.v = key; e.dataset.r = row; e.style.gridArea = `${row}/1`;
   setFn(e);
   if (go && key) e.animate([{opacity:0, translate:`${dir * 18}px 0`}, {opacity:1, translate:"0 0"}], {duration:T.mid, delay:T.fast * .4, easing:DEC, fill:"backwards"});
 }
-/* 第一行時間、光線、天氣、風格，放不下就從最後一段拿掉（不在字中間切、不留一個點在行尾）；第二行固定是相機，每台設備排法一樣 */
-function capSet(el, parts, cam, x, go, dir){
+/* 第一行時間、光線、天氣、風格，放不下就從最後一段拿掉（不在字中間切、不留一個點在行尾）；第二行固定是相機，每台設備排法一樣
+   格子：地點第 1 格、這行第 2 格、相機第 3 格（最靠近工具列）；截圖、網路圖片（low）沒有相機，「大小・格式」放第 3 格；一般照片沒相機第 3 格就空著（同一行字不換格子，不然看起來會跳） */
+function capSet(el, parts, cam, x, go, dir, low){
   let c1 = el.querySelector(".c1:not(.tgh)"), c2 = el.querySelector(".c2:not(.tgh)");
   if (!c1 || !c2) { el.innerHTML = `<em class="c1"></em><em class="c2"></em>`; c1 = el.firstChild; c2 = el.lastChild; }
   const ps = parts.slice(), k1 = ps.join("・"), k2 = cam ? `${(x && x.mk) || ""}|${cam}` : "";
-  slideRow(c1, 1, k1, e => {
+  slideRow(c1, low ? 3 : 2, k1, e => {
     e.hidden = !ps.length; e.textContent = k1;
     while (ps.length > 1 && e.scrollWidth > e.clientWidth + 1) { ps.pop(); e.textContent = ps.join("・"); }
   }, go, dir);
-  slideRow(c2, 2, k2, e => {
+  slideRow(c2, 3, k2, e => {
     e.hidden = !cam; e.innerHTML = cam ? brandSvg(x || {}) + esc(camRest(x || {}, cam)) : "";   // 相機跟照片資訊一樣：有標誌放標誌，後面只寫型號
   }, go, dir);
 }
@@ -3581,8 +3583,7 @@ function openLb(i, from){
     slideRow(ts, 2, t2, e => { e.textContent = t2; }, go, dir);
     const cam = camName(p.x), loc = p.o ? "" : p.p ? p.p.n : "", cs = $(".cap span", el);
     slideRow($(".cap b", el), 1, loc, e => { e.textContent = loc; }, go, dir);   // 下面地點、風格、相機：各自有變才左右淡出淡入，沒變就不閃
-    cs.style.gridArea = "2/1";
-    capSet(cs, capLine(p), cam, p.x, go, dir);
+    capSet(cs, capLine(p), cam, p.x, go, dir, !!p.o);
     const del = $("[data-del]", el); del.hidden = !p.um; if (moved) del.classList.remove("arm");
     { const c = STKOF.get(S.i), l = c != null && STK.get(c); $("[data-cmpb]", el).hidden = !(l && l.length > 1 && l.every(k => !isVid(PH[k]))); }   // 在一疊裡的才能比較
     const dl = $("[data-dl]", el); if (dl) dl.href = src(p, "o");

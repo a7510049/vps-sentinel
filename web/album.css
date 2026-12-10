@@ -166,7 +166,7 @@ html.ios-dark,html.ios-dark body{background:#000}
 .lb.up.info .lbt .rb{opacity:0;transform:scale(.8);pointer-events:none}
 .lb.bare .lbb,.lb.zm .lbb,.lb.calm .lbb{opacity:0;transform:translate3d(0,10px,0);pointer-events:none}
 /* 上面中間：日期、時間兩行（學 iOS／Google，取代張數） */
-.lbt .ttl{flex:1;min-width:0;display:grid;justify-items:center;line-height:1.25;text-align:center}
+.lbt .ttl{flex:1;min-width:0;display:grid;grid-template-rows:calc(var(--fs-m) * 1.25) calc(var(--fs-xs) * 1.25);align-content:center;justify-items:center;line-height:1.25;text-align:center}   /* 固定兩格：只有一行（其他圖片）也放在日期那格，換張不跳 */
 .lbt .ttl :is(b,small){text-shadow:0 1px 6px rgba(0,0,0,.48)}
 .lbt .ttl b{max-width:100%;font-size:var(--fs-m);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lbt .ttl small{max-width:100%;font-size:var(--fs-xs);color:rgba(255,255,255,.64);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -191,9 +191,9 @@ html.ios-dark,html.ios-dark body{background:#000}
 .lbb .cap b:empty{display:none}
 .lbr{display:flex;align-items:center;gap:8px}
 @media (max-width:599px){.lbr{flex-direction:column;align-items:center;gap:6px}.lbr .tbar{align-self:center}}
-.lbb .cap{flex:1;min-width:0;display:grid;justify-items:start;line-height:1.25;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.lbb .cap{flex:1;min-width:0;display:grid;grid-template-rows:calc(var(--fs-s) * 1.25) repeat(2,calc(var(--fs-xs) * 1.25));justify-items:start;line-height:1.25;text-shadow:0 1px 6px rgba(0,0,0,.5)}   /* 固定三格：地點、天氣風格、相機（slideRow 放格子），行數變了不跳 */
 .lbb .cap b{display:block;max-width:100%;font-size:var(--fs-s);font-weight:650;color:rgba(255,255,255,.92);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lbb .cap span{display:grid;justify-items:inherit;max-width:100%;font-size:var(--fs-xs);color:rgba(255,255,255,.58)}
+.lbb .cap span{display:contents;font-size:var(--fs-xs);color:rgba(255,255,255,.58)}
 .lbb .cap span em{display:block;max-width:100%;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lbb .cap span em[hidden]{display:none}
 @media (max-width:599px){.lbb .cap{width:100%;justify-items:center;text-align:center;padding:0 12px}}   /* 手機：相機說明置中疊在工具列上面；要放在 .lbb .cap 後面，不然 justify-items:start 會蓋掉 */
