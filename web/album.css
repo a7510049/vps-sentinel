@@ -1463,9 +1463,7 @@ html.splx #spl .spb{animation-play-state:paused}   /* 要進去了：線留著�
 .gate .spb{position:fixed;top:var(--by,50%);z-index:3;animation-delay:0s}   /* 輸入密碼後：線出現在密碼框的位置，馬上看得到 */
 
 /* 私人分享（2026-12-10 使用者選的：封面左上標籤＋虛線框、標題列底下一條虛線、最下面寫規則；沒有分享鈕） */
-.hero .pvframe{position:absolute;inset:10px;z-index:2;border:1.5px dashed var(--pv-line);border-radius:calc(var(--r-xl) - 10px);pointer-events:none}
-.hero .pvchip{position:absolute;top:20px;left:clamp(20px,3.6vw,48px);z-index:3;height:30px;padding:0 12px;font-size:var(--fs-xs)}
-.hero .pvchip svg{width:14px;height:14px;color:var(--tx)}
+.hero .pvframe{position:absolute;inset:0;z-index:2;border:1.5px dashed var(--pv-line);border-radius:var(--r-xl);pointer-events:none}   /* 私人相簿：封面外框直接變虛線（使用者要求，拿掉「私人分享」泡泡） */
 .bar.pv{box-shadow:none;border-bottom:1.5px dashed color-mix(in oklab,var(--tx3) 70%,transparent)}   /* 私人相簿：標題列底下一條虛線（使用者要求，不另寫字） */
 .pvrules{display:grid;gap:10px;justify-items:start;margin:4px auto 14px;text-align:left;color:var(--tx2)}
 .pvrules div{display:flex;align-items:center;gap:10px}
