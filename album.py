@@ -2790,8 +2790,20 @@ def alb_ready(a, idx=None):
 
 # ── 小圖、大圖：交給 ffmpeg（主機上的，沒有就借雲端硬碟容器裡的） ──
 def alb_ff():
+    if ALB["ff"] is False and not os.environ.get("SENTINEL_ALB_FF") and time.time() - ALB.get("ff_t", 0) > 600:
+        ALB["ff"] = None                               # 之前找不到：十分鐘後再找一次（後來才裝、雲端硬碟後來才開）
     if ALB["ff"] is not None:
         return ALB["ff"] or None
+    was = ALB.get("ff_t", 0)
+    ALB["ff_t"] = time.time()
+    try:
+        return alb_ff_find()
+    finally:
+        if was and ALB["ff"]:                          # 之前沒有、現在有了：叫每本相簿把「做不出小圖」的重做
+            threading.Thread(target=lambda: [alb_kick(i) for i in list(alb_all())], daemon=True).start()
+
+
+def alb_ff_find():
     env = os.environ.get("SENTINEL_ALB_FF")
     if env:
         ALB["ff"] = (False if env == "none" else (env.split(), None))
@@ -3678,8 +3690,26 @@ def alb_mark_bad(a, pid, key="bad", val=1):
                 idx = {}
             ALB["idx"][aid] = idx
         if pid in (idx.get("ph") or {}):
+            if key == "bad" and val == 1:                 # 記下當時有沒有 ffmpeg：沒有的（"ff"）等有了再重做，有還做不出來的（2）才是真的壞
+                val = 2 if alb_ff() else "ff"
             idx["ph"][pid][key] = val
             sec_dump(fn, idx)
+
+
+def alb_unbad(a, idx):
+    """有 ffmpeg 了：當初因為沒有 ffmpeg 而做不出小圖的照片，拿掉記號重做（舊版記的 1 也重做一次；相機原始檔裡沒預覽的不算）"""
+    ph = idx.get("ph") or {}
+    redo = [pid for pid, m in ph.items() if m.get("bad") in ("ff", 1) and not m.get("rw")]
+    if not redo or not alb_ff():
+        return
+    with ALB_IDX_LOCK:
+        for pid in redo:
+            ph[pid].pop("bad", None)
+        try:
+            sec_dump(os.path.join(ALB_CACHE, f"idx-{a['id']}.json"), idx)
+        except OSError:
+            pass
+    log(f"相簿「{a.get('name', '')}」有 {len(redo)} 張之前做不出小圖，現在有 ffmpeg 了，重做")
 
 
 def alb_kick(aid):
@@ -3706,6 +3736,7 @@ def alb_worker():
             a = alb_all().get(aid)
             if a:
                 idx = alb_index(a)
+                alb_unbad(a, idx)
                 ph = idx.get("ph") or {}
                 order = list(idx.get("order", []))
                 cov = next((pid for pid in order if ph[pid]["w"] > ph[pid]["h"] * 1.15 and not ph[pid].get("bad") and not alb_other(ph[pid])), None)

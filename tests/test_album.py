@@ -1040,7 +1040,7 @@ class AlbumFfDocker(unittest.TestCase):
         import ast
         import types
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "album.py"), encoding="utf-8") as f:
-            fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "alb_ff")
+            fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "alb_ff_find")   # 找 ffmpeg 的那段（alb_ff 外面多了「十分鐘後再找」）
         def run(cmd, **_):
             ok = cmd[:3] == ["docker", "exec", "vps-cloud"] and cmd[-1] == "-version" and (has_nice or "nice" not in cmd)
             return types.SimpleNamespace(returncode=0 if ok else 1)
@@ -1048,7 +1048,7 @@ class AlbumFfDocker(unittest.TestCase):
              "shutil": types.SimpleNamespace(which=lambda x: "/usr/bin/docker" if x == "docker" else None),
              "subprocess": types.SimpleNamespace(run=run, SubprocessError=Exception)}
         exec(compile(ast.Module([fn], []), "album.py", "exec"), g)      # noqa: S102
-        return g["alb_ff"]()
+        return g["alb_ff_find"]()
 
     def test_nice_inside(self):
         self.assertEqual(self.run_ff(True), (["docker", "exec", "-i", "vps-cloud", "nice", "-n", "17", "ffmpeg"], "/folder"))

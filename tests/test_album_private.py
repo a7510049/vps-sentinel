@@ -96,3 +96,46 @@ class NoOutside(unittest.TestCase):
     def test_known_place_reused(self):
         with mock.patch.object(S, "alb_places", lambda: {f"{25.0340:.3f},{121.5645:.3f}": {"n": "某處", "a": "", "c": "台北", "cc": "TW", "v": 99}}):
             self.assertEqual(S.alb_place(25.0340, 121.5645, off=True)["n"], "某處")
+
+
+class FfRedo(unittest.TestCase):
+    """沒有 ffmpeg 時做不出小圖的照片，等有了 ffmpeg 自動重做（2026-12-10 使用者要求）"""
+    def setUp(self):
+        self.a = {"id": "ffx1", "name": "測試"}
+        self.idx = {"ph": {"p1": {}, "p2": {"bad": 1}, "p3": {"bad": 2}, "p4": {"bad": 1, "rw": 1}, "p5": {"bad": "ff"}}}
+        self.p = [mock.patch.object(S, "alb_all", lambda: {"ffx1": self.a}), mock.patch.object(S, "sec_dump", lambda *x: None),
+                  mock.patch.dict(S.ALB["idx"], {"ffx1": self.idx})]
+        for x in self.p:
+            x.start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+
+    def test_mark_remembers_why(self):
+        with mock.patch.object(S, "alb_ff", lambda: None):
+            S.alb_mark_bad(self.a, "p1")
+        self.assertEqual(self.idx["ph"]["p1"]["bad"], "ff")
+        with mock.patch.object(S, "alb_ff", lambda: (["ffmpeg"], None)):
+            S.alb_mark_bad(self.a, "p1")
+        self.assertEqual(self.idx["ph"]["p1"]["bad"], 2)
+
+    def test_redo_when_ffmpeg_arrives(self):
+        with mock.patch.object(S, "alb_ff", lambda: None):
+            S.alb_unbad(self.a, self.idx)
+        self.assertEqual(self.idx["ph"]["p5"]["bad"], "ff")             # 還沒有 ffmpeg：不動
+        with mock.patch.object(S, "alb_ff", lambda: (["ffmpeg"], None)), mock.patch.object(S, "log", lambda *x: None):
+            S.alb_unbad(self.a, self.idx)
+        ph = self.idx["ph"]
+        self.assertNotIn("bad", ph["p2"])                                # 舊版記的：重做一次
+        self.assertNotIn("bad", ph["p5"])
+        self.assertEqual(ph["p3"]["bad"], 2)                             # 有 ffmpeg 還做不出來：真的壞，不重做
+        self.assertEqual(ph["p4"]["bad"], 1)                             # 相機原始檔裡沒預覽：ffmpeg 也沒用
+
+    def test_recheck_after_ten_minutes(self):
+        with mock.patch.dict(S.ALB, {"ff": False, "ff_t": S.time.time() - 601}), mock.patch.dict(S.os.environ, {}, clear=False), \
+                mock.patch.object(S, "alb_ff_find", lambda: S.ALB.__setitem__("ff", (["ffmpeg"], None)) or S.ALB["ff"]), \
+                mock.patch.object(S, "alb_kick", mock.Mock()) as kick, mock.patch.object(S.threading, "Thread") as th:
+            S.os.environ.pop("SENTINEL_ALB_FF", None)
+            self.assertTrue(S.alb_ff())
+            th.assert_called_once()                                      # 之前沒有、現在有：叫每本相簿重做
