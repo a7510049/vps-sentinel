@@ -4985,13 +4985,24 @@ async function reload(){
   document.querySelectorAll(".hcnt, .bar small").forEach(x => { x.textContent = cntTxt(); });
 }
 
-let TT;
+let TT, TQ = null;
 function toast(t){
   let el = $(".toast");
   if (!el) { el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite"); document.body.appendChild(el); }
-  const ok = /好了|刪掉了|開始下載|已複製/.test(t);          // 做完的事打勾，其他（提醒、出錯）用 i 圖示
-  el.innerHTML = `${I(ok ? "ck" : "info")}<span>${esc(t)}</span>`; el.classList.toggle("ok", ok); el.classList.add("on");
-  clearTimeout(TT); TT = setTimeout(() => el.classList.remove("on"), 2400);
+  const put = t => {
+    const ok = /好了|刪掉了|開始下載|已複製/.test(t);        // 做完的事打勾，其他（提醒、出錯）用 i 圖示
+    el.innerHTML = `${I(ok ? "ck" : "info")}<span>${esc(t)}</span>`; el.classList.toggle("ok", ok);
+    el.classList.toggle("up", document.documentElement.classList.contains("selm"));   // 位置只在出現時決定，顯示中不跳
+    el.classList.add("on");
+    clearTimeout(TT); TT = setTimeout(() => el.classList.remove("on"), 2400);
+  };
+  if (TQ !== null) { TQ = t; return; }                         // 舊的正在收：收完只放最新這則
+  if (el.classList.contains("on") && anim()) {                 // 還在顯示：先照原本的方式收掉再出新的，不在原地換字（以前寬度一下子變，使用者回報會跳）
+    TQ = t; el.classList.remove("on"); clearTimeout(TT);
+    TT = setTimeout(() => { const n = TQ; TQ = null; put(n); }, T.mid);
+    return;
+  }
+  put(t);
 }
 
 /* ═════════ 幻燈片：慢慢推近、淡入淡出，資料夾裡有歌就配樂 ═════════ */

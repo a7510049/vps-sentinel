@@ -349,9 +349,6 @@ html.ios-dark,html.ios-dark body{background:#000}
 .idl svg{width:17px;height:17px}
 .idl .pr{background:var(--tx);color:var(--bg);border-color:transparent}
 
-.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));z-index:var(--z-toast);transform:translate(-50%,20px);opacity:0;padding:12px 18px;border-radius:var(--r-pill);
-  background:var(--tx);color:var(--bg);font-weight:600;font-size:var(--fs-s);transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--ease);pointer-events:none}
-.toast.on{opacity:1;transform:translate(-50%,0)}
 
 .bar b{font-family:var(--serif);font-weight:600;letter-spacing:.04em}
 
@@ -573,7 +570,7 @@ html,body{touch-action:pan-x pan-y}
 .selb .chip:disabled{background:var(--s2);color:var(--tx3);opacity:1}
 .selb .chip.busy{pointer-events:none}
 .selb .chip .spin{width:16px;height:16px;border-width:2px;border-color:color-mix(in oklab,currentColor 30%,transparent);border-top-color:currentColor}
-.selm .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+.toast.up{bottom:calc(84px + env(safe-area-inset-bottom))}   /* 多選時讓出下面的操作列；出現時才決定（toast()），顯示中不跳 */
 
 /* ── 朋友一起放照片、地圖泡泡清單、搜尋：由共用形變引擎從點擊原點展開與縮回 ── */
 .shbg{position:fixed;inset:0;z-index:calc(var(--z-veil) - 2);display:grid;place-items:end center;background:none;overscroll-behavior:contain}
@@ -1907,10 +1904,11 @@ html.hero-off .hero .cv .hi{transition:none}
 .bdg .stk.op{background:var(--p);border-color:transparent}
 
 /* 5. 小浮動元件統一：提示泡泡對齊浮層毛玻璃，日期氣泡拖動時維持不模糊 */
-.toast{display:inline-flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);width:max-content;padding:11px 18px 11px 14px;text-align:left;line-height:1.35;
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));z-index:var(--z-toast);opacity:0;pointer-events:none;border-radius:var(--r-pill);font-weight:600;font-size:var(--fs-s);   /* 只剩這一套（以前上面還有一套舊的黑底膠囊，2026-12-11 合併） */
+  display:inline-flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);width:max-content;padding:11px 18px 11px 14px;text-align:left;line-height:1.35;
   background-color:var(--glass-modal);-webkit-backdrop-filter:var(--blur-modal);backdrop-filter:var(--blur-modal);border:1px solid var(--glass-b);box-shadow:var(--sh-float);color:var(--tx);
   transform:translate(-50%,14px) scale(.96);transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--dec)}
-.toast.on{transform:translate(-50%,0) scale(1)}
+.toast.on{opacity:1;transform:translate(-50%,0) scale(1)}
 .toast svg{width:18px;height:18px;flex:none;color:var(--tx2)}
 .toast.ok svg{color:var(--g2,var(--p));stroke-width:2.6}
 .sbl{background-color:var(--glass);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);border:1px solid var(--glass-b);box-shadow:var(--sh-float)}
@@ -2023,5 +2021,5 @@ html.hero-off .hero .cv .hi{transition:none}
 @media (hover:hover) and (pointer:fine){
   :root{--sh-win:0 0 0 .5px rgba(255,255,255,.05),0 0 48px -6px rgba(255,255,255,.14),0 24px 60px -20px rgba(0,0,0,.7)}
   @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){--sh-win:0 1px 2px rgba(0,0,0,.06),0 12px 40px -8px rgba(0,0,0,.18)}}
-  :root :is(.ov-box,.inf,.lbm,.kmenu,.sh,.smc,.upb){border-color:transparent;box-shadow:var(--sh-win)}
+  :root :is(.ov-box,.inf,.lbm,.kmenu,.sh,.smc,.upb,.toast){border-color:transparent;box-shadow:var(--sh-win)}
 }

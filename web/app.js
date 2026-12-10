@@ -2416,16 +2416,28 @@ document.addEventListener("pointermove", e => {
 }, {passive:true});
 addEventListener("scroll", () => { if (TIPX) hideTip(); }, {passive:true});
 document.addEventListener("pointerleave", hideTip);
-function toast(msg, type="ok"){
+/* 一次只放一則（跟 Telegram 安卓一樣）：新的來時舊的照原本的方式收掉再出新的，不會疊起來把舊的往上推（使用者回報會跳） */
+let TOASTQ = null;
+function toastOut(t){
+  clearTimeout(t._t);
+  if (!canAnim()) return t.remove();
+  t.classList.remove("sm-toast-in"); void t.offsetWidth;
+  t.classList.add("out", "sm-toast-out");
+  setTimeout(()=>t.remove(), 130);
+}
+function toastPut(msg, type){
   const t = document.createElement("div"); t.className = `toast ${type}` + (canAnim() ? " sm-toast-in" : "");
   t.innerHTML = `${I(type==="ok"?"ok":"warn")}<span>${esc(msg)}</span>`;
   $("#toasts").appendChild(t);
-  setTimeout(()=>{
-    if (!canAnim()) return t.remove();
-    t.classList.remove("sm-toast-in"); void t.offsetWidth;
-    t.classList.add("out", "sm-toast-out");
-    setTimeout(()=>t.remove(), 130);
-  }, 2600);
+  t._t = setTimeout(()=>toastOut(t), 2600);
+}
+function toast(msg, type="ok"){
+  if (TOASTQ) { TOASTQ = [msg, type]; return; }                // 舊的正在收：收完只放最新這則
+  const cur = [...$("#toasts").children].filter(t => !t.classList.contains("out"));
+  if (!cur.length || !canAnim()) { cur.forEach(t => { clearTimeout(t._t); t.remove(); }); return toastPut(msg, type); }
+  TOASTQ = [msg, type];
+  cur.forEach(toastOut);
+  setTimeout(()=>{ const [m, ty] = TOASTQ; TOASTQ = null; toastPut(m, ty); }, 140);
 }
 /* 工具視窗共用（DESIGN.md 第 10-1 節）：沒東西、讀取中、服務開關列、複製 */
 const tNone = t => `<div class="ntst">${I("info")}<span>${t}</span></div>`;
