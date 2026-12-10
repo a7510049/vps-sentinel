@@ -161,7 +161,7 @@ html.ios-dark,html.ios-dark body{background:#000}
 .lbt{top:0;padding-top:calc(env(safe-area-inset-top) + 8px);padding-bottom:22px}
 .lbb{bottom:0;padding-bottom:calc(env(safe-area-inset-bottom) + 8px);padding-top:22px}
 .lbt::before,.lbb::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(rgba(0,0,0,.36),transparent);transition:opacity var(--t-slow) var(--ease)}
-.lbt::before{bottom:-28px;-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);-webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent)}   /* 上面一條往下變淡的毛玻璃（使用者要求），日期和按鈕坐在上面 */
+.lbt::before{bottom:14px;-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);-webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent)}   /* 上面一條往下變淡的毛玻璃（使用者要求），日期和按鈕坐在上面；只到 × 下面 8px（照片預留的起點，room()），照片排好後永遠不會碰到它（2026-12-11 使用者選：大螢幕照片上緣碰到淡出那段會破功）
 .lbt .rb{-webkit-backdrop-filter:none;backdrop-filter:none}   /* 後面已經有毛玻璃，按鈕不再自己模糊 */
 .lbb::before{background:linear-gradient(transparent,rgba(0,0,0,.44))}
 .lb.ng .lbt::before,.lb.ng .lbb::before{opacity:0}
