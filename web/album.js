@@ -1084,7 +1084,7 @@ function ftod(p, d){
 function dayWx(d){ const w = d && D.wx && D.wx[d.k]; return w ? `${WXN[wxIco(w[0])]} ${w[2]}～${w[1]}°` : ""; }
 /* 看大圖下面那一句：「黃金時刻・晴 12～18°・L.單色D」（日期時間在上面；一段一段給，放不下的從後面拿掉） */
 function capLine(p){
-  if (p.o) return [`${p.w} × ${p.h}`, (p.n.split(".").pop() || "").toUpperCase().replace("JPG", "JPEG"), p.ub ? `${p.ub} 放的` : ""].filter(Boolean);   // 截圖、網路圖片：只寫大小、格式
+  if (p.o) return p.ub ? [`${p.ub} 放的`] : [];   // 截圖、網路圖片：不寫大小、格式（2026-12-10 使用者同意拿掉，資訊裡看得到）；朋友放的才寫誰放的
   const d = p.x.dtf ? null : pd(p.x.dt);
   return [lightOf(p), d ? dayWx(d) : "", p.x.ms && p.x.ms.st, p.ub ? `${p.ub} 放的` : ""].filter(Boolean);
 }

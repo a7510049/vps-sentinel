@@ -30,6 +30,8 @@ class CapCenter(unittest.TestCase):
         self.assertIn("slideRow(c1, low ? 3 : 2", cap, "一般照片的天氣那行固定在第 2 格；只有截圖的大小・格式放第 3 格")
         self.assertIn("slideRow(c2, 3,", cap, "相機固定在第 3 格")
         self.assertIn("capSet(cs, capLine(p), cam, p.x, go, dir, !!p.o)", js)
+        line = js[js.index("function capLine("):js.index("function slideRow(")]
+        self.assertNotRegex(line.split("\n")[1], r"p\.w|toUpperCase", "截圖、網路圖片下面不寫大小、格式（使用者同意拿掉）")
 
 
 if __name__ == "__main__":
