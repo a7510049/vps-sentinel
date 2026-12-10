@@ -977,7 +977,11 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 .day.cov .dh .dwx{display:flex;width:max-content;margin:8px 0 2px}
 .day.cov .dh .dwx,.day.cov .dh .dwx small{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.4)}
 .day.cov .dh .dwx svg{color:#fff;filter:drop-shadow(0 1px 6px rgba(0,0,0,.35))}
-.smc b .dwx{font-size:var(--fs-xs)}
+.smc:has(.dwx) .smct{padding-right:84px}   /* 天氣放大靠右（2026-12-11 使用者要求），左邊的字不壓到它 */
+.smc b .dwx{position:absolute;right:16px;top:50%;transform:translateY(-50%);margin:0;gap:8px;color:var(--tx)}
+.smc b .dwx svg{width:34px;height:34px}
+.smc b .dwx .num{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:var(--fs-m)}
+.smc b .dwx small{margin:0;font-size:var(--fs-s)}
 .wall[data-z="2"] .dwx,.wall[data-z="3"] .dwx{display:none}
 
 /* 連拍：一疊只放第一張，右上角寫幾張 */
