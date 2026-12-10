@@ -67,11 +67,33 @@ class Base(unittest.TestCase):
 
 
 class Guess(Base):
-    def test_ipv6_whole_48_shares_limit(self):
-        for i in range(5):                                       # 同一段 /48 裡換不同的 /64
-            self.assertEqual(call("/open", "POST", body={"pw": "0000"}, ip=f"2a01:4f8:1:{i}::/64")[0], 401)
+    def test_ipv6_two_layers(self):
+        for i in range(5):                                       # 同一段 /64：照舊 5 次
+            self.assertEqual(call("/open", "POST", body={"pw": "0000"}, ip="2a01:4f8:1:1::/64")[0], 401)
+        self.assertEqual(call("/open", "POST", body={"pw": PW}, ip="2a01:4f8:1:1::/64")[0], 429)
+        self.assertEqual(call("/open", "POST", body={"pw": PW}, ip="2a01:4f8:1:2::/64")[0], 200)   # 同一段 /48 的別人不受影響
+        for i in range(15):                                      # 同一段 /48 換不同的 /64：加起來 20 次才擋
+            self.assertEqual(call("/open", "POST", body={"pw": "0000"}, ip=f"2a01:4f8:1:{i + 10:x}::/64")[0], 401)
         self.assertEqual(call("/open", "POST", body={"pw": PW}, ip="2a01:4f8:1:99::/64")[0], 429)
         self.assertEqual(call("/open", "POST", body={"pw": PW}, ip="2a01:4f8:2:0::/64")[0], 200)   # 別段 /48 不受影響
+
+    def test_body_read_before_queue(self):
+        seen = []
+        orig = H.read_body
+        H.read_body = lambda self, n: (seen.append(S.ALB_PW_SEM._value), orig(self, n))[1]
+        try:
+            call("/open", "POST", body={"pw": PW})
+        finally:
+            H.read_body = orig
+        self.assertEqual(seen, [2])                              # 收內容時還沒佔算密碼的位子（慢慢送的連線佔不住）
+
+    def test_known_device_passes_pause(self):
+        for i in range(30):
+            call("/open", "POST", body={"pw": "0000"}, ip=f"45.33.{i}.9")
+        tok = "cd" * 16
+        S.ALB["d"][ID]["devs"][S.alb_dev_hash(tok)] = {"n": "x", "t0": 1, "t": 1, "c": 1}
+        self.assertEqual(call("/open", "POST", cookie=f"vsad_{ID}={tok}", body={"pw": PW}, ip="45.34.0.1")[0], 200)
+        self.assertEqual(call("/open", "POST", cookie=f"vsad_{ID}={'ef' * 16}", body={"pw": PW}, ip="45.34.0.2")[0], 429)
 
     def test_album_wide_pause_and_event(self):
         for i in range(30):
@@ -91,7 +113,7 @@ class Guess(Base):
         finally:
             S.ALB_PW_SEM.release(); S.ALB_PW_SEM.release()
         self.assertEqual(code, 429)
-        self.assertEqual(S.ALB_FAILS, {})                       # 沒算到的不扣次數
+        self.assertFalse(any(S.ALB_FAILS.values()))             # 沒算到的不扣次數
         self.assertEqual(call("/open", "POST", body={"pw": PW})[0], 200)
 
     def test_flood_cannot_wipe_own_record(self):
@@ -123,17 +145,28 @@ class Cookie(Base):
 
 class Probe(Base):
     def test_same_fake_code_many_times(self):
-        for _ in range(29):
-            S.alb_http(H("/a/Nope000000/m", ip="45.40.0.1"), "GET")
+        for _ in range(29):                                      # 一直對同一個假網址輸密碼
+            S.alb_http(H("/a/Nope000000/open", "POST", body=b"{}", ip="45.40.0.1"), "POST")
         self.assertFalse(S.ALB_BAN)
-        S.alb_http(H("/a/Nope000000/m", ip="45.40.0.1"), "GET")
+        S.alb_http(H("/a/Nope000000/open", "POST", body=b"{}", ip="45.40.0.1"), "POST")
         self.assertTrue(S.ALB_BAN)
         S.COL.add_event.assert_called_once()
 
-    def test_ipv6_probe_counts(self):
+    def test_ipv6_probe_two_layers(self):
         for i in range(5):
-            S.alb_http(H(f"/a/Nope00000{i}/m", ip=f"2a01:4f8:5:{i}::/64"), "GET")
+            S.alb_http(H(f"/a/Nope00000{i}/m", ip="2a01:4f8:5:1::/64"), "GET")
+        self.assertIn("2a01:4f8:5:1::/64", S.ALB_BAN)
+        self.assertNotIn("2a01:4f8:5::/48", S.ALB_BAN)
+        S.ALB_BAN.clear(); S.ALB_MISS.clear(); S.ALB_HITS.clear()
+        for i in range(20):                                      # 每段 /64 只試 1 個，整段 /48 加起來 20 個才封整段
+            S.alb_http(H(f"/a/Nope0000{i:02d}/m", ip=f"2a01:4f8:5:{i + 1:x}::/64"), "GET")
         self.assertIn("2a01:4f8:5::/48", S.ALB_BAN)
+
+    def test_withdrawn_album_polling_not_banned(self):
+        for _ in range(60):                                      # 收回的相簿朋友頁還開著，一直問也不算亂試
+            S.alb_http(H("/a/Nope000000/m", ip="45.41.0.1"), "GET")
+            S.alb_http(H("/a/Nope000000/access", ip="45.41.0.1"), "GET")
+        self.assertFalse(S.ALB_BAN)
 
 
 class Talk(Base):
