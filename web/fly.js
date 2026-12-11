@@ -1,5 +1,6 @@
 /* ═════════ 機場起降：像機場那種會翻牌的看板（飛機即時位置來自業餘接收站，主要主機去抓） ═════════ */
 const FLYEV = 10000;                                      // 每 10 秒更新
+let FLYBACK = false, FLYAWAY = 0, FLYMISS = 0;   // FLYBACK：切走超過一分鐘才回來（時段要重新看）；FLYMISS：連續連不上幾次
 let FLYD = null, FLYT = 0, FLYSEL = "", FLYHOV = "", FLYSEQ = 0, FLYHR = "", FLYSTILL = false, FLYSW = 0, FLYDONE = false, FLYHUSH = 0, FLYBZ = 0, FLYLATER = 0, FLYDT = 0;   // FLYBZ：切換動畫跑到什麼時候（這段時間新資料先等）   // FLYDONE：已到／已飛的班機展開   // FLYHR：看板現在看哪個時段（幾點）
 const flySave = () => store(FLYK, JSON.stringify({ap: FLYS.ap, tab: FLYS.tab, name: FLYS.name, term: FLYS.term || ""}));
 const FLYTAB = [["arr", "抵達"], ["dep", "出發"], ["gnd", "機坪"], ["cargo", "貨機"]];
@@ -476,7 +477,7 @@ function radarView(cv, full){
   const vAt = (o, t) => { const k = Math.min(1, (t - o.t0) / FLYEV); return [o.x0 + (o.x1 - o.x0) * k, o.y0 + (o.y1 - o.y0) * k]; };
   R.setVeh = list => {
     const t = now(), m = new Map();
-    (list || []).forEach(v => { if (v.x == null) return; const o = VH.get(v.id), [x, y] = o ? vAt(o, t) : [v.x, v.y]; m.set(v.id, {x0:x, y0:y, x1:v.x, y1:v.y, t0:t, cs:v.cs}); });
+    (list || []).forEach(v => { if (v.x == null) return; const o = VH.get(v.id), [x, y] = o && t - o.t0 < FLYEV * 2.5 ? vAt(o, t) : [v.x, v.y]; m.set(v.id, {x0:x, y0:y, x1:v.x, y1:v.y, t0:t, cs:v.cs}); });
     VH = m; R.kick();
   };
   /* 新資料：每架飛機從現在畫的位置，花一次更新的時間慢慢移到新的位置 */
@@ -490,7 +491,7 @@ function radarView(cv, full){
       let m0 = null, r0 = null, far = false;
       if (!o) { const q = flySnap(R.rws, p); o = {id:p.id, x0:q.x, y0:q.y, x1:q.x, y1:q.y, t0:t, a:pl.size && canAnim() ? 0 : 1, h:[]}; pl.set(p.id, o); }
       else {
-        const [x, y] = R.at(o, t); far = Math.hypot(p.x - x, p.y - y) > 8;
+        const [x, y] = R.at(o, t); far = Math.hypot(p.x - x, p.y - y) > 8 || t - o.t0 > FLYEV * 2.5;   // 一下跳很遠，或中間斷掉（切到別的視窗回來）：直接放到現在的位置，不從舊位置慢慢滑
         if (!far) { m0 = R.vel(o, t); r0 = R.hd(o, t); }        // 現在飛的方向、機頭方向：接著飛，不會在每次更新時折一下
         Object.assign(o, far ? {x0:p.x, y0:p.y} : {x0:x, y0:y}); o.t0 = t;   // 很遠才跳過去（snap 後的位置在下面設）
       }
@@ -503,9 +504,9 @@ function radarView(cv, full){
       if (m0 && !Math.hypot(m0[0], m0[1]) && r0 != null) m0 = [Math.sin(r0 * Math.PI / 180) * L, Math.cos(r0 * Math.PI / 180) * L];   // 剛出現、還沒動過：從現在機頭的方向開始轉
       o.m0 = m0 && hv && L > .05 ? tan(m0) : null; o.m1 = o.m0 ? tan(hv) : null;
       o.r0 = r0 == null ? q.trk || 0 : r0; o.r1 = q.trk == null ? o.r0 : q.trk;
-      if (far || o.h.length && t - o.h[o.h.length - 1][3] > FLYEV * 2.5) o.h = [];   // 中間斷掉（切到別的視窗回來、資料隔太久）：尾跡重新畫，不拉一條直線接過去
+      if (far) o.h = [];                                    // 跳過去的：尾跡重新畫，不從舊位置拉一條直線接過去
       const l = o.h[o.h.length - 1];
-      if (p.ph !== "gnd" && (!l || l[0] !== q.x || l[1] !== q.y)) { o.h.push([q.x, q.y, p.alt, t]); if (o.h.length > 18) o.h.shift(); }
+      if (p.ph !== "gnd" && (!l || l[0] !== q.x || l[1] !== q.y)) { o.h.push([q.x, q.y, p.alt]); if (o.h.length > 18) o.h.shift(); }
     });
     pl.forEach(o => { if (!seen.has(o.id)) o.gone = true; });
     R.kick();
@@ -1359,6 +1360,8 @@ function flyPaint(anim){
   let all = FLYPLC ? src.filter(p => flyPlIs(p, FLYS.tab, FLYPLC)) : src;   // 只看某個地點
   if (FLYS.tab === "gnd" || FLYS.tab === "cargo") all = [...all].sort((a, b) => flyGo(a, FLYS.tab) - flyGo(b, FLYS.tab));   // 機坪、貨機：降落的在前、起飛的在後
   const byHr = d.fids && flyFT(FLYS.tab) && all.length > 0, hrs = byHr ? flyHours(all, d.ap.tz) : [];
+  if (byHr && FLYBACK && !d.loading && (hrs.find(x => x.k === FLYHR) || {}).past && hrs.some(x => !x.past)) FLYHR = "";   // 切走很久再回來：看的時段已經過去了，換到現在這個小時
+  if (!d.loading) FLYBACK = false;
   if (byHr && !hrs.some(x => x.k === FLYHR)) FLYHR = (hrs.find(x => !x.past) || hrs[hrs.length - 1]).k;   // 預設看現在這個小時（前面是今天已經過去的時段）
   const hb = f.querySelector(".fhrs"), sig = hrs.map(x => x.k + ":" + x.n).join(",");
   f.classList.toggle("fwait", !!d.loading);
@@ -1601,7 +1604,11 @@ async function flyLoad(anim){
     FLYD = !d.ok && mine && FLYD.ok && !FLYD.loading ? {...FLYD, ok:false, error:d.error} : !d.ok ? {...FLYD, arr:[], dep:[], gnd:[], over:[], loading:false, ok:false, error:d.error} : d;
     if (d.ok && FLYS.name !== d.ap.name) { FLYS.name = d.ap.name; flySave(); }
     if (d.ok && d.loading) { clearTimeout(FLYT); FLYT = setTimeout(() => flyLoad(), 1500); }   // 官網航班表還在抓：轉圈圈等一下再問
-  } catch(e) { if (!same()) return; FLYD = {...(mine ? FLYD : {arr:[], dep:[], gnd:[], over:[], ap:FLYD && FLYD.ap}), loading:false, ok:false, error:e.message}; }
+    FLYMISS = 0;
+  } catch(e) {
+    if (!same()) return;
+    if (mine && FLYD.ok && !FLYD.loading && !FLYMISS++) { clearTimeout(FLYT); FLYT = setTimeout(() => flyLoad(), 2000); return; }   // 剛切回來網路常還沒好：舊的先留著，2 秒後再問，再失敗才說
+    FLYD = {...(mine ? FLYD : {arr:[], dep:[], gnd:[], over:[], ap:FLYD && FLYD.ap}), loading:false, ok:false, error:e.message}; }
   flyLater(anim);
   const f = $("#fly"); if (f && FLYD && !FLYD.loading) flySplashOff(f);
 }
@@ -1673,7 +1680,11 @@ function flyShut(){
   });
 }
 addEventListener("popstate", () => { if ($("#fly") && !SHARE && !(history.state && history.state.fly)) flyShut(); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && $("#fly")) flyLoad(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { FLYAWAY = Date.now(); return; }
+  if (FLYAWAY && Date.now() - FLYAWAY > 60000) FLYBACK = true;
+  if ($("#fly")) flyLoad();
+});
 /* 換機場：只有台灣四個機場（官網航班表準）；標誌由瀏覽器從各機場官網抓，抓不到就留代碼 */
 const FLYAPLG = {TPE: 2, TSA: 0, RMQ: 0, KHH: 1};   // 圖由主機從各機場官網抓好存著（fly_logo）
 // 0：一般；1：圖本身就是滿版的方塊，不留白邊；2：橫的標誌，只露出左邊的圖案（右邊是白字，白底上看不到）
