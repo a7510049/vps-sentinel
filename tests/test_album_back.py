@@ -36,6 +36,36 @@ class AlbumBack(unittest.TestCase):
         for t in ("已上傳 2 個檔案，另有 1 個檔案過大", "刪除失敗，請稍後再試", "無法複製座標", "上傳失敗，請再試一次"):
             self.assertFalse(pat.search(t), t)
 
+    def test_toast_cross_for_refusals(self):
+        """明確拒絕的通知打叉（2026-12-11 使用者同意的清單）；出錯可以再試、提醒的維持 i"""
+        rx = re.compile(re.search(r"const no = /(.+?)/\.test\(t\);", JS)[1])
+        PY = open(os.path.join(os.path.dirname(__file__), "..", "album.py"), encoding="utf-8").read()
+        for t in ("上傳鎖定", "只能上傳照片和影片", "相簿已滿，無法再上傳", "你已達到上傳上限", "已達今日上傳上限，請明天再試",
+                  "檔案太大（照片最多 50 MB、影片 500 MB）", "照片太大（最多 1 億像素）", "一次最多可選取 20 個檔案", "留言不能包含連結",
+                  "留言只能包含文字和表情符號", "名字只能使用文字和表情符號", "申請次數過多，請稍後再試", "這台裝置不能請求"):
+            self.assertTrue(rx.search(t), t)
+            self.assertTrue(t[:5] in JS or t[:5] in PY, t)
+        for t in ("送出失敗，請稍後再試", "無法連線，請稍後再試", "照片處理中，請稍候", "留言太頻繁，請稍後再試", "沒有檔案",
+                  "已上傳 2 個檔案，另有 1 個檔案過大", "上傳完成"):
+            self.assertFalse(rx.search(t), t)
+        self.assertIn('I(ok ? "ck" : no ? "x" : "info")', JS)
+        pmap = JS[JS.index("const P = {"):JS.index("};", JS.index("const P = {"))]
+        for n in ("ck", "x", "info"):   # 圖示名稱要在相簿的圖示表裡（寫錯名字會畫出空白）
+            self.assertRegex(pmap, r"(^|[\s{,])" + n + r":ICONS\[", n)
+
+
+    def test_page_zoom_allowed(self):
+        """相簿可以兩指放大整頁（WCAG 1.4.4，2026-12-11 使用者選的）；照片牆大小改用觸控螢幕的 ＋－ 鈕"""
+        root = os.path.join(os.path.dirname(__file__), "..", "web")
+        html = open(os.path.join(root, "album.html"), encoding="utf-8").read()
+        css = open(os.path.join(root, "album.css"), encoding="utf-8").read()
+        vp = re.search(r'name="viewport" content="([^"]+)"', html)[1]
+        self.assertNotIn("user-scalable=no", vp)
+        self.assertNotIn("maximum-scale", vp)
+        self.assertNotRegex(css, r"html,body\{touch-action:(none|pan-x pan-y)")
+        self.assertNotIn('"gesturestart", "gesturechange", "gestureend"].forEach(t => document.addEventListener(t, e => e.preventDefault()', JS)
+        self.assertEqual(JS.count("TCH ? `"), 2)   # 選單和標題列的 ＋－ 鈕
+
 
 if __name__ == "__main__":
     unittest.main()

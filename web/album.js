@@ -859,7 +859,7 @@ function stackToggle(c){                                    // 攤開／收起�
       .then(() => { members.forEach(i => TILES[i]?.getAnimations().forEach(a => a.cancel())); go(); }, () => { STKBZ = 0; });
   } else go();
 }
-/* 照片牆的大小：0 大格、1 一般、2 小方格、3 按月份的小方格（兩指捏、Ctrl＋滾輪、＋－鍵） */
+/* 照片牆的大小：0 大格、1 一般、2 小方格、3 按月份的小方格（觸控螢幕的 ＋－ 鈕、Ctrl＋滾輪、＋－鍵） */
 const ZMUL = [1.7, 1, .62, .36];
 let ZL = Math.min(3, Math.max(0, store.get("vsa-zoom") === "" ? 1 : +store.get("vsa-zoom") || 0));   // 0（最大格）也要記得
 function groupsOf(z){
@@ -925,6 +925,7 @@ function wallRects(m = 60){                                   // 現在畫面上
 const ZDUR = 440;
 const zEase = t => 1 - Math.pow(1 - t, 3.2);                  // 跟手指放開一樣的減速
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const TCH = matchMedia("(pointer:coarse)").matches;   // 觸控螢幕：兩指捏是整頁放大，照片牆大小用 ＋－ 鈕
 const ANDR = /Android/i.test(navigator.userAgent);
 function zbSync(){ document.querySelectorAll("[data-zb]").forEach(b => { b.disabled = ZL + +b.dataset.zb < 0 || ZL + +b.dataset.zb > 3; }); }
 function flyTiles(vis, dur, keepBdg){                         // 每張從 vis 記的位置連續長大／縮小到現在的位置，照片反著縮回來所以不壓扁（先一次量完位置再動樣式，不反覆重排）
@@ -1632,7 +1633,7 @@ function bmenu(btn){                                          // 手機頂部列
     `<button role="menuitem" data-ss>${I("play")}<span>播放幻燈片</span><small></small><i></i></button>`,
     D.dl ? `<button role="menuitem" data-sel>${I("dl")}<span>選取下載</span><small></small><i></i></button>` : "",
     D.up ? `<button role="menuitem" data-up>${I("up")}<span>放照片</span><small></small><i></i></button>` : "",
-    IOS ? `<button role="menuitem" data-zb="-1"${ZL <= 0 ? " disabled" : ""}>${I("zin")}<span>放大照片牆</span><small></small><i></i></button><button role="menuitem" data-zb="1"${ZL >= 3 ? " disabled" : ""}>${I("zout")}<span>縮小照片牆</span><small></small><i></i></button>` : ""
+    TCH ? `<button role="menuitem" data-zb="-1"${ZL <= 0 ? " disabled" : ""}>${I("zin")}<span>放大照片牆</span><small></small><i></i></button><button role="menuitem" data-zb="1"${ZL >= 3 ? " disabled" : ""}>${I("zout")}<span>縮小照片牆</span><small></small><i></i></button>` : ""
   ].filter(Boolean);
   if (ks.length >= 2 || KIND) rows.push(`<hr>`, ...[["", "全部種類", "stk", all], ...ks].map(([k, n, ic, c]) => `<button role="menuitemradio" aria-checked="${KIND === k}" data-kpick="${k}">${I(ic)}<span>${n}</span><small class="num">${c}</small>${KIND === k ? I("ck") : "<i></i>"}</button>`));
   m.innerHTML = rows.join("");
@@ -1971,7 +1972,7 @@ function draw(){
     <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" data-i="${esc(cover.i)}" src="${sdr(cover)}">${D.private ? `<i class="pvframe" aria-hidden="true"></i>` : ""}
       <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
         <div class="hmeta"><button class="chip go" data-ss aria-label="播放回憶">${I("play")}<span>回憶</span></button>${FIND ? `<button class="chip ic" data-find aria-label="搜尋" title="搜尋">${I("find")}<span>搜尋</span></button>` : ""}${D.dl ? `<button class="chip ic" data-sel aria-label="下載" title="下載">${I("dl")}<span>下載</span></button>` : ""}${D.up ? `<button class="chip ic" data-up aria-label="放照片" title="放照片">${I("up")}<span>放照片</span></button>` : ""}</div></div></div></header>
-    <div class="bar${D.private ? " pv" : ""}"><div class="btl">${D.private ? `<span class="pvi" aria-label="私人相簿">${I("prv")}</span>` : ""}<b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${IOS ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-ov="map" aria-label="旅程地圖" title="旅程地圖（整趟總覽）" hidden>${I("pin")}</button><button class="chip bact" data-ov="gear" aria-label="器材與統計" title="器材與統計" hidden>${I("cam")}</button><button class="chip bact" data-smapon aria-label="同步足跡側欄" title="同步足跡側欄（隨捲動跟隨當日）" aria-pressed="false" hidden>${I("loc")}</button><button class="chip bact" data-kind aria-label="種類" title="篩選種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋" title="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片" title="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載" title="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放" title="播放幻燈片">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
+    <div class="bar${D.private ? " pv" : ""}"><div class="btl">${D.private ? `<span class="pvi" aria-label="私人相簿">${I("prv")}</span>` : ""}<b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${TCH ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-ov="map" aria-label="旅程地圖" title="旅程地圖（整趟總覽）" hidden>${I("pin")}</button><button class="chip bact" data-ov="gear" aria-label="器材與統計" title="器材與統計" hidden>${I("cam")}</button><button class="chip bact" data-smapon aria-label="同步足跡側欄" title="同步足跡側欄（隨捲動跟隨當日）" aria-pressed="false" hidden>${I("loc")}</button><button class="chip bact" data-kind aria-label="種類" title="篩選種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋" title="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片" title="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載" title="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放" title="播放幻燈片">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
     <section class="deck" aria-label="相簿摘要" hidden></section>
     <nav class="who" hidden></nav>
     <section class="hl" hidden></section>
@@ -2786,47 +2787,10 @@ function scrubLabel(y){                                      // 那個位置的�
   const up = () => { if (!SCR.drag) return; if (SCR.raf) { cancelAnimationFrame(SCR.raf); go(); } SCR.drag = false; SCR.rg = null; const sc = $(".scrub"); if (sc) sc.classList.remove("drag"); document.documentElement.classList.remove("scrubbing"); scrubSync(); };
   document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
 }
-(() => {                                                     // 兩指捏照片牆：只在雙指觸碰時動態掛上 non-passive touchmove，單指捲動保持純原生非同步合成
-  let p0 = null, raf = 0, pmOn = false;
-  const mid = t => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2], dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-  const live = () => {                                       // 捏的時候照片牆跟著手指縮放（越過門檻就有阻力）
-    raf = 0;
-    if (!p0 || !p0.w.isConnected) return;
-    const k = p0.k, d = k >= 1 ? 1 + (k - 1) * (ZL > 0 ? .9 : .25) : 1 - (1 - k) * (ZL < 3 ? .9 : .25);
-    p0.w.style.transformOrigin = `${p0.m[0] + scrollX - p0.left}px ${p0.m[1] + scrollY - p0.top}px`;
-    p0.w.style.transform = `scale3d(${Math.max(.6, Math.min(1.6, d)).toFixed(4)},${Math.max(.6, Math.min(1.6, d)).toFixed(4)},1)`;
-  };
-  const onPinchMove = e => {
-    if (e.touches.length > 1 && IOS) e.preventDefault();
-    if (!p0 || e.touches.length !== 2) return;
-    e.preventDefault();
-    p0.k = dist(e.touches) / p0.d; p0.m = mid(e.touches);
-    const go = p0.k > 1.22 && ZL > 0 ? -1 : p0.k < .82 && ZL < 3 ? 1 : 0;
-    if (go) { if (raf) { cancelAnimationFrame(raf); raf = 0; } zoomWall(ZL + go, p0.m[0], p0.m[1], wallRects()); const wr = p0.w.getBoundingClientRect(); p0.d = Math.max(1, dist(e.touches)); p0.k = 1; p0.top = wr.top + scrollY; p0.left = wr.left + scrollX; return; }   // 捏到就換，手指不用放開，可以一路捏下去
-    if (!raf) raf = requestAnimationFrame(live);
-  };
-  const setPM = on => {
-    if (on === pmOn) return;
-    pmOn = on;
-    (on ? addEventListener : removeEventListener)("touchmove", onPinchMove, {passive:false});
-  };
-  document.addEventListener("touchstart", e => {
-    if (e.touches.length >= 2) setPM(true);
-    if (e.touches.length === 2 && !LB && !SS && !OV && !SH && !CMP && e.target.closest(".wall")) { const w = $(".wall"), wr = w.getBoundingClientRect(); p0 = {d:Math.max(1, dist(e.touches)), m:mid(e.touches), k:1, w, top:wr.top + scrollY, left:wr.left + scrollX}; }
-  }, {passive:true});
-  const end = e => {
-    if (!e || e.touches.length < 2) setPM(false);
-    if (raf) { cancelAnimationFrame(raf); raf = 0; }
-    if (!p0) return; const w = p0.w; p0 = null;
-    const was = w.style.transform;
-    if (!was) return;
-    w.style.transform = "";
-    if (anim()) w.animate([{transform:was}, {transform:"scale3d(1,1,1)"}], {duration:T.mid, easing:DEC});
-  };
-  document.addEventListener("touchend", end, {passive:true}); document.addEventListener("touchcancel", end, {passive:true});
-  /* iPhone 的 Safari 會跟著整頁放大：整個相簿都擋（使用者選的；照片在看大圖時自己放大），兩指碰到哪裡都一樣，不然一碰到封面、跑馬燈、空白處就整頁放大、左右被切掉 */
+(() => {                                                     // 兩指捏是整頁放大（2026-12-11 使用者選的，WCAG 要能放大）；照片牆大小用 ＋－ 鈕、Ctrl＋滾輪、＋－鍵
+  /* 看大圖、幻燈片、比較是自己放大照片：那時候 iPhone 不能跟著整頁放大，不然照片和整頁一起縮放、按鈕跑出畫面 */
   if (IOS) {
-    ["gesturestart", "gesturechange", "gestureend"].forEach(t => document.addEventListener(t, e => e.preventDefault(), {passive:false}));
+    ["gesturestart", "gesturechange", "gestureend"].forEach(t => document.addEventListener(t, e => { if (LB || SS || CMP) e.preventDefault(); }, {passive:false}));
   }
   let wt = 0;
   addEventListener("wheel", e => {                           // 觸控板捏、Ctrl＋滾輪
@@ -5007,7 +4971,8 @@ function toast(t){
   if (!el) { el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite"); document.body.appendChild(el); }
   const put = t => {
     const ok = /^(上傳完成|已刪除|開始下載|已複製)/.test(t);   // 做完的事打勾，其他（提醒、出錯）用 i 圖示；「已上傳 N 個檔案，另有…」有沒傳上去的，不打勾
-    el.innerHTML = `${I(ok ? "ck" : "info")}<span>${esc(t)}</span>`; el.classList.toggle("ok", ok);
+    const no = /^(上傳鎖定|只能上傳照片和影片|相簿已滿|你已達到上傳上限|已達今日上傳上限|檔案太大|照片太大|一次最多可選取|留言不能包含連結|留言只能包含|名字只能使用|申請次數過多|這台裝置不能請求)/.test(t);   // 明確拒絕打叉（2026-12-11 使用者同意的清單）；出錯可以再試、提醒維持 i
+    el.innerHTML = `${I(ok ? "ck" : no ? "x" : "info")}<span>${esc(t)}</span>`; el.classList.toggle("ok", ok); el.classList.toggle("no", no);
     el.classList.toggle("up", document.documentElement.classList.contains("selm"));   // 位置只在出現時決定，顯示中不跳
     el.classList.add("on");
     clearTimeout(TT); TT = setTimeout(() => el.classList.remove("on"), 2400);
