@@ -289,6 +289,17 @@ class PhotoUnit(unittest.TestCase):
         g = {"mn": 0.0, "mx": 2.5, "ga": 1.0, "os": 1 / 64, "oh": 1 / 64, "cn": 0.0, "cx": 2.5}
         out = P["pic_uhdr"](base, gm, g)
         self.assertTrue(P["alb_has_gain"](out))
+        self.assertLess(out.index(b"MPF\0"), out.index(b"\xff\xdb"))
+        self.assertIs(P["pic_uhdr_header"](out), out)
+        # 舊快取在 DQT 後才放 MPF，第二張的相對偏移也少了 DQT 的長度。
+        mp = out.index(b"MPF\0") - 4
+        table = out.index(b"\xff\xdb")
+        dqt = base[2:8]
+        old_mpf = bytearray(out[mp:table])
+        old_mpf[-8:-4] = struct.pack(">I", int.from_bytes(old_mpf[-8:-4], "big") - len(dqt))
+        old = out[:mp] + dqt + old_mpf + out[table + len(dqt):]
+        self.assertTrue(P["alb_has_gain"](old))
+        self.assertEqual(P["pic_uhdr_header"](old), out)
         self.assertFalse(P["alb_has_gain"](base))
         self.assertFalse(P["alb_has_gain"](out[:-10]))
         self.assertFalse(P["alb_has_gain"](P["pic_sdr"](out)))

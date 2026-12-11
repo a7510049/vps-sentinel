@@ -6297,6 +6297,8 @@ def alb_http(h, method):
                     normal = None
                 if normal and alb_has_gain(normal):
                     b, gain = normal, True
+            if gain and urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("hdr") == ["iso"]:
+                b = pic_uhdr_header(b)
         out_b = pic_sdr(b) if sdr else b
         return alb_img_out(h, a, out_b, alb_img_ct(out_b), own=own, gain=gain)
     if rest == "/zip":                                 # 全部打包（不壓縮，邊讀邊送；只給壓縮圖的打包大圖）

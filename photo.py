@@ -1256,9 +1256,10 @@ def pic_uhdr(base, gm, g):
     jfif = next((base[s - 4:e] for mk, s, e in pic_jpeg_segs(base) if mk == 0xE0), b"")
     icc = b"".join(base[s - 4:e] for mk, s, e in pic_jpeg_segs(base) if mk == 0xE2 and base[s:s + 12] == b"ICC_PROFILE\0")
     other = b"".join(base[s - 4:e] for mk, s, e in pic_jpeg_segs(base) if not (0xE0 <= mk <= 0xEF) and mk != 0xDA)
-    pre = b"\xff\xd8" + jfif + _app(0xE1, ns + px) + icc + _app(0xE2, PIC_ISO + b"\0\0\0\0") + other
+    # MPF 和 ISO 都放在 JPEG 編碼表、影像框架之前，讓只掃描檔頭的解碼器也能找到第二張。
+    pre = b"\xff\xd8" + jfif + _app(0xE1, ns + px) + icc + _app(0xE2, PIC_ISO + b"\0\0\0\0")
     mpf_len = 2 + 4 + 4 + 4 + 2 + 3 * 12 + 4 + 2 * 16       # APP2 長度欄位＋「MPF\0」＋內容
-    prim = len(pre) + 2 + mpf_len + (len(base) - sos)
+    prim = len(pre) + 2 + mpf_len + len(other) + (len(base) - sos)
     tiff_at = len(pre) + 2 + 2 + 4                 # MPF 的 TIFF 開頭（偏移從這裡算）
     body = b"MM\0\x2a" + struct.pack(">I", 8) + struct.pack(">H", 3)
     body += struct.pack(">HHI", 0xB000, 7, 4) + b"0100"
@@ -1267,8 +1268,28 @@ def pic_uhdr(base, gm, g):
     body += struct.pack(">IIIHH", 0x030000, prim, 0, 0, 0)
     body += struct.pack(">IIIHH", 0, len(sec), prim - tiff_at, 0, 0)
     mpf = _app(0xE2, b"MPF\0" + body)
-    out = pre + mpf + base[sos:] + sec
-    return out if len(pre) + len(mpf) + len(base) - sos == prim else base
+    out = pre + mpf + other + base[sos:] + sec
+    return out if len(out) == prim + len(sec) else base
+
+
+def pic_uhdr_header(b):
+    """舊相簿快取的 MPF 在編碼表後面。只重新封裝本程式產生的雙圖 JPEG，不重新壓縮。"""
+    pos = None
+    for mk, s, e in pic_jpeg_segs(b):
+        if pos is None and mk in (0xDB, 0xC0, 0xC1, 0xC2, 0xC4):
+            pos = s - 4
+        if mk != 0xE2 or b[s:s + 4] != b"MPF\0":
+            continue
+        if pos is None or e - s != 86 or b[s + 4:s + 8] != b"MM\0*":
+            return b
+        imgs = pic_mpf_imgs(b)
+        if len(imgs) != 1 or sum(imgs[0]) != len(b):
+            return b
+        # 同 pic_uhdr 的固定雙圖目錄，只更新第二張相對 TIFF 起點的位移。
+        offset = struct.pack(">I", imgs[0][0] - (pos + 8))
+        out = b"".join((b[:pos], b[s - 4:e - 8], offset, b[e - 4:e], b[pos:s - 4], memoryview(b)[e:]))
+        return out if pic_mpf_imgs(out) == imgs else b
+    return b
 
 
 def pic_sdr(b):

@@ -58,7 +58,7 @@ const P = {
 const I = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
 /* 安卓完全不用 HDR（使用者決定）：HDR 照片一律拿不帶增益圖的大圖（d／y）。Chrome 畫面上一出現增益圖，整頁就重畫、閃一下 */
 const SDRK = /Android/i.test(navigator.userAgent) ? {l:"d", x:"y"} : {};
-const src = (p, k) => `${BASE}/i/${encodeURIComponent(p.i)}/${p.hdr && SDRK[k] || k}?v=${encodeURIComponent(p.v ?? "")}&access=${encodeURIComponent(D?.access || "1")}`;
+const src = (p, k) => `${BASE}/i/${encodeURIComponent(p.i)}/${p.hdr && SDRK[k] || k}?v=${encodeURIComponent(p.v ?? "")}&access=${encodeURIComponent(D?.access || "1")}${p.hdr && (k === "l" || k === "x") && IOS ? "&hdr=iso" : ""}`;
 const sdr = p => src(p, p.hdr ? "d" : "l");   // 同一版本、權限和畫質共用網址，點開大圖才進 HDR
 // 封面與回憶各只預載下一張，播放時直接接手原本的圖片。
 function nextImage(){
