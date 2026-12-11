@@ -313,15 +313,15 @@ class PhotoUnit(unittest.TestCase):
         self.assertAlmostEqual(g["cx"], 2.3)
         self.assertAlmostEqual(g["os"], 0.015)
     def test_makernote(self):
-        """相機的風格設定：松下（L.單色D＋紅色濾鏡、LUT、Dual I.S. 2）、富士、Sony、Canon、Nikon；表上沒有的數值不寫"""
+        """相機的風格設定：松下（L.單色D＋紅色濾鏡、LUT、機身＋鏡頭防手震）、富士、Sony、Canon、Nikon；表上沒有的數值不寫"""
         def maker(b):
             return P["pic_maker"](b, P["pic_exif_more"](b))
         pana = mk_exif("Panasonic", lambda at: b"Panasonic\0\0\0" + ifd([(0x07, 3, 7), (0x1A, 3, 11), (0x51, 2, "LUMIX S 20-60/F3.5-5.6"),
                        (0x44, 3, 5600), (0x89, 3, 15), (0xAC, 3, 3), (0xD2, 3, 3), (0xE9, 3, 12), (0xF1, 2, "Teal Orange"), (0xF3, 1, b"\x50")], at + 12))
         self.assertEqual(maker(pana), {"sl": "相片風格", "st": "L.單色D", "fx": ["紅色濾鏡", "粒子 強"], "lut": "Teal Orange 80%",
-                                       "is": "Dual I.S. 2", "af": "連續對焦", "sub": "飛機", "ln": "LUMIX S 20-60/F3.5-5.6", "k": 5600})
+                                       "is": "機身＋鏡頭防手震", "af": "連續對焦", "sub": "飛機", "ln": "LUMIX S 20-60/F3.5-5.6", "k": 5600})
         odd = mk_exif("Panasonic", lambda at: b"Panasonic\0\0\0" + ifd([(0x89, 3, 1), (0xAC, 3, 3)], at + 12))
-        self.assertEqual(maker(odd), {})               # 1 是「標準或自訂」分不出來，彩色時濾鏡也不算
+        self.assertEqual(maker(odd), {"sl": "相片風格", "st": "標準或自訂"})   # 1 是「標準或自訂」相機分不出來（2026-12-09 使用者要顯示），彩色時濾鏡也不算
         fuji = mk_exif("FUJIFILM", lambda at: b"FUJIFILM" + struct.pack("<I", 12) + ifd([(0x1047, 4, 64), (0x1401, 3, 0x600)], 12))
         self.assertEqual(maker(fuji), {"sl": "底片模擬", "st": "經典正片 CLASSIC CHROME", "fx": ["粒子 強"]})
         acros = mk_exif("FUJIFILM", lambda at: b"FUJIFILM" + struct.pack("<I", 12) + ifd([(0x1003, 3, 0x501), (0x1401, 3, 0)], 12))
@@ -346,10 +346,40 @@ class PhotoUnit(unittest.TestCase):
         self.assertEqual(m["bk"], 5)
         mf = mk_exif("Panasonic", lambda at: b"Panasonic\0\0\0" + ifd([(0x07, 3, 2), (0x4D, 5, rat), (0x89, 3, 3)], at + 12))
         self.assertNotIn("fp", maker(mf))
+        # 松下的特殊拍法（raw.pixls.us 的 S9 真實檔案 0xBB 是 0x1001 高解析模式）：pm 寫一句，照重要的順序只挑一個
+        pm = lambda ents: maker(mk_exif("Panasonic", lambda at: b"Panasonic\0\0\0" + ifd(ents, at + 12))).get("pm")
+        self.assertEqual(pm([(0xBB, 4, 0x1001)]), "高解析模式")
+        self.assertEqual(pm([(0xBB, 4, 0x408)]), "景深合成")
+        self.assertEqual(pm([(0xBB, 4, 0x04)]), "後對焦")
+        self.assertEqual(pm([(0xBB, 4, 0x810)]), "6K 連拍")
+        self.assertEqual(pm([(0xBB, 4, 0x48)]), "4K 連拍")
+        self.assertEqual(pm([(0x9E, 3, 200)]), "HDR 合成")
+        self.assertEqual(pm([(0xB4, 3, 2)]), "多重曝光")
+        self.assertEqual(pm([(0xBD, 3, 3)]), "對焦包圍")
+        self.assertIsNone(pm([(0xBB, 4, 0x01), (0x9E, 3, 0), (0xB4, 3, 1), (0xBD, 3, 0)]))   # 都沒開
+        # 動態範圍：智慧動態範圍（0x79）、亮部陰影（0xAD，兩個有號數：亮部、陰影）；都是 0 不寫
+        dr = lambda ents: maker(mk_exif("Panasonic", lambda at: b"Panasonic\0\0\0" + ifd(ents, at + 12))).get("dr")
+        hs = lambda a, b_: struct.pack("<hh", a, b_)
+        self.assertEqual(dr([(0xAD, 3, hs(-1, 2))]), "亮部陰影 亮部 −1、陰影 +2")
+        self.assertEqual(dr([(0xAD, 3, hs(0, 3))]), "亮部陰影 陰影 +3")
+        self.assertEqual(dr([(0x79, 3, 2), (0xAD, 3, hs(1, 0))]), "智慧動態範圍 標準、亮部陰影 亮部 +1")
+        self.assertEqual(dr([(0x79, 3, 3)]), "智慧動態範圍 高")
+        self.assertIsNone(dr([(0x79, 3, 0), (0xAD, 3, hs(0, 0))]))      # 你的五台松下都是這樣：不寫
+        self.assertIsNone(dr([(0xAD, 3, hs(9, 0))]))                   # 超出範圍的怪值不寫
+        # 照片真正的大小（0x4B／0x4C）：RW2 裡的預覽只有 1920 寬，高解析模式是 12000×8000
+        rs = maker(mk_exif("Panasonic", lambda at: b"Panasonic\0\0\0" + ifd([(0x4B, 4, 12000), (0x4C, 4, 8000)], at + 12)))
+        self.assertEqual(rs.get("rs"), (12000, 8000))
         sony = mk_exif("SONY", lambda at: b"SONY DSC \0\0\0" + ifd([(0x2027, 3, struct.pack("<HHHH", 6000, 4000, 1500, 1000))], at + 12))
         self.assertEqual(maker(sony), {"fp": (1500, 1000, 6000, 4000)})
         fuji = mk_exif("FUJIFILM", lambda at: b"FUJIFILM" + struct.pack("<I", 12) + ifd([(0x1031, 3, struct.pack("<HH", 300, 200)), (0x1100, 3, 1)], 12))
         self.assertEqual(maker(fuji), {"sl": "底片模擬", "fp": (300, 200, 0, 0), "bk": 1})
+        # 動態範圍：手動（0x1402=1）看 0x1403、自動（0x1402=0）看 0x140B；100% 是預設不寫
+        fuji = mk_exif("FUJIFILM", lambda at: b"FUJIFILM" + struct.pack("<I", 12) + ifd([(0x1402, 3, 1), (0x1403, 3, 400)], 12))
+        self.assertEqual(maker(fuji), {"sl": "底片模擬", "fx": ["動態範圍 400%"]})
+        fuji = mk_exif("FUJIFILM", lambda at: b"FUJIFILM" + struct.pack("<I", 12) + ifd([(0x1402, 3, 0), (0x140B, 3, 200)], 12))
+        self.assertEqual(maker(fuji), {"sl": "底片模擬", "fx": ["動態範圍 自動 200%"]})
+        fuji = mk_exif("FUJIFILM", lambda at: b"FUJIFILM" + struct.pack("<I", 12) + ifd([(0x1402, 3, 1), (0x1403, 3, 100)], 12))
+        self.assertEqual(maker(fuji), {})                   # 只剩「底片模擬」這個標題時本來就不回
 
     def test_focal_and_afp(self):
         """等效焦距：用感光元件解析度算、沒有就查型號；對焦點照轉向換成轉正後的位置"""
@@ -425,6 +455,15 @@ class PhotoUnit(unittest.TestCase):
         self.assertAlmostEqual(cf[4], 1200 / 4000)
         w[1] = 0
         self.assertIsNone(P["pic_canon_af"](struct.pack("<%dh" % len(w), *w), "<"))   # 手動對焦
+        # R 系列新機（R8 Mark II、R5 Mark II 的真實資料）：「對準的點」全是 0，只寫「有效的點」1 個＝自己選的那個對焦框
+        n = 1053                                        # R8 Mark II、R5 Mark II 有 1053 個點（超過 1024）
+        z = [0] * (n - 1)
+        w = [0, 2, n, 1, 6000, 4000, 6000, 4000, 300, *z, 300, *z, 36, *z, 462, *z, *[0] * ((n + 15) // 16)]
+        cf = P["pic_canon_af"](struct.pack("<%dh" % len(w), *w), "<")
+        self.assertEqual(cf[:4], (3036, 1538, 6000, 4000))
+        self.assertAlmostEqual(cf[4], 300 / 4000)
+        w[3] = 0
+        self.assertIsNone(P["pic_canon_af"](struct.pack("<%dh" % len(w), *w), "<"))   # 沒有有效的點
         d = bytearray(0x50)
         d[:4], d[7] = b"0400", 1
         struct.pack_into(">6H", d, 0x3E, 8256, 5504, 2064, 4128, 500, 500)
@@ -439,8 +478,8 @@ class PhotoUnit(unittest.TestCase):
         src = open(os.path.join(ROOT, "album.py"), encoding="utf-8").read()
         G = {"re": re, "time": time, "calendar": calendar, "bisect": bisect}
         for n in ast.parse(src).body:
-            if (isinstance(n, ast.FunctionDef) and n.name in ("alb_clock", "alb_oz_s")) or \
-               (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "ALB_PHONE"):
+            if (isinstance(n, ast.FunctionDef) and n.name in ("alb_clock", "alb_oz_s", "alb_is_phone")) or \
+               (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("ALB_PHONE", "ALB_XPERIA")):
                 exec(compile(ast.Module([n], []), "album.py", "exec"), G)   # noqa: S102
         ph = lambda i, dt, dh: {"i": i, "n": i, "dh": dh, "x": {"mk": "Apple", "md": "iPhone 16", "dt": dt, "oz": "+09:00"}}
         cam = lambda i, dt, dh, oz=None: {"i": i, "n": i, "dh": dh, "x": {"mk": "Panasonic", "md": "DC-S5M2X", "dt": dt, **({"oz": oz} if oz else {})}}
@@ -648,6 +687,18 @@ def shot(c, code, want, timeout=90):
     raise AssertionError(f"等太久：{ps}")
 
 
+def sof_sampling(jpg):
+    """JPEG 每個顏色通道的取樣（0x11＝全彩、0x22＝顏色只留四分之一）"""
+    i = 2
+    while i + 4 <= len(jpg):
+        mk, ln = jpg[i + 1], struct.unpack(">H", jpg[i + 2:i + 4])[0]
+        if mk in (0xC0, 0xC1, 0xC2):
+            n = jpg[i + 9]
+            return [jpg[i + 11 + 3 * k] for k in range(n)]
+        i += 2 + ln
+    return []
+
+
 def get(c, path):
     c.request("GET", path)
     r = c.getresponse()
@@ -655,6 +706,80 @@ def get(c, path):
 
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "沒有 ffmpeg")
+class PhotoRaw(unittest.TestCase):
+    """相機原始檔、空拍機（2026-12-09 使用者給的 Ricoh GR IV、DJI Mavic 3 樣本）：用組出來的小檔測，不放真照片"""
+
+    @staticmethod
+    def dng(path):
+        """仿 DNG：s0 是感光元件原始資料（無損 JPEG、比較大），s1 是一般看得到的預覽 JPEG"""
+        lossless = b"\xff\xd8\xff\xc3\x00\x0b\x0e\x0f\xa0\x17\x70\x01\x01\x11\x00" + b"\x00" * 200000
+        preview = b"\xff\xd8\xff\xc0\x00\x11\x08\x0f\x30\x17\x30\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01" + b"\x00" * 50000 + b"\xff\xd9"
+
+        def ifd(tags):
+            return struct.pack("<H", len(tags)) + b"".join(struct.pack("<HHI", t, ty, c) + v for t, ty, c, v in tags) + struct.pack("<I", 0)
+        n0 = 2 + 1 * 12 + 4
+        sub_at = 8 + n0
+        s0_at = sub_at + 8
+        s0_n = 7
+        s1_at = s0_at + 2 + s0_n * 12 + 4
+        s1_n = 3
+        data_at = s1_at + 2 + s1_n * 12 + 4
+        raw_at = data_at
+        pv_at = raw_at + len(lossless)
+        ifd0 = ifd([(0x014A, 4, 2, struct.pack("<I", sub_at))])
+        s0 = ifd([(0x00FE, 4, 1, struct.pack("<I", 0)), (0x0100, 4, 1, struct.pack("<I", 6000)), (0x0101, 4, 1, struct.pack("<I", 4000)),
+                  (0x0106, 3, 1, struct.pack("<HH", 32803, 0)), (0x0111, 4, 1, struct.pack("<I", raw_at)),
+                  (0x0117, 4, 1, struct.pack("<I", len(lossless))), (0xC620, 3, 2, struct.pack("<HH", 5990, 3990))])
+        s1 = ifd([(0x00FE, 4, 1, struct.pack("<I", 1)), (0x0111, 4, 1, struct.pack("<I", pv_at)), (0x0117, 4, 1, struct.pack("<I", len(preview)))])
+        b = b"II*\x00" + struct.pack("<I", 8) + ifd0 + struct.pack("<II", s0_at, s1_at) + s0 + s1 + lossless + preview
+        with open(path, "wb") as f:
+            f.write(b)
+        return b, pv_at, len(preview)
+
+    def test_dng_skips_lossless_raw(self):
+        """GR IV：感光元件原始資料是無損 JPEG、比預覽大，不能被當成預覽（以前整張讀不出來，變成 4×3）"""
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "a.dng")
+            b, pv_at, pv_n = self.dng(p)
+            self.assertEqual(P["pic_raw_jpeg"](p), (pv_at, pv_n))
+            self.assertEqual(P["pic_raw_size"](b), (5990, 3990))     # 照片資訊寫感光元件的大小（DJI 以前寫成預覽的 960×720）
+
+    @staticmethod
+    def ricoh_mkn(tone):
+        """理光（GR III／IV）的製造商資料：「RICOH\\0」＋位元組順序＋Pentax 格式的 IFD；影像控制在 0x004F"""
+        return b"RICOH\x00II" + struct.pack("<H", 1) + struct.pack("<HHIHH", 0x004F, 3, 1, tone, 0) + struct.pack("<I", 0)
+
+    def test_ricoh_image_control(self):
+        """GR IV 的 JPEG（EXIF 的 MakerNote）和 DNG（DNGPrivateData）都讀得到影像控制；表上沒有的數值不寫"""
+        mkn = self.ricoh_mkn(257)
+        self.assertEqual(P["pic_maker"](b"II*\x00" + mkn, {"make": "RICOH IMAGING COMPANY, LTD.", "mkn": (4, len(mkn))}), {"sl": "影像控制", "st": "鮮豔"})
+        self.assertEqual(P["pic_maker"](b"II*\x00" + self.ricoh_mkn(33027), {"mkn": (4, len(mkn))}), {"sl": "影像控制", "st": "高對比"})
+        self.assertEqual(P["pic_maker"](b"II*\x00" + self.ricoh_mkn(999), {"mkn": (4, len(mkn))}), {})
+        # DNG：IFD0 的 DNGPrivateData（0xC634）開頭就是「RICOH」
+        tiff = b"II*\x00" + struct.pack("<I", 8) + struct.pack("<H", 1) + struct.pack("<HHII", 0xC634, 1, len(mkn), 26) + struct.pack("<I", 0) + mkn
+        more = P["pic_exif_more"](tiff)
+        self.assertEqual(more.get("mkn"), (26, len(mkn)))
+        self.assertEqual(P["pic_maker"](tiff, more).get("st"), "鮮豔")
+
+    def test_drone(self):
+        """DJI 空拍機的 XMP：離起飛點、鏡頭角度（海拔照片定位裡已經有，不重複讀）"""
+        xmp = (b'<rdf:Description drone-dji:AbsoluteAltitude="+1910.114" drone-dji:RelativeAltitude="+195.500"\n'
+               b'   drone-dji:GimbalPitchDegree="-16.90" drone-dji:GpsLatitude="+43.7"/>')
+        self.assertEqual(P["pic_drone"](xmp), {"ra": 195.5, "gp": -16.9})
+        self.assertEqual(P["pic_drone"](b"<drone-dji:RelativeAltitude>+12.3</drone-dji:RelativeAltitude>"), {"ra": 12.3})
+        self.assertEqual(P["pic_drone"](b"nothing here"), {})
+        self.assertEqual(P["pic_drone"](b'drone-dji:RelativeAltitude="+99999"'), {})     # 不合理的值不放
+
+    def test_drone_speed(self):
+        """DJI 的 FlightXSpeed／FlightYSpeed 是水平兩個方向（公尺／秒），合起來是水平速度 sp；只有一個方向或不合理就不放"""
+        xmp = (b'<rdf:Description drone-dji:FlightXSpeed="+3.0" drone-dji:FlightYSpeed="-4.0" drone-dji:FlightZSpeed="+1.2"'
+               b' drone-dji:RelativeAltitude="+31.965"/>')
+        self.assertEqual(P["pic_drone"](xmp), {"ra": 32.0, "sp": 5.0})
+        self.assertEqual(P["pic_drone"](b'<drone-dji:FlightXSpeed>0.0</drone-dji:FlightXSpeed><drone-dji:FlightYSpeed>-0.1</drone-dji:FlightYSpeed>'), {"sp": 0.1})
+        self.assertEqual(P["pic_drone"](b'drone-dji:FlightXSpeed="+3.0"'), {})
+        self.assertEqual(P["pic_drone"](b'drone-dji:FlightXSpeed="+300.0" drone-dji:FlightYSpeed="0"'), {})
+
+
 class PhotoAlbum(Server):
     ENV = {"SENTINEL_ALB_E": "0", "SENTINEL_ALB_DIR": ROOT_DIR, "SENTINEL_ALB_GEO": "http://127.0.0.1:9/none", "SENTINEL_ALB_WX": "http://127.0.0.1:9/none", "SENTINEL_ALB_WX2": "http://127.0.0.1:9/none"}
 
@@ -678,6 +803,12 @@ class PhotoAlbum(Server):
             f.write(jpg)
         with open(os.path.join(d, "P1000002.RW2"), "wb") as f:              # 只有原始檔
             f.write(rw2(jpg))
+        with open(os.path.join(d, "srgb.jpg"), "wb") as f:                  # 一般照片：沒放描述檔（sRGB）
+            f.write(jpg)
+        lw, lh = 4096, 512                                                  # 左半黑白一條一條（縮小一半要變成亮灰 188，不是暗灰 128）、右半紅色
+        lines = b"".join(b"".join(((b"\xff\xff\xff" if x % 2 == 0 else b"\0\0\0") if x < lw // 2 else bytes((200, 30, 60))) for x in range(lw)) for _ in range(lh))
+        with open(os.path.join(d, "lines.png"), "wb") as f:
+            f.write(ff("-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{lw}x{lh}", "-i", "-", "-f", "image2pipe", "-c:v", "png", "-", data=lines))
         # HEIC：2×2 拼圖（左上紅、右上綠、左下藍、右下白），轉 90 度，Apple 的增益圖（一片灰 128）
         tiles = [hevc(c, "256x256") for c in ("red", "lime", "blue", "white")]
         gmv = hevc("gray", "256x256", gray=True)
@@ -698,11 +829,12 @@ class PhotoAlbum(Server):
         shutil.rmtree(ROOT_DIR, ignore_errors=True)
 
     def album(self, c, folder):
-        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": folder}), headers={"X-Token": TOKEN})
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "private": False, "dir": folder}), headers={"X-Token": TOKEN})
         return next(x for x in json.loads(c.getresponse().read())["list"] if x["dir"] == folder)["code"]
 
     def test_color(self):
         """色差：做出來的大圖照它自己的描述檔看，跟原檔幾乎一樣（ΔE < 2.0）；以前丟掉描述檔時差很多（> 3）
+        2026-12-09 大圖改成全彩 JPEG（4:4:4）後量到 0.57～0.58，收緊回 1.0（以前 WebP 約 1.8）。
         2026-12-02 使用者同意從 1.5 放寬到 2.0：大圖改成 WebP 後，測試原圖（JPEG，本身約 0.6）加上 WebP 的色彩精度，合計約 1.8，
         換三種轉換寫法都一樣，是格式本身的特性；人眼要到約 2.3 才看得出來，丟掉描述檔仍會 > 3，這項照樣抓得到"""
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
@@ -722,8 +854,65 @@ class PhotoAlbum(Server):
             worst = max(de(lab(x, space), lab(y, space)) for x, y in zip(a, b))
             strip = max(de(lab(x, space), lab(y, "srgb")) for x, y in zip(a, b))   # 以前：描述檔被丟掉，瀏覽器當 sRGB 看
             print(f"\n  {name}：色差 {worst:.2f}（以前丟掉描述檔 {strip:.1f}）", end="")
-            self.assertLess(worst, 2.0, f"{name} 色差 {worst:.2f}")
+            self.assertLess(worst, 1.0, f"{name} 色差 {worst:.2f}")
             self.assertGreater(strip, 3)
+
+    def test_full_color_srgb(self):
+        """大圖是全彩 JPEG（三個顏色通道都不縮小，紅色邊緣不糊）；沒放描述檔的一般照片，大圖小圖也標 sRGB（Firefox、廣色域螢幕才不會太豔）"""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        code = self.album(c, "色彩")
+        ps = shot(c, code, lambda ps: "srgb.jpg" in ps and "qs" in ps["srgb.jpg"])
+        st, big = get(c, f"/a/{code}/i/{ps['srgb.jpg']['i']}/l")
+        self.assertEqual(st, 200)
+        self.assertEqual(big[:2], b"\xff\xd8")
+        smp = sof_sampling(big)
+        self.assertEqual(len(smp), 3)
+        self.assertEqual(len(set(smp)), 1, f"顏色通道被縮小了：{smp}")   # 三個通道取樣一樣＝全彩（ffmpeg 寫 0x12）
+        for b in (big, get(c, f"/a/{code}/i/{ps['srgb.jpg']['i']}/s")[1]):
+            is_wp = b[:4] == b"RIFF" and b[8:12] == b"WEBP"
+            icc = P["pic_webp_icc"](b) if is_wp else P["pic_jpeg_icc"](b)
+            self.assertTrue(icc, "沒有標 sRGB")
+            self.assertEqual(P["pic_icc_name"](icc), "")              # 名稱是 sRGB：照片資訊不寫色彩空間
+        self.assertNotIn("cs", ps["srgb.jpg"])
+
+    @unittest.skipUnless((os.cpu_count() or 1) >= 4, "線性光縮小只在 4 核以上的主機開")
+    def test_linear_scale(self):
+        """照光線比例縮小：黑白細條紋縮一半是亮灰（約 188），不是暗灰 128；紅色不能偏（以前 ffmpeg 6.1 一律報錯、退回一般縮小）"""
+        if b"zscale" not in subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True).stdout:
+            self.skipTest("ffmpeg 沒有 zscale")
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        code = self.album(c, "色彩")
+        ps = shot(c, code, lambda ps: "lines.png" in ps and "qs" in ps["lines.png"])
+        _, big = get(c, f"/a/{code}/i/{ps['lines.png']['i']}/l")
+        out = ff("-f", "mjpeg", "-i", "-", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-", data=big)
+        w = len(out) // 3 // 256
+        self.assertEqual(w, 2048)
+
+        def px(x):
+            o = (128 * w + x) * 3
+            return out[o:o + 3]
+        gray, red = px(w // 4), px(w * 3 // 4)
+        self.assertTrue(all(170 <= v <= 200 for v in gray), f"條紋縮小後 {list(gray)}（線性光約 188、一般縮小 128）")
+        for v, want in zip(red, (200, 30, 60)):
+            self.assertLessEqual(abs(v - want), 6, f"紅色變成 {list(red)}")
+
+    def test_redo_old(self):
+        """以前做法做的小圖大圖：網址版本沒有 c4，背景會重做、做好網址就換（舊的照常給人看）"""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        code = self.album(c, "色彩")
+        ps = shot(c, code, lambda ps: "srgb.jpg" in ps and "qs" in ps["srgb.jpg"] and ps["srgb.jpg"]["v"].endswith("c4"))
+        cache = os.path.join(self.tmp.name, "data", "album-cache")
+        for fn in os.listdir(cache):
+            if fn.endswith("-c4.jpg"):
+                os.remove(os.path.join(cache, fn))
+        c.request("GET", f"/a/{code}/m")
+        old = {p["n"]: p for p in json.loads(c.getresponse().read())["photos"]}["srgb.jpg"]
+        st, _ = get(c, f"/a/{code}/i/{old['i']}/l")
+        self.assertEqual(st, 200)                                         # 舊的照常給人看
+        if old["v"].endswith("c4"):
+            return                                                        # 背景已經重做好了（很快的機器）
+        ps = shot(c, code, lambda ps: ps["srgb.jpg"]["v"].endswith("c4"))
+        self.assertEqual(ps["srgb.jpg"]["v"], old["v"] + "c4")
 
     def test_heic_grid_hdr(self):
         """HEIC：拼圖拼對、轉向對、Display P3、Apple 增益圖換成 Ultra HDR（倍數跟原檔一樣）"""

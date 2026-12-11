@@ -5,6 +5,7 @@ sentinel.py 用 include("album.py") 載入到自己裡面，兩邊共用同一�
 import calendar
 import resource
 import struct
+import unicodedata
 import zipfile
 
 ALB_FILE = os.path.join(DATA_DIR, "albums.json")                  # 相簿清單（加密，SEAL_FILES）
@@ -14,11 +15,12 @@ ALB_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif", ".avif"}
 ALB_EXT2 = {".hif"} | PIC_RAW                                       # 只在雲端硬碟裡看得到的：相機的 HEIF、原始檔（朋友不能上傳）
 ALB_HEIF = {".heic", ".heif", ".hif", ".avif"}
 ALB_RV = 1                                                        # 原檔直接播（只拿掉定位、不重新轉）的做法版本
-ALB_VV = 3                                                        # 影片轉檔的做法版本：轉不出來的影片換新做法後再試一次（3：以前轉太久被砍掉的，改成卡住才停後重轉）
+ALB_VV = 4                                                        # 舊的轉檔失敗記號失效，讓新做法再試一次
 ALB_XL = 3840                                                     # 大螢幕看大圖的清晰版：長邊幾點（有人在大螢幕打開才做）
-ALB_MV = 9                                                        # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位）
+ALB_MV = 19                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度、松下 RW2 像素數和拍攝方式、機內動態範圍和特殊拍法、安卓動態照片、更多廠牌的相片風格、怪的相機資料不寫）
 ALB_SHOW = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}    # 做不出小圖時，瀏覽器直接看得了原圖的
-ALB_VID = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv"}        # 影片（主機轉成 720p 的 H.264 給朋友看）
+ALB_VTS = {".mts", ".m2ts"}                                       # 相機的 AVCHD 影片：瀏覽器播不了外殼和杜比聲音，一律轉檔；朋友不能上傳
+ALB_VID = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv"} | ALB_VTS   # 影片（主機轉成 720p／1080p 的 H.264 給朋友看）
 ALB_AUD = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wav"}   # 資料夾裡放一首歌：幻燈片的背景音樂
 ALB_VMAX = 20 * 60                                                # 影片最長幾秒（太長的不放）
 ALB_LIVE = 3.6                                                    # 跟照片同名、這麼短的影片算原況照片會動的那段
@@ -27,13 +29,19 @@ ALB_TALK = os.path.join(DATA_DIR, "album-talk.json")              # 朋友的愛
 ALB_TALK_MAX = (300, 20, 200, 3000)                               # 一則留言幾個字、名字幾個字、一張最多幾則、一本最多幾則
 ALB_RX = ("😂", "😮", "👍", "🥹")                                # 愛心以外能按的表情
 ALB_GB = "_gb"                                                    # 留言簿（整本的留言）存在 album-talk.json 這個代號底下
-ALB_INTRO = 300                                                   # 相簿介紹最多幾個字
+ALB_NAME = 20                                                     # 相簿名稱最多幾個字（手機封面最多兩行；使用者 2026-12-10 定）
+ALB_INTRO = 80                                                    # 相簿介紹最多幾個字（手機上約四行，封面不會被撐長）
 ALB_TIMES = (86400, 7 * 86400, 30 * 86400, 0)                     # 能選的期限（0 = 不會過期）
 ALB_MAX = 2000                                                    # 一本最多幾張
 ALB_PW_TRY = (5, 15 * 60)                                         # 同一個來源 15 分鐘錯 5 次先鎖住
+ALB_PROBE = (5, 10 * 60, 30 * 60)                                 # 同一個來源 10 分鐘試了 5 個不存在的相簿網址：30 分鐘打不開任何相簿
+ALB_PROBE_HITS = 30                                               # 同一個來源 10 分鐘打了 30 次不存在的網址（同一個也算）：一樣封鎖
+ALB_PW_ALL = (30, 15 * 60)                                        # 一本相簿 15 分鐘被輸錯 30 次（不管從哪裡）：15 分鐘不收密碼、記一筆
 ALB_COOKIE_H = 12                                                 # 輸對密碼後這個瀏覽器能看幾小時
+ALB_PRIVATE_PW = 12
 ALB_DEVS = (0, 1, 3)                                              # 幾支手機能看（0 = 不限）
 ALB_DEVKEEP = 60                                                  # 看過的手機最多記幾支
+ALB_REQ = (20, 3600, 86400)                                       # 名額滿了請求放行：每本最多記 20 個請求；同一台一小時送一次；被拒絕的一天後才能再送
 ALB_DLS = (0, 1, 2)                                               # 下載：不給、只給壓縮圖、給原圖
 ALB_UPDIR = "朋友放的"                                             # 朋友上傳的放這個資料夾下面，一支手機一個資料夾
 ALB_UPS = (0, 1, 2)                                               # 朋友上傳：不開放、要主人確認、直接放上去
@@ -54,6 +62,11 @@ ALB_CACHE_LOCK = threading.Lock()
 ALB_GC_LOCK = threading.Lock()
 ALB_SCAN_LOCKS = {}
 ALB_FAILS = {}                                                    # (相簿, 來源) → [輸錯的時間…]
+ALB_MISS = {}                                                     # 來源 → {試過的不存在網址: 時間}
+ALB_BAN = {}                                                      # 來源 → 暫停到什麼時候
+ALB_HITS = {}                                                     # 來源 → [打不存在網址的時間…]
+ALB_PWALL = {}                                                    # 相簿 → {"t": [輸錯的時間…], "until": 暫停到什麼時候}
+ALB_PW_SEM = threading.BoundedSemaphore(2)                        # 算密碼很吃處理器：同時最多兩個在算，其他的請稍後再試
 ALB_CPU = os.cpu_count() or 1
 ALB = {"d": None, "q": [], "again": set(), "ff": None, "geo_t": 0, "talk": None, "tpost": {}, "rx_t": {}, "di_t": {},
        "upev": {}, "upfl": {}, "idx": {}, "qcache": {}, "assets": {}, "ap": None, "req": 0, "procs": set(), "gc_t": 0, "vwant": set()}
@@ -103,6 +116,55 @@ def alb_gen_do(fn, quick):
         with ALB_LOCK:
             ALB["req"] = max(0, ALB["req"] - 1)
 ALB_KEY_RE = re.compile(r"[A-Za-z0-9]{10}")
+
+
+def alb_src(ip):
+    """限流用的來源：IPv6 一整段 /48 當成同一個人（一般人、免費通道拿到的都是一段 /48，換位址不能重新計算）"""
+    s = str(ip or "")
+    if ":" in s:
+        try:
+            return str(ipaddress.ip_network(s, strict=False).supernet(new_prefix=48))
+        except ValueError:
+            return s[:64]
+    return s
+
+
+def alb_srcs(ip):
+    """限流分兩層：(來源, 門檻倍數)。一個位址／一段 /64 照原本的次數；同一段 /48（行動網路很多人共用）要多 4 倍才算"""
+    s = str(ip or "")
+    big = alb_src(s)
+    return [(s, 1)] + ([(big, 4)] if big != s else [])
+
+
+def alb_safe(ip):
+    """主人、區網不算亂試；client_ip 給的 IPv6 是一段網路（…/64），要拆開來看"""
+    s = str(ip or "")
+    if "/" not in s:
+        return guard_safe(s)
+    try:
+        n = ipaddress.ip_network(s, strict=False)
+    except ValueError:
+        return False
+    a = n.network_address
+    if a.is_loopback or a.is_private or a.is_link_local:
+        return True
+    now = time.time()
+    for k, t in list(GUARD["ok"].items()):
+        try:
+            if now - t < 7 * 86400 and ipaddress.ip_address(k) in n:
+                return True
+        except ValueError:
+            pass
+    return False
+
+
+def alb_eq(x, y):
+    """固定時間比較；先轉成位元組，cookie 或網址裡夾了中文、怪字也不會出錯"""
+    return hmac.compare_digest(str(x).encode("utf-8", "replace"), str(y).encode("utf-8", "replace"))
+
+
+def alb_exp_ok(exp):
+    return bool(re.fullmatch(r"[0-9]{1,12}", exp or "")) and time.time() < int(exp)
 
 
 def _alb_cap_dict(d, cap=5000, drop=1000):
@@ -269,26 +331,56 @@ def alb_talk_of(a, th=""):
         nms = []                                        # 誰按了愛心：留過名字的手機才寫得出名字
         for h in reversed(likes):
             nm = (devs.get(h) or {}).get("nm")
-            if nm and nm not in nms:
+            if nm and nm not in nms and alb_talk_ok({"n": nm}):
                 nms.append(nm)
         rx = {}
         for e in reacts.values():
             rx[e] = rx.get(e, 0) + 1
         out[pid] = {"lk": len(likes), "me": th in likes, "rx": rx, "mr": reacts.get(th, ""), "lkn": nms[:6],
-                    "cm": [{"id": c["id"], "n": c["n"], "s": c["s"], "t": int(c["t"]), "me": c["d"] == th, **({"r": c["r"]} if c.get("r") else {})} for c in cmts]}
+                    "cm": [{"id": c["id"], "n": c["n"], "s": c["s"], "t": int(c["t"]), "me": c["d"] == th, **({"r": c["r"]} if c.get("r") else {})} for c in cmts if alb_talk_ok(c)]}
     return out
 
 
 def alb_clean_txt(s, n):
-    return re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]", " ", str(s or ""))).strip()[:n]
+    """朋友寫的字只留文字、數字、標點、符號、表情：看不見的控制字元、改方向的字元、私人造字拿掉；
+    表情組合要的連接字元（👨‍👩‍👧）和國旗用的標記字元留著"""
+    out = []
+    for ch in str(s or "")[:n * 4]:
+        cat = unicodedata.category(ch)
+        if cat[0] == "Z" or ch in "\t\n\r\v\f":
+            out.append(" ")
+        elif cat[0] in "LMNPS" or ch == "\u200d" or "\U000E0020" <= ch <= "\U000E007F":
+            out.append(ch)
+    return re.sub(r"\s+", " ", "".join(out)).strip()[:n]
 
 
 ALB_LINK = re.compile(r"(?:\b(?:javascript|data|vbscript|file|mailto|intent|blob):|[a-z][a-z0-9+.-]*:/|www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)*\s*[.。．]\s*(?:com|net|org|info|biz|io|co|me|tw|cn|hk|jp|kr|us|uk|ru|ly|gl|gg|cc|tv|xyz|top|app|dev|link|site|online|club|shop|vip|tk|ml|ga|cf|to|im|ai)\b|[a-z0-9]+\.[a-z]{2,}/)", re.I)
 
 
+ALB_DOTW = re.compile(r"[a-z0-9]\s*(?:dot|點|点)\s*(?:com|net|org|info|io|co|me|tw|cn|hk|jp|cc|ly|gl|app|xyz|top|shop|vip|link|site)\b")
+ALB_BARE = re.compile(r"[a-z0-9-]{2,}\.[a-z][a-z0-9-]+\b")             # 中間沒空白的「英文.英文」：少見的網域結尾（.store、.page）也算
+ALB_IP = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])")
+
+
+def alb_norm(s):
+    """比對用：全形、圈圈字、怪的句點換成一般的英文字母和句點（存起來的還是原本的字）"""
+    return re.sub(r"[。｡․‧∙・·•]", ".", unicodedata.normalize("NFKC", s or "")).lower()
+
+
 def alb_has_link(s):
-    """留言、名字只能是文字、表情符號：看起來像網址的一律不收"""
-    return bool(ALB_LINK.search(s or ""))
+    """留言、名字只能是文字、表情符號：看起來像網址的一律不收（全形字、圈圈字、dot com、字母中間加空白、IP 也算）"""
+    n = alb_norm(s)
+    return bool(ALB_LINK.search(n) or ALB_DOTW.search(n) or ALB_BARE.search(n) or ALB_IP.search(n) or ALB_LINK.search(re.sub(r"\s+", "", n)))
+
+
+def alb_has_code(s):
+    """像網頁標籤的（< 後面接英文字母、斜線、驚嘆號）不收；<3、(>_<) 這種顏文字可以"""
+    return bool(re.search(r"<\s*[a-z/!?]", alb_norm(s)))
+
+
+def alb_talk_ok(c):
+    """舊的留言也檢查一次：有網址、程式碼的不顯示（資料不刪）"""
+    return not any(alb_has_link(str(c.get(k) or "")) or alb_has_code(str(c.get(k) or "")) for k in ("n", "s"))
 
 
 def alb_talk_post(a, th, d):
@@ -339,6 +431,8 @@ def alb_talk_post(a, th, d):
                 return 400, {"ok": False, "message": "先寫你的名字"}
             if alb_has_link(txt) or alb_has_link(name):
                 return 400, {"ok": False, "message": "留言不能放連結"}
+            if alb_has_code(txt) or alb_has_code(name):
+                return 400, {"ok": False, "message": "留言只能放文字和表情"}
             if now - ALB["tpost"].get((a["id"], th), 0) < 3:
                 return 429, {"ok": False, "message": "慢一點，等幾秒再留"}
             ALB["tpost"][(a["id"], th)] = now
@@ -404,7 +498,8 @@ def alb_pending():
 def alb_dl(a):
     """下載：0 不給、1 只給壓縮圖、2 給原圖（舊版存的是 True／False）"""
     v = a.get("dl", 2)
-    return 2 if v is True else 0 if v is False or v not in ALB_DLS else v
+    mode = 2 if v is True else 0 if v is False or v not in ALB_DLS else v
+    return min(mode, 1) if a.get("private") else mode
 
 
 def alb_ua_name(ua):
@@ -479,12 +574,12 @@ def alb_th(h, a):
 
 def alb_plain_ok(h, a, th):
     """只有真的不能在背景解開的 App 內建瀏覽器（例如 LINE）才允許明文傳圖，一般瀏覽器一律強制加密"""
-    if not alb_webview(h):
+    if a.get("private") or not alb_webview(h):
         return False
     for part in (h.headers.get("Cookie") or "").split(";"):
         k, _, v = part.strip().partition("=")
         if k == f"vsap_{a['id']}":
-            return hmac.compare_digest(v, alb_pl_val(a, th))
+            return alb_eq(v, alb_pl_val(a, th))
     return False
 
 
@@ -512,9 +607,11 @@ def _alb_sec_headers(h, csp="frame-ancestors 'none'"):
         h.send_header("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
 
 
-def alb_img_out(h, a, b, ct, cache="private, max-age=86400", own=False):
+def alb_img_out(h, a, b, ct, own=False):
     """看的照片一律加密送出（album-sw.js 在看的人的瀏覽器裡解開）；直接抓網址、用下載工具拿到的是亂碼"""
     extra = []
+    if a.get("private") and not own and not (ALB_E and _seal_lib()):
+        return h.send(503, '{"error":"照片加密暫時無法使用"}') or True
     if ALB_E and not own and _seal_lib():
         th = alb_th(h, a)
         if not alb_plain_ok(h, a, th):
@@ -527,7 +624,7 @@ def alb_img_out(h, a, b, ct, cache="private, max-age=86400", own=False):
     h.send_response(200)
     h.send_header("Content-Type", ct)
     h.send_header("Content-Length", str(len(b)))
-    h.send_header("Cache-Control", "no-store" if own else cache)
+    h.send_header("Cache-Control", "no-store")
     h.send_header("Vary", "Cookie")
     _alb_sec_headers(h)
     for k, v in extra:
@@ -544,7 +641,7 @@ def alb_dev_check(h, a, register):
     """這支手機能不能看；register＝打開相簿那一下（要記下來、可能佔一個名額）。回傳 (能不能看, 原因, 要給的新 cookie)"""
     tok, new = alb_dev_tok(h, a), ""
     lim = a.get("dev") or 0
-    strict = bool(lim or a.get("ban") or a.get("lock"))
+    strict = bool(a.get("private") or lim or a.get("ban") or a.get("lock"))
     if not tok:
         if not register:
             return not strict, "full", ""
@@ -567,7 +664,7 @@ def alb_dev_check(h, a, register):
         dirty = False
         if not d:
             if lim and len(devs) >= lim:
-                return False, "full", ""
+                return False, "full", new
             d = devs[th] = {"n": alb_ua_name(h.headers.get("User-Agent")), "t0": now, "t": 0, "c": 0}
             dirty = True
             if len(devs) > ALB_DEVKEEP:
@@ -598,7 +695,7 @@ def alb_own_ok(h, a):
     """主人挑照片時看小圖（帶短時間的通行證，不用密碼、不佔手機名額）"""
     v = (urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("own") or [""])[0]
     exp = v.split(".")[0]
-    return exp.isdigit() and time.time() < int(exp) and hmac.compare_digest(v, alb_own_val(a, exp))
+    return alb_exp_ok(exp) and alb_eq(v, alb_own_val(a, exp))
 
 
 ALB_FONT = {"f": None}
@@ -649,6 +746,24 @@ def alb_photos_in(p):
     except OSError:
         pass
     return out
+
+
+def alb_photos_deep(p, cap=ALB_MAX, depth=6):
+    """資料夾和底下各層子資料夾的照片、影片（檔名帶著子資料夾路徑）；跳過隱藏的、朋友放的、捷徑"""
+    out, todo = [], [("", p, 0)]
+    while todo and len(out) < cap:
+        rel, d, lv = todo.pop(0)
+        out += [(rel + n, sz, mt) for n, sz, mt in alb_photos_in(d)]
+        if lv >= depth:
+            continue
+        try:
+            with os.scandir(d) as it:
+                subs = sorted((e.name for e in it if not e.name.startswith(".") and e.name != ALB_UPDIR
+                               and e.is_dir(follow_symlinks=False)), key=str.lower)
+        except OSError:
+            continue
+        todo += [(f"{rel}{n}/", os.path.join(d, n), lv + 1) for n in subs]
+    return out[:cap]
 
 
 def alb_up_files(p):
@@ -717,7 +832,7 @@ def alb_folders(rel):
             for e in it:
                 if e.name.startswith(".") or not e.is_dir(follow_symlinks=False):
                     continue
-                n = len(alb_photos_in(e.path))
+                n = len(alb_photos_deep(e.path))
                 try:
                     with os.scandir(e.path) as it2:
                         more = any(x.is_dir(follow_symlinks=False) and not x.name.startswith(".") for x in it2)
@@ -728,11 +843,24 @@ def alb_folders(rel):
         pass
     subs.sort(key=lambda x: x["name"].lower())
     rel = os.path.relpath(p, root).replace(os.sep, "/")
-    return {"dir": "" if rel == "." else rel, "n": len(alb_photos_in(p)), "subs": subs[:500]}
+    return {"dir": "" if rel == "." else rel, "n": len(alb_photos_deep(p)), "subs": subs[:500]}
 
 
 def alb_new_code():
     return "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(10))
+
+
+ALB_PV = {"dl": 0, "loc": False, "shy": True, "snap": True}      # 私人分享打開時改成最強的設定；關掉時改回打開前的（ALB_PV0 是新建就私人的相簿的「原本」）
+ALB_PV0 = {"dl": 2, "loc": True, "shy": True, "snap": False}
+
+
+def alb_gen_pw():
+    """私人分享的密碼：主機產生 16 位，一定有大寫、小寫、數字、符號；去掉 0 O 1 l I 這些容易看錯的，符號只用手機好打、貼到 LINE 不會壞的"""
+    up, lo, dg, sy = "ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnpqrstuvwxyz", "23456789", "!@#$%&*?-_+="
+    r = secrets.SystemRandom()
+    c = [r.choice(up), r.choice(lo), r.choice(dg), r.choice(sy)] + [r.choice(up + lo + dg + sy) for _ in range(12)]
+    r.shuffle(c)
+    return "".join(c)
 
 
 def alb_pw_hash(pw):
@@ -778,7 +906,7 @@ def alb_sniff(head, ext):
     return False
 
 
-def alb_up_name(p, name, ext=""):
+def alb_up_name(p, name, ext="", dfd=None):
     """朋友上傳的檔名：拿掉怪字、保留驗證過的副檔名、不蓋掉原本的檔案"""
     stem0, ext0 = os.path.splitext(os.path.basename(str(name or "")))
     ext = (ext or ext0).lower()
@@ -786,8 +914,15 @@ def alb_up_name(p, name, ext=""):
     stem = stem or time.strftime("上傳-%Y%m%d-%H%M%S")
     for k in range(1, 1000):
         n = f"{stem}{'' if k == 1 else f' ({k})'}{ext}"
-        if not os.path.lexists(os.path.join(p, n)):
+        try:
+            if dfd is None:
+                os.lstat(os.path.join(p, n))
+            else:
+                os.stat(n, dir_fd=dfd, follow_symlinks=False)
+        except FileNotFoundError:
             return n
+        except OSError:
+            pass
     return f"{stem}-{secrets.token_hex(3)}{ext}"
 
 
@@ -827,13 +962,62 @@ def alb_snap_lock(a, th):
     return True
 
 
+def alb_dev_clean(d):
+    """朋友那頁送來的型號、系統、瀏覽器、螢幕：只收短字，拿掉控制字元和角括號"""
+    if not isinstance(d, dict):
+        return {}
+    cl = lambda v, n: re.sub(r"[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]", "", str(v or ""))[:n].strip()
+    i = {k: cl(d.get(k), n) for k, n in (("m", 48), ("os", 24), ("br", 24), ("sc", 16))}
+    return {k: v for k, v in i.items() if v}
+
+
+def alb_req_state(a, th):
+    """這台請求放行到哪了：wait 等主人、no 被拒絕（一天內不能再送）、"" 還沒送或可以再送"""
+    r = (a.get("req") or {}).get(th) or {}
+    if r.get("st") == "no" and time.time() - r.get("t", 0) < ALB_REQ[2]:
+        return "no"
+    return "wait" if r.get("st") == "wait" else ""
+
+
+def alb_req_post(h, a, th, d):
+    """名額滿了的裝置請求放行：記一筆、傳 Telegram；同一台一小時一次、被拒絕的一天後才能再送、每本最多 20 個"""
+    now = time.time()
+    with ALB_LOCK:
+        all_ = alb_all()
+        b = all_.get(a["id"])
+        if not b:
+            return 404, {"ok": False}
+        if th in (b.get("devs") or {}):
+            return 200, {"ok": True, "in": True}               # 已經放行了
+        if th in (b.get("ban") or []) or th in (b.get("lock") or {}):
+            return 403, {"ok": False, "message": "這台裝置不能請求"}
+        rq = b.setdefault("req", {})
+        r = rq.get(th) or {}
+        if r.get("st") == "no" and now - r.get("t", 0) < ALB_REQ[2]:
+            return 429, {"ok": False, "st": "no", "message": "管理者沒有放行"}
+        if r.get("st") == "wait" and now - r.get("t", 0) < ALB_REQ[1]:
+            return 200, {"ok": True, "st": "wait"}             # 一小時內送過：不重送通知
+        if th not in rq and len([x for x in rq.values() if x.get("st") == "wait"]) >= ALB_REQ[0]:
+            return 429, {"ok": False, "message": "請求太多了，請稍後再試"}
+        nm = alb_ua_name(h.headers.get("User-Agent"))
+        rq[th] = {"n": nm, "i": alb_dev_clean(d.get("i") if isinstance(d, dict) else None), "t": now, "st": "wait"}
+        while len(rq) > ALB_REQ[0] * 2:                         # 舊的拒絕紀錄先清
+            rq.pop(min(rq, key=lambda k: (rq[k].get("st") == "wait", rq[k].get("t", 0))))
+        try:
+            alb_save(all_)
+        except OSError:
+            return 503, {"ok": False, "message": "暫時存不了，請稍後再試"}
+        name = b["name"]
+    m = (rq[th]["i"].get("m") or nm)[:40]
+    COL.add_event("info", f"相簿請求：{m} 想看「{name}」，名額已滿，到相簿分享放行")
+    return 200, {"ok": True, "st": "wait"}
+
+
 def alb_dev_info(a, th, d):
     """朋友那頁送來這台的型號、系統、瀏覽器、螢幕（主人「看過的設備」看得到）；只收短字，拿掉控制字元"""
     if not isinstance(d, dict):
         return False
-    cl = lambda v, n: re.sub(r"[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]", "", str(v or ""))[:n].strip()
-    i = {k: cl(d.get(k), n) for k, n in (("m", 48), ("os", 24), ("br", 24), ("sc", 16))}
-    i = {k: v for k, v in i.items() if v}
+    i = alb_dev_clean(d)
     now = time.time()
     with ALB_LOCK:
         all_ = alb_all()
@@ -862,6 +1046,36 @@ def alb_up_flush(key):
         COL.add_event("info", f"相簿上傳：{e['who']} 在「{e['name']}」放了 {e['n']} 個" + ("，等你確認" if e["pend"] else ""))
 
 
+def alb_up_dirfd(p, sub):
+    """打開「朋友放的/名字」資料夾（沒有就建），回傳資料夾 fd；中間任何一層是捷徑就回 None"""
+    fds = []
+    try:
+        fds.append(os.open(p, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW))
+        for name in (ALB_UPDIR, sub):
+            if not name or "/" in name or name in (".", ".."):
+                raise OSError("資料夾名稱不對")
+            try:
+                os.mkdir(name, 0o755, dir_fd=fds[-1])
+                if os.geteuid() == 0:
+                    os.chown(name, 1000, 1000, dir_fd=fds[-1], follow_symlinks=False)
+            except FileExistsError:
+                pass
+            fds.append(os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fds[-1]))
+        return fds.pop()
+    except OSError:
+        return None
+    finally:
+        for fd in fds:
+            os.close(fd)
+
+
+def alb_up_rmtmp(dfd, tmpn):
+    try:
+        os.remove(tmpn, dir_fd=dfd)
+    except OSError:
+        pass
+
+
 def alb_upload(h, a, code):
     """朋友上傳一個檔案（POST /a/十碼/up?n=檔名&w=名字，內容就是檔案本身）"""
     h.close_connection = True                          # 上傳完（或沒收下）就斷線，沒讀的資料不會留在連線上
@@ -870,15 +1084,15 @@ def alb_upload(h, a, code):
     tok = alb_dev_tok(h, a)
     if not mode:
         return 403, {"ok": False, "message": "這本相簿沒開放上傳"}
-    if not (alb_cookie_ok(h, a) and ok and tok):
+    if not (alb_cookie_ok(h, a) and ok and tok and alb_dev_hash(tok) in (a.get("devs") or {})):   # 自己編的裝置代碼不算（不能換代碼繞過每人上限）
         return 403, {"ok": False, "message": "重新打開相簿再試"}
     th = alb_dev_hash(tok)
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query)
     who = alb_clean_txt((q.get("w") or [""])[0], ALB_TALK_MAX[1])
     if not who:
         return 400, {"ok": False, "message": "先寫你的名字"}
-    if alb_has_link(who):
-        return 400, {"ok": False, "message": "名字不能放連結"}
+    if alb_has_link(who) or alb_has_code(who):
+        return 400, {"ok": False, "message": "名字只能放文字和表情"}
     try:
         n = int(h.headers.get("Content-Length") or -1)
     except ValueError:
@@ -890,7 +1104,7 @@ def alb_upload(h, a, code):
         return 404, {"ok": False, "message": "主機上找不到這本相簿的資料夾"}
     name = os.path.basename((q.get("n") or [""])[0])
     ext = os.path.splitext(name)[1].lower()
-    if ext not in ALB_EXT | ALB_VID:
+    if ext not in ALB_EXT | ALB_VID or ext in ALB_VTS:
         return 415, {"ok": False, "message": "只能放照片、影片"}
     lim = ALB_UP_MAX if ext in ALB_VID else ALB_UP_PIC
     if n > lim:
@@ -940,20 +1154,12 @@ def alb_upload_go(h, a, mode, th, who, n, p, name, ext, busy):
             return 404, {"ok": False, "message": "這本相簿已經看不到了"}
         sub = alb_up_folder(b, th, who)
         alb_save(all_)
-    dst = os.path.join(p, ALB_UPDIR, sub)
-    try:
-        for d in (os.path.join(p, ALB_UPDIR), dst):
-            if not os.path.isdir(d):
-                os.mkdir(d, 0o755)
-                if os.geteuid() == 0:
-                    os.chown(d, 1000, 1000)
-    except OSError:
+    dfd = alb_up_dirfd(p, sub)                         # 一層一層開資料夾、不跟著捷徑走：資料夾被偷換成捷徑也寫不到別的地方
+    if dfd is None:
         return 500, {"ok": False, "message": "沒放上去，再試一次"}
-    if os.path.islink(os.path.join(p, ALB_UPDIR)) or os.path.islink(dst):
-        return 500, {"ok": False, "message": "沒放上去，再試一次"}
-    tmp = os.path.join(dst, f".vsup-{secrets.token_hex(6)}.part")
+    tmpn = f".vsup-{secrets.token_hex(6)}.part"
     try:
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        fd = os.open(tmpn, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=dfd)
         try:
             if os.geteuid() == 0:
                 os.fchown(fd, 1000, 1000)              # 雲端硬碟程式用 1000 在跑，要是它的才改得動
@@ -974,23 +1180,25 @@ def alb_upload_go(h, a, mode, th, who, n, p, name, ext, busy):
         if not alb_sniff(head, ext):
             raise ValueError("不是照片或影片")
         with ALB_LOCK:
-            final = alb_up_name(dst, name, ext)
-            os.rename(tmp, os.path.join(dst, final))
+            final = alb_up_name("", name, ext, dfd)
+            os.rename(tmpn, final, src_dir_fd=dfd, dst_dir_fd=dfd)
         final = f"{ALB_UPDIR}/{sub}/{final}"
     except ValueError as e:
         h.close_connection = True
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+        alb_up_rmtmp(dfd, tmpn)
         return 415, {"ok": False, "message": str(e)}
     except OSError:
         h.close_connection = True
+        alb_up_rmtmp(dfd, tmpn)
+        return 500, {"ok": False, "message": "沒放上去，再試一次"}
+    except BaseException:
+        alb_up_rmtmp(dfd, tmpn)
+        raise
+    finally:
         try:
-            os.remove(tmp)
+            os.close(dfd)
         except OSError:
             pass
-        return 500, {"ok": False, "message": "沒放上去，再試一次"}
     pid = alb_pid(final)
     m = alb_meta(os.path.join(p, final))
     m.update(n=final, sz=n, mt=int(os.path.getmtime(os.path.join(p, final))))
@@ -1081,21 +1289,24 @@ def alb_up_drop(a, pids):
 
 
 def alb_clean_name(s, dflt=""):
-    s = re.sub(r"[\x00-\x1f<>]", "", str(s or "")).strip()[:40]
-    return s or dflt
+    s = re.sub(r"[\x00-\x1f<>]", "", str(s or "")).strip()[:ALB_NAME]
+    return s or str(dflt or "")[:ALB_NAME]
 
 
 def alb_add(d):
     p = alb_path(d.get("dir"))
     if not p:
         return False, "找不到這個資料夾", {}
-    n = len(alb_photos_in(p))
+    n = len(alb_photos_deep(p))
     if not n:
         return False, "這個資料夾裡沒有照片", {}
+    if "private" in d and not isinstance(d["private"], bool):
+        return False, "私人分享設定格式不對", {}
+    private = d.get("private", True)
     raw_s = d.get("secs")
     secs = (int(raw_s) if raw_s is not None and raw_s != "" and not isinstance(raw_s, bool)
-            and str(raw_s).isdigit() and int(raw_s) in ALB_TIMES else 7 * 86400)
-    pw = str(d.get("pw") or "")
+            and str(raw_s).isdigit() and int(raw_s) in ALB_TIMES else ALB_TIMES[0 if private else 1])
+    pw = alb_gen_pw() if private else str(d.get("pw") or "")   # 私人分享一律主機產生密碼
     if pw and not 4 <= len(pw) <= 64:
         return False, "密碼要 4～64 個字", {}
     now = time.time()
@@ -1103,10 +1314,15 @@ def alb_add(d):
     dev_v, up_v, uq_v = d.get("dev"), d.get("up"), d.get("uq")
     a = {"id": secrets.token_hex(6), "code": alb_new_code(), "name": alb_clean_name(d.get("name"), os.path.basename(p) or "相簿"),
          "dir": os.path.relpath(p, root).replace(os.sep, "/"), "pw": alb_pw_hash(pw) if pw else None, "exp": now + secs if secs else 0,
-         "t0": now, "loc": d.get("loc", True) is not False, "dl": alb_dl({"dl": d.get("dl", 2)}), "views": 0, "last": 0,
+         "t0": now, "private": private, "loc": d.get("loc", not private) is True,
+         "dl": alb_dl({"dl": d.get("dl", 0 if private else 2), "private": private}), "views": 0, "last": 0,
          "k": secrets.token_hex(16), "dev": dev_v if not isinstance(dev_v, bool) and dev_v in ALB_DEVS else 0, "devs": {}, "ban": [], "hide": [],
          "wm": alb_clean_wm(d.get("wm")), "talk": d.get("talk", True) is not False, "shy": d.get("shy", True) is not False, "snap": d.get("snap") is True, "lock": {},
          "up": up_v if not isinstance(up_v, bool) and up_v in ALB_UPS else 0, "upd": {}, "pend": [], "uq": uq_v if not isinstance(uq_v, bool) and uq_v in ALB_UQ else 1}
+    if private:
+        a["pwt"], a["pv0"] = pw, dict(ALB_PV0)                 # 密碼原文跟網址一樣加密存著，主人隨時能複製；關掉私人分享時設定回到一般分享的樣子
+    if private and a["wm"] and not alb_wm_bake(a):
+        return False, "主機目前無法把這個浮水印印在照片上", {}
     if a["dir"] == ".":
         a["dir"] = ""
     with ALB_LOCK:
@@ -1130,7 +1346,11 @@ def alb_clean_wm(s):
 
 def alb_edit(d):
     regen = False
-    pw_h = None
+    pw, pw_h = "", None
+    if "private" in d and not isinstance(d["private"], bool):
+        return False, "私人分享設定格式不對"
+    gen = alb_gen_pw() if d.get("private") is True or d.get("pwnew") is True else ""
+    gen_h = alb_pw_hash(gen) if gen else None              # 可能用得到的新密碼先在鎖外算好
     if "pw" in d:
         pw = str(d.get("pw") or "")
         if pw and not 4 <= len(pw) <= 64:
@@ -1141,6 +1361,13 @@ def alb_edit(d):
         a = all_.get(str(d.get("id") or ""))
         if not a:
             return False, "這本已經收回了"
+        private = d.get("private", bool(a.get("private")))
+        wm = alb_clean_wm(d["wm"]) if "wm" in d else a.get("wm", "")
+        on, off = private and not a.get("private"), not private and a.get("private")
+        if private and "pw" in d:
+            return False, "私人分享的密碼由主機產生，要換就按「換一組」"
+        if private and wm and ("private" in d or "wm" in d) and not alb_wm_bake({"wm": wm}):
+            return False, "主機目前無法把這個浮水印印在照片上"
         if "name" in d:
             a["name"] = alb_clean_name(d.get("name"), a["name"])
         if "intro" in d:                                   # 相簿介紹：可以換行，最多空一行
@@ -1149,6 +1376,25 @@ def alb_edit(d):
             if alb_has_link(t):
                 return False, "介紹不能放連結"
             a["intro"] = t
+        if on:                                            # 打開：記下原本的設定，改成最強，主機產生新密碼
+            a["pv0"] = {**{k: a.get(k, ALB_PV0[k]) for k in ALB_PV}, "pw": a.get("pw"), "pwt": a.get("pwt")}
+            a.update(ALB_PV)
+            a["pw"], a["pwt"], a["k"] = gen_h, gen, secrets.token_hex(16)
+        elif off:                                         # 關掉：被私人分享改掉的改回去（打開期間自己改過的照留），密碼回到原本的
+            pv = a.pop("pv0", None) or {}
+            for k, f in ALB_PV.items():
+                if k in pv and a.get(k) == f:
+                    a[k] = pv[k]
+            if "pw" in pv:
+                a["pw"], a["k"] = pv["pw"], secrets.token_hex(16)
+                a["pwt"] = pv.get("pwt")
+                if not a["pwt"]:
+                    a.pop("pwt", None)
+        elif private and d.get("pwnew") is True:          # 換一組：舊的立刻失效
+            a["pw"], a["pwt"], a["k"] = gen_h, gen, secrets.token_hex(16)
+        if "private" in d:
+            a["private"] = private
+            a["dl"] = alb_dl(a)
         if "loc" in d:
             a["loc"] = bool(d["loc"])
         if "talk" in d:
@@ -1160,7 +1406,7 @@ def alb_edit(d):
         if "unlock" in d:                                 # 解除截圖鎖住的手機
             (a.get("lock") or {}).pop(str(d["unlock"]), None)
         if "dl" in d:
-            a["dl"] = alb_dl({"dl": d["dl"]})
+            a["dl"] = alb_dl({"dl": d["dl"], "private": private})
         if not isinstance(d.get("uq"), bool) and d.get("uq") in ALB_UQ:
             a["uq"] = d["uq"]
         if "up" in d and not isinstance(d["up"], bool) and d["up"] in ALB_UPS:
@@ -1188,23 +1434,42 @@ def alb_edit(d):
         if "kick" in d:                                   # 踢掉一支手機：之後這支打不開
             th = str(d["kick"])
             if th in (a.get("devs") or {}):
-                a["devs"].pop(th)
+                dv = a["devs"].pop(th)
                 (a.get("lock") or {}).pop(th, None)
                 a["ban"] = (a.get("ban") or [])[-199:] + [th]
+                bx = a.setdefault("banx", {})             # 踢掉的記名字，主人才認得出要恢復哪一台
+                bx[th] = {"n": dv.get("n", ""), "nm": dv.get("nm", ""), "i": dv.get("i") or {}, "t": time.time()}
+                for k in [k for k in bx if k not in a["ban"]] + sorted(bx, key=lambda k: bx[k].get("t", 0))[:max(0, len(bx) - 60)]:
+                    bx.pop(k, None)
+        if "unban" in d:                                  # 恢復踢掉的：再打開時重新佔一個名額
+            th = str(d["unban"])
+            a["ban"] = [x for x in a.get("ban") or [] if x != th]
+            (a.get("banx") or {}).pop(th, None)
+        if "allow" in d:                                  # 放行請求的裝置：名額滿了也放（主人自己決定）
+            th = str(d["allow"])
+            r = (a.get("req") or {}).pop(th, None)
+            if r and th not in (a.get("ban") or []):
+                a.setdefault("devs", {})[th] = {"n": r.get("n", ""), "i": r.get("i") or {}, "t0": time.time(), "t": 0, "c": 0, "ok": 1}
+        if "deny" in d:                                   # 不放行：一天內這台不能再請求
+            r = (a.get("req") or {}).get(str(d["deny"]))
+            if r:
+                r["st"], r["t"] = "no", time.time()
         if "hide" in d and isinstance(d["hide"], list):
             idx = alb_index(a, scan=False)
             a["hide"] = [x for x in d["hide"] if isinstance(x, str) and x in (idx.get("ph") or {})][:ALB_MAX]
         if "wm" in d:
-            wm = alb_clean_wm(d["wm"])
             regen = regen or wm != (a.get("wm") or "")
             a["wm"] = wm
         if "pw" in d:
             a["pw"] = pw_h
+            a.pop("pwt", None)                             # 自己打的密碼不留原文
             a["k"] = secrets.token_hex(16)                 # 換密碼：之前輸對的瀏覽器要重輸
         if "secs" in d and not isinstance(d["secs"], bool) and str(d["secs"]).isdigit() and int(d["secs"]) in ALB_TIMES:
             s = int(d["secs"])
             a["exp"] = time.time() + s if s else 0
             a["es"] = time.time()                          # 這次的期限從什麼時候算（朋友那頁畫剩下多少）
+        if d.keys() & {"private", "loc", "dl", "dev", "pw", "pwnew", "secs", "hide", "noup", "wm"}:
+            a["access_rev"] = secrets.token_hex(8)
         alb_save(all_)
     if isinstance(d.get("noup"), list):
         try:
@@ -1271,17 +1536,17 @@ def alb_list():
                 if vd < vt:
                     prog["vp"] = [vd, vt]
         out.append({**prog, "id": a["id"], "code": a["code"], "name": a["name"], "dir": a["dir"], "exp": a["exp"], "t0": a["t0"],
-                    "pw": bool(a.get("pw")), "loc": a["loc"], "dl": alb_dl(a), "views": a.get("views", 0), "last": a.get("last", 0),
+                    "pw": bool(a.get("pw")), "pwt": a.get("pwt", "") if a.get("private") else "", "private": bool(a.get("private")), "loc": a["loc"], "dl": alb_dl(a), "views": a.get("views", 0), "last": a.get("last", 0),
                     "n": len([x for x in ph if x not in hid]), "all": len(ph), "cv": alb_cover(a, idx), "ready": 1 if not pt else round(pd / pt, 2),
                     "dev": a.get("dev") or 0, "ndev": len(a.get("devs") or {}), "wm": a.get("wm") or "", "wmok": not a.get("wm") or alb_wm_bake(a),
-                    "talk": a.get("talk", True), "shy": a.get("shy", True), "snap": bool(a.get("snap")), "nlock": len(a.get("lock") or {}), "mu": (idx.get("mu") or {}).get("n", ""), "up": alb_up(a), "intro": a.get("intro", ""),
+                    "talk": a.get("talk", True), "shy": a.get("shy", True), "snap": bool(a.get("snap")), "nlock": len(a.get("lock") or {}), "nreq": len([x for x in (a.get("req") or {}).values() if x.get("st") == "wait"]), "mu": (idx.get("mu") or {}).get("n", ""), "up": alb_up(a), "intro": a.get("intro", ""),
                     "npend": len([x for x in a.get("pend") or [] if x in (idx.get("ph") or {})]),
                     "uq": alb_uq(a), "uused": alb_up_used(a)[0],
                     "nup": len([m for m in (idx.get("ph") or {}).values() if alb_up_who(m.get("n", "")) and not m.get("of")]),
                     "nv": len([x for x in ph if x not in hid and (idx.get("ph") or {}).get(x, {}).get("vid")]),
                     "nlk": sum(len(t.get("l") or []) for t in (alb_talk_all().get(a["id"]) or {}).values()),
                     "ncm": sum(len(t.get("c") or []) for t in (alb_talk_all().get(a["id"]) or {}).values())})
-    return {"ok": True, "list": out, "base": alb_base(), "cloud": bool(alb_root()), "times": ALB_TIMES}
+    return {"ok": True, "list": out, "base": alb_base(), "cloud": bool(alb_root()), "times": ALB_TIMES, "private_supported": True}
 
 
 def alb_img_ct(b):
@@ -1319,13 +1584,13 @@ def alb_find(code):
 EXIF_T = {0x010F: "mk", 0x0110: "md", 0x0112: "ori", 0x0131: "sw", 0x0132: "dt0", 0x829A: "et", 0x829D: "f", 0x8822: "ep",
           0x8827: "iso", 0x9003: "dt", 0x9011: "oz", 0x9010: "oz0", 0x9204: "ev", 0x9207: "mm", 0x9209: "fla", 0x920A: "fl",
           0xA405: "f35", 0xA402: "em", 0xA403: "wb", 0xA432: "lsp", 0xA433: "lmk", 0xA434: "ln", 0xA406: "sc", 0xA002: "pw", 0xA003: "ph",
-          0x9214: "sa", 0x9206: "sd", 0xA20E: "fpx", 0xA20F: "fpy", 0xA210: "fpu", 0x9286: "uc"}
+          0x9214: "sa", 0x9206: "sd", 0xA20E: "fpx", 0xA20F: "fpy", 0xA210: "fpu", 0x9286: "uc", 0x8832: "rei", 0x8833: "isos"}
 GPS_T = {1: "latr", 2: "lat", 3: "lonr", 4: "lon", 5: "altr", 6: "alt", 7: "gts", 0x10: "dirr", 0x11: "dir", 0x1D: "gds"}
 TIFF_SZ = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4}
 
 
-def alb_tiff(b):
-    """讀 TIFF 格式的 EXIF；回傳 (資料, 定位資料在 b 裡的位置〔要拿掉時整段清成 0〕)"""
+def alb_tiff(b, gps=False):
+    """讀 TIFF 格式的 EXIF；回傳 (資料, 定位資料在 b 裡的位置〔要拿掉時整段清成 0〕)；gps：第一層就是定位資料（Canon CR3 的 CMT4）"""
     if len(b) < 8 or b[:2] not in (b"II", b"MM"):
         return {}, []
     e = "<" if b[:2] == b"II" else ">"
@@ -1387,7 +1652,7 @@ def alb_tiff(b):
                 v = v[0]
             out[("g:" if gps else "") + k] = v
 
-    ifd(struct.unpack_from(e + "I", b, 4)[0], EXIF_T)
+    ifd(struct.unpack_from(e + "I", b, 4)[0], GPS_T if gps else EXIF_T, gps)
     return out, spans
 
 
@@ -1432,7 +1697,9 @@ def alb_crop(t, x):
         u = {2: 25.4, 3: 10.0, 4: 1.0, 5: .001}.get(t.get("fpu") if isinstance(t.get("fpu"), int) else 2)
         rx, ry = _rat(t.get("fpx")), _rat(t.get("fpy"))
         pw, ph = int(t.get("pw") or 0), int(t.get("ph") or 0)
-        if u and rx and ry and pw > 200 and ph > 200:
+        edited = re.search(r"PHOTOSHOP|LIGHTROOM|CAPTURE ONE|GIMP|AFFINITY|DARKTABLE|RAWTHERAPEE|LUMINAR|DXO|PIXELMATOR|SNAPSEED|DIGITAL PHOTO PROFESSIONAL|NX STUDIO",
+                           str(t.get("sw") or "").upper())   # 修圖軟體縮小、裁切過：感光元件解析度還是原尺寸的，拿縮小後的寬高算會大好幾倍，改查型號
+        if u and rx and ry and pw > 200 and ph > 200 and not edited:
             d = math.hypot(pw / rx * u, ph / ry * u)
             cf = 43.27 / d if d else 0
             if .5 <= cf <= 12:
@@ -1502,38 +1769,177 @@ def alb_faces(t, ms, ori, irot, w, h):
     return out or None
 
 
+def alb_dt_ok(d):
+    """拍攝時間像不像真的（年 1800 起、月日時分秒在範圍內）"""
+    m = re.match(r"(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d)(?::(\d\d))?", d) if isinstance(d, str) else None
+    if not m:
+        return False
+    y, mo, dd, h, mi = (int(v) for v in m.groups()[:5])
+    try:
+        date(y, mo, dd)
+    except ValueError:
+        return False
+    return y >= 1800 and h < 24 and mi < 60 and int(m.group(6) or 0) < 60
+
+
+# 照片資訊的最後一關（使用者要求：超大、超出範圍的值不能讓別的地方出問題）：只有固定幾種值的欄位只收那幾種；
+# 數字超出可能的範圍就不寫（不硬改成上限，改了反而是錯的值）；字有長度上限、拿掉控制字元；清單有筆數上限；太深的不留
+ALB_ENUM = {"ep": range(9), "mm": (*range(7), 255), "sc": range(4), "em": range(3), "wb": (0, 1), "fla": range(0x80), "f35e": (1,)}
+ALB_RNG = {"f": (.5, 256), "fl": (.1, 5000), "ev": (-15, 15), "iso": (1, 10 ** 7), "f35": (1, 20000), "fps": (.1, 1000),
+           "vb": (.01, 10000), "fd": (.02, 1000)}
+ALB_DR_RNG = {"ra": (-1000, 10000), "sp": (0, 200), "gp": (-90.5, 90.5)}
+
+
+def _fin(v, lo=-1e15, hi=1e15):
+    """有限的數字、在範圍裡（True／False 不算數字）"""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and lo <= v <= hi
+
+
+def _alb_gval(v, depth=0):
+    """不認得的欄位：數字要有限、字 120 個以內、清單 16 筆以內、最多三層；回傳 None 表示不要"""
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return v if _fin(v, -1e9, 1e9) else None
+    if isinstance(v, str):
+        v = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", v).strip()[:120]
+        return v or None
+    if depth >= 2:
+        return None
+    if isinstance(v, (list, tuple)):
+        out = [w for w in (_alb_gval(w, depth + 1) for w in list(v)[:16]) if w is not None]
+        return out or None
+    if isinstance(v, dict):
+        out = {str(k)[:16]: w for k, w in ((k, _alb_gval(w, depth + 1)) for k, w in list(v.items())[:40]) if w is not None}
+        return out or None
+    return None
+
+
+def alb_guard(m):
+    """照片資訊存起來之前檢查一次（相機資料、製造商資料、ExifTool、影片都走這裡）"""
+    if not isinstance(m, dict):
+        return m
+    w, h = m.get("w"), m.get("h")
+    if not (_fin(w, 1, 10 ** 6) and _fin(h, 1, 10 ** 6)):
+        m["w"], m["h"] = 4, 3
+    if m.get("ori") not in range(1, 9):
+        m["ori"] = 1
+    for k, lo, hi in (("dur", 0, 30 * 86400), ("hd", 0, 64), ("sz", 0, 1e15)):
+        if k in m and not _fin(m[k], lo, hi):
+            m.pop(k)
+    g = m.get("g")
+    if g is not None:
+        g = list(g) + [None] * (4 - len(g)) if isinstance(g, (list, tuple)) and len(g) >= 2 else None
+        if g and _fin(g[0], -90, 90) and _fin(g[1], -180, 180):
+            g = g[:4]
+            g[2] = g[2] if _fin(g[2], -1000, 100000) else None              # 海拔：海底到平流層氣球
+            g[3] = round(g[3] % 360, 2) if _fin(g[3]) else None           # 拍攝方向轉成 0～360
+            m["g"] = g
+        else:
+            m["g"] = None
+    x, out = m.get("x") if isinstance(m.get("x"), dict) else {}, {}
+    for k, v in x.items():
+        if k in ALB_ENUM:
+            if isinstance(v, int) and not isinstance(v, bool) and v in ALB_ENUM[k]:
+                out[k] = v
+        elif k in ALB_RNG:
+            if _fin(v, *ALB_RNG[k]):
+                out[k] = v
+        elif k == "et":                                # 快門：最快 1/100000 秒、最長一天
+            if isinstance(v, (list, tuple)) and len(v) == 2 and all(_fin(n, 1, 10 ** 9) for n in v) and 1e-5 <= v[0] / v[1] <= 86400:
+                out[k] = [v[0], v[1]]
+        elif k == "zr":
+            if isinstance(v, (list, tuple)) and len(v) == 2 and _fin(v[0], .1, 5000) and _fin(v[1], v[0], 5000):
+                out[k] = list(v)
+        elif k == "rs":
+            if isinstance(v, (list, tuple)) and len(v) == 2 and all(_fin(n, 1, 10 ** 6) for n in v):
+                out[k] = list(v)
+        elif k == "afp":
+            if isinstance(v, (list, tuple)) and len(v) == 3 and all(_fin(n, 0, 1) for n in v):
+                out[k] = list(v)
+        elif k == "fcs":
+            fc = [list(f) for f in (v if isinstance(v, (list, tuple)) else [])[:5] if isinstance(f, (list, tuple)) and len(f) == 4 and all(_fin(n, 0, 1) for n in f)]
+            if fc:
+                out[k] = fc
+        elif k == "dr":
+            dr = {a: b for a, b in (v.items() if isinstance(v, dict) else ()) if a in ALB_DR_RNG and _fin(b, *ALB_DR_RNG[a])}
+            if dr:
+                out[k] = dr
+        elif k in ("mk", "md", "sw", "lmk", "ln"):
+            v = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", v).strip()[:80] if isinstance(v, str) else ""
+            if v:
+                out[k] = v
+        elif k == "ms":
+            ms = {}
+            for a, b in (v.items() if isinstance(v, dict) else ()):
+                if a == "k":
+                    if _fin(b, 1800, 15000):
+                        ms[a] = b
+                elif a == "ws":                        # 白平衡微調：圖只畫到 ±9 格
+                    if isinstance(b, (list, tuple)) and len(b) == 3 and _fin(b[0], -9, 9) and _fin(b[1], -9, 9) and b[2] in ("ab", "rb"):
+                        ms[a] = list(b)
+                elif a == "bk":
+                    if _fin(b, 0, 100):
+                        ms[a] = b
+                else:
+                    b = _alb_gval(b, 1)
+                    if b is not None:
+                        ms[a] = b
+            if ms:
+                out[k] = ms
+        else:
+            v = _alb_gval(v)
+            if v is not None:
+                out[k] = v
+    m["x"] = out
+    return m
+
+
 def alb_exif_tidy(t):
     """EXIF 的原始值換成網頁要的"""
     x = {}
     for k in ("mk", "md", "sw", "lmk", "ln"):
-        if isinstance(t.get(k), str) and t[k]:
-            x[k] = t[k][:80]
+        v = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", t[k]).strip() if isinstance(t.get(k), str) else ""   # 看不見的控制字元（畫面上變小方框）拿掉
+        if v:
+            x[k] = v[:80]
     uc = t.get("uc")                                   # iPhone 的螢幕截圖：使用者註解寫「Screenshot」
     if isinstance(uc, list) and b"screenshot" in bytes(v & 255 for v in uc[:64] if isinstance(v, int)).lower():
         x["ss"] = 1
-    dt = t.get("dt") or t.get("dt0")
-    if isinstance(dt, str) and re.match(r"\d{4}:\d\d:\d\d \d\d:\d\d", dt):
+    dt = next((d for d in (t.get("dt"), t.get("dt0")) if alb_dt_ok(d)), None)   # 相機時鐘沒設的「0000:00:00」這類不算
+    if dt:
         x["dt"] = dt[:19]
         oz = t.get("oz") or t.get("oz0")
-        if isinstance(oz, str) and re.fullmatch(r"[+-]\d\d:\d\d", oz):
+        if isinstance(oz, str) and re.fullmatch(r"[+-](0\d|1[0-4]):[0-5]\d", oz):
             x["oz"] = oz
         elif alb_gps_oz(x["dt"], t.get("g:gds"), t.get("g:gts")):   # 沒寫時區：拿定位附帶的世界標準時間算
             x["oz"] = alb_gps_oz(x["dt"], t.get("g:gds"), t.get("g:gts"))
     et = t.get("et")
-    if isinstance(et, tuple) and et[0] and et[1]:
+    if isinstance(et, tuple) and et[0] and et[1] and 0 < et[0] / et[1] <= 86400:   # 最長一天（星軌、長曝）
         x["et"] = [et[0], et[1]]
-    for k in ("f", "fl", "ev"):
+    for k, lo, hi in (("f", .5, 256), ("fl", .1, 5000), ("ev", -15, 15)):   # 不可能的光圈、焦距、曝光補償不寫
         v = _rat(t.get(k))
-        if v is not None and abs(v) < 100000:
+        if v is not None and lo <= v <= hi:
             x[k] = round(v, 2)
-    for k in ("iso", "f35", "fla", "wb", "mm", "ep", "em", "sc"):
+    for k in ("iso", "f35", "fla", "wb", "mm", "ep", "em", "sc", "isos", "rei"):
         v = t.get(k)
         if isinstance(v, list):
             v = v[0] if v else None
         if isinstance(v, int):
             x[k] = v
+    if x.get("iso") in (None, 0, 65535):               # 65535 是「超過上限」的代號：真的數字寫在 ISOSpeed／建議曝光指數
+        v = next((v for v in (x.get("isos"), x.get("rei")) if v and v != 65535), None)
+        x.pop("iso", None)
+        if v:
+            x["iso"] = v
+    x.pop("isos", None), x.pop("rei", None)
+    if not 0 < x.get("iso", 1) <= 10000000:
+        x.pop("iso")
+    if not 0 < x.get("f35", 1) <= 20000:
+        x.pop("f35")
+    if x.get("wb") not in (None, 0, 1):                # 白平衡只有自動、手動兩種
+        x.pop("wb")
     lsp = t.get("lsp")                                 # LensSpecification：變焦鏡頭的最短、最長焦距（手機寫的是幾顆鏡頭合起來，不算）
-    if isinstance(lsp, list) and len(lsp) == 4 and (x.get("mk") or "").lower().split(" ")[0] not in ALB_PHONE:
+    if isinstance(lsp, list) and len(lsp) == 4 and not alb_is_phone(x):
         a, b_ = _rat(lsp[0]), _rat(lsp[1])
         if a and b_ and 0 < a < b_ < 2000 and b_ / a >= 1.15:
             x["zr"] = [round(a, 1), round(b_, 1)]
@@ -1684,12 +2090,19 @@ def alb_vmeta(path):
         return {"w": 4, "h": 3, "x": {}, "g": None, "ori": 1, "gs": [], "vid": 1, "dur": 0, "bad": 1, "mv": ALB_MV}
     dur = int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3])
     w, h = int(v[1]), int(v[2])
+    vline = re.search(r"Stream #[^\n]*Video: [^\n]*", info)[0]
+    sar = re.search(r"\[SAR (\d+):(\d+) DAR", vline)   # 像素不是正方形（AVCHD 1440×1080 要拉成 16:9）
+    sar = (int(sar[1]), int(sar[2])) if sar and int(sar[2]) and sar[1] != sar[2] else None
+    if sar and .5 <= sar[0] / sar[1] <= 2:
+        w = round(w * sar[0] / sar[1] / 2) * 2
+    else:
+        sar = None
     r = re.search(r"(?:rotate\s*:\s*|rotation of )(-?\d+)", info)
     if r and abs(int(r[1])) % 180 == 90:
         w, h = h, w
     x = {}
     d = re.search(r"com\.apple\.quicktime\.creationdate\s*:\s*(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?([+-]\d\d):?(\d\d)?", info)
-    if d and d[1] > "1971":
+    if d and d[1] > "1971" and alb_dt_ok(f"{d[1]}:{d[2]}:{d[3]} {d[4]}:{d[5]}:{d[6]}"):
         x["dt"] = f"{d[1]}:{d[2]}:{d[3]} {d[4]}:{d[5]}:{d[6]}"
         x["oz"] = f"{d[7]}:{d[8] or '00'}"
     else:
@@ -1745,13 +2158,140 @@ def alb_vmeta(path):
                 x["gm"] = "S-Log" + gm[1][5:6]
     except OSError:
         pass
+    if not x.get("dt") and os.path.splitext(path)[1].lower() in ALB_VTS:   # AVCHD：拍攝時間寫在影像資料裡，一般讀法讀不到，交給 ExifTool
+        et = alb_et_avchd(path)
+        for k in ("dt", "oz", "mk", "md"):
+            if et.get(k):
+                x[k] = et[k]
+        if not g and et.get("g"):
+            g = et["g"]
     out = {"w": w, "h": h, "x": x, "g": g, "ori": 1, "gs": [], "vid": 1, "dur": round(dur, 2), "mv": ALB_MV}
+    if re.search(r"\b(top|bottom) first\b|\btop coded first", vline):   # 交錯掃描（AVCHD 1080i 這類）：轉檔、封面先去掉鋸齒
+        out["il"] = 1
+    if sar:
+        out["sar"] = 1
     if v and re.search(r"arib-std-b67|smpte2084", v[0]):   # HDR 影片（iPhone 的 HLG／杜比視界、相機的 HLG）
         out["hdr"] = "hlg" if "arib" in v[0] else "pq"
     return out
 
 
+def alb_et_avchd(path):
+    """AVCHD 的拍攝時間、廠牌、型號、定位（寫在 H.264 的附加資料裡）：用 ExifTool 讀開頭 16 MB；沒裝回 {}"""
+    if not pic_et_bin():
+        return {}
+    try:
+        with alb_safe_open(path) as f:
+            data = f.read(16 << 20)
+    except OSError:
+        return {}
+    r = pic_et_run(["-j", "-fast", "-q", "-q", "-H264:DateTimeOriginal", "-H264:Make", "-H264:Model", "-H264:GPSLatitude#", "-H264:GPSLongitude#", "-"], data)
+    try:
+        j = json.loads(r.stdout.decode("utf-8", "replace"))[0] if r and r.stdout else {}
+    except (ValueError, IndexError):
+        return {}
+    out = {}
+    d = re.match(r"(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)(?:([+-]\d\d):?(\d\d))?", str(j.get("DateTimeOriginal") or ""))
+    if d and "1971" < d[1] < "2100" and alb_dt_ok(d[0][:19]):
+        out["dt"] = f"{d[1]}:{d[2]}:{d[3]} {d[4]}:{d[5]}:{d[6]}"
+        if d[7]:
+            out["oz"] = f"{d[7]}:{d[8] or '00'}"
+    for k, t in (("mk", "Make"), ("md", "Model")):
+        if isinstance(j.get(t), str) and j[t].strip():
+            out[k] = j[t].strip()[:60]
+    try:
+        lat, lon = float(j["GPSLatitude"]), float(j["GPSLongitude"])
+        if -90 <= lat <= 90 and -180 <= lon <= 180 and (lat or lon):
+            out["g"] = [round(lat, 6), round(lon, 6), None, None]
+    except (KeyError, TypeError, ValueError):
+        pass
+    return out
+
+
+ALB_MP_MAX = 64 << 20                                             # 動態照片的短片最大多大（只有幾秒，太大的不理）
+
+
+def alb_motion(path):
+    """安卓的動態照片（Samsung、Google Pixel）：照片後面接著一段 MP4；回 (從第幾個位元組開始, 多長) 或 None
+    Google 新版（Container 的 MotionPhoto 項目，長度從檔尾算回來）、Google 舊版（MicroVideoOffset）、
+    Samsung 舊款（檔尾的 SEF 目錄裡 MotionPhoto_Data）、HEIC 的 mpvd 盒子；找到的位置開頭一定要是 MP4 的 ftyp 才算"""
+    try:
+        with alb_safe_open(path) as f:
+            size = os.fstat(f.fileno()).st_size
+            head = f.read(256 << 10)
+
+            def ok(off, ln):
+                if not (0 < off < size and 16 <= ln <= ALB_MP_MAX and off + ln <= size):
+                    return None
+                f.seek(off)
+                b = f.read(12)
+                return (off, ln) if len(b) == 12 and b[4:8] == b"ftyp" and 8 <= struct.unpack(">I", b[:4])[0] <= 256 else None
+            if head[4:8] == b"ftyp":                   # HEIC／AVIF：最上層的 mpvd 盒子
+                pos = 0
+                for _ in range(64):
+                    f.seek(pos)
+                    bh = f.read(16)
+                    if len(bh) < 8:
+                        break
+                    bs, bt, hl = struct.unpack(">I", bh[:4])[0], bh[4:8], 8
+                    if bs == 1 and len(bh) == 16:
+                        bs, hl = struct.unpack(">Q", bh[8:16])[0], 16
+                    elif bs == 0:
+                        bs = size - pos
+                    if bs < hl:
+                        break
+                    if bt == b"mpvd":
+                        return ok(pos + hl, bs - hl)
+                    pos += bs
+                return None
+            xmp = head.decode("latin-1")
+            if re.search(r"MotionPhoto(?:=\"|>)\s*1|MicroVideo(?:=\"|>)\s*1", xmp):
+                items = [((re.search(r"Semantic(?:=\"|>)\s*(\w+)", it) or [None, ""])[1], int((re.search(r"Length(?:=\"|>)\s*(\d+)", it) or [None, "0"])[1]))
+                         for it in re.findall(r"<Container:Item\b(.*?)(?:/>|</Container:Item>)", xmp, re.S)]
+                k = next((i for i, it in enumerate(items) if it[0] == "MotionPhoto"), None)
+                if k is not None:                      # 影片是 MotionPhoto 那一項，後面的項目接在它後面
+                    tail = sum(n for _, n in items[k:])
+                    r = ok(size - tail, items[k][1])
+                    if r:
+                        return r
+                mo = re.search(r"MicroVideoOffset(?:=\"|>)\s*(\d+)", xmp)
+                if mo:
+                    r = ok(size - int(mo[1]), int(mo[1]))
+                    if r:
+                        return r
+            f.seek(max(0, size - (64 << 10)))          # Samsung：檔尾 SEF 目錄（…SEFH 目錄、長度、SEFT）
+            t = f.read()
+            if t[-4:] != b"SEFT" or len(t) < 8:
+                return None
+            ln = struct.unpack("<I", t[-8:-4])[0]
+            if not 12 <= ln <= len(t) - 8 or t[-8 - ln:-4 - ln] != b"SEFH":
+                return None
+            d, dpos = t[-8 - ln:-8], size - 8 - ln
+            for e in range(12, 12 + 12 * min(struct.unpack("<I", d[8:12])[0], 64), 12):
+                if e + 12 > len(d):
+                    break
+                noff, bsz = struct.unpack("<II", d[e + 4:e + 12])
+                if not 8 <= bsz <= noff <= dpos:
+                    continue
+                f.seek(dpos - noff)
+                bh = f.read(8 + 32)
+                nl = struct.unpack("<I", bh[4:8])[0] if len(bh) >= 8 else 0
+                if bh[8:8 + nl] == b"MotionPhoto_Data":
+                    return ok(dpos - noff + 8 + nl, bsz - 8 - nl)
+    except (OSError, struct.error, ValueError):
+        return None
+    return None
+
+
+def alb_vfix(m):
+    """影片畫面要先處理的：交錯掃描先去掉鋸齒（一格一格，不加倍格數，省處理器）、像素不是正方形先拉成正方形"""
+    return ("bwdif=mode=send_frame," if m.get("il") else "") + ("scale='trunc(iw*sar/2)*2':ih,setsar=1," if m.get("sar") else "")
+
+
 def alb_meta(path):
+    return alb_guard(alb_meta_raw(path))
+
+
+def alb_meta_raw(path):
     """一張照片的資訊：{w, h, x: 相機資訊, g: [緯度, 經度, 高度, 方向], ori, tx: EXIF 在檔案裡的位置, gs: 定位資料的位置}"""
     ext = os.path.splitext(path)[1].lower()
     if ext in ALB_VID:
@@ -1841,6 +2381,8 @@ def alb_meta(path):
         ms = pic_maker(exif[1], more) if exif else {}
     except (struct.error, IndexError, ValueError, OverflowError):
         ms = {}
+    if raw and raw.get("ms") and not (ms and set(ms) - {"sl"}):
+        ms = raw["ms"]
     afp = alb_afp(t, ms, ori, rot if ext in ALB_HEIF else 0, w, h)
     if afp:
         x["afp"] = afp
@@ -1850,8 +2392,28 @@ def alb_meta(path):
     fd = ms.pop("fd", None) or _rat(t.get("sd"))        # 對焦距離（公尺）：製造商資料優先，再看 EXIF 的 SubjectDistance
     if isinstance(fd, (int, float)) and .02 <= fd < 1000:
         x["fd"] = round(fd, 2)
+    mrs = ms.pop("rs", None)                           # 製造商資料寫的照片大小（松下 RW2）
     if list(ms) == ["sl"]:
         ms = {}
+    if not all(k in ms for k in ("is", "af", "sub", "sh", "dr", "pm", "st")):   # 有裝 ExifTool：補自己讀不到的防手震、對焦方式、偵測到的主體、快門種類、機內動態範圍、特殊拍法、相片風格
+        et = pic_et_maker(path, x.get("mk"), raw=ext in PIC_RAW, model=x.get("md") or "")
+        if "st" in ms:                                 # 風格自己讀到的優先（名字跟著自己的）
+            et.pop("sl", None)
+            et.pop("st", None)
+        for k, v in et.items():
+            ms.setdefault(k, v)
+    if raw and raw.get("rs"):
+        x["rs"] = list(raw["rs"])                      # 原始檔感光元件的寬高（照片資訊的像素數）
+    elif ext in PIC_RAW and mrs:
+        x["rs"] = list(mrs)                            # 松下 RW2：不是一般的 TIFF 讀不到，用製造商資料寫的（高解析模式 12000×8000）
+    if re.match(r"(dji|hasselblad)\b", str(x.get("mk") or ""), re.I):   # 空拍機：離起飛點、鏡頭角度、飛行速度（XMP，在檔案開頭）
+        try:
+            with alb_safe_open(path) as f:
+                dr = pic_drone(f.read(1 << 20))
+        except OSError:
+            dr = {}
+        if dr:
+            x["dr"] = dr
     if ms:
         if ms.get("ln") and not x.get("ln"):
             x["ln"] = ms["ln"]
@@ -1879,21 +2441,53 @@ def alb_meta(path):
         out["rw"] = 1
         if not raw:
             out["bad"] = 1
+    if ext in (".jpg", ".jpeg", ".heic", ".heif", ".avif"):   # 安卓的動態照片：短片藏在同一個檔案裡
+        mp = alb_motion(path)
+        if mp:
+            out["mp"] = list(mp)
+    return out
+
+
+CR3_UUID = bytes.fromhex("85c0b687820f11e08111f4ce462b6a48")
+
+
+def alb_cr3_cmt(f, size, pos=False):
+    """Canon CR3：相機資料不在預覽 JPEG 裡，在 moov 裡 Canon 的 uuid 盒子，分成 CMT1（相機）、CMT2（拍攝參數）、
+    CMT3（製造商資料）、CMT4（定位）四段，每段都是一份 TIFF；pos：連同在檔案裡的位置一起給 (位置, 內容)"""
+    out = {}
+    moov = next(((s, e) for t, s, e in alb_boxes(f, 0, size) if t == "moov"), None)
+    if not moov or moov[1] - moov[0] > 64 << 20:
+        return out
+    for t, s, e in alb_boxes(f, *moov):
+        if t != "uuid" or e - s < 16:
+            continue
+        f.seek(s)
+        if f.read(16) != CR3_UUID:
+            continue
+        for t2, s2, e2 in alb_boxes(f, s + 16, e):
+            if t2 in ("CMT1", "CMT2", "CMT3", "CMT4") and e2 - s2 <= 1 << 20:
+                f.seek(s2)
+                out[t2] = (s2, f.read(e2 - s2)) if pos else f.read(e2 - s2)
+        break
     return out
 
 
 def alb_raw_meta(path):
     """相機原始檔：裡面那張預覽 JPEG 的大小、EXIF，加上原始檔本身 TIFF 裡的相機資料"""
     rj = pic_raw_jpeg(path)
-    if not rj:
+    hv = None if rj or not path.lower().endswith(".cr3") else pic_cr3_hevc(path)   # CR3 開 HDR PQ 拍的：預覽只有 HEVC
+    if not rj and not hv:
         return None
     try:
         with open(path, "rb") as f:
-            f.seek(rj[0])
-            pv = f.read(min(rj[1], 1 << 20))
+            pv = b""
+            if rj:
+                f.seek(rj[0])
+                pv = f.read(min(rj[1], 1 << 20))
             f.seek(0)
             head = f.read(4 << 20)
-    except OSError:
+            cmt = alb_cr3_cmt(f, os.fstat(f.fileno()).st_size) if head[4:12] == b"ftypcrx " else {}
+    except (OSError, struct.error, ValueError, OverflowError):
         return None
     w = h = 0
     exif = None
@@ -1902,10 +2496,41 @@ def alb_raw_meta(path):
             exif = (rj[0] + s + 6, pv[s + 6:e])
         elif mk in (0xC0, 0xC1, 0xC2) and e - s >= 5:
             h, w = struct.unpack(">HH", pv[s + 1:s + 5])
-    t = alb_tiff(head)[0] if head[:2] in (b"II", b"MM") else {}
+    if hv:
+        w, h = hv["w"], hv["h"]
+    tiff = head[:2] in (b"II", b"MM")
+    t = alb_tiff(head)[0] if tiff else {}
     if not (w and h):
         return None
-    return {"w": w, "h": h, "exif": exif, "t": t}
+    if cmt:
+        for k in ("CMT1", "CMT2", "CMT4"):
+            try:
+                t.update({a: v for a, v in alb_tiff(cmt.get(k, b""), k == "CMT4")[0].items() if v not in (None, "")})
+            except (struct.error, IndexError, ValueError, OverflowError):
+                pass
+    out = {"w": w, "h": h, "exif": exif, "t": t}
+    pw, ph = t.get("pw"), t.get("ph")
+    if hv and isinstance(pw, int) and isinstance(ph, int) and 64 <= pw <= 65535 and 64 <= ph <= 65535:
+        out["rs"] = (pw, ph)                           # HEVC 預覽只有 1620 寬：照片資訊寫感光元件的大小
+    c3 = cmt.get("CMT3", b"")
+    if c3[:2] in (b"II", b"MM") and len(c3) >= 8:      # CR3 的製造商資料：第一層就是 Canon 的 IFD
+        try:
+            ms = pic_maker(c3, {"mkn": (struct.unpack_from(("<" if c3[:2] == b"II" else ">") + "I", c3, 4)[0], len(c3)), "make": t.get("mk") or "Canon"})
+        except (struct.error, IndexError, ValueError, OverflowError):
+            ms = {}
+        if ms:
+            out["ms"] = ms
+    if tiff:
+        rs = pic_raw_size(head) or pic_oly_size(head)   # 感光元件的大小（照片資訊寫這個，不寫預覽的；OM 的 ORF 寫在製造商資料）
+        if rs:
+            out["rs"] = rs
+        try:                                           # 製造商資料：Nikon 的 NEF 預覽裡沒有，原始檔本身才有
+            ms = pic_maker(head, pic_exif_more(head))
+        except (struct.error, IndexError, ValueError, OverflowError):
+            ms = {}
+        if ms:
+            out["ms"] = ms
+    return out
 
 
 def alb_color_probe(path, ext, more, hd, heif=None):
@@ -1919,6 +2544,11 @@ def alb_color_probe(path, ext, more, hd, heif=None):
             hdr = pic_jpeg_hdr(path, hd)
         elif ext in PIC_RAW:
             cs = pic_cs(None, more)[1]
+            hv = pic_cr3_hevc(path) if ext == ".cr3" else None   # CR3 開 HDR PQ 拍的：跟相機的 HEIF 一樣算 HDR
+            nclx = hv and hv.get("nclx")
+            if nclx and nclx[1] in (16, 18):
+                cs = alb_heif_cs(None, nclx)[1]
+                hdr = "hlg" if nclx[1] == 18 else "pq"
         elif ext in ALB_HEIF:
             H = heif if heif is not None else pic_heif(path)
             if H and H["pitm"] is not None:
@@ -1974,7 +2604,7 @@ def alb_index(a, scan=True):
         with ALB_IDX_LOCK:
             idx = ALB["idx"].get(aid) or idx
         p = alb_path(a["dir"])
-        files = sorted((alb_photos_in(p) + alb_up_files(p)) if p else [], key=lambda x: x[0].lower())
+        files = sorted((alb_photos_deep(p) + alb_up_files(p)) if p else [], key=lambda x: x[0].lower())
         old = idx.get("ph") or {}
         ph, changed, need = {}, False, []
         for name, size, mt in files[:ALB_MAX]:
@@ -2029,7 +2659,7 @@ def alb_index(a, scan=True):
                     m["lv"] = lv
                     changed = True
             elif not m.get("vid"):
-                lv = by_of.get(pid)
+                lv = by_of.get(pid) or ({"n": m["n"], "sz": m["sz"], "mt": m["mt"], "mp": m["mp"]} if m.get("mp") else None)   # 安卓動態照片：會動的那段在自己裡面
                 if m.get("lv") != lv:
                     m["lv"] = lv
                     changed = True
@@ -2046,7 +2676,7 @@ def alb_index(a, scan=True):
                 for pid, m in ph.items():                      # 保留掃描期間背景標上的壞圖記號
                     cm = cur_ph.get(pid)
                     if cm and cm.get("sz") == m.get("sz") and cm.get("mt") == m.get("mt"):
-                        if cm.get("bad") and not m.get("bad"):
+                        if cm.get("bad") and not m.get("bad") and cm.get("mv") == m.get("mv"):   # 照片資訊重讀過（新版讀得懂了）就不沿用舊的壞圖記號
                             m["bad"] = cm["bad"]
                         if cm.get("vbad", 0) > m.get("vbad", 0):
                             m["vbad"] = cm["vbad"]
@@ -2117,54 +2747,39 @@ def alb_webp_still(path):
     return None
 
 
-def alb_webp_clean(path):
+def alb_webp_clean(root, name):
     """會動的 WebP 給朋友看：拿掉 EXIF、XMP（可能有定位）"""
-    with alb_safe_open(path) as f:
-        b = f.read(64 << 20)
+    with alb_open_under(root, name) as f:
+        b = f.read((64 << 20) + 1)
+    if len(b) > 64 << 20 or b[:4] != b"RIFF" or b[8:12] != b"WEBP" or int.from_bytes(b[4:8], "little") != len(b) - 8:
+        return None
     out, p = [], 12
     while p + 8 <= len(b):
         t, n = b[p:p + 4], struct.unpack("<I", b[p + 4:p + 8])[0]
-        c = b[p:p + 8 + n + (n & 1)]
+        end = p + 8 + n + (n & 1)
+        if end > len(b):
+            return None
+        c = b[p:end]
+        if t == b"ANMF":
+            frame, frame_end = p + 24, p + 8 + n
+            if frame >= frame_end:
+                return None
+            while frame + 8 <= frame_end:
+                ftype, size = struct.unpack_from("<4sI", b, frame)
+                if ftype not in (b"ALPH", b"VP8 ", b"VP8L"):
+                    return None
+                frame += 8 + size + (size & 1)
+            if frame != frame_end:
+                return None
         if t == b"VP8X" and len(c) > 8:
             c = c[:8] + bytes([c[8] & ~0x0C]) + c[9:]  # 拿掉「有 EXIF、XMP」的旗子
-        if t not in (b"EXIF", b"XMP "):
+        if t in (b"VP8X", b"ICCP", b"ANIM", b"ANMF", b"ALPH", b"VP8 ", b"VP8L"):
             out.append(c)
-        p += 8 + n + (n & 1)
+        p = end
+    if p != len(b) or not out:
+        return None
     body = b"".join(out)
     return b"RIFF" + struct.pack("<I", 4 + len(body)) + b"WEBP" + body
-
-
-def alb_png_clean(path):
-    """PNG 藏起地點給朋友看：拿掉 eXIf 跟可能帶定位的 XMP／EXIF 文字區塊"""
-    with alb_safe_open(path) as f:
-        b = f.read(64 << 20)
-    if b[:8] != b"\x89PNG\r\n\x1a\n":
-        return b
-    out, p = [b[:8]], 8
-    while p + 12 <= len(b):
-        n = struct.unpack_from(">I", b, p)[0]
-        t = b[p + 4:p + 8]
-        end = p + 12 + n
-        if end > len(b):
-            out.append(b[p:])
-            break
-        if t == b"eXIf" or (t in (b"iTXt", b"tEXt", b"zTXt") and b[p + 8:p + 25].lower().startswith((b"xml:com.adobe.xmp", b"raw profile type "))):
-            p = end
-            continue
-        out.append(b[p:end])
-        p = end
-    return b"".join(out)
-
-
-def alb_clean_orig(src, ext, sz):
-    """藏起地點時需要重組容器拿掉中繼資料的格式（WebP／PNG）"""
-    if sz > 64 << 20:
-        return None
-    if ext == ".webp":
-        return alb_webp_clean(src)
-    if ext == ".png":
-        return alb_png_clean(src)
-    return None
 
 
 def alb_music_in(p):
@@ -2183,11 +2798,25 @@ def alb_ckey(a, pid, m, root=None, wm=None):
     wm = ((a.get("wm") or "") if alb_wm_bake(a) else "") if wm is None else wm
     lv = m.get("lv")
     lv_tag = f"|{lv['sz']}:{lv['mt']}" if isinstance(lv, dict) else ""
-    return hashlib.sha256(f"{root}/{a['dir']}/{m['n']}|{m['sz']}|{m['mt']}{lv_tag}|2048|{wm}{('|t' if m.get('hdr') else '') if m.get('vid') else '|c3'}".encode()).hexdigest()[:24]
+    video_tag = "|clean-mp4" if m.get("vid") or lv else ""
+    return hashlib.sha256(f"{root}/{a['dir']}/{m['n']}|{m['sz']}|{m['mt']}{lv_tag}{video_tag}|2048|{wm}{('|t' if m.get('hdr') else '') if m.get('vid') else '|c3'}".encode()).hexdigest()[:24]
 
 
 def alb_cfile(ck, kind):
     return os.path.join(ALB_CACHE, f"{ck}-{kind}.jpg")
+
+
+ALB_CV = 4   # 大圖、小圖的做法版本：4＝大圖全彩 JPEG（4:4:4）、一般照片也標 sRGB、線性光縮小修好（2026-12-09）；以前做的在背景重做，舊的照常給人看
+
+
+def alb_cv_ok(ck):
+    """這張的小圖大圖是不是照現在的做法做的（做好時留一個記號檔 {ck}-c4.jpg）"""
+    return os.path.exists(alb_cfile(ck, f"c{ALB_CV}"))
+
+
+def alb_v(ck):
+    """網頁拿圖用的版本：重做過就換一個，瀏覽器和朋友那頁的離線快取才會抓新的"""
+    return ck[:8] + (f"c{ALB_CV}" if alb_cv_ok(ck) else "")
 
 
 def alb_q_b64(ck):
@@ -2246,8 +2875,20 @@ def alb_ready(a, idx=None):
 
 # ── 小圖、大圖：交給 ffmpeg（主機上的，沒有就借雲端硬碟容器裡的） ──
 def alb_ff():
+    if ALB["ff"] is False and not os.environ.get("SENTINEL_ALB_FF") and time.time() - ALB.get("ff_t", 0) > 600:
+        ALB["ff"] = None                               # 之前找不到：十分鐘後再找一次（後來才裝、雲端硬碟後來才開）
     if ALB["ff"] is not None:
         return ALB["ff"] or None
+    was = ALB.get("ff_t", 0)
+    ALB["ff_t"] = time.time()
+    try:
+        return alb_ff_find()
+    finally:
+        if was and ALB["ff"]:                          # 之前沒有、現在有了：叫每本相簿把「做不出小圖」的重做
+            threading.Thread(target=lambda: [alb_kick(i) for i in list(alb_all())], daemon=True).start()
+
+
+def alb_ff_find():
     env = os.environ.get("SENTINEL_ALB_FF")
     if env:
         ALB["ff"] = (False if env == "none" else (env.split(), None))
@@ -2431,15 +3072,15 @@ def alb_safe_read(path, limit):
     return b if len(b) <= limit else b""
 
 
-def alb_make(a, pid, m, edge=2048):
+def alb_make(a, pid, m, edge=2048, force=False):
     """做大圖（長邊 2048）、小圖（高 480）、模糊預覽（寬 24）；不留任何 EXIF，但照原樣留著色彩描述檔、HDR 增益圖
-    edge=ALB_XL 時只做大螢幕用的清晰版 x（有人在大螢幕打開才做）"""
+    edge=ALB_XL 時只做大螢幕用的清晰版 x（有人在大螢幕打開才做）；force：已經有了也重做（換新做法時，舊的先照常給人看）"""
     p = alb_path(a["dir"])
     if not p:
         return False
     ck = alb_ckey(a, pid, m)
     xl = edge != 2048
-    if os.path.exists(alb_cfile(ck, "x" if xl else "s")):
+    if os.path.exists(alb_cfile(ck, "x" if xl else "s")) and not force:
         return True
     src = os.path.join(p, m["n"])
     ext = os.path.splitext(m["n"])[1].lower()
@@ -2449,8 +3090,8 @@ def alb_make(a, pid, m, edge=2048):
     pre = ["-ss", f"{alb_vpick(src, m.get('dur', 0), aid=aid) if not xl else min(1.0, m.get('dur', 0) / 3):.2f}"] if m.get("vid") else []   # 影片：前幾秒裡最清楚的一格當封面
     use_webp = alb_ff_enc("libwebp")
     hdr_big = bool(m.get("hdr") and not m.get("vid"))
-    big_webp = use_webp and not hdr_big
-    jout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "2"]
+    big_webp = False   # 大圖一律全彩 JPEG：WebP 的顏色細節只留四分之一，紅花、霓虹燈邊緣會糊、滲色；量過最差 1% 的色差 15 → 3.6，檔案大約多 28%（2026-12-09）
+    jout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj444p", "-q:v", "3"]
     jout_s = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "4"]
     jout_q = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "6"]
     wc = "2" if ALB_CPU <= 1 else "3"
@@ -2461,7 +3102,7 @@ def alb_make(a, pid, m, edge=2048):
     out_s = ["-f", "webp", *wout_s] if use_webp else ["-f", "image2pipe", *jout_s]
     out_q = ["-f", "webp", *wout_q] if use_webp else ["-f", "image2pipe", *jout_q]
     scale = f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))':flags=lanczos"
-    vf, tf = rot + scale, None
+    vf, tf = rot + (alb_vfix(m) if m.get("vid") else "") + scale, None
     hv = H = rawb = None
     if ext in ALB_HEIF and not m.get("vid"):           # HEIC：自己拆拼圖交給 ffmpeg 解（ffmpeg 6 打不開 HEIC）
         H = pic_heif(src)
@@ -2470,17 +3111,21 @@ def alb_make(a, pid, m, edge=2048):
             vf = hv["vf"] + "," + scale
     elif ext in PIC_RAW:                               # 相機原始檔：用相機放在裡面的全尺寸預覽
         rj = pic_raw_jpeg(src)
-        if not rj:
-            return False
-        try:
-            with alb_safe_open(src) as f:
-                f.seek(rj[0])
-                rawb = f.read(rj[1])
-        except OSError:
-            return False
+        if rj:
+            try:
+                with alb_safe_open(src) as f:
+                    f.seek(rj[0])
+                    rawb = f.read(rj[1])
+            except OSError:
+                return False
+        else:                                          # CR3 開 HDR PQ 拍的：只有 HEVC 預覽，跟相機的 HEIF 一樣交給 ffmpeg、壓成一般亮度
+            hv = pic_cr3_hevc(src) if ext == ".cr3" else None
+            if not hv:
+                return False
+            vf = hv["vf"] + "," + vf
     hdr_tm = ""
-    if H and hv:
-        icc, nclx = pic_heif_colr(H, H["pitm"])
+    if hv:
+        icc, nclx = pic_heif_colr(H, H["pitm"]) if H else (None, hv.get("nclx"))
         if nclx and nclx[1] in (16, 18) and alb_ff_has("zscale"):   # 相機的 HLG／PQ：先壓成一般亮度的底圖（Display P3，自然高光滾降）
             hdr_tm = (f"zscale=t=linear:npl=203:tin={'arib-std-b67' if nclx[1] == 18 else 'smpte2084'}:pin=2020:min=2020_ncl,format=gbrpf32le,"
                       "zscale=p=smpte432,tonemap=hable:desat=1.5,zscale=t=iec61966-2-1:m=bt709:r=full,")
@@ -2493,8 +3138,11 @@ def alb_make(a, pid, m, edge=2048):
     else:
         icc = alb_src_icc(src, ext, m)
     lin_vf = vf
-    if ALB_CPU >= 4 and not hdr_tm and not m.get("vid") and alb_ff_has("zscale"):   # 4 核以上主機才啟用線性光縮放，避免 1～2 核 VPS 過載
-        lin_scale = f"zscale=t=linear:tin=iec61966-2-1:pin=bt709:min=bt470bg:rin=full,{scale},zscale=t=iec61966-2-1:pin=bt709:min=bt709:r=full"
+    if ALB_CPU >= 4 and not hdr_tm and not hv and not m.get("vid") and alb_ff_has("zscale"):   # 4 核以上主機才啟用線性光縮放，避免 1～2 核 VPS 過載（全尺寸換成浮點數，2400 萬像素要快 300 MB）
+        # 照光線的比例混合：細的亮線、葉縫的天空縮小後不會變暗變髒。要先轉成浮點 RGB、最後轉回 8 位元 RGB 再交給編碼器，
+        # 以前的寫法 ffmpeg 6.1 一律報錯「no path between colorspaces」、每張都退回一般縮小；少了最後的 gbrp 紅色會偏（200,30,60 → 186,10,59）。HEIC 沒有樣本驗，先不用
+        lin_scale = (f"zscale=t=linear:tin=iec61966-2-1:pin=bt709:min=bt470bg:rin=full:p=bt709:m=bt709:r=full,format=gbrpf32le,{scale},"
+                     "zscale=t=iec61966-2-1:p=bt709:m=bt709:r=full,format=gbrp")
         lin_vf = vf.replace(scale, lin_scale, 1)
     big = small = tiny = qa_px = None
     ff = alb_ff()
@@ -2575,9 +3223,9 @@ def alb_make(a, pid, m, edge=2048):
                 pass
     if not big:
         return False
+    srgb = icc or pic_icc_make("srgb")                 # 一般照片也標 sRGB：沒標的話 Firefox、Windows 接廣色域螢幕會把顏色放到最豔（模糊預覽不標，它寫在清單裡，省流量）
     if xl:
-        if icc:
-            big = pic_icc_put(big, icc)
+        big = pic_icc_put(big, srgb)
         if m.get("hdr"):
             try:
                 big = alb_hdr_put(big, src, ext, m, H, hv, rot, hdr_tm) or big
@@ -2595,8 +3243,9 @@ def alb_make(a, pid, m, edge=2048):
         tiny = alb_run_ff(["-f", sfmt, "-i", "pipe:0", "-vf", "scale=24:-2:flags=area", *out_q, "-"], data=sraw)
     if not small:
         return False
-    if icc:                                            # 色彩描述檔照原樣放回去（JPEG 與 WebP 皆支援，瀏覽器才知道該怎麼顯示）
-        big, small, tiny = pic_icc_put(big, icc), pic_icc_put(small, icc), pic_icc_put(tiny, icc) if tiny else tiny
+    big, small = pic_icc_put(big, srgb), pic_icc_put(small, srgb)   # 色彩描述檔照原樣放回去（JPEG 與 WebP 皆支援，瀏覽器才知道該怎麼顯示）
+    if icc and tiny:
+        tiny = pic_icc_put(tiny, icc)
     sdr = big
     if m.get("hdr") and not m.get("vid"):              # HDR：增益圖跟著大圖一起放（HDR 螢幕上亮部照樣亮）
         try:
@@ -2607,8 +3256,19 @@ def alb_make(a, pid, m, edge=2048):
     for kind, b in (("l", big), ("q", tiny or b""), ("s", small)):   # 小圖最後寫：有小圖就代表三個都好了
         if b:
             sec_write(alb_cfile(ck, kind), b)
+    alb_cv_mark(ck, force)
     alb_qa_make(a, pid, m, sdr, px=qa_px)
     return True
+
+
+def alb_cv_mark(ck, redo=False):
+    """記下這張是照現在的做法做的；重做的把大螢幕清晰版 x 拿掉（有人打開再照新做法做）"""
+    try:
+        sec_write(alb_cfile(ck, f"c{ALB_CV}"), b"1")
+        if redo:
+            os.remove(alb_cfile(ck, "x"))
+    except OSError:
+        pass
 
 
 ALB_FFHAS = {}
@@ -2915,7 +3575,8 @@ def alb_vmake(a, pid, m, kind, solo=False):
     for hdr, snd, lean in tries:                       # 轉不出來時退一步再試：不壓 HDR、不要聲音、少用幾條執行緒
         if a.get("id") and a["id"] not in alb_all():
             return False
-        ok, err = alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd if kind == "v" else 0, lean or solo or ALB_CPU <= 2, m.get("dur", 4))
+        ok, err = alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd if kind == "v" else 0, lean or solo or ALB_CPU <= 2, m.get("dur", 4),
+                           pre=alb_vfix(m) if kind == "v" else "", sub=(m.get("lv") or {}).get("mp") if kind == "m" else None)
         if ok:
             return True
     if a.get("id") and a["id"] not in alb_all():
@@ -2936,7 +3597,7 @@ def alb_rcodec(info):
 
 def alb_raw_ok(a):
     """影片能不能直接給原檔：要開放下載原圖（正在播的影片懂技術的人抓得到），也沒有要印在畫面上的浮水印"""
-    return alb_dl(a) == 2 and not alb_wm_bake(a)
+    return alb_dl(a) == 2 and a.get("loc", True) and not a.get("wm")
 
 
 def alb_rmake(a, pid, m, kind):
@@ -2951,10 +3612,10 @@ def alb_rmake(a, pid, m, kind):
     if alb_vinfo(ck, kind):
         return True
     name = m["n"] if kind == "r" else (m.get("lv") or {}).get("n")
-    if not name:
+    if not name or (kind == "n" and (m.get("lv") or {}).get("mp")):   # 動態照片的短片在照片裡面：轉檔那條處理
         return False
     cmd, src = alb_ff_src(os.path.join(p, name))
-    c = alb_rcodec(alb_ff_info(os.path.join(p, name))) if cmd else None
+    c = alb_rcodec(alb_ff_info(os.path.join(p, name))) if cmd and os.path.splitext(name)[1].lower() not in ALB_VTS else None   # AVCHD 一律轉檔
     if not c:
         return False
     for snd in (1, 2) if kind == "r" else (0,):        # 聲音先照原樣，裝不進 MP4 再轉成 AAC（聲音轉很快）
@@ -2966,14 +3627,16 @@ def alb_rmake(a, pid, m, kind):
     return False
 
 
-def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None):
+def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None, pre="", sub=None):
     """真的叫 ffmpeg 轉一次；回 (成功, 錯誤訊息)
-    copy＝編碼（h264／hevc／hevc10）：不重新轉，只拿掉定位這些資料、整理成邊下載邊播的 MP4（snd 1＝聲音照原樣、2＝聲音轉 AAC）"""
+    copy＝編碼（h264／hevc／hevc10）：不重新轉，只拿掉定位這些資料、整理成邊下載邊播的 MP4（snd 1＝聲音照原樣、2＝聲音轉 AAC）
+    sub＝[開始, 長度]：安卓動態照片，短片在照片檔案裡面（容器裡用 subfile 讀那一段；本機先切出來給 ffmpeg）"""
     edge = 1280 if ALB_CPU <= 1 else 1440 if kind == "m" else 1920   # 1 核主機維持 720p 避免超載，多核主機 1080p；原況照片那段 1440（只有幾秒，看的是照片，快一半）
     vf, tf = f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2", None
     if hdr:                                            # HDR 影片：先縮小再自然滾降高光壓成 BT.709 SDR（避免泛灰與過豔）
         vf = (f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))',zscale=t=linear:npl=203,format=gbrpf32le,"
               "zscale=p=bt709,tonemap=hable:desat=1.5,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,pad=ceil(iw/2)*2:ceil(ih/2)*2")
+    vf = pre + vf                                      # 交錯掃描、像素不是正方形的先處理（alb_vfix）
     ff = alb_ff()
     mount = ff[1] if ff else None
     tdir = cdir = None
@@ -2997,16 +3660,19 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None):
             tdir = tempfile.mkdtemp(prefix="vsalb-")
             alb_ff_give(tdir)
             tmp, src = os.path.join(tdir, "o.mp4"), "fd:"
+        clean_meta = ["-map_metadata", "-1", "-map_metadata:s:v", "-1", "-map_metadata:s:a", "-1", "-map_chapters", "-1"]
         args = ["-i", src, "-map", "0:v:0", *(["-map", "0:a:0?"] if snd else ["-an"]), "-c:v", "copy", *(["-tag:v", "hvc1"] if copy.startswith("hevc") else []),
                 *(["-c:a", "copy"] if snd == 1 else ["-c:a", "aac", "-b:a", "192k"] if snd == 2 else []),
-                "-map_metadata", "-1", "-map_metadata:s:v", "-1", "-map_metadata:s:a", "-1", "-map_chapters", "-1",
+                *clean_meta,
                 "-movflags", "+faststart", "-f", "mp4", tmp] if copy else [*(["-threads", "1", "-filter_threads", "1"] if lean else []), "-i", src, "-map", "0:v:0", *(["-map", "0:a:0?"] if snd else ["-an"]),
-                "-map_metadata", "-1", "-vf", vf,
+                *clean_meta, "-vf", vf,
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p",   # 以前多核主機用 fast：實測慢 3 成，檔案反而大 2 成多，畫質只好一點點（SSIM 差不到 0.002）
                 "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-threads", "1" if lean else str(min(16, max(2, ALB_CPU // 2))),   # 核心多就多用幾條
                 *(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000"] if snd == 2 else []),
                 *(["-c:a", "aac", "-b:a", "128k", "-ac", "2"] if snd else []), "-movflags", "+faststart", "-f", "mp4", tmp]
-        with (open(os.devnull, "rb") if mount else alb_safe_open(os.path.join(p, name))) as fin:
+        if mount and sub:
+            args[args.index(src)] = f"subfile,,start,{int(sub[0])},end,{int(sub[0]) + int(sub[1])},,:{src}"
+        with (open(os.devnull, "rb") if mount else alb_motion_clip(os.path.join(p, name), sub) if sub else alb_safe_open(os.path.join(p, name))) as fin:
             rc, _, serr = alb_run_proc(alb_ff_wrap([*cmd, "-v", "error", "-nostdin", "-y", "-progress", "pipe:1", "-nostats", *args], mount),
                                        aid=a.get("id"), stdin=fin, timeout=max(3600, dur * 60), stall=ALB_STALL,   # 慢慢轉沒關係，卡住才停
                                        popen_kw=alb_ff_popen_kw(mount))
@@ -3045,6 +3711,29 @@ def alb_vrun(a, ck, p, name, kind, cmd, src, hdr, snd, lean, dur, copy=None):
         except (OSError, subprocess.SubprocessError):
             pass
     return ok, err
+
+
+def alb_motion_clip(path, sub):
+    """動態照片的短片切出來放進一個看不到名字的暫存檔（ffmpeg 要能往回找，不能用管線）"""
+    off, ln = int(sub[0]), int(sub[1])
+    if not 0 < ln <= ALB_MP_MAX:
+        raise ValueError("短片大小不對")
+    t = tempfile.TemporaryFile()  # noqa: SIM115
+    try:
+        with alb_safe_open(path) as f:
+            f.seek(off)
+            left = ln
+            while left > 0:
+                b = f.read(min(left, 1 << 20))
+                if not b:
+                    break
+                t.write(b)
+                left -= len(b)
+        t.seek(0)
+        return t
+    except OSError:
+        t.close()
+        raise
 
 
 def alb_vstore(ck, kind, f, extra=None):
@@ -3086,8 +3775,26 @@ def alb_mark_bad(a, pid, key="bad", val=1):
                 idx = {}
             ALB["idx"][aid] = idx
         if pid in (idx.get("ph") or {}):
+            if key == "bad" and val == 1:                 # 記下當時有沒有 ffmpeg：沒有的（"ff"）等有了再重做，有還做不出來的（2）才是真的壞
+                val = 2 if alb_ff() else "ff"
             idx["ph"][pid][key] = val
             sec_dump(fn, idx)
+
+
+def alb_unbad(a, idx):
+    """有 ffmpeg 了：當初因為沒有 ffmpeg 而做不出小圖的照片，拿掉記號重做（舊版記的 1 也重做一次；相機原始檔裡沒預覽的不算）"""
+    ph = idx.get("ph") or {}
+    redo = [pid for pid, m in ph.items() if m.get("bad") in ("ff", 1) and not m.get("rw")]
+    if not redo or not alb_ff():
+        return
+    with ALB_IDX_LOCK:
+        for pid in redo:
+            ph[pid].pop("bad", None)
+        try:
+            sec_dump(os.path.join(ALB_CACHE, f"idx-{a['id']}.json"), idx)
+        except OSError:
+            pass
+    log(f"相簿「{a.get('name', '')}」有 {len(redo)} 張之前做不出小圖，現在有 ffmpeg 了，重做")
 
 
 def alb_kick(aid):
@@ -3114,6 +3821,7 @@ def alb_worker():
             a = alb_all().get(aid)
             if a:
                 idx = alb_index(a)
+                alb_unbad(a, idx)
                 ph = idx.get("ph") or {}
                 order = list(idx.get("order", []))
                 cov = next((pid for pid in order if ph[pid]["w"] > ph[pid]["h"] * 1.15 and not ph[pid].get("bad") and not alb_other(ph[pid])), None)
@@ -3152,7 +3860,7 @@ def alb_worker():
                     m = idx["ph"][pid]
                     if os.path.exists(alb_cfile(alb_ckey(a, pid, m), "s")):
                         alb_qa_make(a, pid, m)
-                if a.get("loc") and aid in alb_all():
+                if a.get("loc") and not a.get("private") and aid in alb_all():   # 私人分享不問地名、天氣伺服器
                     hid = alb_hid(a)
                     for pid in idx.get("order", []):
                         if aid not in alb_all():
@@ -3203,6 +3911,7 @@ def alb_worker():
                         break
                     if idx["ph"][pid].get("vid"):
                         vone(pid)
+                alb_cv_redo(a, aid, idx)
         except Exception as e:  # noqa: BLE001  相簿出錯不影響監控
             log(f"相簿小圖做不出來（{str(e)[:120]}）")
         with ALB_LOCK:
@@ -3214,6 +3923,33 @@ def alb_worker():
         if last:                                       # 清單空了就結束（之後再排進來的會另開一個）
             alb_gc()                                   # 換了浮水印、大小，舊的小圖清掉
             return
+
+
+def alb_cv_redo(a, aid, idx):
+    """以前做法做的小圖大圖在背景一張一張重做（舊的照常給人看，做好才換）；朋友在等就先讓；有別本相簿在排隊時每做 20 張換人，下次輪到再接著做
+    （不能一張都不做就讓：幾本相簿同時排隊會互相讓來讓去，永遠沒進度）"""
+    n = 0
+    for pid in idx.get("order", []):
+        if aid not in alb_all():
+            return
+        m = idx["ph"][pid]
+        ck = alb_ckey(a, pid, m)
+        if m.get("bad") or alb_cv_ok(ck) or not os.path.exists(alb_cfile(ck, "s")):
+            continue
+        with ALB_LOCK:
+            if n >= 20 and len(ALB["q"]) > 1:
+                ALB["again"].add(aid)
+                return
+        for _ in range(40):
+            if not ALB["req"]:
+                break
+            time.sleep(0.05)
+        with ALB_GEN:
+            ok = alb_make(a, pid, m, force=True)
+        n += 1
+        if not ok:
+            alb_cv_mark(ck)                            # 新做法做不出來：舊的留著用，不要每次都重試
+        time.sleep(0.3 if ALB_CPU <= 2 else 0.05)
 
 
 def alb_gc():
@@ -3261,7 +3997,7 @@ def alb_gc():
         try:
             for fn in os.listdir(ALB_CACHE):
                 fp = os.path.join(ALB_CACHE, fn)
-                m = re.fullmatch(r"\.?([0-9a-f]{24})-(?:[slqx]\.jpg|a\.json|[vmrn](?:-\d+\.bin|\.json|\.mp4))", fn)
+                m = re.fullmatch(r"\.?([0-9a-f]{24})-(?:[slqx]\.jpg|c\d+\.jpg|a\.json|[vmrn](?:-\d+\.bin|\.json|\.mp4))", fn)
                 if m and m[1] not in keep:
                     try:
                         if now - os.stat(fp).st_mtime >= 600:   # 十分鐘內新產出的快取先不刪，避免與正在建索引的請求互搶
@@ -3921,7 +4657,7 @@ def alb_mall_en(tg):
 ALB_NEAR_M = 50                                 # 景點超過幾公尺（又沒站在裡面）就寫「某某附近」
 
 
-def alb_poi_pick(els, lat, lon, cc=""):
+def alb_poi_pick(els, lat, lon, cc="", wd=True):
     """從 Overpass 的結果挑地點。els 用 {"type": "sep"} 分成兩段：前段是站在它範圍裡面的、後段是 300 公尺內的。
     站在機場裡最優先；再來是站在地標裡面（同時在「清水寺」和寺裡的「本堂」裡面時挑大的）；再來是附近的景點（車站、公園要更近才贏過景點）；最後才是國家公園這種大範圍"""
     c = math.cos(math.radians(lat))
@@ -4013,7 +4749,7 @@ def alb_poi_pick(els, lat, lon, cc=""):
             return out(tw[qid], d)
         if ALB_CJK.search(nm) and not ALB_KANA.search(nm):
             return out(ALB_POI_ALIAS.get(nm, nm), d)
-        if qid and asked < 3:
+        if qid and asked < 3 and wd:               # wd=False：內建資料，名字已經查好，不連網
             asked += 1
             z = alb_wikidata_zh(qid, cc)
             if z is None:                           # 維基數據沒回應：這個景點可能就是答案，先別挑後面的（一小時後再問）
@@ -4044,6 +4780,88 @@ def alb_poi_q(lat, lon):
             f"({''.join(f'nwr.i[{f}][name];' for f in ins)});out tags bb 40;make sep;out;"
             f"nwr(around:300,{p})[name]->.n;({''.join(f'nwr.n[{f}];' for f in kinds)})->.r;node.r;out 200;way.r;out tags geom 200;rel.r;out tags bb 100;"
             f'way.n[highway~"^({"|".join(ALB_TRAIL_HW)})$"][name~"{ALB_TRAIL.pattern}"];out tags geom 20;')
+
+
+ALB_LM_CELL = 0.05                              # 內建景點的格子（度，約 5 公里）
+
+
+def alb_lm_index():
+    """內建亞洲有名景點（data/landmarks.tsv，tools/landmarks.py 產生）：只記每行在檔案裡的位置，用到才讀那幾行（整份 10 MB，不全部放進記憶體）"""
+    ix = ALB.get("lm")
+    if ix is None:
+        ix = {"cells": {}, "big": [], "fn": ALB.get("lm_fn") or os.path.join(HERE, "data", "landmarks.tsv")}   # lm_fn：測試用
+        try:
+            with open(ix["fn"], "rb") as f:
+                pos = 0
+                for line in f:
+                    off, pos = pos, pos + len(line)
+                    if line.startswith(b"#"):
+                        continue
+                    try:
+                        s_, w_, n_, e_ = (float(v) for v in line.split(b"\t", 1)[0].split(b","))
+                    except ValueError:
+                        continue
+                    a0, a1 = int(math.floor(s_ / ALB_LM_CELL)), int(math.floor(n_ / ALB_LM_CELL))
+                    o0, o1 = int(math.floor(w_ / ALB_LM_CELL)), int(math.floor(e_ / ALB_LM_CELL))
+                    if (a1 - a0 + 1) * (o1 - o0 + 1) > 64:     # 很大的範圍（國家公園、大島）另外放，每次都看
+                        ix["big"].append(off)
+                        continue
+                    for i in range(a0, a1 + 1):
+                        for j in range(o0, o1 + 1):
+                            ix["cells"].setdefault((i, j), []).append(off)
+        except OSError:
+            pass
+        ALB["lm"] = ix
+    return ix
+
+
+def alb_lm_els(lat, lon):
+    """照片附近的內建景點，排成跟 Overpass 一樣的樣子（站在裡面的、{"type": "sep"}、300 公尺內的），給 alb_poi_pick 挑"""
+    ix = alb_lm_index()
+    pad = 0.004                                     # 300 公尺多一點
+    offs = set(ix["big"])
+    for i in range(int(math.floor((lat - pad) / ALB_LM_CELL)), int(math.floor((lat + pad) / ALB_LM_CELL)) + 1):
+        for j in range(int(math.floor((lon - pad) / ALB_LM_CELL)), int(math.floor((lon + pad) / ALB_LM_CELL)) + 1):
+            offs.update(ix["cells"].get((i, j), ()))
+    inside, near = [], []
+    if not offs:
+        return []
+    try:
+        with open(ix["fn"], "rb") as f:
+            for off in sorted(offs):
+                f.seek(off)
+                x = f.readline().decode("utf-8", "replace").rstrip("\n").split("\t")
+                if len(x) < 6:
+                    continue
+                try:
+                    s_, w_, n_, e_ = (float(v) for v in x[0].split(","))
+                except ValueError:
+                    continue
+                if not (s_ - pad <= lat <= n_ + pad and w_ - pad / max(math.cos(math.radians(lat)), 0.2) <= lon <= e_ + pad / max(math.cos(math.radians(lat)), 0.2)):
+                    continue
+                tg = dict(kv.split("=", 1) for kv in x[4].split(";") if "=" in kv)
+                tg.update({"name": alb_wd_trim(x[3]), "wikidata": x[1]})   # 區分同名的括號拿掉（「印度門 (德里)」）
+                kind, _, geo = x[5].partition(" ")
+                try:
+                    rs = [[{"lat": float(p.split(",")[1]), "lon": float(p.split(",")[0])} for p in r.split()] for r in geo.split(" | ")]
+                except (ValueError, IndexError):
+                    continue
+                bb = {"minlat": s_, "minlon": w_, "maxlat": n_, "maxlon": e_}
+                if kind == "p":
+                    near.append({"type": "node", "lat": rs[0][0]["lat"], "lon": rs[0][0]["lon"], "tags": tg})
+                elif kind == "a" and any(alb_in_ring(r, lat, lon) for r in rs):
+                    inside.append({"type": "way", "bounds": bb, "tags": tg})
+                else:                               # 沒站在裡面的範圍、線：量到最近那一圈的邊
+                    near.append({"type": "way", "bounds": bb, "tags": tg, "geometry": min(rs, key=lambda r: alb_line_dist(r, lat, lon) or 1e9)})
+    except OSError:
+        return []
+    return inside + [{"type": "sep"}] + near
+
+
+def alb_lm_pick(lat, lon, cc=""):
+    """景點伺服器全部沒回應時：用內建資料挑（名字已經是中文，不再問維基數據）"""
+    els = alb_lm_els(lat, lon)
+    return alb_poi_pick(els, lat, lon, cc, wd=False) if els else ""
 
 
 def alb_poi_near(lat, lon, cc=""):
@@ -4082,10 +4900,27 @@ def alb_place_out(ent, lat, lon):
     return r
 
 
-def alb_place(lat, lon, wait=False):
+def alb_place_off(lat, lon):
+    """私人分享不連外面（2026-12-10 使用者要求）：只用內建的機場範圍、亞洲景點、機場城市；都沒有回 None（網頁就不寫地名）"""
+    ap = alb_airport_at(lat, lon)
+    nc = alb_near_city(lat, lon, 30)
+    far = nc or alb_near_city(lat, lon, 300)            # 只用來知道是哪一國（挑景點要），城市還是只寫 30 公里內的
+    cc = ap[1] if ap else far["cc"] if far else ""
+    if ap:
+        return {"n": ap[0], "a": "", "c": (nc or {}).get("c") or ap[0], "cc": cc, "ap": 1}
+    lm = alb_lm_pick(lat, lon, cc) if cc else ""
+    if lm:
+        return {"n": lm, "a": "", "c": nc["c"] if nc else lm, "cc": cc}
+    return nc
+
+
+def alb_place(lat, lon, wait=False, off=False):
     k = f"{lat:.3f},{lon:.3f}"
     d = alb_places()
     ent = d.get(k)
+    if off:                                             # 不連外面：主機已經知道的照用，不知道的只查內建資料（不記下來）
+        r = ent if ent is not None else alb_place_off(lat, lon)
+        return alb_place_out(r, lat, lon) if r else None
     now = time.time()
     if ent is not None and (not wait or (ent.get("v", 0) >= ALB_PLV and not ent.get("tmp")) or (ent.get("tmp") and now - ent.get("tmp_t", 0) < 3600)):
         return alb_place_out(ent, lat, lon)
@@ -4126,6 +4961,8 @@ def alb_place(lat, lon, wait=False):
                 res["c"] = cn
             pn = ap[0] if ap else alb_poi_near(lat, lon, res["cc"])        # 每個點都問：站在哪個景點裡面、300 公尺內有什麼景點（Nominatim 只給最近的一個小東西）
             poi_fail = pn is None
+            if poi_fail:                                # 景點伺服器全部沒回應：先用內建的亞洲有名景點（還是當作沒查到，一小時後再問伺服器）
+                pn = alb_lm_pick(lat, lon, res["cc"]) or None
             res = {**alb_place_fmt(j, pn or "", cn or ""), "c": res["c"], **({"ap": 1} if ap else {})}   # 地址補上查到的城市；ap：在機場裡（網頁寫「飛到」）
             tq = (j.get("extratags") or {}).get("wikidata")
             if not pn and tq in alb_poi_tw():            # 景點伺服器沒回應（或附近沒景點）、地址伺服器找到的就是台灣叫法表裡的景點
@@ -4409,6 +5246,13 @@ def alb_other(m):
     return bool(x.get("ss") or ALB_SSN.match(os.path.basename(m["n"])) or not (x.get("mk") or x.get("md") or x.get("dt")))
 
 
+def alb_gone(m, raw, ff):
+    """打不開的檔案（做不出小圖、瀏覽器也看不了原圖）：朋友那頁不放、整包下載也不放，主人在雲端硬碟裡照樣看得到
+    ff＝主機有 ffmpeg：沒有的話每張都做不出小圖，不算壞掉（照舊列出來）"""
+    ext = os.path.splitext(m["n"])[1].lower()             # JPG、PNG、GIF ffmpeg 打不開，瀏覽器也打不開；WebP、AVIF 看 ffmpeg 版本，讓瀏覽器試原圖
+    return bool(ff and m.get("bad")) and not (raw and not alb_up_who(m["n"]) and ext in ALB_SHOW and ext in (".webp", ".avif"))
+
+
 def alb_manifest(a, th=""):
     idx = alb_index(a)
     talk = alb_talk_of(a, th) if a.get("talk", True) else {}
@@ -4416,19 +5260,23 @@ def alb_manifest(a, th=""):
     out, places, hid, upd = [], {}, alb_hid(a), a.get("upd") or {}
     vdone = vtot = 0                                   # 影片、原況照片會動的那段：轉好幾個／總共幾個（照片好了還在轉，進度條要算進去）
     raw = alb_raw_ok(a)
+    ff = bool(alb_ff())
     old_pl = False
     root = alb_root() or ""
     wm_bake = alb_wm_bake(a)
     wm = (a.get("wm") or "") if wm_bake else ""
     for pid in idx.get("order", []):
-        if pid in hid:
+        if pid in hid or alb_gone(ph[pid], raw, ff):
             continue
         m = ph[pid]
         ck = alb_ckey(a, pid, m, root, wm)
-        q = alb_q_b64(ck)
-        it = {"i": pid, "w": m["w"], "h": m["h"], "n": m["n"], "sz": m["sz"], "x": m["x"], "v": ck[:8], "q": q}
+        it = {"i": pid, "w": m["w"], "h": m["h"], "n": m["n"], "sz": m["sz"], "x": m["x"], "v": alb_v(ck)}
+        if a.get("private"):
+            it["ready"] = os.path.isfile(alb_cfile(ck, "s"))
+        else:
+            it["q"] = alb_q_b64(ck)
         if m.get("bad"):
-            it["raw"] = os.path.splitext(m["n"])[1].lower() in ALB_SHOW
+            it["raw"] = raw and not alb_up_who(m["n"]) and os.path.splitext(m["n"])[1].lower() in ALB_SHOW
         if m.get("cs"):                                # 色彩空間（sRGB 不寫）、HDR、有沒有相機原始檔
             it["cs"] = m["cs"]
         if m.get("hdr"):
@@ -4455,7 +5303,7 @@ def alb_manifest(a, th=""):
                     it["lv"] = 1                       # 原況照片：會動的那段好了
                 if (lok or lr) and m.get("anim"):
                     it["gf"] = 1                       # 會動的 GIF、PNG：看大圖時自己一直動
-        if m.get("anim") == 2 and not m.get("bad") and not wm_bake:
+        if m.get("anim") == 2 and not m.get("bad") and not a.get("private") and not a.get("wm"):
             it["gf"] = 2                               # 會動的 WebP：瀏覽器自己放（/i/編號/a）
         qa = None if m.get("vid") else alb_qa_get(ck)
         if qa:                                         # 智慧挑照片：分數、長得像不像的指紋
@@ -4479,7 +5327,7 @@ def alb_manifest(a, th=""):
             it["x"] = {**it["x"], "dt": it["x"].get("dt") or time.strftime("%Y:%m:%d %H:%M:%S", time.localtime(m["mt"])), "dtf": 1}
         if a["loc"] and m.get("g") and not alb_up_who(m["n"]):   # 朋友放的照片不給別人看到他的定位
             it["g"] = m["g"]
-            pl = alb_place(m["g"][0], m["g"][1])
+            pl = alb_place(m["g"][0], m["g"][1], off=bool(a.get("private")))
             if pl:
                 it["p"] = {"n": pl["n"], "a": pl.get("a", ""), "c": pl.get("c") or pl["n"], "cc": alb_cc_fix(pl), **({"ap": 1} if pl.get("ap") else {})}
                 if (pl.get("v", 0) < ALB_PLV and not pl.get("tmp")) or (pl.get("tmp") and time.time() - pl.get("tmp_t", 0) >= 3600):
@@ -4507,10 +5355,12 @@ def alb_manifest(a, th=""):
     done_n, tot_n = alb_ready_n(a, idx)
     rdy = 1 if not tot_n else round(done_n / tot_n, 2)
     pl_miss = any("g" in x and "p" not in x and time.time() - ALB_WXF.get(f"p{x['g'][0]:.3f},{x['g'][1]:.3f}", 0) >= 3600 for x in out)
-    if rdy < 1 or vdone < vtot or qa_miss or (a["loc"] and (old_pl or wx_miss or pl_miss)):
+    cv_miss = any("raw" not in x and not x["v"].endswith(f"c{ALB_CV}") for x in out)   # 有照片還是以前的做法：叫背景重做（舊的照常給人看）
+    if rdy < 1 or vdone < vtot or qa_miss or cv_miss or (a["loc"] and not a.get("private") and (old_pl or wx_miss or pl_miss)):
         alb_kick(a["id"])
     wmo = a.get("wm") if a.get("wm") and not wm_bake else ""
     res = {"ok": True, "name": a["name"], "photos": out, "dl": alb_dl(a), "loc": a["loc"], "exp": a["exp"], "es": a.get("es") or a.get("t0", 0), "wmo": wmo, "wx": wx, "intro": a.get("intro", ""), "gb": talk.get(ALB_GB, {}).get("cm", []) if a.get("talk", True) else [],
+           "private": bool(a.get("private")), "access": a.get("access_rev", ""),
            "talk": a.get("talk", True), "shy": a.get("shy", True), "snap": bool(a.get("snap")), "mu": bool(idx.get("mu")), "up": alb_up(a),
            "places": [k for k, _ in sorted(places.items(), key=lambda x: -x[1])][:6], "mc": alb_map_cities([x["g"] for x in out if x.get("g")]) if a["loc"] else [], "ready": rdy}
     if tot_n and done_n < tot_n:
@@ -4520,7 +5370,15 @@ def alb_manifest(a, th=""):
     return res
 
 
-ALB_PHONE = ("apple", "google", "samsung", "xiaomi", "redmi", "poco", "huawei", "honor", "oneplus", "oppo", "vivo", "realme", "motorola", "nothing")
+ALB_PHONE = ("apple", "google", "samsung", "xiaomi", "redmi", "poco", "huawei", "honor", "oneplus", "oppo", "vivo", "realme", "motorola", "nothing",
+             "asus", "nokia", "hmd", "lenovo", "meizu", "lg", "sharp", "fairphone", "zte", "nubia", "tecno", "infinix", "htc", "fcnt", "kyocera", "tcl", "alcatel", "cmf")   # 只做手機的牌子（跟 album.js 的 PHONES 一樣）
+ALB_XPERIA = re.compile(r"(xperia|xq-|so-|sog|sov|a\d{3}so|[efghj]\d{4}\b)", re.I)   # Sony 相機和 Xperia 都寫 SONY：用型號分
+
+
+def alb_is_phone(x):
+    """這張是不是手機拍的（牌子；Sony 看型號）"""
+    mk = (x.get("mk") or "").lower()
+    return mk.split(" ")[0].startswith(ALB_PHONE) or (mk.startswith("sony") and bool(ALB_XPERIA.match(x.get("md") or "")))
 
 
 def alb_oz_s(oz):
@@ -4545,8 +5403,7 @@ def alb_clock(out):
         except ValueError:
             continue
         oz = alb_oz_s(x.get("oz"))
-        mk = (x.get("mk") or "").lower().split(" ")[0]
-        rows.append((it, t, oz, oz is not None and mk in ALB_PHONE))
+        rows.append((it, t, oz, oz is not None and alb_is_phone(x)))
     refs = [(t - oz, t, oz, it) for it, t, oz, r in rows if r]
     if not refs:
         return out
@@ -4555,7 +5412,7 @@ def alb_clock(out):
     cams, moved = {}, False
     for row in rows:
         x = row[0]["x"]
-        if not row[3] and x.get("mk") and x.get("md") and (x.get("mk") or "").lower().split(" ")[0] not in ALB_PHONE:
+        if not row[3] and x.get("mk") and x.get("md") and not alb_is_phone(x):
             cams.setdefault((x["mk"], x["md"]), []).append(row)
     for lst in cams.values():
         pairs = []
@@ -4610,38 +5467,14 @@ def alb_cookie_val(a, exp):
 
 def alb_cookie_ok(h, a):
     if not a.get("pw"):
-        return True
+        return not a.get("private")
     for part in (h.headers.get("Cookie") or "").split(";"):
         k, _, v = part.strip().partition("=")
         if k == alb_cookie_name(a):
             exp = v.split(".")[0]
-            if exp.isdigit() and int(exp) > time.time() and hmac.compare_digest(v, alb_cookie_val(a, exp)):
+            if alb_exp_ok(exp) and alb_eq(v, alb_cookie_val(a, exp)):
                 return True
     return False
-
-
-def alb_strip_gps(f, spans, out, total):
-    """送原圖：定位資料那幾段換成 0（XMP 換成空白，保持格式正常且檔案大小不變）"""
-    norm = sorted((int(sp[0]), int(sp[1]), int(sp[2]) if len(sp) > 2 else 0) for sp in spans if sp[1] > 0)
-    pos = 0
-    for s, n, kind in norm:
-        e = min(s + n, total) if total else s + n
-        if e <= pos:
-            continue
-        if s < pos:
-            s = pos
-        while pos < s:
-            b = f.read(min(1 << 20, s - pos))
-            if not b:
-                return
-            out.write(b)
-            pos += len(b)
-        b = f.read(e - s)
-        if not b:
-            return
-        out.write((b" " if kind == 1 else b"\x00") * len(b))
-        pos += len(b)
-    shutil.copyfileobj(f, out, 1 << 20)
 
 
 def alb_file_read(root, rel, start, end):
@@ -4680,7 +5513,7 @@ def alb_send_part(h, total, read, ctype, extra=()):
     h.send_header("Accept-Ranges", "bytes")
     if part:
         h.send_header("Content-Range", f"bytes {s0}-{e0}/{total}")
-    h.send_header("Cache-Control", "private, max-age=86400")
+    h.send_header("Cache-Control", "no-store")
     _alb_sec_headers(h)
     for k, v in extra:
         h.send_header(k, v)
@@ -4725,6 +5558,84 @@ def _alb_zip_name(used, name):
     return out
 
 
+def alb_ban_left(h):
+    """這個來源還要被暫停幾分鐘（0：沒被暫停）"""
+    now, until = time.time(), 0
+    with ALB_LOCK:
+        for ip, _ in alb_srcs(h.client_ip()):
+            u = ALB_BAN.get(ip, 0)
+            if u and u <= now:
+                ALB_BAN.pop(ip, None)
+            elif u:
+                until = max(until, u)
+    return int((until - now) // 60) + 1 if until else 0
+
+
+def alb_probe(h, key, hit=True):
+    """有人試了不存在的相簿網址：同一個來源 10 分鐘試了 5 個不同的（或同一個入口打了 30 次）就暫停 30 分鐘、記一筆（會傳 Telegram）；主人、區網不算。
+    hit：這次要不要算「打了幾次」（收回的相簿朋友頁還開著會一直問，只算打開、輸密碼這兩個入口）"""
+    raw, now = h.client_ip(), time.time()
+    if alb_safe(raw):
+        return
+    n_lim, win, ban = ALB_PROBE
+    out = None
+    with ALB_LOCK:
+        for ip, mul in alb_srcs(raw):
+            if ALB_BAN.get(ip, 0) > now:
+                return
+            seen = {k: t for k, t in (ALB_MISS.get(ip) or {}).items() if now - t < win}
+            seen[str(key)[:80]] = now
+            if len(seen) > 50 * mul:
+                seen = dict(sorted(seen.items(), key=lambda x: x[1])[-50 * mul:])
+            ALB_MISS[ip] = seen
+            _alb_cap_dict(ALB_MISS, 5000, 1000)
+            hits = [t for t in ALB_HITS.get(ip, []) if now - t < win][-ALB_PROBE_HITS * mul:]
+            if hit:
+                hits.append(now)
+            ALB_HITS[ip] = hits
+            _alb_cap_dict(ALB_HITS, 5000, 1000)
+            if out is None and (len(seen) >= n_lim * mul or len(hits) >= ALB_PROBE_HITS * mul):
+                out = (ip, len(seen), len(hits), mul)
+        if not out:
+            return
+        ip = out[0]
+        ALB_MISS.pop(ip, None)
+        ALB_HITS.pop(ip, None)
+        ALB_BAN[ip] = now + ban
+        _alb_cap_dict(ALB_BAN, 5000, 1000)
+    ip, ns, nh, mul = out
+    many = f"{ns} 個不存在的相簿網址" if ns >= n_lim * mul else f"不存在的相簿網址 {nh} 次"
+    COL.add_event("warn", f"相簿亂試：{ip} 10 分鐘內試了{many}，已封鎖 {ban // 60} 分鐘")
+
+
+def alb_pw_wrong(a, safe, now):
+    """記一次輸錯；整本 15 分鐘錯 30 次（不管從哪裡來）就先不收密碼、記一筆（會傳 Telegram）"""
+    if safe:
+        return
+    n, win = ALB_PW_ALL
+    with ALB_LOCK:
+        for k in [k for k, v in ALB_PWALL.items() if v.get("until", 0) <= now and not [t for t in v.get("t", []) if now - t < win]]:
+            ALB_PWALL.pop(k, None)                       # 過期的、刪掉的相簿不留著
+        al = ALB_PWALL.setdefault(a["id"], {"t": [], "until": 0})
+        al["t"] = [t for t in al["t"] if now - t < win][-n:] + [now]
+        if len(al["t"]) < n or al.get("until", 0) > now:
+            return
+        al["until"], al["t"] = now + win, []
+    COL.add_event("warn", f"相簿亂試：「{a.get('name') or '相簿'}」{win // 60} 分鐘內密碼錯了 {n} 次，先暫停輸入 {win // 60} 分鐘")
+
+
+def alb_gone_exp(code):
+    """過期但還沒清掉的相簿：回傳到期時間（收回的、從來沒有的都是 0）"""
+    if not ALB_KEY_RE.fullmatch(str(code or "")):
+        return 0
+    alb_all()
+    with ALB_LOCK:
+        for a in list((ALB["d"] or {}).values()):
+            if isinstance(a, dict) and a.get("exp") and hmac.compare_digest(str(a.get("code") or ""), code):
+                return int(a["exp"]) if a["exp"] <= time.time() else 0
+    return 0
+
+
 def alb_http(h, method):
     """/a/十碼 開頭的網址；回傳 True 表示處理好了"""
     path = urllib.parse.urlsplit(h.path).path
@@ -4750,9 +5661,15 @@ def alb_http(h, method):
         b, ct = ALB_ICONS[path]
         return h.send(200, b, ct, cache=True) or True
     m = re.fullmatch(r"/a/([A-Za-z0-9]{10})(/.*)?", path)
-    if not m:
-        return False
+    if not m:                                           # 網址不對（少打、多打、亂打）：記一筆，網頁照樣給，朋友看到「連結不正確」
+        alb_probe(h, path)
+        if method == "GET" and "." not in path.rsplit("/", 1)[-1]:
+            return h.send(404, alb_page(h), "text/html; charset=utf-8", csp=ALB_CSP) or True
+        return h.send(404, '{"error":"找不到"}') or True
     code, rest = m[1], m[2] or ""
+    left = alb_ban_left(h) if rest else 0                # 被暫停：網頁照樣給，裡面的資料、密碼都不給
+    if left:
+        return h.send(429, json.dumps({"ok": False, "block": left, "message": f"嘗試太多亂輸的網址，請 {left} 分鐘後再試"}, ensure_ascii=False), cache=False) or True
     if rest == "" and method == "GET":
         return h.send(200, alb_page(h, code), "text/html; charset=utf-8", csp=ALB_CSP, etag=True) or True
     if method == "POST":
@@ -4761,34 +5678,68 @@ def alb_http(h, method):
         host = (h.headers.get("Host") or "").strip()
         if sfs in ("cross-site", "same-site") or (orig and host and urllib.parse.urlsplit(orig).netloc.lower() != host.lower()):
             return h.send(403, '{"ok":false,"message":"只能從相簿頁面送出"}') or True   # 別的網站假冒朋友送東西（通行證已經是 SameSite=Strict，這裡再擋一層）
-    a = alb_find(code)
+    with ALB_LOCK:
+        a = dict(alb_find(code) or {})
     if not a:
+        exp = alb_gone_exp(code)
+        if not exp:
+            alb_probe(h, code, rest in ("", "/open"))
         time.sleep(1)
-        return h.send(404, json.dumps({"ok": False, "gone": True}), cache=False) or True
+        return h.send(404, json.dumps({"ok": False, "gone": True, **({"exp": exp} if exp else {})}), cache=False) or True
     if rest == "/open" and method == "POST":
-        ip, now = h.client_ip(), time.time()
-        key = (a["id"], ip)
-        with ALB_LOCK:
-            tries = [t for t in ALB_FAILS.get(key, []) if now - t < ALB_PW_TRY[1]]
-            if len(tries) >= ALB_PW_TRY[0]:
+        raw_ip, now = h.client_ip(), time.time()
+        safe, srcs = alb_safe(raw_ip), alb_srcs(raw_ip)
+        keys = [((a["id"], ip), mul) for ip, mul in srcs]
+        tok = alb_dev_tok(h, a)
+        known = bool(tok) and alb_dev_hash(tok) in (a.get("devs") or {})   # 這台以前打開過（代碼是隨機的，外人猜不到）
+        if known:                                         # 每支手機也算次數：代碼被複製到很多台，加起來也只有 5 次
+            keys.append(((a["id"], "dev", alb_dev_hash(tok)), 1))
+
+        def too_many():
+            al = ALB_PWALL.get(a["id"]) or {}
+            if not (safe or known) and al.get("until", 0) > now:   # 這本被亂猜太多次：新來的先不收密碼
+                return int(al["until"] - now) // 60 + 1
+            for key, mul in keys:
+                tries = [t for t in ALB_FAILS.get(key, []) if now - t < ALB_PW_TRY[1]]
                 ALB_FAILS[key] = tries
-                left = int(ALB_PW_TRY[1] - (now - tries[0])) // 60 + 1
-                return h.send(429, json.dumps({"ok": False, "message": f"錯太多次，{left} 分鐘後再試"}, ensure_ascii=False)) or True
-            tries.append(now)                              # 先記一次再驗證：防止同一瞬間並發繞過 5 次上限
-            ALB_FAILS[key] = tries
-            if len(ALB_FAILS) > 5000:
-                for k in [k for k, v in ALB_FAILS.items() if not v or now - v[-1] >= ALB_PW_TRY[1]]:
-                    ALB_FAILS.pop(k, None)
-                _alb_cap_dict(ALB_FAILS, 5000, 1000)
-        raw = h.read_body(1024)
+                if len(tries) >= ALB_PW_TRY[0] * mul:
+                    return int(ALB_PW_TRY[1] - (now - tries[0])) // 60 + 1
+            return 0
+
+        with ALB_LOCK:
+            left = too_many()
+        if left:
+            return h.send(429, json.dumps({"ok": False, "message": f"嘗試太多次，請 {left} 分鐘後再試"}, ensure_ascii=False)) or True
+        raw = h.read_body(1024)                          # 先收完內容再排隊算密碼：慢慢送的連線佔不到算密碼的位子
         if raw is None:
             return h.send(400, '{"ok":false,"message":"請求格式不對"}') or True
         pw = h.jbody(raw).get("pw")
-        if not alb_pw_ok(a, pw):
+        if not ALB_PW_SEM.acquire(blocking=False):
+            return h.send(429, json.dumps({"ok": False, "message": "有點忙，請幾秒後再試"}, ensure_ascii=False)) or True
+        try:
+            with ALB_LOCK:
+                left = too_many()                        # 排隊時別人可能已經錯滿了：再看一次
+                if not left:
+                    for key, _ in keys:                  # 先記一次再驗證：同一瞬間一起送也繞不過上限
+                        ALB_FAILS[key].append(now)
+                    if len(ALB_FAILS) > 5000:            # 只清過期的；還在時間內的不能被洗掉（亂猜的人灌滿也刪不到自己的紀錄）
+                        for k in [k for k, v in ALB_FAILS.items() if not v or now - v[-1] >= max(ALB_PW_TRY[1], 3600)]:
+                            ALB_FAILS.pop(k, None)
+                        _alb_cap_dict(ALB_FAILS, 50000, 5000)
+            ok = not left and alb_pw_ok(a, pw)
+        finally:
+            ALB_PW_SEM.release()
+        if left:
+            return h.send(429, json.dumps({"ok": False, "message": f"嘗試太多次，請 {left} 分鐘後再試"}, ensure_ascii=False)) or True
+        if not ok:
+            alb_pw_wrong(a, safe, now)
             time.sleep(1)
-            return h.send(401, json.dumps({"ok": False, "message": "密碼不對"}, ensure_ascii=False)) or True
+            return h.send(401, json.dumps({"ok": False, "message": "密碼錯誤"}, ensure_ascii=False)) or True
         with ALB_LOCK:
-            ALB_FAILS.pop(key, None)
+            ALB_FAILS.pop(keys[0][0], None)               # 只清自己這段；同一段 /48 別人錯的不因此歸零，只拿掉剛才這一次
+            for key, _ in keys[1:]:
+                if now in ALB_FAILS.get(key, []):
+                    ALB_FAILS[key].remove(now)
         exp = now + ALB_COOKIE_H * 3600
         if a.get("exp"):
             exp = min(exp, a["exp"])
@@ -4800,12 +5751,30 @@ def alb_http(h, method):
             return h.send(403, '{"ok":false}') or True
         ok, why, _ = alb_dev_check(h, a, False)
         tok = alb_dev_tok(h, a)
-        if not (alb_cookie_ok(h, a) and ok and tok):
+        if not (alb_cookie_ok(h, a) and ok and tok and alb_dev_hash(tok) in (a.get("devs") or {})):   # 自己編的裝置代碼不算（不能換代碼重複按、洗留言）
             return h.send(403, json.dumps({"ok": False, "message": "重新打開相簿再試"}, ensure_ascii=False)) or True
         raw = h.read_body(4096)
         if raw is None:
             return h.send(400, '{"ok":false,"message":"請求格式不對"}') or True
         code2, out = alb_talk_post(a, alb_dev_hash(tok), h.jbody(raw))
+        return h.send(code2, json.dumps(out, ensure_ascii=False), cache=False) or True
+    if rest == "/req" and method == "POST":            # 名額滿了：請主人放行這台
+        tok = alb_dev_tok(h, a)
+        if not (tok and alb_cookie_ok(h, a)):
+            return h.send(403, json.dumps({"ok": False, "message": "重新打開相簿再試"}, ensure_ascii=False), cache=False) or True
+        ip, now = h.client_ip(), time.time()
+        with ALB_LOCK:                                   # 同一個來源一小時最多請求 5 次（換很多裝置代碼洗通知也擋得住）
+            key = ("req", ip)
+            hits = [t for t in ALB_FAILS.get(key, []) if now - t < 3600]
+            if len(hits) >= 5:
+                ALB_FAILS[key] = hits
+                return h.send(429, json.dumps({"ok": False, "message": "請求太多了，請稍後再試"}, ensure_ascii=False), cache=False) or True
+            ALB_FAILS[key] = hits + [now]
+            _alb_cap_dict(ALB_FAILS, 5000, 1000)
+        raw = h.read_body(1024)
+        if raw is None:
+            return h.send(400, '{"ok":false}', cache=False) or True
+        code2, out = alb_req_post(h, a, alb_dev_hash(tok), h.jbody(raw))
         return h.send(code2, json.dumps(out, ensure_ascii=False), cache=False) or True
     if rest == "/di" and method == "POST":             # 這台是什麼設備（型號、系統、瀏覽器、螢幕）
         tok = alb_dev_tok(h, a)
@@ -4831,23 +5800,41 @@ def alb_http(h, method):
         return h.send(code2, json.dumps(out, ensure_ascii=False), cache=False) or True
     if method != "GET":
         return h.send(404, '{"error":"找不到"}') or True
-    own = bool(re.fullmatch(r"/i/[0-9a-f]{12}/[slqvmd]", rest)) and alb_own_ok(h, a)   # 主人挑照片
+    own = bool(re.fullmatch(r"/i/[0-9a-f]{12}/[sl]", rest)) and alb_own_ok(h, a)   # 主人挑照片：只給小圖、大圖
     if not own and not alb_cookie_ok(h, a):
-        return h.send(401, json.dumps({"ok": False, "pw": True}), cache=False) or True
+        return h.send(401, json.dumps({"ok": False, "pw": True, **({"pv": True} if a.get("private") else {})}), cache=False) or True   # pv：門口寫「私人相簿」
     if not own:
+        if a.get("private") and rest in ("/m", "/access", "/k") and not (ALB_E and _seal_lib()):
+            return h.send(503, '{"error":"照片加密暫時無法使用"}') or True
+        if a.get("private") and a.get("wm") and not alb_wm_bake(a):
+            return h.send(503, '{"error":"暫時無法加上浮水印"}') or True
+        if a.get("private") and rest == "/m" and urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("pl") == ["1"]:
+            return h.send(403, '{"browser":true}') or True
         ok, why, new = alb_dev_check(h, a, rest == "/m")
-        if not ok:
-            return h.send(403, json.dumps({"ok": False, why: True}), cache=False) or True
         sec = "; Secure" if h.https() else ""
+        if not ok:
+            out, extra = {"ok": False, why: True}, []
+            if why == "full" and rest == "/m":                 # 名額滿了：給這台代碼（才能請求放行），告訴它請求到哪了
+                tok = new or alb_dev_tok(h, a)
+                if tok:
+                    out["req"] = alb_req_state(a, alb_dev_hash(tok))
+                if new:
+                    extra = [("Set-Cookie", f"vsad_{a['id']}={new}; Path=/a/{code}; Max-Age={400 * 86400}; HttpOnly; SameSite=Strict" + sec)]
+            return h.send(403, json.dumps(out), cache=False, extra=extra) or True
         if rest == "/m":
             extra = [("Set-Cookie", f"vsad_{a['id']}={new}; Path=/a/{code}; Max-Age={400 * 86400}; HttpOnly; SameSite=Strict" + sec)] if new else []
             th = alb_dev_hash(new or alb_dev_tok(h, a))
             qs = urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query)
-            if (qs.get("pl") or [""])[0] == "1" and alb_webview(h):     # 只有真的不支援背景解密的 App 內建瀏覽器（像 LINE）才允許降級
+            if not a.get("private") and (qs.get("pl") or [""])[0] == "1" and alb_webview(h):
                 extra.append(("Set-Cookie", f"vsap_{a['id']}={alb_pl_val(a, th)}; Path=/a/{code}; Max-Age={400 * 86400}; HttpOnly; SameSite=Strict" + sec))
             elif f"vsap_{a['id']}=" in (h.headers.get("Cookie") or ""):
                 extra.append(("Set-Cookie", f"vsap_{a['id']}=; Path=/a/{code}; Max-Age=0; HttpOnly; SameSite=Strict" + sec))
-            return h.send(200, json.dumps(alb_manifest(a, th), ensure_ascii=False, separators=(",", ":")), extra=extra) or True
+            body = json.dumps(alb_manifest(a, th), ensure_ascii=False, separators=(",", ":"))
+            tag = f'"{page_tag(body.encode())}"'           # 朋友那頁定時問：沒變只回「沒變」，不再傳整份（省朋友手機的電和流量）
+            same = tag in [t.strip() for t in (h.headers.get("If-None-Match") or "").split(",")]
+            return h.send(304 if same else 200, "" if same else body, extra=[*extra, ("ETag", tag)]) or True
+        if rest == "/access":                        # 只驗通行證、設備與期限，已開啟的相簿定期查，不需要重建清單
+            return h.send(200, json.dumps({"access": a.get("access_rev", "")})) or True
     if rest == "/k" and not own:                       # 這支手機解開照片的鑰匙（album-sw.js 來拿）
         sfs = (h.headers.get("Sec-Fetch-Site") or "").lower()
         sfd = (h.headers.get("Sec-Fetch-Dest") or "").lower()
@@ -4876,7 +5863,7 @@ def alb_http(h, method):
     if m:                                              # 地圖底圖與透明地名層：主機幫忙拿 Esri 灰階／深色圖塊（免金鑰，朋友不用連外面）
         dark, ref = bool(m[1]), bool(m[2])
         z, x, y = int(m[3]), int(m[4]), int(m[5])
-        if not a["loc"] or not alb_tile_ok(a, z, x, y):
+        if not a["loc"] or a.get("private") or not alb_tile_ok(a, z, x, y):   # 私人分享不拿外面的地圖
             return h.send(404, '{"error":"找不到"}') or True
         b = alb_tile(z, x, y, dark=dark, ref=ref)
         if not b:
@@ -4887,7 +5874,7 @@ def alb_http(h, method):
         h.send_response(200)
         h.send_header("Content-Type", "image/jpeg" if b.startswith(b"\xff\xd8\xff") else "image/png")
         h.send_header("Content-Length", str(len(b)))
-        h.send_header("Cache-Control", "private, max-age=604800")
+        h.send_header("Cache-Control", "no-store")
         _alb_sec_headers(h)
         h.end_headers()
         try:
@@ -4905,13 +5892,14 @@ def alb_http(h, method):
             return h.send(404, '{"error":"找不到"}') or True
         if kind == "a":                                # 會動的 WebP：原本的動畫（拿掉 EXIF、XMP；有浮水印時不給無浮水印原檔）
             p = alb_path(a["dir"])
-            if meta.get("anim") != 2 or alb_wm_bake(a) or not p or meta.get("sz", 0) > 64 << 20:
+            if (meta.get("anim") != 2 or a.get("private") or a.get("wm") or not p
+                    or meta.get("sz", 0) > 64 << 20):
                 return h.send(404, '{"error":"找不到"}') or True
             try:
-                b = alb_webp_clean(os.path.join(p, meta["n"]))
+                b = alb_webp_clean(p, meta["n"])
             except OSError:
                 return h.send(404, '{"error":"找不到"}') or True
-            return alb_img_out(h, a, b, "image/webp", "private, max-age=86400", own)
+            return alb_img_out(h, a, b, "image/webp", own) if b else h.send(404, '{"error":"找不到"}') or True
         dlm = alb_dl(a)
         if kind == "o" and not dlm:                    # 不給下載的相簿一律擋掉 /o（防止命中下方壓縮圖／RAW 分支）
             return h.send(403, '{"error":"不能下載"}') or True
@@ -4919,7 +5907,7 @@ def alb_http(h, method):
         if vk in ("r", "n") and not alb_raw_ok(a):     # 沒開放下載原圖：不給原檔
             return h.send(404, '{"error":"找不到"}') or True
         if kind == "o" and meta.get("vid") and (dlm == 1 or not a["loc"] or alb_up_who(meta["n"])):   # 影片給拿掉定位的那份：只給壓縮圖的給轉過的，可以下載原檔的給原檔
-            vk = "r" if dlm == 2 and alb_vinfo(alb_ckey(a, pid, meta), "r") else "v"
+            vk = "v"
         if vk or kind in ("v", "m", "r", "n"):
             if kind != "o" and not own and not alb_media_ok(h, a):
                 return h.send(403, '{"error":"只能在相簿頁面播放"}', cache=False) or True
@@ -4935,9 +5923,7 @@ def alb_http(h, method):
             extra = [("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(os.path.splitext(os.path.basename(meta["n"]))[0] + ".mp4"))] if kind == "o" else []
             return alb_send_part(h, info["sz"], lambda s0, e0: alb_vread(ck, vk, s0, e0), "video/mp4", extra)
         strip_loc = not a["loc"] or bool(alb_up_who(meta["n"]))
-        if kind == "o" and (dlm == 1 or (strip_loc and meta.get("rw"))):   # 只給壓縮圖；或藏起地點時的 RAW 檔一律改給無定位大圖
-            if meta.get("bad"):
-                return h.send(404, '{"error":"找不到"}') or True
+        if kind == "o" and (dlm == 1 or strip_loc):    # 只能送重新編碼的圖片，不以未清理的原檔做備援
             b, _ = alb_get(a, pid, "l", meta=meta)
             if not b:
                 return h.send(404, '{"error":"找不到"}') or True
@@ -4945,12 +5931,11 @@ def alb_http(h, method):
             fn = os.path.splitext(os.path.basename(meta["n"]))[0] + (".webp" if ct == "image/webp" else ".jpg")
             return h.send(200, b, ct, extra=[("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(fn))]) or True
         if kind == "o" or meta.get("bad"):            # 原圖（下載；或做不出小圖時直接看）
-            if dlm < 2 and not own:                    # 不給原圖的相簿一律不給（做不出小圖的也一樣）
+            if not own and kind != "o" and (not alb_raw_ok(a) or strip_loc):
                 return h.send(403, '{"error":"不能下載"}') or True
             p = alb_path(a["dir"])
             if not p:
                 return h.send(404, '{"error":"找不到"}') or True
-            src = os.path.join(p, meta["n"])
             try:
                 f = alb_open_under(p, meta["n"])
                 st = os.fstat(f.fileno())
@@ -4958,50 +5943,39 @@ def alb_http(h, method):
                 return h.send(404, '{"error":"找不到"}') or True
             with f:
                 ext = os.path.splitext(meta["n"])[1].lower()
-                gs_ok = st.st_size == meta.get("sz") and int(st.st_mtime) == meta.get("mt")
-                if strip_loc and meta.get("gs") and not gs_ok:
-                    return h.send(404, '{"error":"找不到"}') or True
                 if kind != "o" and not own and (st.st_size > 64 << 20 or ext not in ALB_SHOW):
                     return h.send(404, '{"error":"找不到"}') or True
-                if kind != "o" and ALB_E and not own and st.st_size <= 64 << 20 and ext in ALB_SHOW:   # 做不出小圖、直接看原圖：一樣加密
-                    buf = io.BytesIO()
-                    try:
-                        cleaned = alb_clean_orig(src, ext, st.st_size) if strip_loc else None
-                        if cleaned is not None:
-                            buf.write(cleaned)
-                        elif not strip_loc or not meta.get("gs"):
-                            shutil.copyfileobj(f, buf, 1 << 20)
-                        else:
-                            alb_strip_gps(f, meta["gs"], buf, st.st_size)
-                    except OSError:
-                        return h.send(404, '{"error":"找不到"}') or True
-                    ct0 = {".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".avif": "image/avif"}.get(ext, "image/jpeg")
-                    return alb_img_out(h, a, buf.getvalue(), ct0, "private, max-age=3600")
                 ct = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif",
                       ".heic": "image/heic", ".heif": "image/heif", ".avif": "image/avif", ".mp4": "video/mp4", ".m4v": "video/mp4",
                       ".mov": "video/quicktime", ".webm": "video/webm"}.get(ext, "application/octet-stream")
-                cleaned = alb_clean_orig(src, ext, st.st_size) if strip_loc else None
+                priv = [] if own or meta.get("vid") else pic_priv_spans(f)   # 給朋友的原檔：相機序號、擁有者姓名蓋掉（長度不變；影片不掃）
+                if kind != "o" and not own:
+                    try:
+                        b = f.read((64 << 20) + 1)
+                    except OSError:
+                        return h.send(404, '{"error":"找不到"}') or True
+                    if len(b) > 64 << 20:
+                        return h.send(404, '{"error":"找不到"}') or True
+                    return alb_img_out(h, a, pic_priv_patch(b, 0, priv), ct)
                 h.send_response(200)
                 h.send_header("Content-Type", ct)
-                h.send_header("Content-Length", str(len(cleaned) if cleaned is not None else st.st_size))
-                h.send_header("Cache-Control", "no-store" if own else "private, max-age=3600")
+                h.send_header("Content-Length", str(st.st_size))
+                h.send_header("Cache-Control", "no-store")
                 _alb_sec_headers(h, csp="sandbox")
                 if kind == "o":
                     h.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(os.path.basename(meta["n"])))
                 h.end_headers()
                 try:
-                    if cleaned is not None:
-                        h.wfile.write(cleaned)
-                    elif not strip_loc or not meta.get("gs"):   # 朋友放的一律拿掉定位
-                        shutil.copyfileobj(f, h.wfile, 1 << 20)
-                    else:
-                        alb_strip_gps(f, meta["gs"], h.wfile, st.st_size)
+                    pic_priv_copy(f, h.wfile, priv)
                 except (BrokenPipeError, ConnectionResetError, OSError):
                     h.close_connection = True
             return True
         sdr = kind in ("d", "y")                       # d／y：大圖 l／清晰版 x 不帶增益圖（安卓沒開 HDR 時用）
+        size = {"d": "l", "y": "x"}.get(kind, kind)
+        if size == "x" and a.get("private") and not own:
+            size = "l"
         try:
-            b, _ = alb_get(a, pid, {"d": "l", "y": "x"}.get(kind, kind), meta=meta, quick=True)
+            b, _ = alb_get(a, pid, size, meta=meta, quick=True)
         except AlbBusy:                                # 主機還在做別張：叫瀏覽器等一下再來（網頁會留著柔光，做好自己補上）
             return h.send(503, '{"error":"還在做"}', extra=[("Retry-After", "5")]) or True
         if not b:
@@ -5039,15 +6013,16 @@ def alb_http(h, method):
             try:
                 with zipfile.ZipFile(h.wfile, "w", zipfile.ZIP_STORED, allowZip64=True) as z:
                     hid, used = alb_hid(a), set()
+                    raw_ok, ff_ok = alb_raw_ok(a), bool(alb_ff())
                     for pid in idx.get("order", []):
                         meta = idx["ph"][pid]
-                        if pid in hid or (pick is not None and pid not in pick) or (dlm < 2 and meta.get("bad")):
+                        if pid in hid or (pick is not None and pid not in pick) or (dlm < 2 and meta.get("bad")) or alb_gone(meta, raw_ok, ff_ok):
                             continue
                         strip_loc = not a["loc"] or bool(alb_up_who(meta["n"]))
                         dt6 = _alb_zip_dt(meta.get("mt", 0))
                         if meta.get("vid") and (dlm == 1 or strip_loc):   # 影片：沒有定位的那份（可以下載原檔的給原檔，只給壓縮的給轉過的）
                             ck = alb_ckey(a, pid, meta)
-                            vk = "r" if dlm == 2 and alb_vinfo(ck, "r") else "v"
+                            vk = "v"
                             info = alb_vinfo(ck, vk)
                             if not info and meta.get("vbad", 0) < ALB_VV:
                                 with ALB_LOCK:
@@ -5062,7 +6037,7 @@ def alb_http(h, method):
                                 except (OSError, ValueError):
                                     continue
                             continue
-                        if dlm == 1 or (strip_loc and meta.get("rw")):
+                        if dlm == 1 or strip_loc:
                             if meta.get("bad"):
                                 continue
                             b, _ = alb_get(a, pid, "l", meta=meta)
@@ -5071,22 +6046,12 @@ def alb_http(h, method):
                                 zname = _alb_zip_name(used, os.path.splitext(meta["n"])[0] + ext_l)
                                 z.writestr(zipfile.ZipInfo(zname, dt6), b)
                             continue
-                        src = os.path.join(p, meta["n"])
                         try:
-                            ext = os.path.splitext(meta["n"])[1].lower()
                             with alb_open_under(p, meta["n"]) as f:
-                                st = os.fstat(f.fileno())
-                                if strip_loc and meta.get("gs") and (st.st_size != meta.get("sz") or int(st.st_mtime) != meta.get("mt")):
-                                    continue
+                                priv = [] if meta.get("vid") else pic_priv_spans(f)   # 相機序號、擁有者姓名蓋掉
                                 zi = zipfile.ZipInfo(_alb_zip_name(used, meta["n"]), dt6)
                                 with z.open(zi, "w", force_zip64=True) as w:
-                                    cleaned = alb_clean_orig(src, ext, st.st_size) if strip_loc else None
-                                    if cleaned is not None:
-                                        w.write(cleaned)
-                                    elif not strip_loc or not meta.get("gs"):   # 朋友放的一律拿掉定位
-                                        shutil.copyfileobj(f, w, 1 << 20)
-                                    else:
-                                        alb_strip_gps(f, meta["gs"], w, st.st_size)
+                                    pic_priv_copy(f, w, priv)
                         except (FileNotFoundError, PermissionError, OSError):
                             continue
             except (BrokenPipeError, ConnectionResetError, OSError, ValueError):
@@ -5131,10 +6096,10 @@ def alb_api(d):
         idx = alb_index(a, scan=False)
         ph = idx.get("ph") or {}
         root, wm = alb_root() or "", (a.get("wm") or "") if alb_wm_bake(a) else ""
-        out = sorted(({"i": q, "v": alb_ckey(a, q, ph[q], root, wm)[:8] if q in ph else "", "id": c["id"], "n": c["n"], "s": c["s"], "t": int(c["t"]), **({"gb": True} if q == ALB_GB else {})}
+        out = sorted(({"i": q, "v": alb_v(alb_ckey(a, q, ph[q], root, wm)) if q in ph else "", "id": c["id"], "n": c["n"], "s": c["s"], "t": int(c["t"]), **({"gb": True} if q == ALB_GB else {})}
                       for q, cs, _ in snap if q in ph or q == ALB_GB for c in cs), key=lambda c: -c["t"])
         likes = sorted(((nl, q) for q, _, nl in snap if q in ph and nl), reverse=True)[:12]
-        return 200, {"ok": True, "c": out, "likes": [{"i": q, "v": alb_ckey(a, q, ph[q], root, wm)[:8], "n": n} for n, q in likes],
+        return 200, {"ok": True, "c": out, "likes": [{"i": q, "v": alb_v(alb_ckey(a, q, ph[q], root, wm)), "n": n} for n, q in likes],
                      "own": alb_own_val(a, time.time() + ALB_OWN_S), "base": alb_base(), "code": a["code"]}
     if act in ("photos", "devs"):
         a = alb_all().get(str(d.get("id") or ""))
@@ -5144,14 +6109,18 @@ def alb_api(d):
             with ALB_LOCK:
                 devs = {k: dict(v) for k, v in (a.get("devs") or {}).items()}
                 lk = dict(a.get("lock") or {})
-            return 200, {"ok": True, "dev": a.get("dev") or 0, "devs": [{"h": k, **v, **({"lk": lk[k]} if k in lk else {})} for k, v in sorted(devs.items(), key=lambda x: (x[0] not in lk, -x[1].get("t", 0)))]}
+                reqs = [{"h": k, **v} for k, v in (a.get("req") or {}).items() if v.get("st") == "wait"]
+                bx = a.get("banx") or {}
+                bans = [{"h": k, **(bx.get(k) or {})} for k in reversed(a.get("ban") or [])]
+            return 200, {"ok": True, "dev": a.get("dev") or 0, "devs": [{"h": k, **v, **({"lk": lk[k]} if k in lk else {})} for k, v in sorted(devs.items(), key=lambda x: (x[0] not in lk, -x[1].get("t", 0)))],
+                         "reqs": sorted(reqs, key=lambda x: -x.get("t", 0)), "bans": bans[:60]}
         idx = alb_index(a)                             # 挑照片：小圖用短時間的通行證看
         hid, out, pend, upd = set(a.get("hide") or []), [], set(a.get("pend") or []), a.get("upd") or {}
         root, wm = alb_root() or "", (a.get("wm") or "") if alb_wm_bake(a) else ""
         for pid in idx.get("order", []):
             m = idx["ph"][pid]
             ck = alb_ckey(a, pid, m, root, wm)
-            out.append({"i": pid, "w": m["w"], "h": m["h"], "v": ck[:8], "q": alb_q_b64(ck), "hid": pid in hid, "vd": m.get("dur") if m.get("vid") else 0,
+            out.append({"i": pid, "w": m["w"], "h": m["h"], "v": alb_v(ck), "q": alb_q_b64(ck), "hid": pid in hid, "vd": m.get("dur") if m.get("vid") else 0,
                         "pend": pid in pend, "u": alb_up_who(m["n"]), "ub": (upd.get(pid) or {}).get("n", "") if (upd.get(pid) or {}).get("f") == m["n"] else ""})
         return 200, {"ok": True, "photos": out, "own": alb_own_val(a, time.time() + ALB_OWN_S), "base": alb_base(), "code": a["code"]}
     return 200, alb_list()

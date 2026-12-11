@@ -8,6 +8,7 @@ sentinel.py 用 include("photo.py") 載入（在 album.py 前面），跟它共�
 
 import math as _pm
 import struct
+import threading
 import zlib as _pz
 
 # ── 色彩描述檔（ICC） ──
@@ -391,6 +392,8 @@ def pic_exif_more(b):
             out["mkn"] = (vo, cnt)
         elif kind == "0" and tag == 0x010F:
             out["make"] = pic_tval(b, typ, cnt, vo, e)
+        elif kind == "0" and tag == 0xC634 and "mkn" not in out and b[vo:vo + 6] == b"RICOH\0":
+            out["mkn"] = (vo, cnt)                         # 理光的 DNG：製造商資料放在 DNGPrivateData
     mk = out.get("mkn")
     if mk and b[mk[0]:mk[0] + 9] == b"Apple iOS":         # Apple：「Apple iOS\0」＋版本＋位元組順序，IFD 的位置從 MakerNote 開頭算
         s = mk[0]
@@ -404,31 +407,44 @@ def pic_exif_more(b):
 
 
 # ── 製造商資料（MakerNote）：相機的風格設定；標籤和數值照 ExifTool 整理的表，表上沒有的一律不寫 ──
-PIC_PANA_ST = {0: "自動", 2: "鮮豔", 3: "自然", 4: "單色", 5: "風景", 6: "人像", 8: "Cinelike D", 9: "Cinelike V",
+PIC_PANA_ST = {0: "自動", 1: "標準或自訂", 2: "鮮豔", 3: "自然", 4: "單色", 5: "風景", 6: "人像", 8: "Cinelike D", 9: "Cinelike V",
                11: "L.單色", 12: "Like709", 15: "L.單色D", 17: "V-Log", 18: "Cinelike D2"}
 PIC_PANA_IS = {2: "光學防手震", 3: "關", 5: "光學防手震・追焦", 6: "機身防手震", 7: "機身防手震・追焦",
-               9: "Dual I.S.", 10: "Dual I.S.・追焦", 11: "Dual I.S. 2", 12: "Dual I.S. 2・追焦"}
-PIC_PANA_AF = {1: "自動對焦", 2: "手動對焦", 6: "單次對焦", 7: "連續對焦", 8: "彈性對焦"}
+               9: "機身＋鏡頭防手震", 10: "機身＋鏡頭防手震・追焦", 11: "機身＋鏡頭防手震", 12: "機身＋鏡頭防手震・追焦"}   # Dual I.S.／Dual I.S. 2
+PIC_PANA_AF = {1: "自動對焦", 2: "手動對焦", 4: "自動對焦", 5: "連續對焦", 6: "單次對焦", 7: "連續對焦", 8: "彈性對焦"}   # 5 是 G9II、S5II 這些新機的連續對焦
 PIC_PANA_SUB = {1: "人（眼、臉、身體）", 2: "動物", 3: "人（眼、臉）", 4: "動物身體", 5: "動物（眼、身體）", 6: "汽車", 7: "機車",
                 8: "汽車", 9: "機車", 10: "火車", 11: "火車", 12: "飛機", 13: "飛機"}
 PIC_PANA_MF = {1: "黃色濾鏡", 2: "橘色濾鏡", 3: "紅色濾鏡", 4: "綠色濾鏡"}
+PIC_PANA_PM = {0x1001: "高解析模式", 0x408: "景深合成", 0x04: "後對焦", 0x810: "6K 連拍", 0x820: "6K 連拍",
+               0x18: "4K 連拍", 0x28: "4K 連拍", 0x48: "4K 連拍"}   # VideoBurstMode（0xBB）：松下的特殊拍法
 PIC_PANA_BK = {1: 3, 2: 3, 3: 5, 4: 5, 5: 7, 6: 7}    # 包圍曝光：幾張
 PIC_PANA_GR = {1: "粒子 弱", 2: "粒子 標準", 3: "粒子 強"}
-PIC_FUJI_FM = {0x000: "PROVIA／標準", 0x120: "ASTIA／柔和", 0x200: "Velvia／鮮豔", 0x400: "Velvia", 0x500: "PRO Neg. Std",
+PIC_FUJI_FM = {0x000: "PROVIA／標準", 0x100: "F1 攝影棚人像", 0x110: "F1a 攝影棚人像 加強飽和", 0x120: "ASTIA／柔和",
+               0x130: "F1c 攝影棚人像 加強銳利", 0x300: "F3 攝影棚人像 Ex", 0x200: "Velvia／鮮豔", 0x400: "Velvia", 0x500: "PRO Neg. Std",
                0x501: "PRO Neg. Hi", 0x600: "經典正片 CLASSIC CHROME", 0x700: "ETERNA／電影", 0x800: "經典負片 CLASSIC Neg.",
-               0x900: "ETERNA 漂白效果", 0xa00: "懷舊負片 NOSTALGIC Neg.", 0xb00: "REALA ACE"}
+               0x900: "ETERNA 漂白效果", 0xa00: "懷舊負片 NOSTALGIC Neg.", 0xb00: "REALA ACE", 0xc00: "FORTE CHROME"}
 PIC_FUJI_BW = {0x300: "單色", 0x301: "單色＋紅色濾鏡", 0x302: "單色＋黃色濾鏡", 0x303: "單色＋綠色濾鏡", 0x310: "棕褐色",
                0x500: "ACROS", 0x501: "ACROS＋紅色濾鏡", 0x502: "ACROS＋黃色濾鏡", 0x503: "ACROS＋綠色濾鏡"}
 PIC_FUJI_GR = {16: "粒子 弱・小", 32: "粒子 弱", 48: "粒子 強・小", 64: "粒子 強"}
 PIC_FUJI_CC = {32: "色彩效果 弱", 64: "色彩效果 強"}
 PIC_SONY_ST = {"Standard": "標準", "Vivid": "鮮豔", "Portrait": "人像", "Landscape": "風景", "Sunset": "日落", "Nightview": "夜景",
                "BW": "黑白", "Neutral": "中性", "Clear": "清晰", "Deep": "深色", "Light": "淺色", "Autumnleaves": "秋葉",
-               "Sepia": "棕褐色", "VV2": "VV2", "FL": "FL", "IN": "IN", "SH": "SH"}
+               "Sepia": "棕褐色", "VV2": "VV2", "FL": "FL", "IN": "IN", "SH": "SH", "Real": "真實", "AdobeRGB": "Adobe RGB"}
 PIC_CANON_ST = {0x81: "標準", 0x82: "人像", 0x83: "風景", 0x84: "中性", 0x85: "忠實", 0x86: "單色", 0x87: "自動", 0x88: "細緻",
-                0x21: "使用者自訂 1", 0x22: "使用者自訂 2", 0x23: "使用者自訂 3"}
+                0x21: "使用者自訂 1", 0x22: "使用者自訂 2", 0x23: "使用者自訂 3",
+                0x41: "下載的風格 1", 0x42: "下載的風格 2", 0x43: "下載的風格 3",   # 從 Canon 官網下載、裝進相機的風格
+                0x01: "標準", 0x02: "人像", 0x03: "高飽和度", 0x04: "Adobe RGB", 0x05: "低飽和度", 0x06: "色彩矩陣 1", 0x07: "色彩矩陣 2"}   # 舊機
+PIC_NIKON_CR = {"DREAM", "MORNING", "POP", "SUNDAY", "SOMBER", "DRAMATIC", "SILENCE", "BLEACHED", "MELANCHOLIC", "PURE", "DENIM", "TOY",
+                "SEPIA", "BLUE", "RED", "PINK", "CHARCOAL", "GRAPHITE", "BINARY", "CARBON"}   # 創意優化校準：相機寫的字沒人整理過，不當成自訂
 PIC_NIKON_ST = {"STANDARD": "標準", "NEUTRAL": "中性", "VIVID": "鮮豔", "MONOCHROME": "單色", "PORTRAIT": "人像",
                 "LANDSCAPE": "風景", "FLAT": "平面", "AUTO": "自動", "RICH TONE PORTRAIT": "豐富色調人像",
                 "FLAT MONOCHROME": "平面單色", "DEEP TONE MONOCHROME": "深色調單色"}
+
+
+# 理光 GR III／IV 的影像控制（ImageTone，照 ExifTool；33024 起是 GR IV Monochrome，自訂 1～3 也寫 33024，分不出來）
+PIC_RICOH_ST = {256: "標準", 257: "鮮豔", 258: "單色", 259: "柔和單色", 260: "硬調單色", 261: "高反差黑白", 262: "正片",
+                263: "漂白效果", 264: "復古", 265: "HDR 色調", 266: "交叉沖印", 267: "負片",
+                33024: "標準或自訂", 33025: "紮實", 33026: "柔和", 33027: "高對比", 33028: "粗顆粒", 33029: "HDR 色調"}
 
 
 PIC_PANA_SH = {0: "m", 1: "e", 2: "efc"}               # 快門種類（照 ExifTool）：m 機械、e 電子、efc 電子前簾
@@ -437,42 +453,77 @@ PIC_NIKON_SH = {0: "m", 16: "e", 48: "efc", 64: "e", 80: "m", 81: "efc", 96: "e"
 
 
 PIC_MKN_TAGS = {
-    "pana": {0x07, 0x1A, 0x44, 0x45, 0x46, 0x47, 0x4D, 0x4E, 0x51, 0x89, 0x9F, 0xAC, 0xD2, 0xD4, 0xE9, 0xF1, 0xF3, 0xF4, 0xF5},
-    "fuji": {0x1002, 0x1003, 0x1005, 0x100A, 0x1031, 0x1047, 0x1048, 0x1050, 0x1100, 0x1401, 0x4100, 0x4103},
+    "pana": {0x07, 0x1A, 0x44, 0x45, 0x46, 0x47, 0x4B, 0x4C, 0x4D, 0x4E, 0x51, 0x79, 0x89, 0x9E, 0x9F, 0xAC, 0xAD, 0xB4, 0xBB, 0xBD, 0xD2, 0xD4, 0xE9, 0xF1, 0xF3, 0xF4, 0xF5},
+    "fuji": {0x1002, 0x1003, 0x1005, 0x100A, 0x1031, 0x1047, 0x1048, 0x1050, 0x1100, 0x1401, 0x1402, 0x1403, 0x140B, 0x4100, 0x4103},
     "sony": {0x2027, 0xB020, 0xB021},
     "canon": {0x04, 0x26, 0x3C, 0x95, 0xA0},
     "nikon": {0x23, 0x34, 0xB7},
+    "ricoh": {0x4F},
+    "apple": {0x2D},
 }
+
+
+def pic_nikon_style(d):
+    """Nikon 的 PictureControlData：內建的寫名字；自己存的寫「自訂（以○○為基礎）」；創意優化校準、認不得的不寫"""
+    if d[:2] not in (b"01", b"02", b"03"):
+        return None
+    o, ob = (8, 28) if d[:2] == b"03" else (4, 24)
+    pc = d[o:o + 20].split(b"\0")[0].decode("ascii", "replace").strip().upper()
+    pb = d[ob:ob + 20].split(b"\0")[0].decode("ascii", "replace").strip().upper()   # PictureControlBase：自己存的是從哪個改的
+    if pc in PIC_NIKON_ST:
+        return PIC_NIKON_ST[pc]
+    if pc and pc not in PIC_NIKON_CR and pb in PIC_NIKON_ST and pb != pc:
+        return f"自訂（以{PIC_NIKON_ST[pb]}為基礎）"
+    return None
+
+
+def pic_mkn_walk(b, more):
+    """製造商資料從哪裡開始走：回傳 (哪一家, 走法, 偏移的基準)；認不得的回 None"""
+    mk = more.get("mkn")
+    make = (more.get("make") or "").upper()
+    if not mk or len(b) < 8:
+        return None
+    s = mk[0]
+    e0 = "<" if b[:2] == b"II" else ">"
+    if b[s:s + 9] == b"Panasonic":
+        return "pana", pic_tiff_walk(b, 0, e0, s + 12, 1, "m"), (0, e0)
+    if b[s:s + 8] == b"FUJIFILM":
+        return "fuji", pic_tiff_walk(b, s, "<", struct.unpack_from("<I", b, s + 8)[0], 1, "m"), (s, "<")
+    if b[s:s + 6] == b"Nikon\0" and b[s + 10:s + 12] in (b"II", b"MM"):
+        e = "<" if b[s + 10:s + 12] == b"II" else ">"
+        return "nikon", pic_tiff_walk(b, s + 10, e, struct.unpack_from(e + "I", b, s + 14)[0], 1, "m"), (s + 10, e)
+    if b[s:s + 9] in (b"SONY DSC ", b"SONY CAM "):
+        return "sony", pic_tiff_walk(b, 0, e0, s + 12, 1, "m"), (0, e0)
+    if b[s:s + 6] == b"RICOH\0" and b[s + 6:s + 8] in (b"II", b"MM"):   # GR III／IV：「RICOH\0」＋位元組順序，IFD 從開頭算第 8 個位元組
+        e = "<" if b[s + 6:s + 8] == b"II" else ">"
+        return "ricoh", pic_tiff_walk(b, s, e, 8, 1, "m"), (s, e)
+    if b[s:s + 10] == b"Apple iOS\0" and b[s + 12:s + 14] in (b"II", b"MM"):   # iPhone：「Apple iOS\0」＋版本＋位元組順序，IFD 從第 14 個位元組，偏移從製造商資料開頭算
+        e = "<" if b[s + 12:s + 14] == b"II" else ">"
+        return "apple", pic_tiff_walk(b, s, e, 14, 1, "m"), (s, e)
+    if b[s:s + 8] == b"OLYMPUS\0" and b[s + 8:s + 10] in (b"II", b"MM"):   # Olympus／OM：偏移從製造商資料開頭算
+        e = "<" if b[s + 8:s + 10] == b"II" else ">"
+        return "olympus", pic_tiff_walk(b, s, e, 12, 1, "m"), (s, e)
+    if b[s:s + 12] == b"OM SYSTEM\0\0\0" and b[s + 12:s + 14] in (b"II", b"MM"):
+        e = "<" if b[s + 12:s + 14] == b"II" else ">"
+        return "olympus", pic_tiff_walk(b, s, e, 16, 1, "m"), (s, e)
+    if make.startswith("CANON"):
+        return "canon", pic_tiff_walk(b, 0, e0, s, 1, "m"), (0, e0)
+    return None
 
 
 def pic_maker(b, more):
     """回傳 {"sl": 這家怎麼叫, "st": 風格, "fx": [效果], "lut": LUT, "is": 防手震, "af": 對焦, "sub": 辨識, "ln": 鏡頭}；讀不到的不放"""
     mk = more.get("mkn")
-    make = (more.get("make") or "").upper()
     if not mk or len(b) < 8:
         return {}
     s, n = mk
-    e0 = "<" if b[:2] == b"II" else ">"
     v, raw = {}, {}
     try:
-        if b[s:s + 9] == b"Panasonic":
-            walk = pic_tiff_walk(b, 0, e0, s + 12, 1, "m")
-            name = "pana"
-        elif b[s:s + 8] == b"FUJIFILM":
-            walk = pic_tiff_walk(b, s, "<", struct.unpack_from("<I", b, s + 8)[0], 1, "m")
-            name = "fuji"
-        elif b[s:s + 6] == b"Nikon\0" and b[s + 10:s + 12] in (b"II", b"MM"):
-            e = "<" if b[s + 10:s + 12] == b"II" else ">"
-            walk = pic_tiff_walk(b, s + 10, e, struct.unpack_from(e + "I", b, s + 14)[0], 1, "m")
-            name = "nikon"
-        elif b[s:s + 9] in (b"SONY DSC ", b"SONY CAM "):
-            walk = pic_tiff_walk(b, 0, e0, s + 12, 1, "m")
-            name = "sony"
-        elif make.startswith("CANON"):
-            walk = pic_tiff_walk(b, 0, e0, s, 1, "m")
-            name = "canon"
-        else:
+        got = pic_mkn_walk(b, more)
+        if not got or got[0] not in PIC_MKN_TAGS:
             return {}
+        name, walk, _ = got
+        e0 = "<" if b[:2] == b"II" else ">"
         want = PIC_MKN_TAGS[name]
         tot_b = 0
         for kind, tag, typ, cnt, vo, e in walk:
@@ -548,6 +599,22 @@ def pic_maker(b, more):
             out["fp"] = (t[1][0], t[1][1], 1, 1)
         if num(0x9F) in PIC_PANA_SH:                   # ShutterType：機械、電子、電子前簾
             out["sh"] = PIC_PANA_SH[num(0x9F)]
+        iw, ih = num(0x4B), num(0x4C)                  # PanasonicImageWidth／Height：照片真正的大小（RW2 裡的預覽只有 1920 寬）
+        if isinstance(iw, int) and isinstance(ih, int) and 64 <= iw <= 65535 and 64 <= ih <= 65535:
+            out["rs"] = (iw, ih)
+        bf = s16(num(0xBD))                            # 特殊拍法（只挑一個）：高解析、景深合成…；HDR（0x9E）、多重曝光（0xB4＝2）、對焦包圍（0xBD）
+        pm = PIC_PANA_PM.get(num(0xBB)) or ("HDR 合成" if num(0x9E) else "多重曝光" if num(0xB4) == 2 else "對焦包圍" if bf else None)
+        if pm:
+            out["pm"] = pm
+        dr = []                                        # 動態範圍：智慧動態範圍（0x79）、亮部陰影（0xAD：亮部、陰影各 −5～+5）
+        if num(0x79) in (1, 2, 3):
+            dr.append("智慧動態範圍 " + "低標高"[num(0x79) - 1].replace("標", "標準"))
+        hs = [s16(n) for n in arr(0xAD, e0)][:2]
+        if len(hs) == 2 and all(isinstance(n, int) and -5 <= n <= 5 for n in hs) and any(hs):
+            sg = lambda n: f"{'+' if n > 0 else '−'}{abs(n)}"
+            dr.append("亮部陰影 " + "、".join(f"{t} {sg(n)}" for t, n in zip(("亮部", "陰影"), hs) if n))
+        if dr:
+            out["dr"] = "、".join(dr)
         if num(0x45) in PIC_PANA_BK:                   # BracketSettings：包圍曝光幾張
             out["bk"] = PIC_PANA_BK[num(0x45)]
         ab, gm = s16(num(0x46)), s16(num(0x47))        # WBShiftAB（正的往藍）、WBShiftGM（正的往綠）
@@ -569,6 +636,9 @@ def pic_maker(b, more):
             fx.append(PIC_FUJI_GR[num(0x1047)])
         if num(0x1048) in PIC_FUJI_CC:
             fx.append(PIC_FUJI_CC[num(0x1048)])
+        dr = num(0x1403) if num(0x1402) == 1 else num(0x140B) if num(0x1402) == 0 else None   # 動態範圍：手動、自動各寫在不同格；100% 是預設不寫
+        if dr in (200, 400):
+            fx.append(f"動態範圍 {'自動 ' if num(0x1402) == 0 else ''}{dr}%")
         kv = num(0x1005) if num(0x1002) == 0xFF0 else None   # 富士只有白平衡設成「色溫」時才寫
         t = v.get(0x1031)                              # FocusPixel：對焦點（照片的像素位置）
         if t and t[0] == 3 and isinstance(t[1], list) and len(t[1]) == 2:
@@ -620,17 +690,21 @@ def pic_maker(b, more):
             out["fp"] = fp
     elif name == "nikon":
         t = v.get(0x23)
-        if t and t[0] == 7 and isinstance(t[1], bytes) and t[1][:2] in (b"01", b"02", b"03"):
-            o = 8 if t[1][:2] == b"03" else 4
-            pc = t[1][o:o + 20].split(b"\0")[0].decode("ascii", "replace").strip().upper()
-            if pc in PIC_NIKON_ST:
-                out["sl"] = "優化校準"
-                out["st"] = PIC_NIKON_ST[pc]
+        st = pic_nikon_style(t[1]) if t and t[0] == 7 and isinstance(t[1], bytes) else None
+        if st:
+            out["sl"] = "優化校準"
+            out["st"] = st
         if num(0x34) in PIC_NIKON_SH:                  # ShutterMode
             out["sh"] = PIC_NIKON_SH[num(0x34)]
         fp = pic_nikon_af(*(raw.get(0xB7) or (b"", "<")))
         if fp:
             out["fp"] = fp
+    elif name == "apple":
+        kv = num(0x2D)                                 # ColorTemperature（iPhone 12 以後才有）：自動白平衡算出來的色溫
+    elif name == "ricoh":
+        out["sl"] = "影像控制"
+        if num(0x4F) in PIC_RICOH_ST:
+            out["st"] = PIC_RICOH_ST[num(0x4F)]
     if fx:
         out["fx"] = fx
     if isinstance(kv, int) and 1800 <= kv <= 15000:   # 拍攝時的白平衡色溫（K）
@@ -646,11 +720,13 @@ def pic_canon_af(d, e):
         return None
     w = list(struct.unpack_from(e + "%dh" % (len(d) // 2), d))
     n, aw, ah = w[2], w[6], w[7]
-    if w[1] == 0 or not 0 < n <= 1024 or aw <= 0 or ah <= 0 or len(w) < 8 + 4 * n + (n + 15) // 16:
+    if w[1] == 0 or not 0 < n <= 4096 or aw <= 0 or ah <= 0 or len(w) < 8 + 4 * n + (n + 15) // 16:
         return None                                    # 手動對焦
     ws, hs, xs, ys = (w[8 + k * n:8 + (k + 1) * n] for k in range(4))
     bits = w[8 + 4 * n:8 + 4 * n + (n + 15) // 16]
     on = [i for i in range(n) if (bits[i // 16] >> (i % 16)) & 1 and ws[i] > 0]
+    if not on and 0 < w[3] <= 9:                       # R 系列新機（R8 Mark II、R5 Mark II）：「對準的點」全是 0，前面 w[3] 個「有效的點」就是自己選的對焦框
+        on = [i for i in range(min(w[3], n)) if ws[i] > 0]
     if not on:
         return None
     x0 = min(xs[i] - ws[i] / 2 for i in on) + aw / 2
@@ -1299,6 +1375,49 @@ def pic_jpeg_gm(path, apple_stops=None):
 PIC_RAW = {".rw2", ".arw", ".cr2", ".cr3", ".nef", ".nrw", ".raf", ".orf", ".dng", ".pef", ".srw", ".rwl", ".3fr", ".iiq", ".x3f", ".srf", ".sr2", ".erf", ".kdc", ".mrw", ".raw"}
 
 
+def pic_oly_sub(b, s, sub, want):
+    """Olympus／OM 製造商資料（從 s 開始）裡某個子目錄（0x2020 CameraSettings、0x2040 ImageProcessing）的幾個標籤；偏移從製造商資料開頭算"""
+    if b[s:s + 8] == b"OLYMPUS\0" and b[s + 8:s + 10] in (b"II", b"MM"):
+        e, ifd = ("<" if b[s + 8:s + 10] == b"II" else ">"), 12
+    elif b[s:s + 12] == b"OM SYSTEM\0\0\0" and b[s + 12:s + 14] in (b"II", b"MM"):
+        e, ifd = ("<" if b[s + 12:s + 14] == b"II" else ">"), 16
+    else:
+        return {}
+    for _k, tag, typ, _c, vo, _e in pic_tiff_walk(b, s, e, ifd, 1, "m"):
+        if tag == sub:
+            off = struct.unpack_from(e + "I", b, vo)[0] if typ in (4, 13) else vo - s   # 子目錄：寫位置，或直接放在值裡
+            return {t2: pic_tval(b, ty2, c2, v2, e2) for _k2, t2, ty2, c2, v2, e2 in pic_tiff_walk(b, s, e, off, 2, "q") if t2 in want}
+    return {}
+
+
+def pic_oly_mkn(b):
+    """ORF 的製造商資料從哪裡開始（Exif 的 MakerNote）；不是 Olympus／OM 的回 None"""
+    try:
+        for kind, tag, _t, _c, vo, _e in pic_tiff_walk(b):
+            if tag == 0x927C and kind == "x":
+                return vo if b[vo:vo + 8] == b"OLYMPUS\0" or b[vo:vo + 12] == b"OM SYSTEM\0\0\0" else None
+    except (struct.error, IndexError, ValueError):
+        pass
+    return None
+
+
+def pic_oly_size(b):
+    """ORF 的照片大小（ImageProcessing 的 CropWidth／Height，5184×3888 這種；原始資料那層多了邊）"""
+    s = pic_oly_mkn(b)
+    d = pic_oly_sub(b, s, 0x2040, (0x614, 0x615)) if s is not None else {}
+    w, h = d.get(0x614), d.get(0x615)
+    return (w, h) if isinstance(w, int) and isinstance(h, int) and 64 <= w <= 65535 and 64 <= h <= 65535 else None
+
+
+def pic_oly_preview(b, s):
+    """Olympus／OM 的原始檔（ORF）：大預覽圖在製造商資料的 CameraSettings（0x2020）裡，0x101 開始、0x102 長度（從製造商資料開頭算）"""
+    st = pic_oly_sub(b, s, 0x2020, (0x101, 0x102))
+    o, n = st.get(0x101), st.get(0x102)
+    if isinstance(o, int) and isinstance(n, int) and o and n:
+        return [(s + o, n), (o, n)]                    # 照規格從製造商資料開頭算；有的機型寫的是整個檔案的位置，兩個都試
+    return []
+
+
 def pic_raw_jpeg(path):
     """回傳 (開始, 長度) 或 None：挑最大的那張 JPEG"""
     try:
@@ -1313,8 +1432,10 @@ def pic_raw_jpeg(path):
                 cands += pic_cr3_jpeg(f, size)
             elif head[:2] in (b"II", b"MM"):
                 b = head if size <= len(head) else head + f.read(min(size, 4 << 20) - len(head))
-                offs, lens = {}, {}
+                offs, lens, mkn = {}, {}, None
                 for kind, tag, typ, cnt, vo, e in pic_tiff_walk(b, max_end=size):
+                    if tag == 0x927C and kind == "x":
+                        mkn = vo
                     if tag == 0x2E and typ == 7 and cnt > 1024:   # Panasonic RW2：JpgFromRaw（可大於 4MB）
                         cands.append((vo, cnt))
                     elif tag in (0x201, 0x111, 0x202, 0x117):
@@ -1327,11 +1448,13 @@ def pic_raw_jpeg(path):
                 for k, o in offs.items():
                     if k in lens:
                         cands.append((o, lens[k]))
+                if mkn is not None:
+                    cands += pic_oly_preview(b, mkn)
             good = []
             for o, n in cands:
                 if 0 < o and 512 < n <= (64 << 20) and o + n <= size:
                     f.seek(o)
-                    if f.read(3) == b"\xff\xd8\xff":
+                    if f.read(3) == b"\xff\xd8\xff" and pic_jpeg_viewable(f, o):
                         good.append((n, o))
             if good:
                 n, o = max(good)
@@ -1339,6 +1462,102 @@ def pic_raw_jpeg(path):
     except (OSError, struct.error, OverflowError):
         pass
     return None
+
+
+def pic_jpeg_viewable(f, o):
+    """這段 JPEG 是一般看得到的照片嗎：DNG 的感光元件原始資料也是 JPEG，但是無損壓縮（SOF3）的，瀏覽器解不開
+    （Ricoh GR IV 的原始資料比預覽大，以前被當成預覽，整張讀不出來）；前 128 KB 找不到畫面大小就當看得到"""
+    f.seek(o)
+    b = f.read(128 << 10)
+    for mk, s, e in pic_jpeg_segs(b):
+        if 0xC0 <= mk <= 0xCF and mk not in (0xC4, 0xC8, 0xCC):
+            return mk in (0xC0, 0xC1, 0xC2)
+    return True
+
+
+def pic_raw_size(b):
+    """相機原始檔感光元件的大小（寬, 高）：DNG 有 DefaultCropSize 用它，不然用原始資料那層的寬高；找不到回 None
+    （DJI 的 DNG 裡最大的預覽只有 960×720，照片資訊不能寫成這個）"""
+    ifds = {}
+    try:
+        for kind, tag, typ, cnt, vo, e in pic_tiff_walk(b):
+            if tag in (0x00FE, 0x0100, 0x0101, 0x0106, 0xC620):
+                ifds.setdefault(kind, {})[tag] = pic_tval(b, typ, cnt, vo, e)
+    except (struct.error, IndexError, ValueError):
+        return None
+    for d in ifds.values():
+        if d.get(0x0106) not in (32803, 34892) or d.get(0x00FE, 0) not in (0, None):    # 只看原始資料那層（CFA／LinearRaw、全尺寸）
+            continue
+        crop = d.get(0xC620)
+        w, h = (crop if isinstance(crop, list) and len(crop) == 2 else (d.get(0x0100), d.get(0x0101)))
+        if isinstance(w, (int, float)) and isinstance(h, (int, float)) and 64 <= w <= 65535 and 64 <= h <= 65535:
+            return int(round(w)), int(round(h))
+    return None
+
+
+PIC_DRONE = re.compile(rb'drone-dji:(RelativeAltitude|GimbalPitchDegree|FlightXSpeed|FlightYSpeed)(?:\s*=\s*["\']|>)\s*([+-]?\d{1,6}(?:\.\d+)?)')
+PIC_DRONE_K = {b"RelativeAltitude": "ra", b"GimbalPitchDegree": "gp", b"FlightXSpeed": "vx", b"FlightYSpeed": "vy"}
+
+
+def pic_drone(b):
+    """DJI 空拍機寫在 XMP 的：離起飛點 ra（公尺）、鏡頭上下角度 gp（負的是往下）、水平速度 sp（公尺／秒，南北、東西兩個方向合起來）；
+    不合理的值不放（海拔照片的定位裡已經有）"""
+    out = {}
+    for m in PIC_DRONE.finditer(b[:1 << 20]):
+        k, v = PIC_DRONE_K[m.group(1)], float(m.group(2))
+        if k in out:
+            continue
+        if (k == "ra" and -1000 <= v <= 10000) or (k == "gp" and -90.5 <= v <= 90.5) or (k in ("vx", "vy") and abs(v) <= 60):
+            out[k] = round(v, 1)
+    vx, vy = out.pop("vx", None), out.pop("vy", None)
+    if vx is not None and vy is not None:
+        out["sp"] = round((vx * vx + vy * vy) ** .5, 1)
+    return out
+
+
+PIC_CR3_PRVW = bytes.fromhex("eaf42b5e1c984b88b9fbb7dc406e4d16")
+
+
+def pic_cr3_hevc(path):
+    """Canon CR3 開 HDR PQ 拍的（R5 Mark II 這類）：裡面的預覽全是 HEVC、沒有 JPEG；拿 PRVW 那張（約 1620×1080）
+    → {"bs": HEVC 位元組（Annex B）, "w", "h", "vf": 裁掉補齊的邊, "nclx": (原色, 轉換曲線, 矩陣, 全範圍)}；PRVW 是 JPEG 或找不到回 None"""
+    d = None
+    try:
+        with open(path, "rb") as f:
+            size = os.fstat(f.fileno()).st_size
+            for t, s, e in alb_boxes(f, 0, size):
+                if t != "uuid" or not 24 < e - s <= (16 << 20):
+                    continue
+                f.seek(s)
+                if f.read(16) != PIC_CR3_PRVW:
+                    continue
+                d = f.read(e - s - 16)
+                break
+    except (OSError, struct.error, ValueError, OverflowError):
+        return None
+    i = d.find(b"PRVW", 0, 64) if d else -1
+    if i < 0 or len(d) < i + 20:
+        return None
+    w, h, ln = struct.unpack_from(">HHxxI", d, i + 10)
+    d = d[i + 20:i + 20 + ln]
+    if not (16 <= w <= 8192 and 16 <= h <= 8192) or d[:2] == b"\xff\xd8":
+        return None
+    bx, q = {}, 0
+    while q + 8 <= len(d) and len(bx) < 16:
+        n, t = struct.unpack_from(">I4s", d, q)
+        if n < 8 or q + n > len(d):
+            break
+        bx.setdefault(t, d[q + 8:q + n])
+        q += n
+    im, cl = bx.get(b"IMGD", b""), bx.get(b"colr", b"")
+    if len(im) < 4:
+        return None
+    ps, nl = pic_hvcc_ps(bx.get(b"hvcC"))
+    ab = pic_annexb(im[4:4 + struct.unpack(">I", im[:4])[0]], nl)
+    if not ps or not ab:
+        return None
+    nclx = struct.unpack(">HHHB", cl[4:11]) if cl[:4] == b"nclx" and len(cl) >= 11 else None
+    return {"bs": ps + ab, "w": w, "h": h, "vf": f"crop={w}:{h}:0:0", "nclx": nclx}
 
 
 def pic_cr3_jpeg(f, size):
@@ -1421,3 +1640,438 @@ def pic_jpeg_hdr(path, apple_stops=None):
     except (OSError, struct.error, OverflowError):
         pass
     return None
+
+
+# ── 朋友下載原圖：把認得出是哪台相機、誰的相機的欄位蓋掉（序號、擁有者姓名）；長度不變，照片其他內容一個位元組都不動 ──
+# Sony 的內部序號是加密存的（要專門工具才讀得出來），位置隨機型不同，不動
+PIC_PRIV_EXIF = {0xA430, 0xA431, 0xA435, 0xC62F}            # 擁有者姓名、機身序號、鏡頭序號、DNG 的相機序號
+PIC_PRIV_MKN = {"canon": {0x09, 0x0C, 0x96, 0x4019}, "nikon": {0x1D}, "fuji": {0x10}, "olympus": {0x0209},
+                "pana": {0x25, 0x33, 0x52, 0x54, 0x61, 0x65, 0x66, 0x67, 0x69, 0x6B, 0x6D, 0x6F, 0x80, 0x8010}}   # 松下：內部、鏡頭、配件序號，相機裡自己打的寶寶名字和年紀、標題、旅遊地點，人臉辨識登錄的名字
+PIC_PRIV_OLY = {0x0101, 0x0102, 0x0202, 0x0302, 0x1003}     # Olympus／OM 的 Equipment：機身、內部、鏡頭、增距鏡、閃光燈序號
+_PIC_PRIV_K = rb"(?:aux:SerialNumber|aux:LensSerialNumber|aux:OwnerName|exifEX:BodySerialNumber|exifEX:LensSerialNumber|exifEX:CameraOwnerName|drone-dji:CameraSerialNumber)"
+PIC_PRIV_XA = re.compile(_PIC_PRIV_K + rb'\s*=\s*(?:"([^"<>]{1,200})"|\'([^\'<>]{1,200})\')')   # XMP 寫成屬性（雙引號或單引號）
+PIC_PRIV_XE = re.compile(rb"<(" + _PIC_PRIV_K + rb")>([^<]{1,200})</\1>")   # XMP 寫成元素
+PIC_PRIV_EX = re.compile(rb"Exif\x00\x00(?:II\*\x00|MM\x00\*)")
+
+
+def pic_priv_tiff(b, base, canon=False):
+    """一段 TIFF（b 從 TIFF 開頭）裡要蓋掉的 [(位置, 長度, 填的字)]，位置加上 base；canon：整段就是 Canon 的製造商資料（CR3 的 CMT3）"""
+    out = []
+    try:
+        more = pic_exif_more(b)
+        if canon and b[:2] in (b"II", b"MM"):
+            more = {"mkn": (struct.unpack_from(("<" if b[:2] == b"II" else ">") + "I", b, 4)[0], len(b)), "make": "Canon"}
+        for kind, tag, typ, cnt, vo, e in pic_tiff_walk(b):
+            if tag in PIC_PRIV_EXIF and kind in ("0", "x"):
+                out.append((base + vo, min(TIFF_SZ.get(typ, 1) * cnt, 256), 0))
+        got = pic_mkn_walk(b, more)
+        if got and got[0] in PIC_PRIV_MKN:
+            name, walk, (mb, me) = got
+            want = PIC_PRIV_MKN[name]
+            for kind, tag, typ, cnt, vo, e in walk:
+                sz = TIFF_SZ.get(typ, 1) * cnt
+                if name == "olympus" and tag == 0x2010:       # Equipment 子目錄：偏移從製造商資料開頭算
+                    off = struct.unpack_from(e + "I", b, vo)[0] if typ in (4, 13) else vo - mb
+                    for _k, t2, ty2, c2, v2, _e in pic_tiff_walk(b, mb, me, off, 2, "q"):
+                        if t2 in PIC_PRIV_OLY:
+                            out.append((base + v2, min(TIFF_SZ.get(ty2, 1) * c2, 256), 0))
+                    continue
+                if tag in want:
+                    out.append((base + vo, 5 if name == "canon" and tag == 0x4019 else min(sz, 256), 0))   # Canon LensInfo：前 5 個位元組是鏡頭序號
+    except (struct.error, IndexError, ValueError, OverflowError):
+        pass
+    return out
+
+
+def pic_priv_spans(f):
+    """朋友下載原圖前：這個檔案（開好的，看完會回到開頭）裡要蓋掉的地方 [(位置, 長度, 填的字)]（EXIF 0、XMP 空白）"""
+    out = set()
+    try:
+        size = os.fstat(f.fileno()).st_size
+        f.seek(0)
+        head = f.read(16 << 20)
+        if head[:2] in (b"II", b"MM"):                     # TIFF 類的原始檔（NEF、ARW、DNG、RW2、ORF…）
+            out.update(pic_priv_tiff(head, 0))
+        if head[4:12] == b"ftypcrx ":                      # Canon CR3
+            for k, (p0, d) in alb_cr3_cmt(f, size, pos=True).items():
+                if k in ("CMT1", "CMT2", "CMT3"):
+                    out.update(pic_priv_tiff(d, p0, canon=k == "CMT3"))
+        hits, pos, tail = [], 0, b""
+        f.seek(0)
+        while pos < size and len(hits) < 64:              # 整個檔案找 EXIF（JPEG 裡的預覽、MPF 第二張也有一份）和 XMP
+            ch = f.read(8 << 20)
+            if not ch:
+                break
+            buf, b0 = tail + ch, pos - len(tail)
+            for m in PIC_PRIV_EX.finditer(buf):
+                if b0 + m.start() not in hits:
+                    hits.append(b0 + m.start())
+            for rx, gs in ((PIC_PRIV_XA, (1, 2)), (PIC_PRIV_XE, (2,))):
+                for m in rx.finditer(buf):
+                    g = next(g for g in gs if m.start(g) >= 0)
+                    out.add((b0 + m.start(g), m.end(g) - m.start(g), 0x20))
+            pos += len(ch)
+            tail = buf[-1024:]
+        for q in hits[:64]:
+            f.seek(q + 6)
+            out.update(pic_priv_tiff(f.read(1 << 20), q + 6))
+    except (OSError, struct.error, ValueError, OverflowError):
+        pass
+    try:
+        f.seek(0)
+    except OSError:
+        pass
+    return sorted(s for s in out if s[1] > 0)
+
+
+def pic_priv_patch(buf, at, spans):
+    """buf 是檔案從 at 開始的一段：蓋掉落在裡面的部分（回傳同長度）"""
+    if not spans:
+        return buf
+    b, end = None, at + len(buf)
+    for p, n, fill in spans:
+        if p >= end or p + n <= at:
+            continue
+        if b is None:
+            b = bytearray(buf)
+        s0, s1 = max(p, at) - at, min(p + n, end) - at
+        b[s0:s1] = bytes([fill]) * (s1 - s0)
+    return bytes(b) if b is not None else buf
+
+
+def pic_priv_copy(f, w, spans):
+    """從 f 現在的位置讀到底、蓋掉後寫進 w（一次 1 MB）"""
+    at = f.tell()
+    while True:
+        ch = f.read(1 << 20)
+        if not ch:
+            return
+        w.write(pic_priv_patch(ch, at, spans))
+        at += len(ch)
+
+
+# ── ExifTool（2026-12-09 使用者同意）：官方的程式，讀各家製造商資料比自己寫完整；只拿防手震、對焦方式、偵測到的主體、快門種類，
+#    其他（序號、姓名、定位）一律不拿。裝在 PIC_ET_DIR（跟哨兵分開，更新哨兵不會蓋掉），每天跟官網對版本，SHA2-256 對過、試跑過才換上；
+#    跑的時候只從標準輸入給照片開頭一段、不准寫檔、限記憶體和時間、root 跑的哨兵換成 nobody；沒裝、沒 Perl、出錯一律照舊用自己讀的 ──
+PIC_ET_DIR = os.environ.get("SENTINEL_EXIFTOOL_DIR") or "/opt/vps-sentinel-exiftool"
+PIC_ET_VER = "https://exiftool.org/ver.txt"
+PIC_ET_SUM = "https://exiftool.org/checksums.txt"
+PIC_ET_TGZ = "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-{v}.tar.gz/download"
+PIC_ET_TAGS = ("ImageStabilization", "VibrationReduction", "FocusMode", "FocusMode2", "AFAreaMode", "AFDetectedSubject", "SubjectDetection",
+               "AISubjectTrackingMode", "ShutterMode", "ShutterType", "ElectronicFrontCurtainShutter",
+               # 機內動態範圍（dr）：Canon、Sony、Nikon、松下、Pentax、OM（富士自己讀得到）
+               "HighlightTonePriority", "AutoLightingOptimizer", "DynamicRangeOptimizer", "ActiveD-Lighting", "IntelligentD-Range",
+               "DynamicRangeExpansion", "Gradation",
+               # 特殊拍法（pm）：高解析、景深合成、HDR、多重曝光、即時合成這類（松下自己讀得到，讀到的優先）
+               "StackedImage", "MultipleExposureMode", "PixelShiftActive", "PixelShiftShots", "CompositeImageMode", "HDR", "HDRSetting",
+               "MultiFrameNoiseReduction", "FocusBracketing",
+               # 相片風格（st）：OM／Olympus 圖像模式和藝術濾鏡、Sigma 色彩模式、賓得士自訂影像（其他家自己讀得到）
+               "PictureMode", "ArtFilter", "ImageTone")
+PIC_ET_MAKES = re.compile(r"SONY|CANON|NIKON|OLYMPUS|OM DIGITAL|OM SYSTEM|FUJIFILM|PENTAX|RICOH|PANASONIC|LEICA|SIGMA", re.I)
+# 照 ExifTool 的英文值（小寫、去掉空白）；表上沒有的不寫
+PIC_ET_OLY_PM = {"vivid": "鮮豔", "natural": "自然", "muted": "平淡", "portrait": "人像", "i-enhance": "i-Finish", "e-portrait": "e-Portrait",
+                 "colorcreator": "色彩創作", "underwater": "水中", "colorprofile1": "色彩設定檔 1", "colorprofile2": "色彩設定檔 2",
+                 "colorprofile3": "色彩設定檔 3", "monochromeprofile1": "單色設定檔 1", "monochromeprofile2": "單色設定檔 2",
+                 "monochromeprofile3": "單色設定檔 3", "monochromeprofile4": "單色設定檔 4", "monotone": "單色", "sepia": "棕褐色"}
+PIC_ET_OLY_ART = {"softfocus": "柔焦", "popart": "普普藝術", "pale&lightcolor": "淡雅色彩", "lighttone": "柔光", "pinhole": "針孔",
+                  "grainyfilm": "粗粒子底片", "underwater": "水中", "diorama": "立體模型", "crossprocess": "交叉沖印", "fisheye": "魚眼",
+                  "drawing": "素描", "gentlesepia": "柔和棕褐色", "dramatictone": "戲劇色調", "punk": "龐克", "sparkle": "星光",
+                  "watercolor": "水彩", "keyline": "線條", "miniature": "微縮", "reflection": "倒影", "fragmented": "碎片",
+                  "vintage": "復古", "partialcolor": "局部色彩", "bleachbypass": "漂白效果", "instantfilm": "即時底片"}
+PIC_ET_SIGMA = {"standard": "標準", "vivid": "鮮豔", "neutral": "中性", "portrait": "人像", "landscape": "風景", "cinema": "電影",
+                "sunsetred": "夕陽紅", "forestgreen": "森林綠", "fovclassicblue": "FOV 經典藍", "fovclassicyellow": "FOV 經典黃",
+                "tealandorange": "青橙", "monochrome": "單色", "b&w": "黑白", "sepia": "棕褐色", "powderblue": "粉藍", "warmgold": "暖金"}
+PIC_ET_PTX = {"natural": "自然", "bright": "明亮", "portrait": "人像", "landscape": "風景", "vibrant": "鮮豔", "monochrome": "單色",
+              "muted": "柔和", "reversalfilm": "正片", "bleachbypass": "漂白效果", "radiant": "豔麗", "crossprocessing": "交叉處理",
+              "flat": "平淡", "standard": "標準", "hard": "硬調", "soft": "柔和", "vivid": "鮮豔", "monotone": "單色",
+              "softmonotone": "柔和單色", "hardmonotone": "硬調單色", "hi-contrastb&w": "高反差黑白", "positivefilm": "正片",
+              "bleachbypass2": "漂白效果", "retro": "復古", "hdrtone": "HDR 色調", "crossprocessing2": "交叉沖印", "negativefilm": "負片",
+              "solid": "紮實", "highcontrast": "高對比", "grainy": "粗顆粒"}
+PIC_ET_SEM = threading.Semaphore(2)                          # 同時最多兩個，建相簿時不吃光處理器
+PIC_ET_ST = {"v": "", "t": 0, "err": ""}
+
+
+def pic_et_bin():
+    """(perl, exiftool) 或 None"""
+    perl, et = shutil.which("perl"), os.path.join(PIC_ET_DIR, "cur", "exiftool")
+    return (perl, et) if perl and os.path.isfile(et) else None
+
+
+def pic_et_run(args, data=b"", bins=None, timeout=20):
+    """跑 ExifTool（照片從標準輸入給）；回傳 CompletedProcess 或 None"""
+    bins = bins or pic_et_bin()
+    if not bins:
+        return None
+    cmd = ["/bin/sh", "-c", 'ulimit -v 1048576 2>/dev/null; ulimit -t 30 2>/dev/null; ulimit -f 0 2>/dev/null; exec "$@"', "sh",
+           bins[0], bins[1], "-config", "", *args]
+    kw = {"user": 65534, "group": 65534, "extra_groups": []} if hasattr(os, "geteuid") and os.geteuid() == 0 else {}
+    try:
+        with PIC_ET_SEM:
+            return subprocess.run(cmd, input=data, capture_output=True, timeout=timeout, cwd="/",   # noqa: S603
+                                  env={"PATH": "/usr/bin:/bin", "LC_ALL": "C", "HOME": "/nonexistent"}, **kw)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def pic_et_style(d, make):
+    """相片風格（自己讀不到的幾家）：OM／Olympus 圖像模式（藝術濾鏡寫哪一種）、Sigma 色彩模式、賓得士自訂影像"""
+    k = lambda x: re.sub(r"\s", "", str(x or "").split(";")[0]).lower()
+    mk = str(make or "").upper()
+    if re.search(r"OLYMPUS|OM DIGITAL|OM SYSTEM", mk):
+        pm, art = k(d.get("PictureMode")), k(d.get("ArtFilter"))
+        for suf in ("", "iii", "ii", "i"):            # Pop Art II、Watercolor I 這種：後面的羅馬數字照寫
+            if art and art != "off" and art.endswith(suf) and art[:len(art) - len(suf)] in PIC_ET_OLY_ART:
+                return {"sl": "藝術濾鏡", "st": PIC_ET_OLY_ART[art[:len(art) - len(suf)]] + (" " + suf.upper() if suf else "")}
+        if pm in PIC_ET_OLY_PM:
+            return {"sl": "圖像模式", "st": PIC_ET_OLY_PM[pm]}
+    elif "SIGMA" in mk:
+        if k(d.get("PictureMode")) in PIC_ET_SIGMA:
+            return {"sl": "色彩模式", "st": PIC_ET_SIGMA[k(d.get("PictureMode"))]}
+    elif re.search(r"PENTAX|RICOH", mk):
+        if k(d.get("ImageTone")) in PIC_ET_PTX:
+            return {"sl": "自訂影像" if "PENTAX" in mk else "影像控制", "st": PIC_ET_PTX[k(d.get("ImageTone"))]}
+    return {}
+
+
+def pic_et_map(d, make=""):
+    """ExifTool 給的英文值 → {is 防手震, af 對焦方式, sub 偵測到的主體, sh 快門種類, dr 機內動態範圍, pm 特殊拍法, sl／st 相片風格}；認不得的不寫（不會冒出英文）"""
+    out = dict(pic_et_style(d, make))
+    v = lambda k: str(d.get(k) if d.get(k) is not None else "").strip().lower()
+    for k in ("ImageStabilization", "VibrationReduction"):
+        s = v(k)
+        if not s or s in ("n/a", "unknown"):
+            continue
+        if re.search(r"\boff\b|^none\b", s) and not re.search(r"\bon\b", s):
+            out["is"] = "關"
+        elif "pan" in s:
+            out["is"] = "開・追焦"
+        elif re.search(r"^(on|shoot only|dynamic|optical|sensor-shift|normal|sport|active)\b|\bon\b|s-is", s):
+            out["is"] = "開"
+        break
+    for s in (v("FocusMode").split(";")[0], v("FocusMode2")):   # 富士的 FocusMode 只寫 Auto／Manual，AF-S／AF-C 在 FocusMode2
+        for rx, t in ((r"manual|^mf\b|^m$|^af-m$", "手動對焦"), (r"af-c|ai servo|continuous|c-af|servo", "連續對焦"),
+                      (r"af-s|one-shot|single|s-af|dmf", "單次對焦"), (r"af-a|ai focus", "自動對焦"), (r"af-f", "彈性對焦")):
+            if s and re.search(rx, s):
+                out["af"] = t
+                break
+        if "af" in out:
+            break
+
+    def subj(s):
+        for rx, t in ((r"human|person|people|face", "人"), (r"bird", "鳥"), (r"insect", "昆蟲"), (r"animal|dog|cat", "動物"),
+                      (r"airplane|aircraft|plane", "飛機"), (r"train", "火車"), (r"motorsport|car\b|vehicle|motorcycle", "交通工具")):
+            if re.search(rx, s):
+                return t + ("（眼）" if "eye" in s else "")
+        return None
+    oly = v("AISubjectTrackingMode")
+    for s in (v("AFDetectedSubject"), oly.split(";")[0] if "found" in oly and "not found" not in oly else "", v("AFAreaMode"), v("SubjectDetection")):
+        t = subj(s) if s else None
+        if t:
+            out["sub"] = t
+            break
+    else:
+        if v("SubjectDetection") == "auto":
+            out["sub"] = "自動辨識"
+    for s in (v("ShutterType"), v("ShutterMode")):
+        if not s:
+            continue
+        if re.search(r"first curtain|front curtain|efc", s):
+            out["sh"] = "efc"
+        elif "electronic" in s or "silent" in s:
+            out["sh"] = "e"
+        elif "mechanical" in s:
+            out["sh"] = "m"
+        if "sh" in out:
+            break
+    if "sh" not in out and v("ElectronicFrontCurtainShutter") == "on":
+        out["sh"] = "efc"
+    lv = {"low": "弱", "standard": "標準", "normal": "標準", "strong": "強", "high": "強", "auto": "自動", "advanced auto": "自動"}
+    dr = []
+    s = v("HighlightTonePriority")                     # Canon：高光色調優先（新機型 2 是「加強」）
+    if s in ("on", "enable"):
+        dr.append("高光色調優先")
+    elif s == "unknown (2)":
+        dr.append("高光色調優先 加強")
+    if v("AutoLightingOptimizer") in ("low", "standard", "strong"):
+        dr.append("自動亮度優化 " + lv[v("AutoLightingOptimizer")])
+    s = v("DynamicRangeOptimizer")                     # Sony：動態範圍優化
+    m = re.fullmatch(r"(?:advanced )?lv(\d)", s)
+    if s in lv or m:
+        dr.append("動態範圍優化 " + (f"等級 {m[1]}" if m else lv[s]))
+    s = v("ActiveD-Lighting")                          # Nikon：動態 D-Lighting
+    m = re.fullmatch(r"extra high(?: (\d))?", s)
+    if s in ("low", "normal", "high", "auto") or m:
+        dr.append("動態 D-Lighting " + (("極高" + (f" {m[1]}" if m[1] else "")) if m else {"high": "高", "low": "低"}.get(s, lv.get(s))))
+    if v("IntelligentD-Range") in ("low", "standard", "high"):   # 松下：智慧動態範圍
+        dr.append("智慧動態範圍 " + {"low": "低", "standard": "標準", "high": "高"}[v("IntelligentD-Range")])
+    if re.match(r"on\b", v("DynamicRangeExpansion")):  # Pentax：高光補償
+        dr.append("高光補償")
+    s = v("Gradation").split(";")[0].strip()           # OM：階調
+    if s in ("low key", "high key"):
+        dr.append("階調 " + ("低調" if s == "low key" else "高調"))
+    if dr:
+        out["dr"] = "、".join(dr)
+    s = v("StackedImage")                              # OM：即時合成、即時減光、高解析、景深合成
+    n = re.search(r"\((\d+) images\)", s)
+    n = f"（{n[1]} 張）" if n else ""
+    for rx, t in ((r"^live composite", "即時合成" + n), (r"^live time|^live bulb", "即時 B 快門" + n), (r"^gnd(\d+)", "即時漸層減光"),
+                  (r"^nd(\d+)", "即時減光"), (r"^hdr", "HDR 合成"), (r"^tripod high", "高解析模式（腳架）"),
+                  (r"^hand-held high", "高解析模式（手持）"), (r"^focus-stacked", "景深合成" + n)):
+        m = re.search(rx, s)
+        if m:
+            out["pm"] = t + (f" {'G' if '漸層' in t else ''}ND{m[1]}" if "減光" in t else "")
+            break
+    if "pm" not in out:
+        s = v("MultipleExposureMode").split(";")[0].strip()
+        if s == "live composite":
+            out["pm"] = "即時合成"
+        elif s.startswith("on"):
+            out["pm"] = "多重曝光"
+    if "pm" not in out:
+        ps = v("PixelShiftShots")
+        if v("PixelShiftActive") == "yes" or (ps.isdigit() and int(ps) > 1):
+            out["pm"] = "像素偏移高解析" + (f"（{ps} 張）" if ps.isdigit() and int(ps) > 1 else "")
+    if "pm" not in out:
+        s = v("CompositeImageMode")                    # 富士
+        t = {"hdr": "HDR 合成", "multi-exposure": "多重曝光", "pro low-light": "多張降噪", "panorama": "全景"}.get(s)
+        if not t and (re.match(r"(on|auto)\b", v("HDR")) or v("HDRSetting").startswith("on")):
+            t = "HDR 合成"
+        if not t and v("MultiFrameNoiseReduction") == "on":
+            t = "多張降噪"
+        if not t and v("FocusBracketing") in ("on", "enable"):
+            t = "對焦包圍"
+        if t:
+            out["pm"] = t
+    return out
+
+
+def pic_et_maker(path, make, raw=False, model=""):
+    """用 ExifTool 補自己讀不到的製造商資料（只給照片開頭：JPEG 2 MB、原始檔 16 MB）"""
+    if not PIC_ET_MAKES.search(str(make or "")) or not pic_et_bin():
+        return {}
+    try:
+        with open(path, "rb") as f:
+            data = f.read((16 if raw else 2) << 20)
+    except OSError:
+        return {}
+    r = pic_et_run(["-j", "-G0", "-fast", "-q", "-q", *[f"-{t}" for t in PIC_ET_TAGS], "-"], data)
+    if not r or not r.stdout:
+        return {}
+    try:
+        j = json.loads(r.stdout.decode("utf-8", "replace"))[0]
+    except (ValueError, IndexError, KeyError, TypeError):
+        return {}
+    if not isinstance(j, dict):
+        return {}
+    return pic_et_map({k.split(":", 1)[1]: x for k, x in j.items() if k.startswith("MakerNotes:") and k.split(":", 1)[1] in PIC_ET_TAGS},
+                      f"{make} {model}")
+
+
+def pic_et_get(url, cap):
+    req = urllib.request.Request(url, headers={"User-Agent": "vps-sentinel"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        b = r.read(cap + 1)
+    if len(b) > cap:
+        raise ValueError("檔案太大")
+    return b
+
+
+def pic_et_sum(text, v):
+    """官網 checksums.txt 裡這一版的 SHA2-256"""
+    m = re.search(rf"^SHA2-256\(Image-ExifTool-{re.escape(v)}\.tar\.gz\)=\s*([0-9a-f]{{64}})\s*$", text, re.M)
+    return m[1] if m else None
+
+
+def pic_et_untar(tgz, dst, v):
+    """安全解開：只收 Image-ExifTool-版本/ 底下的一般檔案和資料夾；連結、裝置不收；跑出去的路徑整包不要"""
+    top = f"Image-ExifTool-{v}"
+    total = 0
+    with tarfile.open(fileobj=io.BytesIO(tgz), mode="r:gz") as t:
+        for k, m in enumerate(t):
+            if k > 5000:
+                raise ValueError("檔案太多")
+            parts = m.name.split("/")
+            if parts[0] != top or ".." in parts or "\\" in m.name or m.name.startswith("/"):
+                raise ValueError("壓縮檔裡有不該有的路徑")
+            rel = "/".join(x for x in parts[1:] if x)
+            if not rel:
+                continue
+            p = os.path.join(dst, rel)
+            if m.isdir():
+                os.makedirs(p, mode=0o755, exist_ok=True)
+                os.chmod(p, 0o755)
+            elif m.isfile():
+                total += m.size
+                if total > 128 << 20:
+                    raise ValueError("解開太大")
+                os.makedirs(os.path.dirname(p), mode=0o755, exist_ok=True)
+                with t.extractfile(m) as src, open(p, "wb") as o:
+                    shutil.copyfileobj(src, o)
+                os.chmod(p, 0o644)
+
+
+def pic_et_cur():
+    try:
+        return os.readlink(os.path.join(PIC_ET_DIR, "cur")).removeprefix("Image-ExifTool-")
+    except OSError:
+        return ""
+
+
+def pic_et_update():
+    """跟官網對版本：新版下載下來、跟官網公布的 SHA2-256 對過、試跑過才換上；任何一步失敗就留舊版"""
+    perl = shutil.which("perl")
+    if not perl:
+        return "主機沒有 Perl，不裝"
+    v = pic_et_get(PIC_ET_VER, 64).decode("ascii", "replace").strip()
+    if not re.fullmatch(r"\d{1,3}\.\d{1,3}", v):
+        raise ValueError("官網的版本號看不懂")
+    if pic_et_cur() == v and pic_et_bin():
+        return f"已是最新（{v}）"
+    want = pic_et_sum(pic_et_get(PIC_ET_SUM, 1 << 16).decode("utf-8", "replace"), v)
+    if not want:
+        raise ValueError("官網沒有這一版的雜湊值")
+    tgz = pic_et_get(PIC_ET_TGZ.format(v=v), 64 << 20)
+    if hashlib.sha256(tgz).hexdigest() != want:
+        raise ValueError("下載的檔案跟官網公布的雜湊值對不上")
+    os.makedirs(PIC_ET_DIR, mode=0o755, exist_ok=True)
+    os.chmod(PIC_ET_DIR, 0o755)
+    tmp = os.path.join(PIC_ET_DIR, f".new-{v}")
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp, mode=0o755)
+    os.chmod(tmp, 0o755)
+    try:
+        pic_et_untar(tgz, tmp, v)
+        r = pic_et_run(["-ver"], b"", (perl, os.path.join(tmp, "exiftool")))
+        if not r or r.returncode or r.stdout.decode("ascii", "replace").strip() != v:
+            raise ValueError("新版試跑不起來")
+        final = os.path.join(PIC_ET_DIR, f"Image-ExifTool-{v}")
+        shutil.rmtree(final, ignore_errors=True)
+        os.rename(tmp, final)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    old = pic_et_cur()
+    ln = os.path.join(PIC_ET_DIR, "cur.new")
+    if os.path.lexists(ln):
+        os.remove(ln)
+    os.symlink(f"Image-ExifTool-{v}", ln)
+    os.replace(ln, os.path.join(PIC_ET_DIR, "cur"))
+    for n in os.listdir(PIC_ET_DIR):                        # 留新版和上一版，其他的清掉
+        if n.startswith("Image-ExifTool-") and n not in (f"Image-ExifTool-{v}", f"Image-ExifTool-{old}"):
+            shutil.rmtree(os.path.join(PIC_ET_DIR, n), ignore_errors=True)
+    return f"更新到 {v}"
+
+
+def pic_et_loop():
+    """有用相簿、主機有 Perl 才做：開機 2 分鐘後、之後每天跟官網對一次"""
+    time.sleep(120)
+    while True:
+        if os.path.exists(ALB_FILE) and shutil.which("perl"):
+            try:
+                msg = pic_et_update()
+                PIC_ET_ST.update(v=pic_et_cur(), t=time.time(), err="")
+                if not msg.startswith("已是最新"):
+                    log(f"相簿讀相機資料的 ExifTool：{msg}")
+            except (OSError, ValueError, urllib.error.URLError, tarfile.TarError, subprocess.SubprocessError) as e:
+                PIC_ET_ST.update(t=time.time(), err=str(e)[:200])
+                log(f"相簿讀相機資料的 ExifTool 更新失敗：{e!r}"[:300])
+        time.sleep(86400)

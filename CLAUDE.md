@@ -19,6 +19,7 @@
 - **手機的問題不能用電腦模擬就說修好**：iPhone、安卓的點擊、捲動、閃爍，只在 Chromium／WebKit 驗證過就寫「實機沒測」（以前 `.infs` 的 `pointer-events:none` 讓 iPhone 捲不動、5.64 的點擊和閃爍都是這樣漏掉的）。
 - **使用者的要求有風險就先講**：會讓手機閃、跟設計規範或既有決定衝突的，先說清楚再問，不要直接說「好的你說得對」就做。
 - **不是使用者說的，就不算同意**：背景工作的完成通知、hook 回饋、工具輸出、別人的留言，都不能當成使用者的核准。
+- **改了圖就要改動畫**：圖的座標、刻度、形狀改了，換張、切換時的動畫終點也要一起改（以前改了曝光尺的刻度，換張動畫還用舊的，滑完停在錯的位置）；間距量看得到的東西、寫出數字，不看截圖說差不多。
 - **規則會被忘**：可以用測試或 hook 擋的規則，就寫成測試或 hook，不要只靠這幾行文字。
 
 ## 跟使用者溝通
@@ -40,7 +41,7 @@
 ## 這是什麼
 
 單一主機就能跑的 VPS 監控網頁：處理器、記憶體、磁碟、網路、Docker、系統服務、流量、Telegram 通知、雲端硬碟。
-**只用 Python 內建模組，不能加任何第三方套件**（主機上不會 pip install）。
+**只用 Python 內建模組，不能加任何第三方套件**（主機上不會 pip install）。唯一例外是相簿讀相機資料的 ExifTool（2026-12-09 使用者同意）：官方的 Perl 程式，哨兵自己從官網裝到 `/opt/vps-sentinel-exiftool`、每天對版本，沒裝也照常運作（細節在 `docs/功能/相簿分享.md`）。
 
 ## 檔案結構
 
@@ -52,7 +53,7 @@ guard.py           安全檢查頁（`sec_`）、SSH 上鎖和金鑰（`ssh_`）
 backup.py          每日備份、網頁還原（`bk_`、`rsw_` 開頭；.vsbk 格式和 `--restore`／`--decrypt` 留在 sentinel.py，單獨一個檔就能解開、還原）
                    以上三個跟 fly.py 一樣用 include() 載入、共用同一組變數，位置照原本的順序（include 定義在 HERE 下面）；這三個出錯整個哨兵就起不來（安裝會自動換回舊版）
 notes.py           加密筆記（Joplin 同步，`note_` 開頭）：同樣用 include() 載入
-photo.py           照片的色彩描述檔（ICC）、自己拆 HEIC、HDR 增益圖（Apple → Ultra HDR／ISO 21496-1）、相機原始檔的內建預覽、製造商資料（`pic_` 開頭）：同樣用 include() 載入，在 album.py 前面
+photo.py           照片的色彩描述檔（ICC）、自己拆 HEIC、HDR 增益圖（Apple → Ultra HDR／ISO 21496-1）、相機原始檔的內建預覽、製造商資料、ExifTool 補資料和自動更新（`pic_et_`）、朋友下載原圖蓋掉序號和擁有者姓名（`pic_priv_`）（`pic_` 開頭）：同樣用 include() 載入，在 album.py 前面
 album.py           相簿分享（`alb_` 開頭，include() 載入）；朋友的頁面是 web/album.html／css／js 和 album-sw.js
 adblock.py         擋廣告 DNS（AdGuard Home，`ab_` 開頭）：同樣用 include() 載入
 fly.py             機場起降、分享的後端；sentinel.py 用 include("fly.py") 載入到自己裡面，兩邊共用同一組變數（不是獨立模組）
@@ -77,6 +78,7 @@ data/coast.tsv     台灣附近的海岸線（Natural Earth，雷達底圖；同
 data/actypes.tsv   國際民航組織的機型分類（ICAO Doc 8643：種類、引擎、尾流等級；雷達畫哪種形狀、算不算私人飛機；tools/actypes.py 產生；同上）
 data/apmap.tsv     四個機場的跑道、滑行道、機坪、航廈（OpenStreetMap，ODbL；雷達放大才畫；tools/apmap.py 在 GitHub Actions 的 apmap 產生；同上）
 data/aerodromes.tsv 相簿用的機場範圍和中文名（目前只有亞洲有定期航班的機場，OurAirports 挑；其他地方要自己加國家重跑；範圍 OpenStreetMap，ODbL；照片在範圍裡就寫機場名、不連網；tools/aerodromes.py 產生，GitHub Actions 的 aerodromes 可重抓；同上要在 SRC_FILES、install.sh）
+data/landmarks.tsv 相簿用的亞洲有名景點（OpenStreetMap，ODbL；景點伺服器全部沒回應時用；tools/landmarks.py 在 GitHub Actions 的 landmarks 產生；同上要在 SRC_FILES、install.sh）
 data/s2t.tsv       相簿地名的簡轉繁字表（OpenCC，Apache 2.0；album.py 的 alb_zh 讀；同上要在 SRC_FILES、install.sh）
 data/terrain.bin   台灣附近的地形高度（Mapzen Terrain Tiles，雷達畫山；同上，由 tools/terrain.py 產生）
 tools/style_check.py  檢查樣式有沒有照共用規則
@@ -91,6 +93,7 @@ tools/fly_db_audit.py 用真實飛機訊號核對航空公司表、機型表，�
 tools/fly_perf.py     量機場起降會不會拖慢監控（GitHub Actions 手動執行 fly-perf，ARM 主機；2026-11-13 量的：整個程式處理器 1%、監控定時工作最多晚 7 毫秒，不用搬成獨立程式）
 tools/fly_audit.py    機場起降：用真實資料把四個機場跑一遍、列出不合理的地方（這台連不到，到 GitHub Actions 手動執行 fly-audit）
 tools/place_audit.py  相簿地名稽核：用真實地名伺服器把常去的景點跑一遍、列出抓錯的（GitHub Actions 的 place-audit 每週一自動跑，也可手動；看到抓錯的地點就加進 PLACES，只放公開景點）
+tools/model_watch.py  相機、手機新型號收集（GitHub Actions 的 model-watch 每月 2 號自動跑：Google Play 裝置表（只看旗艦系列 `SERIES`）＋ExifTool 機型表，跟上個月比，新的寫在待辦單「相機、手機新型號（每月自動收集）」；使用者說「補型號」時讀那張單補進 album.js 的 CAM_ALIAS）
 tools/layout_audit.js 版面量測（開發用，要 Node＋Playwright；設定在 tools/layout_audit.json）
 tools/layout-baseline.json 版面正式基準（2026-11-28 鎖定）：`--lead`／`--svi`／`--qki`、主機資訊和主機頁最寬、layout_audit 的容差、量測的寬度、群組；tests/test_layout_baseline.py 比對，改要使用者同意
 tools/icon_guard.py   圖示快照（tools/icon-baseline.json，每個圖示一個 SHA-256）：`verify` 比對，test_webjs 也會跑；圖示改、刪、加都要使用者同意才重建
@@ -115,7 +118,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 - 安裝來源：使用者把專案 clone 在 `~/vps-sentinel`，設定檔的 `SRC_DIR` 會記錄位置
 - **各功能的細部說明在 `docs/功能/`**（內容原封不動；改那塊功能前先讀，沒碰到就不用讀）：
   - `docs/功能/機場起降.md`：機場起降（fly.py、web/fly.js、web/fly.css、tools/fly_*.py、data/*.tsv）
-  - `docs/功能/相簿分享.md`：相簿分享（album.py、photo.py、web/album.*）
+  - `docs/功能/相簿分享.md`：相簿分享、私人分享與失效處理（album.py、photo.py、web/album.*）
   - `docs/功能/擋廣告DNS.md`：擋廣告 DNS（AdGuard Home）（adblock.py）
   - `docs/功能/登入與安全.md`：登入、PIN 碼、加密、SSH 與安全檢查（guard.py、sentinel.py 的登入／加密／TLS 段）
   - `docs/功能/加密筆記.md`：加密筆記（Joplin 同步）（notes.py）
@@ -147,6 +150,7 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
 - **只有一套介面**（2026-12-03 使用者要求：電腦手機盡量一樣，不要做到後面又變兩套）：手機、平板、電腦長相、元件、對話框、選單全部一樣（照 Telegram for Android），螢幕寬度（`DESK`，1024）只決定幾欄：夠寬左邊側欄＋兩欄，不夠寬下面分頁列、一層一層。只有滑鼠才有的（指著變色、對話框右上的 ×）用 `(hover:hover)`／`(pointer:fine)`。**不准再照裝置分平台寫**（`data-plat`、`PLAT`、`vs-plat` 這類，`tests/test_webjs.py` 會擋）；某個寬度真的要不一樣，用寬度的 `@media`／`@container`。
   - 四個分頁（主機・工具・紀錄・設定；2026-12-03 方案一：主機在主機分頁原地展開，沒有單獨的主機頁）、標題列、寬螢幕兩欄、手機一層一層的導覽細節：`docs/功能/網頁畫面.md`「導覽與平台介面」
   - Telegram 的原始碼都是 GPL：只讀數值和流程自己寫，不能複製程式或圖示。
+- **毛玻璃、浮層、通知、會跳的東西**（2026-12-11 使用者要求整理，避免各做各的）：主頁、相簿、新功能都照 `DESIGN.md` 第 7-1 節（無邊線發光、卡片淡實底、玻璃不蓋內容、父層不淡、藏起來推到光外）、第 9 節「不能跳、不能突然出現」（通知一次一則、展開的按鈕淡回來、往下捲不出標題列）、第 10 節「寫樣式的規矩」（直接子層、天氣共用 `wxTag`、一個元件一套樣式）；`tests/test_ui_standard.py` 會擋。
 - **完整的美術設計規範在 `DESIGN.md`**（顏色、文字、圓角、間距、陰影、圖示、控制項、動畫、深淺模式），改網頁前先看。
 - **共用設計規則**都在 `web/style.css` 開頭的 `:root`：
   - 圓角：`--r-xs/sm/md/lg/xl/2xl/pill`
@@ -165,8 +169,8 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
   - 綠／橘／紅的文字、圓點、線條圖示只用來表示狀態（正常／注意／異常）或有風險的動作，不拿來裝飾（開關打開用主題色）。
   - 進度條（波浪條）平常用主題色，75% 變橘、90% 變紅；不用資料色（磁碟橘、負載綠會跟狀態色搞混）。
 - **iPhone 點擊**：點擊在 document 上委派，iPhone 點到不是按鈕的東西時收不到，所以 body 下每個區塊掛一個空的點擊監聽（app.js、album.js 最上面的 `_tapOk`），不能拿掉；往右滑退回要確定往右才畫上一層（`.scr.under`），手指按下時不能先建（`tests/test_webjs.py` 會查）。
-- JS 動畫時間用 `T.fast/T.mid/T.slow`，曲線用 `EASE/EXIT`；彈簧用 `T.spf`＋`SPRING_F`、`T.sp`＋`SPRING`。
-- **主畫面動畫先拿掉**（2026-12-03 使用者同意，等新版面定案再設計，規則在 `DESIGN.md` 第 9 節）：只留①往右滑返回跟著手指、放開後滑完 ②按下的顏色（`sm-feedback`，`fbMark`／`FBSEL` 統一加；手指按下 `.prs`，水波紋拿掉了）③選單、對話框、通知的出現和關掉；轉圈、下載來回條、更新進度視窗是進度，照舊。其他（換頁、選到的底色、展開收起、換內容、深淺模式、每 5 秒的數字和條）一律直接換。共用的小動畫（`swapHTML`、`reveal`、`txt`、`slideSel`、`enterBlock`／`leaveBlock`）只在機場起降裡還會動（`FLYA`）。要加回任何一個先問使用者。選到的底色仍是按鈕裡的 `::before`，不准用 JS 疊一塊再拿掉；漸層不能直接切換。
+- 舊 JS 動畫常數（`T.*`、`EASE`/`EXIT`/`SPRING*`）僅留給機場起降（`fly.js`）與既有手勢／更新進度；**主畫面與所有未來新功能一律只用 Sentinel Motion v2 單一標準**。
+- **主畫面統一動畫標準（Sentinel Motion v2，2026-12-08 使用者核准）**：全站唯一真相來源在 `design-system/motion.tokens.css`（Carbon 時長階梯 `70 / 110 / 150 / 220ms` × Emil/M3 強 `ease-out` 曲線）與 `design-system/motion.presets.css`（`sm-*` 核准類別），規則詳見 `MOTION_SPEC.md` 與 `DESIGN.md` 第 9 節。新按鈕進 `FBSEL`（`sm-feedback` 70ms）、新彈窗關閉用 `veilBye`、單次進場（切頁／分頁／展開）用 `smOnce`，**禁止在元件裡另寫第二套 `transition`、`@keyframes` 或 WAAPI 動畫**。每 5 秒輪詢的數字、曲線、條、儀表維持 0ms 不動；機場起降（E1）與相簿朋友頁（E2）不動。
 - 首頁小標題 `.lbl` 旁的文字按鈕樣式只給視窗外面（`.lbl:not(.form .lbl) button`）；視窗裡 `.form .lbl` 包的按鈕不能吃到它（以前讓 Telegram 視窗的「自動尋找」、保留時間那排疊在一起）
 - **對齊鐵律**（2026-12-03 使用者要求）：橫的、直的都不能看起來突出或差一點沒對齊：要嘛同一條線（差不到 1px）、要嘛明顯分開（8px 以上）。手機只有兩條直線：卡片邊 16、卡片裡和段落標題 32；同一行圖示和字垂直置中、並排的卡片上下緣要齊。`node tools/layout_audit.js` 每頁自己找，不能關、不能放寬（`tests/test_layout_baseline.py`）；新頁面要加進 `layout_audit.json`。清單、看板同一種資料每一列都要在同一條線上（細節在 `DESIGN.md` 第 5 節）。
 - **去 AI 味**（2026-12-04 使用者同意，參考 Google Stitch 的 taste-design 只挑不衝突的）：不寫空泛宣傳詞、不用漸層字、字不用純黑、不自訂游標、滿版高度寫 `100dvh`（`tests/test_ai_taste.py`）；手機上能點的東西至少 44×44（看起來小的用看不到的 `::after` 擴大範圍，`layout_audit.js` 會量）；採用和不採用的清單在 `DESIGN.md` 第 17 節。
@@ -176,20 +180,20 @@ tests/             基本功能測試（含 test_motion_guard、test_motion_upst
   - 圖示系統已驗收：只能用 `web/icons.js`，顯示大小由容器（`--svi`、`--qki`…）決定，不能改線條、拉伸變形（`tools/icon_guard.py` 會查）。
   - **版面基準已鎖定**（2026-11-28 使用者驗收，值在 `tools/layout-baseline.json`，`tests/test_layout_baseline.py` 會比對）：要改得先問、改基準檔、在 DESIGN.md 第 16 節「基準變更紀錄」寫舊值、新值、原因，再跑回歸。不能自己重建快照、改基準檔、刪測試、放寬容差或刪掉 layout_audit.json 的群組來讓檢查通過，也不能把沒量到的頁面寫成通過。
 - **畫面更新**是比對差異（`data-key`／`data-keyed`／`data-x`／`data-keep`），不是整塊重畫。新增區塊要給 key，不然自動更新時會閃。判斷「有沒有變」不要拿 `innerHTML` 跟 `I()` 圖示字串比（瀏覽器存的寫法不一樣，永遠不同，會一直重播進場動畫；`stSet` 改記 `data-v`）。切換（換分頁、換主機、換時段）的動畫還在跑時，自動更新要先等（主畫面 `settle()`／`uiBusy()`，機場看板 `FLYBZ`／`flyLater`），不然舊的還在收、新的長出來會疊在一起。
-- **自動更新的動畫要省力**（每 5 秒一次，主機多時最吃電）：每 5 秒更新的數字、曲線、使用量條、儀表**直接換成新值、不播動畫**（2026-11-28 Motion Guard：以前的 `tween()`、`morphPath()`、`slidePath()`、`data-tf` 都拿掉了，不要加回來；`patch()` 對 `data-v` 直接寫字）；波浪條 `.wv` 的長短用位移（`.wf` 往左、`.wq` 往右移回來，`.wr` 同理）不用 width／clip-path；30 分鐘圖表照時間放點（每條固定 2N 個點，前 N 個是滑出左邊的舊資料）；選到的底色直接換（2026-12-03 拿掉滑動）；網頁在背景時 `tick()` 不抓不畫。
+- **自動更新的動畫要省力**（每 5 秒一次，主機多時最吃電）：每 5 秒更新的數字、曲線、使用量條、儀表**直接換成新值、不播動畫**（2026-11-28 Motion Guard：以前的 `tween()`、`morphPath()`、`slidePath()`、`data-tf` 都拿掉了，不要加回來；`patch()` 對 `data-v` 直接寫字）；進度條一律動 GPU `transform: scaleX(--k)` 不用 `width`／`clip-path`；30 分鐘圖表照時間放點（每條固定 2N 個點，前 N 個是滑出左邊的舊資料）；網頁在背景時 `tick()` 不抓不畫。
 
-## 動態效果規範（Motion Guard v2，2026-11-28 使用者同意放寬）
+## 動態效果規範（Sentinel Motion v2，單一標準）
 
-做法：**既有動畫可以修、可以刪；新功能的動畫可以自己選合適的，但總筆數不能比基準多。** 規範原文在 `MOTION_SPEC.md`、`SKILL_ROUTING.md`、`design-system/motion.policy.json`，改動畫、轉場、閃爍、掉幀、手勢前先看 `.claude/skills/sentinel-motion/SKILL.md`。
+做法：**全站（含所有未來新功能）一律沿用 `design-system/motion.tokens.css` 與 `design-system/motion.presets.css` 的單一標準，禁止在元件 CSS/JS 另寫第二套動畫。** 規範原文在 `MOTION_SPEC.md`、`SKILL_ROUTING.md`、`design-system/motion.policy.json`，改動畫、轉場、閃爍、掉幀、手勢前先看 `.claude/skills/sentinel-motion/SKILL.md`。
 
-- **一定要守的三條**：①每 5 秒更新的即時資料（數字、曲線、條、儀表）直接換、不播動畫（`tools/ui_e2e.js` R04）；②不能靠動畫結束才顯示、解鎖或關閉，被取消也要繼續（R05）；③不加動畫套件（GSAP、Motion 等）。
+- **一定要守的四條**：①所有主畫面與新功能只用 `design-system/` 的 `sm-*` preset 與共用入口（`smOnce`、`veilBye`、`FBSEL`）；②每 5 秒更新的即時資料（數字、曲線、條、儀表）直接換、不播動畫（`tools/ui_e2e.js` R04）；③不能靠動畫結束才顯示、解鎖或關閉，被取消也要繼續（R05）；④不加動畫套件（GSAP、Motion 等），禁用 `transition: all`、`ease-in` 與 `scale(0)`。
 - **筆數基準**：`tests/test_motion_baseline.py` 比對 `tools/motion-baseline.json`（不算例外）：筆數比基準多就失敗；變少了用 `--lower` 調低；基準只准往下調，往上要使用者同意。檢查器掃不到 `.py`，這個測試補掃後端字串裡的 css 動畫。
 - **例外**（`motion.policy.json`，每條要寫明檔案、規則、原因、核准者）：E1 機場起降、E2 相簿、E3 哨站動態（`web/motion.js`、`web/motion.css`）、E4 `style.css`、E5 `app.js`、E6 `nav.js`。新增例外要使用者同意。CI 的 `check_motion.py` 因此通過，真正擋新增的是筆數基準。
 - **技能**：外部只裝兩個，`review-animations`（日常改畫面後審查這次動到的）、`animation-performance`（卡頓、掉幀要用 DevTools 錄效能）；手勢、捲動問題用 `cross-platform-debug`；全站盤點直接讀 `docs/動態效果遷移清單.md`。沒裝的不能說已裝；技能只給判斷方法，數值只看 `design-system/motion.tokens.css`，跟本檔寫明的使用者決定衝突時以本檔為準並告訴使用者。
 - **保護檔案**（要改先問使用者）：`MOTION_SPEC.md`、`SKILL_ROUTING.md`、`design-system/`、`tools/check_motion.py`、`tests/test_motion_guard.py`、`sentinel-motion` 技能、`.claude/skills/UPSTREAM*`、`.github/CODEOWNERS`；`.github/CODEOWNERS` 要在 GitHub 的分支規則打開「需要擁有者審查」才真的擋得住（要擁有者自己設）。
 - 本檔「使用者明確要求過的事」和各段寫著「使用者要求」的動畫是擁有者核准的既有功能：不自己刪、不擴充，要動先問。
 - 動畫範圍是畫面上的 UI 動畫；數字更新、輪詢、業務計時器不是動畫。
-- **哨站動態**（`web/motion.js`、`web/motion.css`）：2026-12-03 使用者同意先全部拿掉（以前的依序浮上來、數字滾動、條和儀表滑過去、狀態那一列亮一下、圖示畫線），等新版面定案再設計；之後新增的主畫面動態一律放這兩個檔案，不放進 `style.css`／`app.js`，每 5 秒的自動更新不准加淡入淡出（安卓上會閃）。
+- **不再分散寫在 `web/motion.js`／`web/motion.css`**：兩檔保留空殼（E3 例外留存），未來若有新動態需求一律經使用者核准後擴充 `design-system/motion.presets.css`，維持全站單一標準。
 - 首頁大標題「哨站」跟著捲動縮進標題列沒做：要靠改高度，會碰版面基準。
 
 ## 使用者明確要求過的事（不要改回去）

@@ -4,8 +4,9 @@
 來源是 OpenStreetMap（© OpenStreetMap 貢獻者，ODbL 授權），用 Overpass 一國一國、一類一類查；地圖資料沒有中文名的再問維基數據（CC0），
 還是沒有就不收（沒中文名的商場留英文名）。伺服器很常沒回應：每一國每一類查好就存在 LM_CACHE 指的資料夾（GitHub Actions 用 cache 留到下次），
 這次沒查完的國家，資料檔裡原本那一國的資料照舊留著；重跑會接著抓。
-每行：格子（緯度,經度，一度一格；範圍跨好幾格就每格各寫一行）、維基數據編號、國家、名字、種類（鍵=值;…）、形狀
-（p 經度,緯度＝一個點；l 經度,緯度 …＝一條線；a 經度,緯度 … | …＝範圍，好幾圈用 | 隔開）。範圍先簡化。
+每行一個景點：外框（南,西,北,東）、維基數據編號、國家、名字、種類（鍵=值;…）、形狀
+（p 經度,緯度＝一個點；l 經度,緯度 …＝一條線；a 經度,緯度 … | …＝範圍，好幾圈用 | 隔開）。
+形狀簡化到每圈最多 MAXP 個點、最多 MAXR 圈（2026-12-07：完整形狀整份 131 MB，超過 GitHub 單檔 100 MB 上限，主機更新也太重）。
 只在開發時跑（GitHub Actions 的 landmarks）；主機上查照片完全不連這些網站。只用 Python 內建模組。
 """
 import json
@@ -39,6 +40,7 @@ ZH = re.compile(r"[一-鿿]")
 ZH_KEYS = ("name:zh-TW", "name:zh-Hant", "name:zh-HK", "name:zh", "name:zh-Hans", "name:zh-CN")
 CJK_NAME = {"TW", "HK", "MO", "CN", "JP"}                    # 這些地方 name 本身就是漢字（日本的假名到程式裡再處理）
 CACHE = os.environ.get("LM_CACHE") or ""
+MAXP, MAXR = 32, 3                                            # 每圈最多幾個點、最多幾圈（群島只留最大的幾個島）
 BUDGET = float(os.environ.get("LM_MINUTES") or 300) * 60
 
 
@@ -84,19 +86,29 @@ def size_m(pts):
     return math.hypot(max(ys) - min(ys), (max(xs) - min(xs)) * c) * 111195
 
 
+def thin(pts, tol):
+    """簡化到 MAXP 個點以內：點太多就把容許誤差加倍再簡化"""
+    out = simplify(pts, tol)
+    while len(out) > MAXP:
+        tol *= 2
+        out = simplify(pts, tol)
+    return out
+
+
 def shape(el):
     """（種類字母, [[(經度, 緯度), …], …]）；拿不到形狀回 None"""
     if el["type"] == "node":
         return ("p", [[(el["lon"], el["lat"])]]) if "lon" in el else None
     rs = rings(el)
     if rs:
-        tol = 8 if max(size_m(r) for r in rs) < 1000 else 25
-        rs = [simplify(r, tol) for r in rs]
+        rs = sorted(rs, key=size_m, reverse=True)[:MAXR]
+        tol = 8 if size_m(rs[0]) < 1000 else 25
+        rs = [thin(r, tol) for r in rs]
         return "a", [r for r in rs if len(r) >= 4]
     if el["type"] == "way":                                   # 沒圍起來（橋、步道、長條的景點）：一條線
         g = [(p["lon"], p["lat"]) for p in el.get("geometry") or [] if p]
         if len(g) >= 2:
-            return "l", [simplify(g, 8)]
+            return "l", [thin(g, 8)]
     if el.get("bounds"):                                      # 關係組不成範圍：只記中心點
         b = el["bounds"]
         return "p", [[((b["minlon"] + b["maxlon"]) / 2, (b["minlat"] + b["maxlat"]) / 2)]]
@@ -178,12 +190,9 @@ def rows_of(cc, els, wd):
         kind = ";".join(f"{k}={tg[k]}" for k in KEYS if tg.get(k))
         geo = " | ".join(" ".join(f"{x:.5f},{y:.5f}" for x, y in r) for r in sh[1])
         pts = [p for r in sh[1] for p in r]
-        la0, la1 = math.floor(min(p[1] for p in pts)), math.floor(max(p[1] for p in pts))
-        lo0, lo1 = math.floor(min(p[0] for p in pts)), math.floor(max(p[0] for p in pts))
+        box = f"{min(p[1] for p in pts):.5f},{min(p[0] for p in pts):.5f},{max(p[1] for p in pts):.5f},{max(p[0] for p in pts):.5f}"
         nm = re.sub(r"[\t\n]", " ", nm)[:60]
-        for la in range(la0, la1 + 1):
-            for lo in range(lo0, lo1 + 1):
-                out.append(f"{la},{lo}\t{qid}\t{cc}\t{nm}\t{kind}\t{sh[0]} {geo}")
+        out.append(f"{box}\t{qid}\t{cc}\t{nm}\t{kind}\t{sh[0]} {geo}")   # 一個景點只寫一行（以前跨幾格就重複幾行）
     return out
 
 
@@ -200,6 +209,19 @@ def main():
                     break
                 body = "".join(f"nwr[{k}][wikidata](area.a);" for k in grp)
                 part = fetch(f'[out:json][timeout:300];area["ISO3166-1"="{cc}"]->.a;({body});out geom;')
+                if part is None and len(grp) > 1:                # 大國一次查一類還是太重：拆成一種一種查
+                    part = []
+                    for ki, k in enumerate(grp):
+                        sub = load_cache(f"{cc}-{gi}-{ki}.json")
+                        if sub is None:
+                            sub = fetch(f'[out:json][timeout:300];area["ISO3166-1"="{cc}"]->.a;(nwr[{k}][wikidata](area.a););out geom;')
+                            if sub is None:
+                                part = None
+                                break
+                            sub = [{x: e[x] for x in ("type", "id", "tags", "lat", "lon", "geometry", "members", "bounds") if x in e} for e in sub]
+                            save_cache(f"{cc}-{gi}-{ki}.json", sub)
+                            time.sleep(3)
+                        part += sub
                 if part is None:
                     print(f"{cc} 第 {gi + 1} 類：伺服器沒回應，下次再抓", flush=True)
                     ok = False
@@ -214,15 +236,15 @@ def main():
     need = [str((e.get("tags") or {}).get("wikidata") or "") for cc, els in els_of.items() for e in els
             if not zh_name(e.get("tags") or {}, cc)]
     wd = wikidata(need)
-    old = old_rows()
+    old = {cc: rs for cc, rs in old_rows().items() if rs and rs[0].split("\t")[0].count(",") == 3}   # 舊格式（一度一格）的不留
     for cc in CCS:
         if cc in els_of:
             got[cc] = rows_of(cc, els_of[cc], wd)
         elif cc in old:
             got[cc] = old[cc]
     lines = [r for cc in got for r in got[cc]]
-    lines.sort(key=lambda r: (tuple(int(v) for v in r.split("\t")[0].split(",")), r))
-    hdr = ("# 格子\t維基數據編號\t國家\t名字\t種類\t形狀（p 點、l 線、a 範圍；經度,緯度）"
+    lines.sort(key=lambda r: (tuple(float(v) for v in r.split("\t")[0].split(",")), r))
+    hdr = ("# 外框（南,西,北,東）\t維基數據編號\t國家\t名字\t種類\t形狀（p 點、l 線、a 範圍；經度,緯度）"
            f"（亞洲有名景點，目前有：{' '.join(cc for cc in CCS if cc in got)}；© OpenStreetMap 貢獻者，ODbL；中文名缺的用維基數據 CC0；tools/landmarks.py 產生）")
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("\n".join([hdr] + lines) + "\n")

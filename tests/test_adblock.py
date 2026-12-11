@@ -197,6 +197,7 @@ class Adblock(Server):
         with urllib.request.urlopen(u, timeout=15) as r:
             self.assertEqual(r.headers["Content-Type"], "application/x-apple-aspen-config")
             p = plistlib.loads(r.read())
+        self.assertEqual(p["PayloadScope"], "System")
         self.assertEqual(p["PayloadContent"][0]["DNSSettings"], {"DNSProtocol": "TLS", "ServerName": "dns.example.test"})
         with self.assertRaises(urllib.error.HTTPError):
             urllib.request.urlopen(u, timeout=15)
@@ -314,6 +315,17 @@ class Pick(unittest.TestCase):
                 with open(up, encoding="utf-8") as f:
                     self.assertEqual(f.read(), "KEEP_EXISTING_LIST\n")
                 self.assertFalse(S.ab_dns_due(c2))
+                old_version = S.AB_DNSV - 1
+                pending = S.ab_dns({"dnsv": old_version, "cn_n": 1234})
+                self.assertEqual(pending["dnsv"], old_version)
+                self.assertEqual(pending["cn_n"], 1234)
+                with open(up, encoding="utf-8") as f:
+                    self.assertEqual(f.read(), "KEEP_EXISTING_LIST\n")
+                self.assertAlmostEqual(pending["cn_retry_at"] - time.time(), 6 * 3600, delta=2)
+                self.assertFalse(S.ab_dns_due(pending))
+                self.assertTrue(S.ab_dns_due(dict(pending, cn_retry_at=time.time() - 1)))
+                os.remove(up)
+                self.assertTrue(S.ab_dns_due(pending))
             finally:
                 S.AB_DIR, S.AB_UPFILE, S.ab_cn_fetch = old_dir, old_up, old_fetch
 

@@ -1757,7 +1757,7 @@ def include(name):
         exec(compile(f.read(), path, "exec"), globals())   # noqa: S102
 
 
-SRC_FILES = ["sentinel.py", "pair.py", "download.py", "backup.py", "guard.py", "fly.py", "notes.py", "adblock.py", "photo.py", "album.py", "design-system/motion.tokens.css", "design-system/motion.presets.css", "web/index.html", "web/style.css", "web/fly.css", "web/app.js", "web/nav.js", "web/pin.js", "web/icons.js", "web/motion.js", "web/motion.css", "web/fly.js", "web/font.woff2", "web/seed-rg.woff2", "web/seed-bd.woff2", "web/album.html", "web/album.css", "web/album.js", "web/album-sw.js", "data/airports.tsv", "data/coast.tsv", "data/terrain.bin", "data/actypes.tsv", "data/apmap.tsv", "data/s2t.tsv", "data/aerodromes.tsv", "data/poi_tw.tsv"]   # 程式本體（含機場起降）＋網頁三個檔＋機場資料、海岸線、地形、機型分類
+SRC_FILES = ["sentinel.py", "pair.py", "download.py", "backup.py", "guard.py", "fly.py", "notes.py", "adblock.py", "photo.py", "album.py", "design-system/motion.tokens.css", "design-system/motion.presets.css", "web/index.html", "web/style.css", "web/fly.css", "web/app.js", "web/nav.js", "web/pin.js", "web/icons.js", "web/motion.js", "web/motion.css", "web/fly.js", "web/font.woff2", "web/seed-rg.woff2", "web/seed-bd.woff2", "web/album.html", "web/album.css", "web/album.js", "web/album-sw.js", "data/airports.tsv", "data/coast.tsv", "data/terrain.bin", "data/actypes.tsv", "data/apmap.tsv", "data/s2t.tsv", "data/aerodromes.tsv", "data/poi_tw.tsv", "data/landmarks.tsv"]   # 程式本體（含機場起降）＋網頁三個檔＋機場資料、海岸線、地形、機型分類
 
 
 SH_FILES = ("install.sh", "cloud.sh")              # 安裝腳本：不在指紋裡（不會複製到主機的程式資料夾），只改它們也要算有新版，不然雲端硬碟的「更新」一直跑舊的 cloud.sh
@@ -4881,6 +4881,10 @@ def ev_line(e):
         return "✅ " + t
     if t.startswith("相簿上傳："):
         return "📥 " + t[5:]                           # 朋友在分享的相簿放了照片
+    if t.startswith("相簿請求："):
+        return "📲 " + t[5:]                           # 名額滿了，有裝置請你放行
+    if t.startswith("相簿亂試："):
+        return "🚫 " + t[5:]                           # 有人一直試不存在的相簿網址、被擋住
     if t.startswith("相簿截圖："):
         return "🔒 " + t[5:]                           # 朋友按了截圖鍵、手機被鎖住
     if t.startswith("安全檢查："):
@@ -6333,6 +6337,7 @@ def main():
     threading.Thread(target=guard_loop, daemon=True).start()      # SSH 錯太多次封鎖（要 root）
     threading.Thread(target=sec_watch_loop, daemon=True).start()  # 安全檢查哪一項變差就通知
     threading.Thread(target=ab_loop, daemon=True).start()         # 擋廣告 DNS：有打開才會真的做事
+    threading.Thread(target=pic_et_loop, daemon=True).start()     # 相簿讀相機資料的 ExifTool：有用相簿才裝，每天跟官網對版本
     dl_load()                                                     # 上次沒下載完的接著下載
     if FLY_OK:
         try:

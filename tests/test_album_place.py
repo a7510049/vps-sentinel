@@ -2,6 +2,8 @@
 
 地址資料是 2026-12-03 從 OpenStreetMap 的 Nominatim 實際抓回來的（只留地址那幾層）。"""
 import os
+import shutil
+import tempfile
 import time
 import unittest
 
@@ -476,6 +478,46 @@ class Pick(unittest.TestCase):
         self.assertEqual(self.pick([node({"tourism": "attraction", "name": "某景點"}, self.LA + 0.001, self.LO)]), "某景點附近")
 
 
+class Landmarks(unittest.TestCase):
+    """內建亞洲有名景點（data/landmarks.tsv）：景點伺服器全部沒回應時用，不連網"""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        fn = os.path.join(self.d, "lm.tsv")
+        with open(fn, "w", encoding="utf-8") as f:
+            f.write("# 外框\t編號\t國家\t名字\t種類\t形狀\n"
+                    "10.77660,106.69500,10.77750,106.69590\tQ933384\tVN\t統一宮\thistoric=building;tourism=attraction\t"
+                    "a 106.69500,10.77660 106.69590,10.77660 106.69590,10.77750 106.69500,10.77750 106.69500,10.77660\n"
+                    "10.77990,106.69900,10.77990,106.69900\tQ428129\tVN\t聖母教堂\tamenity=place_of_worship\tp 106.69900,10.77990\n"
+                    "10.79000,106.70000,10.79000,106.70000\tQ999999\tVN\t西海岸 (新加坡)\ttourism=attraction\tp 106.70000,10.79000\n")
+        S.ALB["lm"], S.ALB["lm_fn"] = None, fn
+
+    def tearDown(self):
+        S.ALB["lm"] = None
+        S.ALB.pop("lm_fn", None)
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_pick(self):
+        self.assertEqual(S.alb_lm_pick(10.7770, 106.6955, "VN"), "獨立宮")                # 站在裡面；台灣叫法表照編號換
+        self.assertEqual(S.alb_lm_pick(10.7791, 106.6990, "VN"), "聖母教堂附近")           # 89 公尺：只是附近
+        self.assertEqual(S.alb_lm_pick(10.7800, 106.6990, "VN"), "聖母教堂")
+        self.assertEqual(S.alb_lm_pick(10.80, 106.75, "VN"), "")                           # 附近沒有
+        self.assertEqual(S.alb_lm_pick(10.7900, 106.7000, "VN"), "西海岸")                 # 區分同名的括號拿掉
+
+    def test_fallback(self):
+        """景點伺服器全部沒回應：用內建的，但還是一小時後再問伺服器"""
+        keep = (S.alb_poi_near, S.alb_geo_ask)
+        try:
+            S.alb_poi_near = lambda la, lo, cc="": None
+            S.alb_geo_ask = lambda la, lo, z: {"category": "place", "type": "house", "name": "", "address": {"road": "Nam Kỳ Khởi Nghĩa", "city": "胡志明市", "country": "越南", "country_code": "vn"}}
+            S.ALB_PL["d"] = {}
+            p = S.alb_place(10.7770, 106.6955, wait=True)
+            self.assertEqual(p["n"], "獨立宮")
+            self.assertTrue(S.alb_places()[f"{10.7770:.3f},{106.6955:.3f}"].get("tmp"))
+        finally:
+            S.alb_poi_near, S.alb_geo_ask = keep
+
+
 class Place(unittest.TestCase):
     """alb_place：每一個點都問附近景點；問不到（伺服器失敗）就一小時後再問，不把區名永遠記成答案"""
 
@@ -532,7 +574,11 @@ class Place(unittest.TestCase):
 
     def test_fail_retry(self):
         S.alb_poi_near = lambda la, lo, cc="": None
-        p = S.alb_place(25.0336, 121.5648, wait=True)
+        S.ALB["lm"] = {"cells": {}, "big": [], "fn": ""}     # 內建景點也沒有（有的話寫台北101，見 Landmarks.test_fallback）
+        try:
+            p = S.alb_place(25.0336, 121.5648, wait=True)
+        finally:
+            S.ALB["lm"] = None
         self.assertEqual(p["n"], "信義區")
         self.assertTrue(p.get("tmp"))
         self.assertLessEqual(abs(p["tmp_t"] - time.time()), 5)

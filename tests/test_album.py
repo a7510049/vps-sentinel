@@ -131,8 +131,8 @@ class Album(Server):
         s, d = self.call({"action": "folders", "dir": "旅行/台北"})
         self.assertEqual(d["n"], 3)
         self.assertEqual(self.call({"action": "folders", "dir": "../.."})[0], 400)      # 不能跑出雲端硬碟
-        self.assertEqual(self.call({"action": "add", "dir": "空的"})[0], 400)
-        s, d = self.call({"action": "add", "dir": "旅行/台北", "name": "台北一日遊", "secs": 86400})
+        self.assertEqual(self.call({"action": "add", "private": False, "dir": "空的"})[0], 400)
+        s, d = self.call({"action": "add", "private": False, "dir": "旅行/台北", "name": "台北一日遊", "secs": 86400})
         self.assertEqual(s, 200, d)
         a = next(x for x in d["list"] if x["id"] == d["id"])
         self.assertEqual((a["name"], a["n"], a["pw"]), ("台北一日遊", 3, False))
@@ -216,18 +216,15 @@ class Album(Server):
         with open(os.path.join(ROOT_DIR, "旅行", "台北", "IMG_0.jpg"), "rb") as f:
             self.assertEqual(b, f.read())                                              # 顯示地點：原圖原封不動
 
-        # 藏起地點：清單沒有座標，下載的原圖定位清成 0（大小不變）
+        # 藏起地點：清單沒有座標，轉檔工具不可用時不能退回原圖。
         self.assertEqual(self.call({"action": "edit", "id": a["id"], "loc": False})[0], 200)
         m = json.loads(self.req("GET", f"/a/{code}/m")[1])
         self.assertNotIn("g", m["photos"][0])
         s, b, _ = self.req("GET", f"/a/{code}/i/{p0['i']}/o")
-        self.assertEqual(len(b), len(photo(dt="2026:11:03 10:00:00")))
-        self.assertNotIn(struct.pack("<II", 2400, 100), b)                              # 秒數那個分數不見了
-        self.assertIn(b"iPhone 15 Pro", b)                                             # 相機資訊留著
+        self.assertEqual(s, 404)
         s, b, _ = self.req("GET", f"/a/{code}/zip")
         z = zipfile.ZipFile(io.BytesIO(b))
-        self.assertEqual(sorted(z.namelist()), ["IMG_0.jpg", "IMG_1.jpg", "IMG_2.jpg"])
-        self.assertNotIn(struct.pack("<II", 4200, 100), z.read("IMG_2.jpg"))
+        self.assertEqual(z.namelist(), [])
 
         # 不能下載
         self.call({"action": "edit", "id": a["id"], "dl": False})
@@ -261,7 +258,7 @@ class Album(Server):
 
     def test_2_perms(self):
         """限定手機數、踢掉、挑照片、不給下載、主人預覽、地圖圖塊連不到"""
-        s, d = self.call({"action": "add", "dir": "旅行/台北", "dev": 1, "dl": 0})
+        s, d = self.call({"action": "add", "private": False, "dir": "旅行/台北", "dev": 1, "dl": 0})
         a = next(x for x in d["list"] if x["id"] == d["id"])
         code, aid = a["code"], a["id"]
         self.assertEqual((a["dev"], a["dl"]), (1, 0))
@@ -312,7 +309,7 @@ class Album(Server):
 
     def test_3_talk(self):
         """朋友按愛心、留言、刪自己的；主人看得到、刪得掉；關掉就不能留"""
-        s, d = self.call({"action": "add", "dir": "旅行/台北"})
+        s, d = self.call({"action": "add", "private": False, "dir": "旅行/台北"})
         a = next(x for x in d["list"] if x["id"] == d["id"])
         code, aid = a["code"], a["id"]
         s, b, h = self.req("GET", f"/a/{code}/m")
@@ -326,9 +323,10 @@ class Album(Server):
         for bad in ("看這裡 https://evil.com", "去 evil . com", "javascript:alert(1)", "www.x.tw"):
             self.assertEqual(post({"i": pid, "s": bad, "n": "小明"})[0], 400)            # 留言不能放連結
         self.assertEqual(post({"i": pid, "s": "好看", "n": "bit.ly/x"})[0], 400)
-        s, b, _ = post({"i": pid, "s": "好看\u202e<script>", "n": "小明"})
+        self.assertEqual(post({"i": pid, "s": "好看<script>", "n": "小明"})[0], 400)      # 只能放文字和表情：程式碼不收
+        s, b, _ = post({"i": pid, "s": "好看\u202e耶", "n": "小明"})
         c = json.loads(b)["cm"][0]
-        self.assertEqual((c["n"], c["s"], c["me"]), ("小明", "好看 <script>", True))
+        self.assertEqual((c["n"], c["s"], c["me"]), ("小明", "好看耶", True))           # 改方向的隱形字元拿掉
         self.assertEqual(post({"i": pid, "s": "再一則", "n": "小明"})[0], 429)            # 太快
         time.sleep(3.1)
         s, b, _ = post({"i": pid, "s": "同意", "n": "小明", "re": c["id"]})          # 回覆那一則
@@ -351,7 +349,7 @@ class Album(Server):
         p = json.loads(b)["photos"][0]
         self.assertEqual((p["me"], p["cm"][0]["me"]), (False, False))
         s, t = self.call({"action": "talk", "id": aid})
-        self.assertEqual(([x["s"] for x in t["c"]], t["likes"][0]["n"]), (["再回", "同意", "好看 <script>"], 1))
+        self.assertEqual(([x["s"] for x in t["c"]], t["likes"][0]["n"]), (["再回", "同意", "好看耶"], 1))
         self.assertEqual(next(x for x in self.call({"action": "devs", "id": aid})[1]["devs"] if x.get("nm"))["nm"], "小明")
         s, t = self.call({"action": "talkdel", "id": aid, "i": pid, "cid": c["id"]})
         self.assertEqual([x["s"] for x in t["c"]], ["再回", "同意"])                  # 回覆留著
@@ -384,7 +382,7 @@ class Album(Server):
 
     def test_4_upload(self):
         """朋友上傳：沒開不能放、要確認的先藏起來、主人確認／刪掉、朋友刪自己的；勾選下載只打包選到的"""
-        s, d = self.call({"action": "add", "dir": "旅行/台北"})
+        s, d = self.call({"action": "add", "private": False, "dir": "旅行/台北"})
         a = next(x for x in d["list"] if x["id"] == d["id"])
         code, aid = a["code"], a["id"]
         self.assertEqual(a["up"], 0)
@@ -397,6 +395,7 @@ class Album(Server):
         self.assertEqual(up("a.jpg", photo(), "")[0], 403)                             # 沒打開過相簿
         self.assertEqual(up("a.jpg", photo(), who="")[0], 400)                         # 要寫名字
         self.assertEqual(up("a.txt", b"hello")[0], 415)                                # 不是照片
+        self.assertEqual(up("a.mts", b"\x47" + b"\0" * 187)[0], 415)                   # 相機的 AVCHD 影片：只看雲端硬碟裡本來就有的，朋友不能放
         self.assertEqual(up("a.jpg", b"<html>not a photo</html>")[0], 415)             # 副檔名騙人
         bomb = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", 20000, 20000) + b"\x08\x02\x00\x00\x00" + b"\x00" * 64
         self.assertEqual(up("b.png", bomb)[0], 415)                                    # 炸彈圖（4 億像素）
@@ -486,7 +485,7 @@ class Album(Server):
         os.utime(p_jpg, (0, 0))                                # 1970-01-01（pre-1980）
 
         # 省略 secs 應預設 7 天（exp > 0）；明確 secs=0 則永不過期（exp == 0）
-        s, d = self.call({"action": "add", "dir": "回歸測試", "dl": 0, "loc": False})
+        s, d = self.call({"action": "add", "private": False, "dir": "回歸測試", "dl": 0, "loc": False})
         self.assertEqual(s, 200)
         aid = d["id"]
         a = next(x for x in d["list"] if x["id"] == aid)
@@ -528,6 +527,63 @@ class Album(Server):
             self.assertEqual(len(names), 2)
         self.call({"action": "del", "id": aid})
         shutil.rmtree(reg_dir, ignore_errors=True)
+
+    def test_7_nested_folder(self):
+        """上層資料夾本身沒照片、子資料夾有：也能選，子資料夾的照片一起放進相簿（朋友放的不算）"""
+        s, d = self.call({"action": "folders", "dir": ""})
+        self.assertEqual({x["name"]: x["n"] for x in d["subs"]}, {"旅行": 3, "空的": 0})
+        self.assertEqual(self.call({"action": "folders", "dir": "旅行"})[1]["n"], 3)
+        s, d = self.call({"action": "add", "private": False, "dir": "旅行"})
+        self.assertEqual(s, 200, d)
+        a = next(x for x in d["list"] if x["id"] == d["id"])
+        self.assertEqual(a["n"], 3)
+        m = json.loads(self.req("GET", f"/a/{a['code']}/m")[1])
+        self.assertEqual(sorted(p["n"] for p in m["photos"]), ["台北/IMG_0.jpg", "台北/IMG_1.jpg", "台北/IMG_2.jpg"])
+        self.call({"action": "del", "id": a["id"]})
+
+    def test_6_private_sharing_and_access(self):
+        add = {"action": "add", "dir": "旅行/台北"}
+        status, data = self.call({**add, "pw": "1234"})          # 私人分享的密碼一律主機產生，自己打的不用
+        self.assertEqual(status, 200)
+        aid = data["id"]
+        a = next(a for a in data["list"] if a["id"] == aid)
+        pw = a["pwt"]
+        self.assertEqual(len(pw), 16)
+        self.assertNotEqual(pw, "1234")
+        self.assertTrue(a["private"])
+        self.assertEqual((a["loc"], a["dl"]), (False, 0))
+        self.assertAlmostEqual(a["exp"] - a["t0"], 86400)
+        base = f"/a/{a['code']}"
+        self.assertEqual(self.req("GET", base + "/access")[0], 401)
+        status, _, headers = self.req("POST", base + "/open", {"pw": pw})
+        self.assertEqual(status, 200)
+        ck = headers["Set-Cookie"].split(";", 1)[0]
+        hdr = {"Cookie": ck, "User-Agent": "Line/14.12.0"}
+        status, body, headers = self.req("GET", base + "/m?pl=1", hdr=hdr)
+        self.assertEqual((status, json.loads(body)), (403, {"browser": True}))
+        self.assertNotIn("Set-Cookie", headers)
+        self.assertEqual(self.req("GET", base + "/k", hdr=hdr)[0], 403)
+        status, body, headers = self.req("GET", base + "/m", hdr=hdr)
+        self.assertEqual(status, 200)
+        manifest = json.loads(body)
+        rev = manifest["access"]
+        pid = manifest["photos"][0]["i"]
+        self.assertNotIn("q", manifest["photos"][0])
+        hdr["Cookie"] += "; " + headers["Set-Cookie"].split(";", 1)[0]
+        tag = headers["ETag"]                                    # 照片清單沒變：只回「沒變」，不再傳整份（朋友手機省電）
+        status, body, _ = self.req("GET", base + "/m", hdr={**hdr, "If-None-Match": tag})
+        self.assertEqual((status, body), (304, b""))
+        status, body, headers = self.req("GET", base + "/access", hdr=hdr)
+        self.assertEqual((status, json.loads(body), headers["Cache-Control"]), (200, {"access": rev}, "no-store"))
+        self.assertEqual(self.call({"action": "edit", "id": aid, "pw": ""})[0], 400)
+        self.assertEqual(self.call({"action": "edit", "id": aid, "private": None})[0], 400)
+        self.call({"action": "edit", "id": aid, "hide": [pid]})
+        self.assertNotEqual(json.loads(self.req("GET", base + "/access", hdr=hdr)[1])["access"], rev)
+        dev = self.call({"action": "devs", "id": aid})[1]["devs"][0]["h"]
+        self.call({"action": "edit", "id": aid, "kick": dev})
+        self.assertEqual(self.req("GET", base + "/access", hdr=hdr)[0], 403)
+        self.call({"action": "del", "id": aid})
+        self.assertEqual(self.req("GET", base + "/access", hdr=hdr)[0], 404)
 
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "沒有 ffmpeg")
@@ -583,7 +639,7 @@ class AlbumThumbs(Server):
     def test_smart(self):
         """主機替每張打分數：清楚、曝光正常的比拍糊、太暗的高；長得像的指紋只差幾格"""
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
-        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "智慧"}), headers={"X-Token": TOKEN})
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "private": False, "dir": "智慧"}), headers={"X-Token": TOKEN})
         code = next(x for x in json.loads(c.getresponse().read())["list"] if x["dir"] == "智慧")["code"]
         deadline, ps = time.time() + 40, {}
         while time.time() < deadline:
@@ -603,7 +659,7 @@ class AlbumThumbs(Server):
 
     def test_thumbs(self):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
-        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "相簿"}), headers={"X-Token": TOKEN})
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "private": False, "dir": "相簿"}), headers={"X-Token": TOKEN})
         d = json.loads(c.getresponse().read())
         code = d["list"][0]["code"]
         c.request("GET", f"/a/{code}/m")
@@ -634,11 +690,25 @@ class AlbumThumbs(Server):
                 with open(os.path.join(self.tmp.name, "data", "album-cache", f), "rb") as fh:
                     self.assertEqual(fh.read(4), b"VSE1")                              # 存在主機上的小圖是加密的
 
+        c.request("POST", "/api/album", body=json.dumps({"action": "edit", "id": d["id"], "loc": False}), headers={"X-Token": TOKEN})
+        r = c.getresponse()
+        self.assertEqual(r.status, 200)
+        r.read()
+        c.request("GET", f"/a/{code}/i/{p['i']}/o")
+        r = c.getresponse()
+        download = r.read()
+        self.assertEqual(r.status, 200)
+        self.assertEqual(max(img_wh(download)), 2048)
+        self.assertNotIn(b"Exif\x00\x00", download)
+        c.request("GET", f"/a/{code}/zip")
+        with zipfile.ZipFile(io.BytesIO(c.getresponse().read())) as archive:
+            self.assertEqual(archive.read(archive.namelist()[0]), download)
+
 
     def test_anim(self):
         """會動的 GIF、PNG 轉成會動的那段；會動的 WebP 直接給；放上來打不開的刪掉"""
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
-        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "動圖", "up": 2}), headers={"X-Token": TOKEN})
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "private": False, "dir": "動圖", "up": 2}), headers={"X-Token": TOKEN})
         d = json.loads(c.getresponse().read())
         a = next(x for x in d["list"] if x["dir"] == "動圖")
         self.assertEqual((a["up"], a["uq"]), (2, 1))
@@ -690,7 +760,7 @@ class AlbumThumbs(Server):
     def test_video(self):
         """影片轉成 720p、原況照片掛在照片上、背景音樂、iPhone 要的分段"""
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
-        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "影片", "dl": 1}), headers={"X-Token": TOKEN})
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "private": False, "dir": "影片", "dl": 1}), headers={"X-Token": TOKEN})
         d = json.loads(c.getresponse().read())
         a = next(x for x in d["list"] if x["dir"] == "影片")
         self.assertEqual((a["n"], a["nv"], a["mu"]), (2, 1, "歌.mp3"))                 # 原況那段不另外列
@@ -763,7 +833,7 @@ class AlbumThumbs(Server):
     def test_video_direct(self):
         """手機能直接播的影片（H.264、HEVC）不重新轉：只拿掉定位、整理成邊下載邊播的 MP4；播不了的手機點開時才轉"""
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
-        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "原檔"}), headers={"X-Token": TOKEN})
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "private": False, "dir": "原檔"}), headers={"X-Token": TOKEN})
         code = next(x for x in json.loads(c.getresponse().read())["list"] if x["dir"] == "原檔")["code"]
         deadline, m = time.time() + 90, {}
         while time.time() < deadline:
@@ -807,7 +877,7 @@ class AlbumThumbs(Server):
     def test_video_no_raw(self):
         """不給下載原圖的相簿：影片不給原檔（懂技術的人抓得到正在播的影片），照舊主機轉成 1080p"""
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
-        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "原檔", "dl": 1}), headers={"X-Token": TOKEN})
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "private": False, "dir": "原檔", "dl": 1}), headers={"X-Token": TOKEN})
         d = json.loads(c.getresponse().read())
         a = next(x for x in d["list"] if x["dir"] == "原檔" and x["id"] == d["id"])
         deadline, m = time.time() + 90, {}
@@ -883,7 +953,7 @@ class AlbumAddFast(Server):
     def test_add_fast(self):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
         t = time.time()
-        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "影片多"}), headers={"X-Token": TOKEN})
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "private": False, "dir": "影片多"}), headers={"X-Token": TOKEN})
         d = json.loads(c.getresponse().read())
         took = time.time() - t
         self.assertTrue(d["ok"], d)
@@ -931,7 +1001,7 @@ class AlbumLiveFast(Server):
 
     def test_live_parallel(self):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
-        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "原況多", "dl": 1}), headers={"X-Token": TOKEN})
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "private": False, "dir": "原況多", "dl": 1}), headers={"X-Token": TOKEN})
         d = json.loads(c.getresponse().read())
         code = next(x for x in d["list"] if x["dir"] == "原況多")["code"]
         seen = []                                                                      # 主人的相簿清單上顯示做到哪
@@ -970,7 +1040,7 @@ class AlbumFfDocker(unittest.TestCase):
         import ast
         import types
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "album.py"), encoding="utf-8") as f:
-            fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "alb_ff")
+            fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "alb_ff_find")   # 找 ffmpeg 的那段（alb_ff 外面多了「十分鐘後再找」）
         def run(cmd, **_):
             ok = cmd[:3] == ["docker", "exec", "vps-cloud"] and cmd[-1] == "-version" and (has_nice or "nice" not in cmd)
             return types.SimpleNamespace(returncode=0 if ok else 1)
@@ -978,7 +1048,7 @@ class AlbumFfDocker(unittest.TestCase):
              "shutil": types.SimpleNamespace(which=lambda x: "/usr/bin/docker" if x == "docker" else None),
              "subprocess": types.SimpleNamespace(run=run, SubprocessError=Exception)}
         exec(compile(ast.Module([fn], []), "album.py", "exec"), g)      # noqa: S102
-        return g["alb_ff"]()
+        return g["alb_ff_find"]()
 
     def test_nice_inside(self):
         self.assertEqual(self.run_ff(True), (["docker", "exec", "-i", "vps-cloud", "nice", "-n", "17", "ffmpeg"], "/folder"))
@@ -1075,7 +1145,7 @@ class AlbumBusy(Server):
     def test_busy_no_pileup(self):
         import threading
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
-        c.request("POST", "/api/album", body=json.dumps({"action": "add", "dir": "多"}), headers={"X-Token": TOKEN})
+        c.request("POST", "/api/album", body=json.dumps({"action": "add", "private": False, "dir": "多"}), headers={"X-Token": TOKEN})
         code = next(x for x in json.loads(c.getresponse().read())["list"] if x["dir"] == "多")["code"]
         c.request("GET", f"/a/{code}/m")
         ids = [p["i"] for p in json.loads(c.getresponse().read())["photos"]]
