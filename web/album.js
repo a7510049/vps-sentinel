@@ -526,6 +526,7 @@ async function boot(){
   document.title = D.name;
   if (!PH.length) return gate("phq", "這本相簿還沒有照片", D.up ? `<button type="button" class="btn" data-up>放照片</button>` : "");
   draw();
+  if (D.demo && !/^範例預覽/.test(D.intro || "")) toast("範例預覽：資料都是假的，按了也不會存");   // 主人從相簿設定打開的範例（朋友的連結不會有）；封面已經寫了就不再跳
   if (D.prep || D.vprep || (D.loc && !D.private && ALL.some(p => p.g && !p.p))) REFT = setTimeout(refresh, D.prep ? 4000 : 6000);
 }
 /* 影片、原況照片：這台手機播得了原檔（H.264、HEVC）就直接播原檔，主機不用轉；播不了（或播的時候出錯 _nor／_nol）才用主機轉好的 */

@@ -1,0 +1,138 @@
+"""相簿範例預覽：只有主人拿得到連結（十分鐘、只能開一次）；開了以後清單換成假資料、能開的全開；按讚留言只記在這次預覽、上傳刪除都不做；不佔裝置名額、不算次數；朋友的連結永遠拿到真的"""
+import json
+import time
+import unittest
+from unittest import mock
+
+from test_passkey import load_sentinel
+
+S = load_sentinel()
+ID, CODE = "zz_demo", "Demo000000"
+
+
+class H:
+    def __init__(self, path, method="GET", cookie="", body=b"", ctype="application/json"):
+        self.path, self.body, self.out, self.extra = path, body, None, []
+        self.headers = {"Host": "example.test", "Cookie": cookie, "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+                        "Content-Length": str(len(body)), "Content-Type": ctype}
+
+    def client_ip(self):
+        return "45.33.1.9"
+
+    def https(self):
+        return False
+
+    def read_body(self, n):
+        return self.body
+
+    def jbody(self, raw):
+        return json.loads(raw or b"{}")
+
+    def send(self, code, body="", ctype=None, extra=(), **kw):
+        self.out, self.extra = (code, json.loads(body) if isinstance(body, str) and body.startswith("{") else body), list(extra)
+
+
+def call(path, method="GET", cookie="", body=None, ctype="application/json"):
+    h = H(f"/a/{CODE}{path}", method, cookie, json.dumps(body or {}).encode(), ctype)
+    S.alb_http(h, method)
+    cks = {v.split("=")[0]: v.split(";")[0] for k, v in h.extra if k == "Set-Cookie"}
+    return h.out[0], h.out[1], cks, dict(h.extra)
+
+
+def fake_manifest(a, th):
+    ph = [{"i": f"{k:012x}", "w": 4, "h": 3, "x": {"mk": "真的"}, "g": [1, 2, None, None]} for k in range(10)]
+    ph.append({"i": "f" * 12, "w": 4, "h": 3, "x": {}, "o": 1})
+    return {"ok": True, "name": a["name"], "dl": a.get("dl", 0), "loc": a.get("loc"), "talk": a.get("talk"), "up": a.get("up", 0), "photos": ph, "intro": a.get("intro", "")}
+
+
+class Demo(unittest.TestCase):
+    def setUp(self):
+        self.d0, self.t0 = S.ALB["d"], S.ALB.get("talk")
+        S.ALB["d"] = {ID: {"id": ID, "code": CODE, "name": "台北", "dir": "a", "exp": 0, "k": "1" * 32, "dev": 1, "loc": False,
+                           "dl": 0, "talk": False, "up": 0, "devs": {}, "ban": []}}
+        S.ALB_FAILS.clear(); S.ALB_DEMO.clear(); S.ALB_DEMO_USED.clear()
+        self.p = [mock.patch.object(S, "alb_save", lambda d: S.ALB.__setitem__("d", d)), mock.patch.object(S.COL, "add_event"),
+                  mock.patch.object(S, "alb_manifest", fake_manifest), mock.patch.object(S, "alb_talk_save"), mock.patch.object(S, "alb_map_cities", lambda g: []),
+                  mock.patch.object(S, "alb_index", lambda a, scan=True: {"order": [f"{k:012x}" for k in range(10)]})]
+        for x in self.p:
+            x.start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+        S.ALB["d"] = self.d0
+        S.ALB_FAILS.clear(); S.ALB_DEMO.clear(); S.ALB_DEMO_USED.clear()
+
+    def a(self):
+        return S.ALB["d"][ID]
+
+    def open_demo(self):
+        code, out = S.alb_api({"action": "demo", "id": ID})
+        self.assertEqual(code, 200)
+        url = out["url"]
+        self.assertTrue(url.startswith(f"/a/{CODE}/demo?t="))
+        code, _, cks, ex = call(url[len(f"/a/{CODE}"):])
+        self.assertEqual((code, ex.get("Location")), (302, f"/a/{CODE}"))
+        return url, "; ".join(cks.values())
+
+    def test_link_once_and_only_owner(self):
+        url, ck = self.open_demo()
+        self.assertEqual(call(url[len(f"/a/{CODE}"):])[0], 403)          # 同一個連結第二次：失效
+        self.assertEqual(call("/demo?t=123.abc")[0], 403)                  # 亂打的
+        self.assertEqual(call("/demo")[0], 403)
+        exp = int(time.time()) - 5                                          # 過期的（簽章對也不行）
+        self.assertEqual(call(f"/demo?t={S.alb_demo_val(self.a(), exp)}")[0], 403)
+        far = int(time.time()) + 86400                                      # 簽得對但時間拉太長
+        self.assertEqual(call(f"/demo?t={S.alb_demo_val(self.a(), far)}")[0], 403)
+
+    def test_demo_manifest_all_on_and_friend_gets_real(self):
+        _, ck = self.open_demo()
+        code, m, _, _ = call("/m", cookie=ck)
+        self.assertEqual(code, 200)
+        self.assertTrue(m["demo"] and m["talk"] and m["loc"])
+        self.assertEqual((m["dl"], m["up"]), (2, max(S.ALB_UPS)))
+        ph = [p for p in m["photos"] if not p.get("o")]
+        self.assertTrue(all(p["x"].get("md") and p["x"]["mk"] != "真的" and p.get("p") for p in ph))
+        self.assertTrue(m["wx"] and m["gb"] and m["places"])
+        self.assertTrue(any(p.get("u") for p in ph))
+        self.assertEqual(self.a()["devs"], {})                              # 不記進看過的裝置
+        self.assertFalse(self.a().get("views"))
+        code, f, cks, _ = call("/m")                                         # 朋友（沒有預覽代碼）：真的、名額照算
+        self.assertEqual(code, 200)
+        self.assertNotIn("demo", f)
+        self.assertEqual(f["photos"][0]["x"]["mk"], "真的")
+        self.assertEqual(f["dl"], 0)
+        fake = "vsdm_" + ID + "=" + "0" * 32                                 # 自己編的預覽代碼：不算
+        self.assertNotIn("demo", call("/m", cookie=fake + "; " + cks.get("vsad_" + ID, ""))[1])
+
+    def test_talk_not_saved_and_upload_refused(self):
+        _, ck = self.open_demo()
+        talk0 = json.dumps(S.ALB.get("talk"), sort_keys=True, default=str)
+        m = call("/m", cookie=ck)[1]
+        p = m["photos"][1]
+        code, out, _, _ = call("/talk", "POST", ck, {"i": p["i"], "like": True})
+        self.assertEqual(code, 200); self.assertTrue(out["me"]); self.assertEqual(out["lk"], (p.get("lk") or 0) + (0 if p.get("me") else 1))
+        code, out, _, _ = call("/talk", "POST", ck, {"i": p["i"], "n": "我", "s": "好看"})
+        self.assertEqual(code, 200)
+        self.assertTrue(any(c.get("s") == "好看" for c in out["cm"]))
+        code, out, _, _ = call("/talk", "POST", ck, {"i": p["i"], "n": "我", "s": "看 https://x.example"})
+        self.assertNotEqual(code, 200)                                     # 規則跟真的一樣
+        self.assertEqual(json.dumps(S.ALB.get("talk"), sort_keys=True, default=str), talk0)   # 真的留言沒動
+        S.alb_talk_save.assert_not_called()
+        self.assertTrue(any(c.get("s") == "好看" for c in [c for q in call("/m", cookie=ck)[1]["photos"] if q["i"] == p["i"] for c in q.get("cm") or []]))
+        code, out, _, _ = call("/up", "POST", ck, {}, ctype="multipart/form-data; boundary=x")
+        self.assertEqual(code, 403); self.assertIn("上傳", out["message"])
+        code, out, _, _ = call("/up", "POST", ck, {"i": p["i"]})
+        self.assertEqual(code, 403); self.assertIn("刪除", out["message"])
+        self.assertEqual(call("/snap", "POST", ck, {})[1]["lock"], False)   # 截圖鎖不會鎖到主人
+        self.assertEqual(self.a()["devs"], {})
+
+    def test_session_expires(self):
+        _, ck = self.open_demo()
+        for d in S.ALB_DEMO.values():
+            d["t"] = time.time() - 1
+        self.assertNotIn("demo", call("/m", cookie=ck)[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

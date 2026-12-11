@@ -639,6 +639,8 @@ def alb_img_out(h, a, b, ct, own=False):
 
 def alb_dev_check(h, a, register):
     """這支手機能不能看；register＝打開相簿那一下（要記下來、可能佔一個名額）。回傳 (能不能看, 原因, 要給的新 cookie)"""
+    if alb_demo_of(h, a):                              # 主人開的範例預覽：不佔名額、不算次數
+        return True, "", ""
     tok, new = alb_dev_tok(h, a), ""
     lim = a.get("dev") or 0
     strict = bool(a.get("private") or lim or a.get("ban") or a.get("lock"))
@@ -5673,6 +5675,217 @@ def alb_gone_exp(code):
     return 0
 
 
+# ───── 範例預覽：主人從後台開，看到的是假資料、所有功能全開；按愛心、留言只留在記憶體，不存檔 ─────
+ALB_DEMO = {}                                                     # {這次預覽的代碼: {"a": 相簿, "t": 到期, "talk": {照片: {...}}, "gb": [...]}}
+ALB_DEMO_USED = {}                                                # 用過的預覽連結（一個連結只能開一次）
+ALB_DEMO_OPEN = 600                                               # 預覽連結幾秒內要打開
+ALB_DEMO_H = 2                                                    # 打開後能看幾小時
+ALB_DEMO_NM = ("小明", "阿美", "大雄", "小芸", "阿傑", "Mia")
+ALB_DEMO_CM = ("好美！", "這張好有感覺", "下次也要一起去", "光線太漂亮了", "這是哪裡？", "哈哈哈", "想再去一次", "背景超讚")
+ALB_DEMO_CAM = (   # 牌子、型號、鏡頭、變焦範圍、片幅換算、相片風格（假的，只是讓畫面有東西）
+    ("SONY", "ILCE-7M4", "FE 24-70mm F2.8 GM II", (24, 70), 1, {"sl": "創意風格", "st": "標準", "is": "開", "af": "連續對焦", "sub": "人（眼）"}),
+    ("Canon", "Canon EOS R6 Mark II", "RF24-105mm F4 L IS USM", (24, 105), 1, None),
+    ("FUJIFILM", "X-T5", "XF16-55mmF2.8 R LM WR", (16, 55), 1.5, None),
+    ("NIKON CORPORATION", "NIKON Z 8", "NIKKOR Z 24-120mm f/4 S", (24, 120), 1, {"sl": "優化校準", "st": "標準", "is": "開", "af": "連續對焦", "sub": "自動辨識"}),
+    ("Apple", "iPhone 16 Pro", "iPhone 16 Pro back triple camera 6.765mm f/1.78", None, 3.5, None),
+    ("Google", "Pixel 9 Pro", "Pixel 9 Pro back camera 6.9mm f/1.68", None, 3.6, None),
+)
+ALB_DEMO_TRIP = (   # 公開景點：名字、區、城市、國家、緯度、經度、時區、是不是機場
+    ("桃園國際機場", "大園區", "桃園", "TW", 25.0777, 121.2328, "+08:00", 1),
+    ("淺草寺", "台東區", "東京", "JP", 35.7148, 139.7967, "+09:00", 0),
+    ("東京鐵塔", "港區", "東京", "JP", 35.6586, 139.7454, "+09:00", 0),
+    ("河口湖", "", "富士河口湖", "JP", 35.5170, 138.7520, "+09:00", 0),
+    ("清水寺", "東山區", "京都", "JP", 34.9949, 135.7850, "+09:00", 0),
+    ("伏見稻荷大社", "伏見區", "京都", "JP", 34.9671, 135.7727, "+09:00", 0),
+    ("大阪城", "中央區", "大阪", "JP", 34.6873, 135.5262, "+09:00", 0),
+    ("台北101", "信義區", "台北", "TW", 25.0340, 121.5645, "+08:00", 0),
+)
+
+
+def alb_demo_r(seed, k):
+    """固定的亂數（0～1）：同一本、同一張每次都一樣"""
+    return int(hashlib.sha256(f"{seed}|{k}".encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+
+
+def alb_demo_val(a, exp):
+    exp = int(exp)
+    return f"{exp}.{hmac.new((a['k'] + '|demo').encode(), (a['id'] + '|' + str(exp)).encode(), hashlib.sha256).hexdigest()[:32]}"
+
+
+def alb_demo_link(a):
+    """主人後台拿的預覽連結：十分鐘內打開、只能開一次"""
+    return f"/a/{a['code']}/demo?t={alb_demo_val(a, time.time() + ALB_DEMO_OPEN)}"
+
+
+def alb_demo_of(h, a):
+    """這個瀏覽器是不是在看範例預覽；是就回這次預覽的資料"""
+    for part in (h.headers.get("Cookie") or "").split(";"):
+        k, _, v = part.strip().partition("=")
+        if k == f"vsdm_{a['id']}" and re.fullmatch(r"[0-9a-f]{32}", v):
+            with ALB_LOCK:
+                d = ALB_DEMO.get(v)
+            if d and d["a"] == a["id"] and d["t"] > time.time():
+                return d
+    return None
+
+
+def alb_demo_open(h, a, code):
+    """打開預覽連結：驗過就給這個瀏覽器能看的通行證和預覽代碼，轉回相簿；不佔裝置名額、不算瀏覽次數"""
+    v = (urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("t") or [""])[0]
+    exp, now = v.split(".")[0], time.time()
+    ok = alb_exp_ok(exp) and int(exp) - now <= ALB_DEMO_OPEN + 5 and alb_eq(v, alb_demo_val(a, exp))
+    with ALB_LOCK:
+        for k in [k for k, t in ALB_DEMO_USED.items() if t < now]:
+            ALB_DEMO_USED.pop(k, None)
+        for k in [k for k, d in ALB_DEMO.items() if d["t"] < now]:
+            ALB_DEMO.pop(k, None)
+        if ok and v in ALB_DEMO_USED:
+            ok = False
+        if ok:
+            ALB_DEMO_USED[v] = int(exp)
+            sid = secrets.token_hex(16)
+            ALB_DEMO[sid] = {"a": a["id"], "t": now + ALB_DEMO_H * 3600, "talk": {}, "gb": []}
+            _alb_cap_dict(ALB_DEMO, 200, 50)
+    if not ok:
+        return h.send(403, "範例預覽的連結已經失效，請回相簿設定重新打開", "text/plain; charset=utf-8", cache=False) or True
+    sec, age = ("; Secure" if h.https() else ""), ALB_DEMO_H * 3600
+    ck = [("Set-Cookie", f"vsdm_{a['id']}={sid}; Path=/a/{code}; Max-Age={age}; HttpOnly; SameSite=Strict" + sec)]
+    if a.get("pw"):
+        ck.append(("Set-Cookie", f"{alb_cookie_name(a)}={alb_cookie_val(a, now + age)}; Path=/a/{code}; Max-Age={age}; HttpOnly; SameSite=Strict" + sec))
+    if not alb_dev_tok(h, a):                          # 照片加密的鑰匙照這個代碼算；不記進看過的裝置
+        ck.append(("Set-Cookie", f"vsad_{a['id']}={secrets.token_hex(16)}; Path=/a/{code}; Max-Age={age}; HttpOnly; SameSite=Strict" + sec))
+    return h.send(302, "", cache=False, extra=[("Location", f"/a/{code}"), *ck]) or True
+
+
+def alb_demo_tile_ok(z, x, y):
+    """範例預覽的地圖圖塊：只給假行程附近（跟 alb_tile_ok 一樣的範圍）"""
+    if z <= 4:
+        return True
+    n, rad = 1 << z, 10 if z < 14 else 4
+    for st in ALB_DEMO_TRIP:
+        tx = int((st[5] + 180) / 360 * n)
+        ty = int((1 - math.log(math.tan(math.radians(st[4])) + 1 / math.cos(math.radians(st[4]))) / math.pi) / 2 * n)
+        if abs(tx - x) <= rad and abs(ty - y) <= rad:
+            return True
+    return False
+
+
+def alb_demo_talk_of(a, d, pid):
+    """一張照片的愛心、表情、留言：固定的假資料，加上這次預覽自己按的"""
+    seed, mine = a["id"] + pid, d["talk"].get(pid) or {}
+    r = lambda k: alb_demo_r(seed, k)
+    base = 0 if r("lk0") < .25 else int(r("lk") * 24) + 1
+    lk = base + (1 if mine.get("l") else 0)
+    nms = [ALB_DEMO_NM[int(r(f"n{i}") * len(ALB_DEMO_NM))] for i in range(min(base, 6))]
+    rx = {e: int(r("rx" + e) * 6) for e in ALB_RX if r("rx?" + e) < .4}
+    rx = {e: n for e, n in rx.items() if n}
+    if mine.get("r"):
+        rx[mine["r"]] = rx.get(mine["r"], 0) + 1
+    t0 = 1775000000
+    cm = [{"id": f"d{pid[:4]}{i}", "n": ALB_DEMO_NM[int(r(f"cn{i}") * len(ALB_DEMO_NM))], "s": ALB_DEMO_CM[int(r(f"cs{i}") * len(ALB_DEMO_CM))],
+           "t": t0 + int(r(f"ct{i}") * 86400 * 20), "me": False} for i in range(int(r("cm") * 4) if r("cm0") < .5 else 0)]
+    if len(cm) > 1 and r("re") < .5:
+        cm[1]["r"] = cm[0]["id"]
+    cm += [{**c, "me": True} for c in mine.get("c") or []]
+    return {"lk": lk, "me": bool(mine.get("l")), "rx": rx, "mr": mine.get("r") or "", "lkn": list(dict.fromkeys(nms))[:6], "cm": cm}
+
+
+def alb_demo_talk(a, d, q):
+    """範例預覽裡按愛心、表情、留言、刪留言：照常檢查，只記在這次預覽裡"""
+    pid = str(q.get("i") or "")
+    gb = pid == ALB_GB
+    if not gb and pid not in (alb_index(a, scan=False).get("order") or []):
+        return 404, {"ok": False, "message": "找不到這張"}
+    with ALB_LOCK:
+        t = d["talk"].setdefault(pid, {"l": False, "r": "", "c": []})
+        if q.get("rx") is not None and not gb:
+            e = str(q["rx"])
+            t["r"] = e if e in ALB_RX and t["r"] != e else ""
+        elif q.get("like") is not None and not gb:
+            t["l"] = bool(q["like"])
+        elif q.get("del"):
+            t["c"] = [c for c in t["c"] if c["id"] != q["del"]]
+        else:
+            txt, name = alb_clean_txt(q.get("s"), ALB_TALK_MAX[0]), alb_clean_txt(q.get("n"), ALB_TALK_MAX[1])
+            if not txt:
+                return 400, {"ok": False, "message": "請先輸入留言內容"}
+            if not name:
+                return 400, {"ok": False, "message": "請先輸入你的名字"}
+            if alb_has_link(txt) or alb_has_link(name):
+                return 400, {"ok": False, "message": "留言不能包含連結"}
+            if alb_has_code(txt) or alb_has_code(name):
+                return 400, {"ok": False, "message": "留言只能包含文字和表情符號"}
+            c = {"id": secrets.token_hex(4), "n": name, "s": txt, "t": int(time.time())}
+            if q.get("re"):
+                c["r"] = str(q["re"])[:16]
+            t["c"] = (t["c"] + [c])[-20:]
+    if gb:
+        return 200, {"ok": True, "cm": alb_demo_gb(a, d)}
+    return 200, {"ok": True, **alb_demo_talk_of(a, d, pid)}
+
+
+def alb_demo_gb(a, d):
+    """留言簿：幾則假的，加上這次預覽自己留的"""
+    out = [{"id": f"dg{i}", "n": ALB_DEMO_NM[i % len(ALB_DEMO_NM)], "s": ALB_DEMO_CM[(i * 3) % len(ALB_DEMO_CM)], "t": 1775000000 + i * 7200, "me": False} for i in range(3)]
+    return out + [{**c, "me": True} for c in ((d["talk"].get(ALB_GB) or {}).get("c") or [])]
+
+
+def alb_demo_manifest(a, th, d):
+    """範例預覽的清單：照片照舊，相機資料、地點、天氣、愛心留言、朋友分頁全部換成假的，能開的設定全開"""
+    res = alb_manifest({**a, "loc": False}, th)        # 真的定位、地名、天氣都不用（也不叫背景去查）
+    ph = [it for it in res["photos"] if not it.get("o")]
+    n, seed = max(1, len(ph)), a["id"]
+    days, wx, places = min(6, n), {}, {}
+    start = date(2026, 4, 3)
+    for k, it in enumerate(ph):
+        r = lambda q: alb_demo_r(seed + it["i"], q)
+        day = k * days // n
+        stop = ALB_DEMO_TRIP[0] if k == 0 else ALB_DEMO_TRIP[-1] if k == n - 1 and n > 2 else ALB_DEMO_TRIP[1 + int(day * (len(ALB_DEMO_TRIP) - 2) / days + r("st") * 1.5) % (len(ALB_DEMO_TRIP) - 2)]
+        nm, area, city, cc, lat, lon, oz, ap = stop
+        dd = start + timedelta(days=day)
+        sec = 8 * 3600 + int((k - day * n / days) / max(1, n / days) * 12 * 3600) + int(r("s") * 600)
+        dt = f"{dd:%Y:%m:%d} {sec // 3600 % 24:02d}:{sec // 60 % 60:02d}:{sec % 60:02d}"
+        x = dict(it["x"])
+        if "vd" in it:                                 # 影片：只換時間、時區
+            x.update(dt=dt, oz=oz)
+        else:
+            mk, md, ln, zr, crop, ms = ALB_DEMO_CAM[int(r("cam") * len(ALB_DEMO_CAM))]
+            fl = round(zr[0] + (zr[1] - zr[0]) * r("fl")) if zr else round(6.8 * (1 + r("fl") * 2), 1)
+            x = {"mk": mk, "md": md, "ln": ln, "dt": dt, "oz": oz, "et": [1, (30, 60, 125, 250, 500, 1000, 2000)[int(r("et") * 7)]],
+                 "f": (1.8, 2.8, 4, 5.6, 8, 11)[int(r("f") * 6)] if zr else 1.8, "fl": fl, "ev": round(int(r("ev") * 7) / 3 - 1, 1),
+                 "iso": (100, 200, 400, 800, 1600, 3200)[int(r("iso") * 6)], "f35": round(fl * crop), "fla": 16, "wb": 0, "mm": 5, "ep": 3, "em": 0, "sc": 0}
+            if zr:
+                x["zr"] = list(zr)
+            if ms:
+                x["ms"] = dict(ms)
+            if r("af") < .6:
+                x["afp"] = [round(.3 + r("ax") * .4, 4), round(.3 + r("ay") * .4, 4), .06]
+            if r("fc") < .3:
+                x["fcs"] = [[round(.25 + r("fx") * .4, 4), round(.2 + r("fy") * .3, 4), .12, .16]]
+            for kk in ("cs", "dtc"):
+                x.pop(kk, None)
+        it["x"] = x
+        it["g"] = [round(lat + (r("la") - .5) * .01, 6), round(lon + (r("lo") - .5) * .01, 6), None, None]
+        it["p"] = {"n": nm, "a": area, "c": city, "cc": cc, **({"ap": 1} if ap else {})}
+        places[city] = places.get(city, 0) + 1
+        wx.setdefault(f"{dd:%Y%m%d}", [(0, 1, 2, 3, 61, 80, 71)[int(r("wx") * 7)], 14 + int(r("hi") * 12), 6 + int(r("lo") * 7)])
+        it.update(alb_demo_talk_of(a, d, it["i"]))
+        for kk in ("u", "ub", "um"):
+            it.pop(kk, None)
+        if k % 5 == 3:                                 # 每五張一張算朋友放的：朋友分頁、誰放的
+            who = ALB_DEMO_NM[(k // 5) % len(ALB_DEMO_NM)]
+            it["u"], it["ub"] = who, who
+            if k == 3:
+                it["um"] = 1                           # 這支手機放的：可以試刪除
+    for it in res["photos"]:
+        if it.get("o"):                                # 其他圖片：愛心留言也換成假的
+            it.update(alb_demo_talk_of(a, d, it["i"]))
+    res.update(demo=True, talk=True, loc=True, dl=1 if a.get("private") else 2, up=max(ALB_UPS), wx=wx, gb=alb_demo_gb(a, d),
+               places=[c for c, _ in sorted(places.items(), key=lambda x: -x[1])][:6], mc=alb_map_cities([it["g"] for it in ph]), intro=res.get("intro") or "範例預覽：資料都是假的，按了也不會存")
+    res.pop("wmo", None)
+    return res
+
+
 def alb_http(h, method):
     """/a/十碼 開頭的網址；回傳 True 表示處理好了"""
     path = urllib.parse.urlsplit(h.path).path
@@ -5723,6 +5936,10 @@ def alb_http(h, method):
             alb_probe(h, code, rest in ("", "/open"))
         time.sleep(1)
         return h.send(404, json.dumps({"ok": False, "gone": True, **({"exp": exp} if exp else {})}), cache=False) or True
+    if rest == "/demo" and method == "GET":            # 主人從後台開的範例預覽
+        return alb_demo_open(h, a, code)
+    if alb_demo_of(h, a):                              # 範例預覽：下載、定位、留言、朋友上傳全開（只在這次請求裡，不改設定）
+        a = {**a, "dl": 1 if a.get("private") else 2, "loc": True, "talk": True, "up": max(ALB_UPS)}
     if rest == "/open" and method == "POST":
         raw_ip, now = h.client_ip(), time.time()
         safe, srcs = alb_safe(raw_ip), alb_srcs(raw_ip)
@@ -5783,6 +6000,15 @@ def alb_http(h, method):
         ck = (f"{alb_cookie_name(a)}={alb_cookie_val(a, exp)}; Path=/a/{code}; Max-Age={int(exp - now)}; HttpOnly; SameSite=Strict"
               + ("; Secure" if h.https() else ""))
         return h.send(200, '{"ok":true}', cache=False, extra=[("Set-Cookie", ck)]) or True
+    if rest == "/talk" and method == "POST" and (dm := alb_demo_of(h, a)):   # 範例預覽：只記在這次預覽裡
+        raw = h.read_body(4096)
+        if raw is None:
+            return h.send(400, '{"ok":false,"message":"請求格式不對"}') or True
+        code2, out = alb_demo_talk(a, dm, h.jbody(raw))
+        return h.send(code2, json.dumps(out, ensure_ascii=False), cache=False) or True
+    if rest in ("/up", "/di", "/snap", "/req") and method == "POST" and alb_demo_of(h, a):   # 範例預覽：上傳、截圖鎖、設備資料都不存
+        rm = rest == "/up" and (h.headers.get("Content-Type") or "").startswith("application/json")   # 朋友刪掉自己放的
+        return h.send(403 if rest == "/up" else 200, json.dumps({"ok": rest != "/up", "lock": False, "message": "範例預覽不會真的刪除" if rm else "範例預覽不會真的上傳"}, ensure_ascii=False), cache=False) or True
     if rest == "/talk" and method == "POST":          # 朋友按愛心、留言
         if not a.get("talk", True):
             return h.send(403, '{"ok":false}') or True
@@ -5866,7 +6092,8 @@ def alb_http(h, method):
                 extra.append(("Set-Cookie", f"vsap_{a['id']}={alb_pl_val(a, th)}; Path=/a/{code}; Max-Age={400 * 86400}; HttpOnly; SameSite=Strict" + sec))
             elif f"vsap_{a['id']}=" in (h.headers.get("Cookie") or ""):
                 extra.append(("Set-Cookie", f"vsap_{a['id']}=; Path=/a/{code}; Max-Age=0; HttpOnly; SameSite=Strict" + sec))
-            body = json.dumps(alb_manifest(a, th), ensure_ascii=False, separators=(",", ":"))
+            dm = alb_demo_of(h, a)
+            body = json.dumps(alb_demo_manifest(a, th, dm) if dm else alb_manifest(a, th), ensure_ascii=False, separators=(",", ":"))
             tag = f'"{page_tag(body.encode())}"'           # 朋友那頁定時問：沒變只回「沒變」，不再傳整份（省朋友手機的電和流量）
             same = tag in [t.strip() for t in (h.headers.get("If-None-Match") or "").split(",")]
             return h.send(304 if same else 200, "" if same else body, extra=[*extra, ("ETag", tag)]) or True
@@ -5900,7 +6127,8 @@ def alb_http(h, method):
     if m:                                              # 地圖底圖與透明地名層：主機幫忙拿 Esri 灰階／深色圖塊（免金鑰，朋友不用連外面）
         dark, ref = bool(m[1]), bool(m[2])
         z, x, y = int(m[3]), int(m[4]), int(m[5])
-        if not a["loc"] or a.get("private") or not alb_tile_ok(a, z, x, y):   # 私人分享不拿外面的地圖
+        dm = alb_demo_of(h, a)
+        if a.get("private") or not (alb_demo_tile_ok(z, x, y) if dm else a["loc"] and alb_tile_ok(a, z, x, y)):   # 私人分享不拿外面的地圖；範例預覽只給假行程附近
             return h.send(404, '{"error":"找不到"}') or True
         b = alb_tile(z, x, y, dark=dark, ref=ref)
         if not b:
@@ -6138,6 +6366,11 @@ def alb_api(d):
         likes = sorted(((nl, q) for q, _, nl in snap if q in ph and nl), reverse=True)[:12]
         return 200, {"ok": True, "c": out, "likes": [{"i": q, "v": alb_v(alb_ckey(a, q, ph[q], root, wm)), "n": n} for n, q in likes],
                      "own": alb_own_val(a, time.time() + ALB_OWN_S), "base": alb_base(), "code": a["code"]}
+    if act == "demo":                                  # 範例預覽的連結（十分鐘內、只能開一次）
+        a = alb_all().get(str(d.get("id") or ""))
+        if not a:
+            return 400, {"ok": False, "message": "這本已經收回了"}
+        return 200, {"ok": True, "url": alb_demo_link(a)}
     if act in ("photos", "devs"):
         a = alb_all().get(str(d.get("id") or ""))
         if not a:

@@ -1581,6 +1581,7 @@ function albumModal(node, name){
         <button type="button" data-alm="photos">${I("album")}<span>挑照片</span><small class="num">${a.n}／${a.all - (a.npend || 0)}</small></button>
         <button type="button" data-alm="devs">${I("devices")}<span>看過的裝置</span><small class="num">${a.nlock ? `${I("lock")}${a.nlock}・` : ""}${a.ndev}${a.dev ? `／${a.dev}` : ""}</small></button>
         <button type="button" data-alm="talk">${I("chat")}<span>留言</span><small class="num">${a.ncm}${a.nlk ? `・♥ ${a.nlk}` : ""}</small></button></div>
+      <button type="button" class="almnew" data-alm="demo">${I("play")}<span>範例預覽</span><small>假資料、功能全開</small>${CHEV}</button>
       <div class="seg almtab" data-slide><button type="button" class="${tab === "basic" ? "on" : ""}" data-almtab="basic">基本與權限</button><button type="button" class="${tab === "more" ? "on" : ""}" data-almtab="more">互動與保護</button></div>
       <div class="almtbody swgrid">
         <div class="swpane${tab === "basic" ? "" : " off"}" data-sw="basic"${tab === "basic" ? "" : ' aria-hidden="true"'}>${oneTabBody(a, "basic")}</div>
@@ -1851,6 +1852,9 @@ function albumModal(node, name){
         PK.pend = act === "noup" ? PK.pend.filter(p => !ids.includes(p.i)) : PK.pend.map(p => ids.includes(p.i) ? {...p, pend:false, sel:false} : p);
         view = PK.pend.length ? "pend" : "one"; return draw(); }
       if (act === "devs") { const x = await run({action:"devs", id:cur}); if (x) { DV = x; view = "devs"; draw(); } return; }
+      if (act === "demo") { const w = window.open("", "_blank"); if (w) w.opener = null;   // 先開分頁（等主機回來再開，Safari 會擋）；範例連結 10 分鐘內用一次
+        const x = await run({action:"demo", id:cur}), u = x && x.url ? base() + x.url : "";
+        if (u && w) w.location.href = u; else if (u) location.href = u; else if (w) w.close(); return; }
       if (act === "talk") { const x = await run({action:"talk", id:cur}); if (x) { TK = x; view = "talk"; draw(); } return; }
       if (act === "pkall") {
         const all = PK.photos.every(p => !p.hid);
