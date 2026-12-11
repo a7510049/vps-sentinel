@@ -177,5 +177,50 @@ class ColorContrast(unittest.TestCase):
         self.assertFalse(bad, "\n".join(bad[:20]))
 
 
+    # 2026-12-11 對照 Material Design 3、Apple 深色模式規範、WCAG 1.4.11（非文字 3:1）後使用者同意的五項
+    def envs(self, tones=None):
+        for mode, mv in MODES.items():
+            for acc, av in ACCENTS.items():
+                for tone, tv in (tones or TONES).items():
+                    yield mode, acc, tone, mv, {k: float(v) for k, v in {**ROOT, **tv, **av}.items() if re.fullmatch(r"-?[0-9.]+", v)}
+
+    def test_input_border(self):
+        """輸入框的外框跟框裡、框外都要 3:1，才看得出哪裡可以打字（WCAG 1.4.11）"""
+        bad = [f"{m}／{a}／{t}：--in-b 在 {b} 上 {contrast(color_of('in-b', mv, e), color_of(b, mv, e)):.2f}"
+               for m, a, t, mv, e in self.envs() for b in ("s1", "bg") if contrast(color_of("in-b", mv, e), color_of(b, mv, e)) < 3]
+        self.assertFalse(bad, "\n".join(bad[:20]))
+
+    def test_chart_lines(self):
+        """圖表的線（處理器、記憶體、下載、上傳）在卡片和底色上都要 3:1（WCAG 1.4.11 圖形）"""
+        bad = []
+        for m, mv in MODES.items():
+            for c in ("c-cpu", "c-mem", "c-rx", "c-tx"):
+                for b in ("s1", "bg"):
+                    r = contrast(color_of(c, mv, {}), color_of(b, mv, {"h": 255, "vs": 1}))
+                    if r < 3:
+                        bad.append(f"{m}：{c} 在 {b} 上 {r:.2f}")
+        self.assertFalse(bad, "\n".join(bad))
+
+    def test_dark_text_not_glaring(self):
+        """深色模式的主要字用偏白、不用接近純白（Material 用 90% 左右的白）：跟底色的對比不超過 15"""
+        bad = [f"{a}／{t}：{contrast(color_of('tx', mv, e), color_of('bg', mv, e)):.2f}" for m, a, t, mv, e in self.envs() if m == "dark" and contrast(color_of("tx", mv, e), color_of("bg", mv, e)) > 15]
+        self.assertFalse(bad, "\n".join(bad[:10]))
+
+    def test_dark_cards_stand_out(self):
+        """深色模式沒有陰影，卡片要比底色亮一階才分得出層次（Material 的面 6 → 容器 12）：至少 1.15 倍"""
+        bad = [f"{a}／{t}：{contrast(color_of('s1', mv, e), color_of('bg', mv, e)):.3f}" for m, a, t, mv, e in self.envs() if m == "dark" and contrast(color_of("s1", mv, e), color_of("bg", mv, e)) < 1.15]
+        self.assertFalse(bad, "\n".join(bad[:10]))
+
+    def test_dark_status_calm(self):
+        """深色底上紅、橘、綠不要太鮮豔（會像浮起來）：彩度不超過 0.15"""
+        bad = []
+        for k in ("ok", "warn", "bad", "inv-ok", "inv-bad"):
+            m = re.fullmatch(r"oklch\(([0-9.]+) ([0-9.]+) ([0-9.]+)\)", MODES["dark"][k])
+            self.assertTrue(m, k)
+            if float(m.group(2)) > .15:
+                bad.append(f"{k} 彩度 {m.group(2)}")
+        self.assertFalse(bad, "\n".join(bad))
+
+
 if __name__ == "__main__":
     unittest.main()

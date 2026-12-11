@@ -67,11 +67,11 @@
 [data-mode="dark"],[data-mode="dark"] .sw [data-accent]{
   color-scheme:dark;
   --bg:oklch(.16 calc(.008 * var(--vs)) var(--h));
-  --s1:oklch(.205 calc(.01 * var(--vs)) var(--h));
-  --s2:oklch(.25 calc(.012 * var(--vs)) var(--h));
-  --s3:oklch(.3 calc(.014 * var(--vs)) var(--h));
+  --s1:oklch(.235 calc(.01 * var(--vs)) var(--h));
+  --s2:oklch(.275 calc(.012 * var(--vs)) var(--h));
+  --s3:oklch(.32 calc(.014 * var(--vs)) var(--h));
   --s4:oklch(.42 calc(.014 * var(--vs)) var(--h));
-  --tx:oklch(.97 .004 var(--h)); --tx2:oklch(.84 .008 var(--h)); --tx3:oklch(.7 .01 var(--h));
+  --tx:oklch(.91 .004 var(--h)); --tx2:oklch(.84 .008 var(--h)); --tx3:oklch(.72 .01 var(--h));
   --line:oklch(.32 .01 var(--h)); --div:oklch(1 0 0 / .08); --scrim:rgba(0,0,0,.5);
   --hov:color-mix(in oklab,var(--tx3) 9%,transparent); --act:color-mix(in oklab,var(--tx3) 17%,transparent); --rip:rgba(255,255,255,.08);
   --p:oklch(.79 calc(var(--ac) * var(--vc) * .8) var(--h)); --on-p:#fff;
@@ -79,11 +79,11 @@
   --pc:oklch(.32 calc(.07 * var(--vc)) var(--h)); --on-pc:oklch(.9 calc(.05 * var(--vc)) var(--h));
   --sc:oklch(.3 calc(.016 * var(--vs)) var(--h)); --on-sc:oklch(.88 .012 var(--h));
   --tc-bg:oklch(.32 calc(.07 * var(--vc)) calc(var(--h) + 60)); --on-tc:oklch(.9 calc(.05 * var(--vc)) calc(var(--h) + 60));
-  --ok:oklch(.78 .17 150); --on-ok:oklch(.2 .05 150); --okc:oklch(.3 .06 150); --on-okc:oklch(.88 .1 150);
+  --ok:oklch(.78 .14 150); --on-ok:oklch(.2 .05 150); --okc:oklch(.3 .06 150); --on-okc:oklch(.88 .1 150);
   --warn:oklch(.8 .15 65); --on-warn:oklch(.2 .05 65); --warnc:oklch(.32 .07 65); --on-warnc:oklch(.9 .09 65);
-  --bad:oklch(.72 .18 25); --on-bad:oklch(.17 .04 25); --badc:oklch(.32 .09 25); --on-badc:oklch(.9 .06 25);
-  --inv:rgba(0,0,0,.8); --on-inv:#fff; --inv-ok:oklch(.78 .17 150); --inv-bad:oklch(.72 .18 25);
-  --in-b:var(--s4);
+  --bad:oklch(.74 .15 25); --on-bad:oklch(.17 .04 25); --badc:oklch(.32 .09 25); --on-badc:oklch(.9 .06 25);
+  --inv:rgba(0,0,0,.8); --on-inv:#fff; --inv-ok:oklch(.78 .14 150); --inv-bad:oklch(.74 .15 25);
+  --in-b:oklch(.53 .014 var(--h));
   --glass:var(--s1); --glass-card:var(--s1); --glass-modal:var(--s1); --glass-sub:var(--hov); --glass-b:transparent;
   --glass-bg:color-mix(in oklab,var(--s1) 62%,transparent); --glass-bg0:color-mix(in oklab,var(--bg) 62%,transparent);
   --hl:0 0 0 0 transparent;
@@ -112,7 +112,7 @@
   --warn:oklch(.52 .13 60); --on-warn:#fff; --warnc:oklch(.94 .05 70); --on-warnc:oklch(.4 .09 60);
   --bad:oklch(.52 .2 27); --on-bad:#fff; --badc:oklch(.94 .04 25); --on-badc:oklch(.42 .15 27);
   --inv:rgba(32,32,32,.8); --on-inv:#fff; --inv-ok:oklch(.82 .15 150); --inv-bad:oklch(.78 .13 25);
-  --in-b:var(--line);
+  --in-b:oklch(.64 .012 var(--h));
   --glass:var(--s1); --glass-card:var(--s1); --glass-modal:var(--s1); --glass-sub:var(--hov); --glass-b:transparent;
   --glass-bg:color-mix(in oklab,var(--s1) 92%,transparent); --glass-bg0:color-mix(in oklab,var(--bg) 92%,transparent);
   --hl:0 0 0 0 transparent;
@@ -120,7 +120,7 @@
   --sh-card:var(--sh-1);
   --sh-float:var(--sh-3);
   --sh-seg:var(--sh-card);
-  --c-cpu:oklch(.6 .16 250); --c-mem:oklch(.58 .17 310); --c-rx:oklch(.6 .1 185); --c-tx:oklch(.72 .15 80);
+  --c-cpu:oklch(.6 .16 250); --c-mem:oklch(.58 .17 310); --c-rx:oklch(.6 .1 185); --c-tx:oklch(.64 .15 80);
 }
 :root{--card:var(--glass-card); --chip:var(--glass-sub); --cs:var(--sh-card); --cseg:var(--sh-seg); --grad:none}
 /* 頭像顏色（tweb base.scss avatar-color：紅、橘、紫、綠、青、藍、粉，上淺下深） */
