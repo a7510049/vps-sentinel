@@ -12,6 +12,18 @@ def read(n):
 
 
 class LbSwap(unittest.TestCase):
+    def test_interrupted_slide_closes_from_visible_position(self):
+        js = read("album.js")
+        slide = js[js.index("  function go(d, vx){"):js.index("  function curX(){")]
+        # 前一次 cancel 的回呼不能提前結束下一次滑動。
+        self.assertIn("if (S.busy === settle) settle()", slide)
+        self.assertLess(slide.index("firstChild.getBoundingClientRect()"), slide.index("a.cancel()"))
+        self.assertLess(slide.index("if (S.closing)"), slide.index("fill(sl["))
+        close = js[js.index("  function close(flick){"):js.index("  S.close = close;")]
+        self.assertIn("const slideRect = finish()", close)
+        self.assertIn("slideRect || zw.getBoundingClientRect()", close)
+        self.assertIn('clipPath:clip === "none" ? NOCLIP : clip', close)
+
     def test_info_switches_with_slide(self):
         js = read("album.js")
         go = js[js.index("  function go(d, vx){"):]

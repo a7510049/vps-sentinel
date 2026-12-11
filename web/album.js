@@ -247,7 +247,13 @@ function camName(x){
 const PHONES = /^(apple|google|samsung|xiaomi|redmi|poco|huawei|honor|oneplus|oppo|vivo|realme|motorola|nothing|asus|nokia|hmd|lenovo|meizu|lg|sharp|fairphone|zte|nubia|tecno|infinix|htc|fcnt|kyocera|tcl|alcatel|cmf)/i;   // 只做手機的牌子（跟 album.py 的 ALB_PHONE 一樣）
 /* 手機：Sony 相機和 Xperia 牌子都寫 SONY，用型號分（Xperia 是 XQ-、SO-、SOG、J9110 這種；相機是 ILCE-、DSC-、ZV-） */
 const XPERIA = /^(xperia|xq-|so-|sog|sov|a\d{3}so|[efghj]\d{4}\b)/i;
-const isPhone = x => PHONES.test(x.mk || "") || (/^sony/i.test(x.mk || "") && XPERIA.test(x.md || ""));
+function isPhone(x){
+  const make = (x.mk || "").trim(), model = (x.md || "").trim();
+  if (PHONES.test(make) || (/^sony/i.test(make) && XPERIA.test(model))) return true;
+  // 匯出後廠牌可能遺失，型號或內建鏡頭的描述仍可辨識。
+  if (/^(?:google\s+)?pixel(?:\s|\d|$)|^(?:iphone|ipad|xperia|galaxy|sm-[a-z]\d)/i.test(model)) return true;
+  return /\b(?:back|rear|front|selfie|ultra[- ]?wide|wide|telephoto)(?:[- ]\w+){0,3}[- ]camera\b|[前後后](?:置)?(?:鏡頭|镜头|攝像頭|摄像头|相機|相机)/i.test(x.ln || "");
+}
 function appleLens(x){
   const l = x.ln || "";
   if (!/^apple/i.test(x.mk || "")) return "";
@@ -258,10 +264,16 @@ function appleLens(x){
   if (f && f <= 1.9) return "主相機";
   return /triple|dual camera/i.test(l) && f ? "望遠相機" : "主相機";
 }
-/* 安卓手機大多沒記是哪顆鏡頭：照等效焦距猜（中間的多半是放大裁切，不猜） */
+/* 手機只顯示類別，與器材統計共用等效焦段。缺少資料時不回退到原始鏡頭規格。 */
 function phoneLens(x){
-  if (!isPhone(x) || /^apple/i.test(x.mk || "") || !x.f35) return "";
-  return x.f35 <= 18 ? "超廣角" : x.f35 <= 30 ? "主鏡頭" : x.f35 >= 60 ? "望遠" : "";
+  const name = x.ln || "";
+  if (/\b(front|selfie)\b|前置|前鏡頭|前镜头/i.test(name)) return "前置相機";
+  const f = Number(x.f35);
+  if (f > 0 && Number.isFinite(f)) return FOCB.find(([lo, hi]) => f >= lo && f < hi)?.[2] || "";
+  if (/ultra[- ]?wide|超廣角|超广角/i.test(name)) return "超廣角";
+  if (/telephoto|望遠|长焦|長焦/i.test(name)) return "望遠";
+  if (/\bwide\b|廣角|广角/i.test(name)) return "廣角";
+  return appleLens(x);
 }
 /* 變焦鏡頭的範圍：主機讀的 LensSpecification，沒有就從鏡頭名稱找「24-105mm」「20-60/F3.5」（不會抓到光圈 F3.5-5.6） */
 function zoomOf(x){
@@ -312,7 +324,7 @@ function omLens(l){
 }
 const lensStd = l => omLens(panaLens(l));
 function lensName(x){
-  const ap = appleLens(x) || phoneLens(x); if (ap) return ap;
+  if (isPhone(x)) return phoneLens(x);
   let l = x.ln || "";
   if (!/[^-\s]/.test(l)) return manLens(x) ? "手動鏡頭" : "";
   if (x.md && l.toLowerCase().startsWith(x.md.toLowerCase())) l = l.slice(x.md.length).trim();
@@ -1337,8 +1349,8 @@ function boxRads(el, r1){
   const cs = getComputedStyle(el), cap = Math.min(r1.width, r1.height) / 2;
   return ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"].map(p => Math.min(parseFloat(cs[p]) || 0, cap));
 }
-function morphFrame(r0, r1, rads1, minK){
-  const k = Math.min(1.4, Math.max(r0.w / Math.max(1, r1.width), r0.h / Math.max(1, r1.height), minK || .8));
+function morphFrame(r0, r1, rads1, {minK, noScale}){
+  const k = noScale ? 1 : Math.min(1.4, Math.max(r0.w / Math.max(1, r1.width), r0.h / Math.max(1, r1.height), minK || .8));
   const sw = r1.width * k, sh = r1.height * k;
   const ax = Math.max(0, Math.min(1, (r0.l + r0.w / 2 - r1.left) / Math.max(1, r1.width)));
   const ay = Math.max(0, Math.min(1, (r0.t + r0.h / 2 - r1.top) / Math.max(1, r1.height)));
@@ -1382,7 +1394,7 @@ function morphOpen(panel, origin, scrim, inner, opts = {}){
   if (!anim()) { if (scrim) scrim.style.opacity = "1"; st.on = 0; return st; }
   if (scrim) { scrim.style.opacity = "1"; st.sc = runAn(scrim, [{opacity:0}, {opacity:1}], {duration:Math.round(dur * .82), easing:DEC}); }
   if (r0 && r1.width && r1.height) {
-    const rads1 = boxRads(panel, r1), f = morphFrame(r0, r1, rads1, opts.minK);
+    const rads1 = boxRads(panel, r1), f = morphFrame(r0, r1, rads1, opts);
     const shd = morphShd(panel, r1, rads1);
     if (shd) {
       st.shd = shd;
@@ -1447,7 +1459,7 @@ function morphClose(panel, origin, scrim, inner, done, opts = {}){
   morphEls(inner).forEach(el => cl.push(runAn(el, [{opacity:1}, {opacity:0}], {duration:Math.round(cd * .72), easing:FADE, fill:"forwards"})));
   setTimeout(end, cd + 180);
   if (r0 && r1.width && r1.height) {
-    const f = morphFrame(r0, r1, rads1, opts.minK);
+    const f = morphFrame(r0, r1, rads1, opts);
     const shd = morphShd(panel, r1, rads1);
     if (shd) {
       st.shd = shd;
@@ -2243,7 +2255,7 @@ function openStage(kind, trigger){
     if (iv) iv.fade(parseFloat(getComputedStyle(iv.el).opacity) || 1, 0, 290, FADE);
     morphClose(box, orig, scrim, inner, () => {
       cleanup();
-    }, {dur:mob ? 220 : 290, minK:.62, hideOrigin:false, mode, from, fallback, noScale:mob, dy:mob ? 20 : 10});
+    }, {dur:mob ? 220 : 290, minK:.62, hideOrigin:false, mode, from, fallback, noScale:mob || kind === "gear", dy:mob ? 20 : 10});
   }};
   OV = S;
   dockSync();
@@ -2254,7 +2266,7 @@ function openStage(kind, trigger){
     if (tlb) tlb.textContent = hasG ? "器材與統計" : "相簿統計";
     if (tls) tls.textContent = cntTxt();
   }
-  morphOpen(box, orig, scrim, inner, {dur:mob ? 280 : 360, minK:.62, hideOrigin:false, noScale:mob, dy:mob ? 24 : 16});
+  morphOpen(box, orig, scrim, inner, {dur:mob ? 280 : 360, minK:.62, hideOrigin:false, noScale:mob || kind === "gear", dy:mob ? 24 : 16});
   if (iv) { iv.show(295, DEC); ivT = setTimeout(() => { if (OV === S && !S.closing) iv.solid(true); }, anim() ? 360 : 0); }
   histPush({ov:1});
   let downBg = false;
@@ -2541,14 +2553,15 @@ const PIO = "IntersectionObserver" in window ? new IntersectionObserver(es => { 
 }, {rootMargin:"1600px 0px 2400px 0px"}) : null;
 /* 格子顯示得比小圖（高 480）大很多時（每天的封面、放大的照片牆、大螢幕）換成大圖（長邊 2048，一樣是壓縮過的）：先在背景載好再換，不會閃 */
 function sharp(el, h){
-  const hi = el.querySelector("img.hi"), p = PH[+el.dataset.i];
+  const hi = el.querySelector("img.hi"), p = el._highlight || PH[+el.dataset.i];
   if (h) el._h = h; else h = el._h;                         // 格子高度用看得到時量好的（不在這裡讀 clientHeight：快速滑動時每張都逼瀏覽器重排）
-  if (!h || !hi || !p || !el.isConnected || TM.get(p.i) !== el || p.broken || hi.dataset.sh || !hi.complete || !hi.naturalHeight) return;
+  if (!h || !hi || !p || !el.isConnected || (!el._highlight && TM.get(p.i) !== el) || p.broken || hi.dataset.sh || !hi.complete || !hi.naturalHeight) return;
+  if (el._highlight && hi.getAttribute("src") === el.dataset.version) return;
   const dpr = Math.min(3, devicePixelRatio || 1); if (h * dpr < hi.naturalHeight * 1.2) return;
   hi.dataset.sh = hi.src; const u = sdr(p), im = new Image(); im.decoding = "async";
   im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => {
     if (!hi.isConnected) { delete hi.dataset.sh; return; }
-    if (hi.dataset.sh) { hi.src = u; if (FIO) FIO.observe(el); }
+    if (hi.dataset.sh) { hi.src = u; if (FIO && !el._highlight) FIO.observe(el); }
   }); };
   im.onerror = () => { delete hi.dataset.sh; }; im.src = u;
 }
@@ -2678,7 +2691,9 @@ function layout(force){
   const wall = $(".wall"); if (!wall) return;
   const rbox = wall.querySelector(".rows"); if (!rbox) return;
   SCR.rgc = null;
-  const cs = getComputedStyle(document.documentElement), rh = (parseFloat(cs.getPropertyValue("--rh")) || 200) * ZMUL[ZL], gap = ZL >= 2 ? 2 : parseFloat(cs.getPropertyValue("--gap")) || 4;
+  // 朋友相簿各級縮放都用方格，主相簿保留每日封面和原比例排版。
+  const square = !!WHO || ZL >= 2;
+  const cs = getComputedStyle(document.documentElement), rh = (parseFloat(cs.getPropertyValue("--rh")) || 200) * ZMUL[ZL], gap = square ? 2 : parseFloat(cs.getPropertyValue("--gap")) || 4;
   const W = rbox.clientWidth;
   if (!W || (!force && Math.abs(W - LW) < 1)) return;
   LW = W;
@@ -2686,8 +2701,8 @@ function layout(force){
     const box = wall.querySelector(`[data-g="${gi}"] .rows`), rows = [];
     box.parentNode.classList.remove("cov");
     const list = g.list.filter(i => !stkHid(i));
-    if (ZL >= 2) {                                           // 小方格：一排固定幾張
-      const n = Math.max(ZL === 3 ? 6 : 4, Math.round((W + gap) / (rh + gap))), sz = (W - gap * (n - 1)) / n;
+    if (square) {
+      const n = Math.max([2, 3, 4, 6][ZL], Math.round((W + gap) / (rh + gap))), sz = (W - gap * (n - 1)) / n;
       for (let k = 0; k < list.length; k += n) rows.push([list.slice(k, k + n).map(i => [i, 1]), sz]);
       const frag = document.createDocumentFragment();
       rows.forEach(([list, h]) => { const r = document.createElement("div"); r.className = "row sq"; r.style.height = h.toFixed(2) + "px";
@@ -3453,6 +3468,7 @@ function openLb(i, from){
     Object.assign(zw.style, {left:f.l + "px", top:f.t + "px", width:f.w + "px", height:f.h + "px"});
     if (zw.dataset.i === String(idx)) return;
     freeVids(zw);
+    delete zw.dataset.xl;
     zw.classList.remove("s1ok", "s2ok");
     zw.dataset.i = idx;
     if (p.broken) { zw.innerHTML = `<div class="nope">${I("off")}</div>`; return; }
@@ -3460,11 +3476,12 @@ function openLb(i, from){
     const tile = idx === S.fi && S.from ? S.from : TM.get(p.i);
     const image = tile && (tile.tagName === "IMG" ? tile : tile.querySelector("img.hi"));
     const large = src(p, "l");
-    const preview = image && image.complete && image.naturalWidth && image.currentSrc === new URL(large, location.href).href ? large : src(p, "s");
+    const preview = image && image.complete && image.naturalWidth && image.currentSrc === new URL(sdr(p), location.href).href ? sdr(p) : src(p, "s");
     zw.innerHTML = `<img class="s1" alt="" draggable="false" src="${p.q ? qurl(p.q) : preview}"><img class="s1 s1b" alt="" draggable="false" src="${preview}"><img class="s2" alt="" draggable="false" decoding="async" data-src="${large}">`
       + (p.x.afp && !isVid(p) && !afFace(p) ? `<i class="afb${p.fm ? " miss" : ""}" style="left:${(p.x.afp[0] * 100).toFixed(2)}%;top:${(p.x.afp[1] * 100).toFixed(2)}%;width:${(p.x.afp[2] * Math.min(p.w, p.h) / p.w * 100).toFixed(2)}%;height:${(p.x.afp[2] * Math.min(p.w, p.h) / p.h * 100).toFixed(2)}%"></i>` : "")
       + (p.x.fcs && !isVid(p) ? p.x.fcs.map((f, k) => `<i class="fcb${afFace(p) === k + 1 ? ` af${p.fm ? " miss" : ""}` : ""}" style="left:${(f[0] * 100).toFixed(2)}%;top:${(f[1] * 100).toFixed(2)}%;width:${(f[2] * 100).toFixed(2)}%;height:${(f[3] * 100).toFixed(2)}%"></i>`).join("") : "")
       + (isVid(p) ? `<video class="vv" playsinline preload="none" disablepictureinpicture></video><i class="spin vbuf"></i><span class="vbig">${p.vr === 1 ? I("play") : p.vr === 0 ? I("x") : `<i class="spin"></i>`}</span>${p.vr === -1 ? `<span class="vstat">影片轉檔中，完成後即可播放</span>` : ""}` : p.gf === 2 ? `<img class="awp" alt="" draggable="false" src="${src(p, "a")}">` : p.lv ? `<video class="lvv" muted playsinline preload="none"${p.gf ? " loop" : ""}></video>` : "");
+    if (IOS && p.hdr && !isVid(p)) zw.querySelector(".s2").classList.add("hdr-photo");
     const s1b = zw.querySelector(".s1b");
     if (s1b) {
       let s1t = 0;
@@ -3514,29 +3531,34 @@ function openLb(i, from){
         runAn(gl, [{opacity:0}, {opacity:1}], {duration:180, easing:FADE, fill:"forwards"});
         glSweep();
       }, 180);
-      const ok = good => {
-        if (done++) return;
+      const advance = () => {
+        if (done) return;
+        done = 1;
         clearTimeout(glT);
-        if (good && m.isConnected) {
-          m.classList.add("ok");
-          setTimeout(() => { if (zw.isConnected && m.classList.contains("ok")) zw.classList.add("s2ok"); }, anim() ? T.slow : 0);
-        }
         if (tk === S.bq) S.bqT = setTimeout(next, T.fast);
       };
-      const retry = () => {
+      const show = () => {
+        advance();
+        if (!m.isConnected || !m.naturalWidth || S.closing || LB !== S) return;
+        m.classList.add("ok");
+        if (zw === cur()) xlSoon();
+        setTimeout(() => { if (m.isConnected) zw.classList.add("s2ok"); }, anim() ? T.slow : 0);
+      };
+      // 先掛好事件才設 src。若等 decode 拒絕後才監聽，可能早已錯過 error，永遠停在縮圖。
+      m.onload = () => {
+        m.onload = m.onerror = null;
+        if (m.decode) m.decode().then(show, show); else show();
+      };
+      m.onerror = () => {
+        advance();
         const wait = [1500, 3000, 5000][tries++];
-        if (!wait) return ok(0);
-        ok(0);
+        if (!wait) return;
         setTimeout(() => {
           if (!m.isConnected || m.classList.contains("ok") || S.closing || LB !== S) return;
-          m.addEventListener("load", () => { if (m.isConnected && m.naturalWidth) { m.classList.add("ok"); setTimeout(() => { if (zw.isConnected && m.classList.contains("ok")) zw.classList.add("s2ok"); }, anim() ? T.slow : 0); } }, {once:true});
-          m.addEventListener("error", retry, {once:true});
           m.src = base + `&r=${tries}`;
         }, wait);
       };
       m.src = base;
-      if (m.decode) m.decode().then(() => ok(1), () => { if (m.complete && m.naturalWidth) ok(1); else { m.addEventListener("load", () => ok(1), {once:true}); m.addEventListener("error", retry, {once:true}); } });
-      else { m.addEventListener("load", () => ok(1), {once:true}); m.addEventListener("error", retry, {once:true}); }
     };
     next();
   }
@@ -3564,11 +3586,20 @@ function openLb(i, from){
   function xlGo(){
     const zw = cur(), p = PH[S.i];
     if (!zw || !p || zw.dataset.xl === String(S.i) || isVid(p) || p.gf || p.raw || p.broken || Math.max(p.w, p.h) < 2700) return;
-    const f = fit(p), need = Math.max(f.w, f.h) * Math.min(3, devicePixelRatio || 1) * (S.z ? S.z.s : 1);
-    if (need < 2048 * 1.15) return;
+    // iPhone 點一下收起工具列就會撐滿畫面，先按完整可用範圍選畫質。
+    const f = fit(p), edge = IOS ? Math.max(p.w, p.h) * Math.min(W() / p.w, H() / p.h) : Math.max(f.w, f.h);
+    const need = edge * Math.min(3, devicePixelRatio || 1) * (S.z ? S.z.s : 1);
+    const big = zw.querySelector("img.s2.ok");
+    if (!big || need <= Math.max(big.naturalWidth, big.naturalHeight)) return;
     zw.dataset.xl = S.i; const i0 = S.i, im = new Image(); im.decoding = "async";
     im.src = src(p, "x");                                     // 先在背景解碼好才換上，換的那一下不卡
-    (im.decode ? im.decode() : new Promise(r => { im.onload = r; })).then(() => { const b = zw.querySelector(".s2"); if (b && zw.dataset.i === String(i0) && im.naturalWidth > b.naturalWidth) { b.removeAttribute("data-src"); b.src = im.src; (b.decode ? b.decode() : Promise.resolve()).then(() => b.classList.add("ok"), () => {}); } }).catch(() => {});
+    const swap = () => {
+      if (!big.isConnected || S.closing || LB !== S || zw.dataset.i !== String(i0)) return;
+      if (im.naturalWidth > big.naturalWidth) big.src = im.src;
+      else delete zw.dataset.xl;
+    };
+    if (im.decode) im.decode().then(swap, swap);
+    else if (im.complete) swap(); else im.onload = im.onerror = swap;
   }
   /* 畫面大小變了（開關資訊、轉向）：照片從原本在螢幕上的位置、大小直接縮放過去（只動 transform）；
      以前是改 left/top/width/height 慢慢變，但外框（stage）是一下子變大的，照片會先跳到上面再彈回來 */
@@ -3696,7 +3727,7 @@ function openLb(i, from){
     if (moved && !fast) heavy(p, dir, was);
     else if (!moved && S.info === "info" && !inf.firstChild) infSet(p, 0, null);
     goneSet();
-    if (moved) stripAt();
+    if (moved) { stripAt(); xlSoon(); }
   }
   function heavy(p, dir, was){                               // 換張後比較重的：背景光、資訊欄、留言、色條
     if (!S.hold) amb(p);
@@ -3928,10 +3959,17 @@ function openLb(i, from){
     setZoom(1, 0, 0);
     const a = track.animate([{transform:`translate3d(${from}px,0,0)`}, {transform:`translate3d(${to}px,0,0)`}], {duration:ms, easing:DEC});
     track.style.transform = `translate3d(${to}px,0,0)`;
-    S.busy = () => { a.cancel(); S.busy = null;
+    const settle = S.busy = () => {
+      // 滑到一半就關閉：保留畫面佔比大的那張和它當下的位置，不先跳到正中央。
+      const keep = S.closing && Math.abs(track.getBoundingClientRect().left - stage.getBoundingClientRect().left) < span / 2;
+      const rect = S.closing && sl[keep ? 1 : 1 + d].firstChild.getBoundingClientRect();
+      a.cancel(); S.busy = null; track.style.transform = "";
+      if (keep) return rect;
       if (d > 0) sl = [sl[1], sl[2], sl[0]]; else sl = [sl[2], sl[0], sl[1]];
-      S.i = n; track.style.transform = ""; fill(sl[d > 0 ? 2 : 0], nb(n, d)); place(); chrome(); if (ZEB) zbMake(); bigQ(); };   // 過曝／死黑開著：換到的這張也標出來
-    const done = () => S.busy && S.busy();
+      S.i = n;
+      if (S.closing) { place(); goneSet(); return rect; }
+      fill(sl[d > 0 ? 2 : 0], nb(n, d)); place(); chrome(); if (ZEB) zbMake(); bigQ(); };   // 過曝／死黑開著：換到的這張也標出來
+    const done = () => { if (S.busy === settle) settle(); };
     a.finished.then(done, done);
   }
   const finish = () => S.busy && S.busy();
@@ -3948,7 +3986,7 @@ function openLb(i, from){
     clearTimeout(S.bqT); clearTimeout(S.fastT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.palT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(S.vpT); clearTimeout(S.calmT); clearTimeout(tapT);
     if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; }
     if (S.pre) { S.pre = 0; el.style.visibility = ""; }
-    finish();
+    const slideRect = finish();
     /* 縮回哪裡：若蓋在地點清單或旅程地圖上，縮回該層對應的縮圖／泡泡（絕不偷捲底下照片牆）；在主頁則回到那張的格子 */
     const p = PH[S.i], oh = overlayHost(), jump = flick === "jump";
     let to = null;
@@ -3974,12 +4012,16 @@ function openLb(i, from){
     const bq = bar && br ? bar.getBoundingClientRect().bottom - br.top : 0;
     const zw = cur(), f = box0(), now = getComputedStyle(zw).transform, bgOp = getComputedStyle(bg).opacity;
     const sty = parseFloat((stage.style.translate || "0 0").split(" ")[1]) || 0;
-    const zr = zw.getBoundingClientRect(), zk = zr.width / f.w || 1;   // 這張現在在畫面上的樣子（放大、資訊往上推都算進去）：起點照這個，資訊收起、照片框移動也不跳
+    const zr = slideRect || zw.getBoundingClientRect(), zk = zr.width / f.w || 1;
+    const clip = getComputedStyle(zw).clipPath;
     // Android 上大圖和格子可能同為 SDR，縮回去時不必先淡回低解析度的小圖。
     const bi = box && box.querySelector("img.hi");
     const toHd = bi && bi.currentSrc === new URL(src(p, "l"), location.href).href;
     const hb = p.hdr && !toHd && zw.querySelector(".s2.ok"), sm = zw.querySelectorAll("img.s1")[1];
+    const hdOpacity = hb && getComputedStyle(hb).opacity;
     /* 批次寫入 */
+    track.getAnimations().forEach(a => a.cancel());
+    zw.getAnimations().forEach(a => a.cancel());
     if (toCov) { covClear(toCov); toCov.classList.add("cov-hide"); }
     ovl.forEach(x => { x.style.opacity = 0; });               // 格子上的字（愛心數、角標）先藏著，照片縮回去之後再柔滑淡入
     if (bq > 0) { box.style.clipPath = `inset(0 0 ${Math.max(0, br.height - bq).toFixed(1)}px 0)`; box.classList.remove("gone"); }   // 格子上半被毛玻璃蓋住：先露出被蓋住的那段，不會黑一塊
@@ -4014,10 +4056,13 @@ function openLb(i, from){
     const n0 = `translate(0px,${sty.toFixed(1)}px) ` + (now === "none" ? "translate(0px,0px) scale(1)" : now);
     bg.querySelectorAll(".amb").forEach(x => { x.style.animationPlayState = "paused"; });
     /* HDR 照片：縮回去的同時大圖（HDR）慢慢淡掉、露出底下的一般小圖，亮度慢慢降下來，不會回到照片牆才突然變暗 */
-    if (hb && sm && sm.complete && sm.naturalWidth) hb.animate([{opacity:1}, {opacity:0}], {duration:cd, easing:DEC, fill:"forwards"});
+    if (hb && sm && sm.complete && sm.naturalWidth) {
+      sm.style.visibility = "visible";
+      hb.animate([{opacity:hdOpacity}, {opacity:0}], {duration:cd, easing:DEC, fill:"forwards"});
+    }
     const tr = r ? track.getBoundingClientRect() : null, a1 = r ? toTile(r, f, tr) : null;   // 照片框現在的位置（資訊收起後會移動，這時才量）
     const z0 = tr ? `translate(${(zr.left - tr.left - f.l).toFixed(2)}px,${(zr.top - tr.top - f.t).toFixed(2)}px) scale(${zk.toFixed(5)})` : "";
-    if (a1) zw.animate(a1.crop ? [{transform:z0, clipPath:NOCLIP}, {transform:a1.t, clipPath:a1.c}] : [{transform:z0}, {transform:a1.t}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
+    if (a1) zw.animate(a1.crop || clip !== "none" ? [{transform:z0, clipPath:clip === "none" ? NOCLIP : clip}, {transform:a1.t, clipPath:a1.c}] : [{transform:z0}, {transform:a1.t}], {duration:cd, easing:flick ? DEC : EASE, fill:"forwards"}).onfinish = end;
     else zw.animate([{opacity:1}, {opacity:0, transform:`${n0} scale(.94)`}], {duration:cd, easing:EXIT, fill:"forwards"}).onfinish = end;
     bg.animate([{opacity:bgOp}, {opacity:0}], {duration:cd, easing:EXIT, fill:"forwards"});
     if (iv) iv.fade(bgOp, 0, cd, EXIT);
@@ -4343,13 +4388,14 @@ function openLb(i, from){
     if (S.z.s < 1.02) return zoomTo(1, 0, 0);                  // 縮到比原本小：放開就彈回原本大小（一指先放開、另一指拖完也一樣）
     const s = Math.min(ZMAX, S.z.s);
     zoomTo(s, ...zClip(s, S.z.x, S.z.y));
+    xlSoon();   // 捏合結束後用最終倍率再判斷一次
   }
   function dbl(cx, cy){
     if (S.z.s > 1.02) return zoomTo(1, 0, 0);
     const sr = stage.getBoundingClientRect(), f = L(), s = Math.max(2.5, Math.min(4, Math.max(W() / f.w, H() / f.h)));
     const ux = cx - sr.left - f.l, uy = cy - sr.top - f.t;
-    S.z = {s, x:ux - s * ux, y:uy - s * uy}; const want = S.z;
-    setZoom(1, 0, 0); S.z = want; clampZoom();
+    const scale = Math.min(ZMAX, s);
+    zoomTo(scale, ...zClip(scale, ux - scale * ux, uy - scale * uy));
   }
   /* 滾輪放大：滾輪一格一格的，先記目標大小，依實際時間差補間（60/120/144Hz 手感一致），游標下那一點留在原地；
      觸控板捏（細小的量）直接跟著手指。停下來才把照片推回畫面裡 */
@@ -4814,6 +4860,7 @@ function placeSheet(ids, trigger){                            // 地圖上一顆
     <div class="shg">${ids.map((k, n) => `<button data-shi="${k}" style="--i:${Math.min(n, 12)}"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}">${isVid(PH[k]) ? `<i>${I("play")}</i>` : ""}</button>`).join("")}</div></div>`;
   document.body.appendChild(bg);
   const sh = $(".sh", bg), scrim = $(".sqshade", bg), hdr = $(".shh", bg), grid = $(".shg", bg);
+  sh.style.setProperty("--count", ids.length);
   const S = {bg, kind:"place", closing:0, kill(){ bg.remove(); if (trigger) trigger.classList.remove("morph-src"); if (SH === S) { SH = null; dockSync(); } }, close(mode){
     if (S.closing) return; S.closing = 1;
     if (SH === S) { SH = null; dockSync(); }
@@ -5308,7 +5355,8 @@ function highlights(){
     dragX(row);
     row.addEventListener("scroll", () => hlArrows(row), {passive:true});
   }
-  const cards = new Map([...row.children].map(card => [card.querySelector("img").getAttribute("src"), card]));
+  // 升級畫質會改變 img.src，用固定的照片版本辨認舊卡片。
+  const cards = new Map([...row.children].map(card => [card.dataset.version, card]));
   pick.forEach((p, index) => {
     const url = sdr(p);
     let card = cards.get(url);
@@ -5317,18 +5365,23 @@ function highlights(){
       card = document.createElement("button");
       card.className = "hlc";
       card.dataset.hl = p.i;
+      card.dataset.version = url;
+      card._highlight = p;
       card.style.setProperty("--ar", Math.max(.6, Math.min(1.8, p.w / p.h)).toFixed(3));
       card.innerHTML = `<img class="hi" alt="" loading="lazy" decoding="async" draggable="false"><i class="num">${I("heart")}<span></span></i>${isVid(p) ? `<em>${I("play")}</em>` : ""}`;
       const hi = card.querySelector("img");
-      hi.addEventListener("load", () => revealThumbnail(hi), {once:true});
-      hi.src = url;
+      // 重整時先共用照片牆縮圖。大圖在背景解碼完成後直接換上，保留 ok，不再淡入。
+      hi.addEventListener("load", () => revealThumbnail(hi, () => sharp(card)), {once:true});
+      hi.addEventListener("error", () => { if (!hi.classList.contains("ok")) hi.src = url; }, {once:true});
+      hi.src = src(p, "s");
+      if (SIO) SIO.observe(card);
       if (IO) IO.observe(card); else card.classList.add("in");
     }
     const count = card.querySelector("i span");
     if (count.textContent !== String(p.lk)) count.textContent = p.lk;
     if (row.children[index] !== card) row.insertBefore(card, row.children[index] || null);
   });
-  cards.forEach(card => { if (IO) IO.unobserve(card); card.remove(); });
+  cards.forEach(card => { if (IO) IO.unobserve(card); if (SIO) SIO.unobserve(card); card.remove(); });
   requestAnimationFrame(() => hlArrows(row));
 }
 function hlArrows(r){                                          // 電腦上的左右鈕：到頭了就不能按
@@ -6041,8 +6094,7 @@ function infoHTML(p){
   const dim = [isVid(p) ? (p.vd ? `影片 ${dur(p.vd)}` : "影片") : "", isVid(p) && x.fps ? `${+x.fps.toFixed(2)} fps` : "", isVid(p) && Number.isFinite(vb) && vb > 0 ? `${vb >= 10 ? Math.round(vb) : +vb.toFixed(1)} Mbps` : "", pw && ph ? `${Math.round(pw)} × ${Math.round(ph)}` : "", p.sz ? size(p.sz) : ""].filter(Boolean).join("・");
   const exN = hasCells.length, exTop = exN <= 4 ? exN : Math.ceil(exN / 2);   // 4 格以內一排；5 格分為上 3（光圈／快門／ISO 曝光三要素）下 2（焦距／曝光），破萬 ISO 與高速快門絕不截斷成「...」
   h += `<div class="ibox"><div class="icam"><div class="t">${cam && !isVid(p) ? `<button class="igear" data-gear="c:${esc(cam)}">${brandSvg(x)}<b>${esc(camRest(x, cam))}</b>${I("r")}</button>` : `<b>${esc(cam || (isVid(p) ? "影片" : "照片資訊"))}</b>`}${hd}</div>
-      ${appleLens(x) || phoneLens(x) ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button></div>`
-        : lens ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button></div>` : ""}${zh}
+      ${lens ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button></div>` : ""}${zh}
       <div class="l2 num">${pw && ph ? `<i class="gar" style="aspect-ratio:${pw} / ${ph}"></i>` : ""}<span>${esc(dim)}</span><span class="tgs"><span class="tag">${esc(ext)}</span>${p.rw && p.rw !== ext ? `<span class="tag">+${esc(p.rw)}</span>` : ""}${p.cs ? `<span class="tag">${esc(p.cs.replace("Display ", ""))}</span>` : ""}${p.hdr && !isVid(p) ? `<span class="tag hdr">HDR</span>` : ""}${isVid(p) && x.vc ? `<span class="tag">${esc(x.vc)}</span>` : ""}${isVid(p) && (x.gm || p.hdr) ? `<span class="tag hdr">${esc(x.gm || (p.hdr === "pq" ? "HDR PQ" : "HLG"))}</span>` : ""}${lit ? `<span class="tag ${lit === "黃金時刻" ? "gold" : "blue"}">${lit}</span>` : ""}</span></div></div>
     ${exN ? `<div class="iex num">${hasCells.map(([k, v, g, gk], j) => `<div data-gk="${gk}" style="grid-column:span ${60 / (j < exTop ? exTop : exN - exTop)}"${j >= exTop ? " data-r2" : ""}>${g || SV(`<circle cx="16" cy="16" r="12" class="gt"/>`)}<b${String(v).length >= 9 ? ` class="sm"` : ""}>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>` : ""}\u0001one\u0001</div>`;
   h += hm;
@@ -6054,7 +6106,7 @@ function infoHTML(p){
   }
   if (!isVid(p)) h += `<div class="ibox ipal"><div class="ipw" data-pal aria-label="直方圖和主要顏色">${palHTML(p)}</div><button class="ngb" data-ng aria-pressed="${!!NG}">${I("ng")}<span>中性灰背景</span><i class="sw"></i></button><button class="ngb" data-zb aria-pressed="${!!ZEB}">${I("zeb")}<span>過曝／死黑</span><small class="num" data-zbn>${ZEB ? zbTxt(p) : ""}</small><i class="sw"></i></button></div>`;
   const kv = [];
-  if (x.ln && !(appleLens(x) || phoneLens(x))) {
+  if (x.ln && !isPhone(x)) {
     const ls = lensStd(x.ln), lnFull = x.lmk && !ls.startsWith(x.lmk) ? `${x.lmk} ${ls}` : ls;
     if (lnFull !== lens) kv.push(["鏡頭", lnFull]);
   }

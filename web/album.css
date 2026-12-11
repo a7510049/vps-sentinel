@@ -155,8 +155,11 @@ html.ios-dark,html.ios-dark body{background:#000}
 .zw .s1:not(.s1b){filter:blur(22px) saturate(1.22) brightness(.96);transform:scale(1.12)}
 .zw.s1ok .s1:not(.s1b),.zw.s2ok .s1:not(.s1b){visibility:hidden}
 .zw .lbglow{position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(112deg,transparent 24%,rgba(255,255,255,.15) 50%,transparent 76%);mix-blend-mode:screen;opacity:0;will-change:transform,opacity}
-.zw .s2{opacity:0;transition:opacity var(--t-mid) var(--dec)}
+.zw .s2{opacity:0}
+.zw .s2:not(.hdr-photo){transition:opacity var(--t-mid) var(--dec)}
 .zw .s2.ok{opacity:1}
+.zw .s2.hdr-photo{dynamic-range-limit:no-limit}
+.zw.s2ok:has(.hdr-photo.ok) .s1b{visibility:hidden}
 .zw .nope{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.5);text-align:center;font-size:var(--fs-m)}
 .lbt,.lbb{position:absolute;left:0;right:0;display:flex;align-items:center;gap:10px;padding:0 14px;transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--ease);z-index:2}
 .lbt{top:0;padding-top:calc(env(safe-area-inset-top) + 8px);padding-bottom:22px}
@@ -932,7 +935,7 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 .hla .rb svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2}
 .hla .rb:disabled{opacity:.3;cursor:default}
 @media (pointer:fine){.hla{display:flex}.hla[hidden]{display:none}.hl .hlr{cursor:grab;scroll-snap-type:none}.hl .hlr.drag{cursor:grabbing;scroll-snap-type:none}.hl .hlr.drag .hlc{pointer-events:none}}
-.hlr{display:flex;gap:12px;overflow-x:auto;margin:12px calc(-1 * var(--pad)) 0;padding:6px var(--pad) 20px;scroll-snap-type:x mandatory;scroll-padding:0 var(--pad)}
+.hlr{display:flex;gap:12px;overflow-x:auto;margin-top:12px;padding:6px 0 20px;scroll-snap-type:x mandatory}
 .hlc{position:relative;flex:none;height:clamp(230px,58vw,440px);aspect-ratio:var(--ar);max-width:84vw;border-radius:var(--r-lg);overflow:hidden;overflow:clip;scroll-snap-align:start;background:var(--s2);
   box-shadow:var(--sh-card)}
 .hlc img{width:100%;height:100%;object-fit:cover;display:block}
@@ -1177,6 +1180,15 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .shh b{font-family:var(--serif);font-size:var(--fs-xl);font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .shh span{font-size:var(--fs-s);color:var(--tx3);flex:none}
 .shg{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:4px;overflow-y:auto;border-radius:var(--r-md);overscroll-behavior:contain}
+@media (min-width:700px){
+  .sh.shp{--cols:min(4,var(--count));--tile:clamp(160px,min(20vw,26dvh),340px);--g:clamp(6px,.45vw,10px);
+    width:min(90vw,calc(48px + var(--cols) * (var(--tile) + var(--g)) - var(--g)));max-height:86dvh;padding:24px}
+  .shp .shh{flex:none;padding:0 0 18px}
+  .shp .shh b{font-size:var(--fs-2xl)}
+  .shp .shg{grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:var(--g)}
+  .shp .shg button{width:100%;min-width:0;border-radius:var(--r-sm)}
+}
+@media (min-width:1200px){.sh.shp{--cols:min(6,var(--count));--tile:clamp(160px,min(14vw,26dvh),340px)}}
 /* 照方塊比例排的格子用 overflow:clip（hidden 會讓安卓 Chrome 把格子算矮、上下疊在一起；不支援的瀏覽器照舊用 hidden） */
 .shg button{position:relative;aspect-ratio:1;overflow:hidden;overflow:clip;border-radius:var(--r-xs);background:var(--s2);transition:transform var(--sp-fast)}
 .shg img{width:100%;height:100%;object-fit:cover;display:block}

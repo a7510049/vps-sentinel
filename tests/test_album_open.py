@@ -11,6 +11,18 @@ def read(n):
 
 
 class OpenFromTile(unittest.TestCase):
+    def test_fullscreen_hdr_and_resolution(self):
+        js = read("album.js")
+        queue = js[js.index("  function bigQ(){"):js.index("  function zbMake(){")]
+        self.assertLess(queue.index("m.onerror = () =>"), queue.index("m.src = base;"))
+        self.assertIn("if (zw === cur()) xlSoon()", queue)
+        self.assertIn("if (moved) { stripAt(); xlSoon(); }", js)
+        self.assertIn("delete zw.dataset.xl", js)
+        self.assertIn('const big = zw.querySelector("img.s2.ok")', js)
+        self.assertIn('im.src = src(p, "x")', js)
+        self.assertIn('if (IOS && p.hdr && !isVid(p))', js)
+        self.assertIn(".zw .s2.hdr-photo{dynamic-range-limit:no-limit}", read("album.css"))
+
     def test_reuse_tile_image(self):
         """格子上已經是清楚的圖（放大過的格子、精選、封面）：直接用同一張開始長大，不先換成糊的預覽和小圖再重抓大圖。
         以前比網址時多了 access 永遠對不上，第一次點開會「清楚→糊→清楚」閃一下（2026-12-11 使用者回報）"""

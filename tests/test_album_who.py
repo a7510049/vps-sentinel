@@ -12,6 +12,17 @@ def read(n):
 
 
 class WhoRow(unittest.TestCase):
+    def test_highlights_share_wall_preview_and_keep_upgraded_cards(self):
+        js = read("album.js")
+        cards = js[js.index("function highlights(){"):js.index("function hlArrows(")]
+        self.assertIn('hi.src = src(p, "s")', cards)
+        self.assertIn('revealThumbnail(hi, () => sharp(card)), {once:true}', cards)
+        self.assertIn('SIO.observe(card)', cards)
+        self.assertIn('SIO.unobserve(card)', cards)
+        # 換上大圖後，切回主相簿仍應以同一版本找到原卡片。
+        self.assertIn('card.dataset.version = url', cards)
+        self.assertIn('[card.dataset.version, card]', cards)
+
     def test_short_page_bottom_no_bar(self):
         js = read("album.js")
         f = js[js.index("function onScroll(){"):][:2200]

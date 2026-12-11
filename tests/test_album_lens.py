@@ -20,7 +20,8 @@ class LensName(unittest.TestCase):
             "const ownGet = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : '';",
             re.search(r"const PHONES = .*\n", src).group(0),
             re.search(r"const XPERIA = .*\n", src).group(0),
-            re.search(r"const isPhone = .*\n", src).group(0),
+            grab(src, "function isPhone(x)"),
+            re.search(r"const FOCB = .*\n", src).group(0),
             grab(src, "function zoomOf(x)"),
             grab(src, "function appleLens(x)"),
             grab(src, "function phoneLens(x)"),
@@ -37,6 +38,24 @@ class LensName(unittest.TestCase):
         xs = [{"mk": mk, "md": "TEST-1", "ln": l} for l in lns]
         code = self.js + f"\nprocess.stdout.write(JSON.stringify({json.dumps(xs)}.map(lensName)));"
         return json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True, timeout=30).stdout)
+
+    def test_phone_lens_categories(self):
+        pixel = {"mk": "Google", "md": "Pixel 9 Pro", "ln": "Pixel 9 Pro back camera 6.9mm f/1.68", "fl": 6.9}
+        cases = [({**pixel, "f35": f}, label) for f, label in [
+            (13, "超廣角"), (20, "廣角"), (24, "廣角"), (31, "廣角"), (35, "標準"),
+            (50, "標準"), (70, "中望遠"), (135, "望遠"), (0, ""), (None, "")]]
+        cases.extend([
+            (pixel, ""),
+            ({"md": "Pixel 9 Pro", "ln": "6.9mm f/1.68"}, ""),
+            ({"ln": "back camera 6.9mm f/1.68", "f35": 48}, "標準"),
+            ({"mk": "Unknown", "ln": "rear ultra wide camera 2mm f/2"}, "超廣角"),
+            ({"mk": "Apple", "ln": "iPhone front camera 2mm f/2", "f35": 23}, "前置相機"),
+            ({"mk": "Sony", "md": "XQ-DQ72", "ln": "6mm F1.8", "f35": 24}, "廣角"),
+            ({"mk": "Sony", "md": "ILCE-7M4", "ln": "FE 50mm F1.8", "f35": 50}, "FE 50mm F1.8"),
+        ])
+        code = self.js + f"\nprocess.stdout.write(JSON.stringify({json.dumps([x for x, _ in cases])}.map(lensName)));"
+        got = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True, timeout=30).stdout)
+        self.assertEqual(got, [label for _, label in cases])
 
     def test_panasonic(self):
         """2026-12-09 使用者回報「LUMIX S 24-70/F2.8」不對：照松下官方韌體下載頁的鏡頭表改"""
