@@ -11,6 +11,16 @@ def read(n):
 
 
 class OpenFromTile(unittest.TestCase):
+    def test_close_while_loading_keeps_visible_preview(self):
+        js = read("album.js")
+        close = js[js.index("  function close(flick){"):js.index("  S.close = close;")]
+        self.assertIn("S.freeze = !oh && !jump && !isVid(p)", close)
+        self.assertIn('track.querySelectorAll("img.s2[src]:not(.ok)").forEach(stopPending)', close)
+        self.assertIn("S.pendingXL?.forEach(stopPending)", close)
+        self.assertIn("unopened && S.freeze", close)
+        load = js[js.index("      m.onload = () => {", js.index("  function bigQ(){")):]
+        self.assertLess(load.index("if (S.closing"), load.index("m.decode()"))
+
     def test_fullscreen_hdr_and_resolution(self):
         js = read("album.js")
         queue = js[js.index("  function bigQ(){"):js.index("  function zbMake(){")]

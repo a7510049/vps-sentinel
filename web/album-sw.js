@@ -33,10 +33,10 @@ function keyOf(scope, kid, fresh, gen){
 const MEM = new Map(), MEMMAX = 96 * 1024 * 1024;
 const MEM_TTL = 10000;                                        // 資料留在記憶體最多用十秒，之後重新向主機確認權限
 let memSz = 0;
-function memPut(u, buf, type){
+function memPut(u, buf, type, gain){
   if (buf.byteLength > 12 * 1024 * 1024) return;
   if (MEM.has(u)) { memSz -= MEM.get(u).buf.byteLength; MEM.delete(u); }
-  MEM.set(u, {buf, type, until:performance.now() + MEM_TTL}); memSz += buf.byteLength;
+  MEM.set(u, {buf, type, gain, until:performance.now() + MEM_TTL}); memSz += buf.byteLength;
   for (const [k, v] of MEM) { if (memSz <= MEMMAX) break; MEM.delete(k); memSz -= v.buf.byteLength; }
 }
 const memRes = h => new Response(h.buf, {status:200, headers:{"Content-Type":h.type, "Cache-Control":"no-store"}});
@@ -47,10 +47,11 @@ const MIME_OK = /^image\/(jpeg|png|webp|gif|avif)$/;
 async function fetchDec(req, scope, ck, gen, again){
   const r = await fetch(new Request(req, {cache:"no-store"}));
   const kid = r.headers.get("X-Alb-E");
+  const gain = r.headers.get("Server-Timing");
   if (!kid || !r.ok) {
     const type = r.ok ? (r.headers.get("Content-Type") || "") : "";
     const buf = r.ok ? await r.arrayBuffer() : new ArrayBuffer(0);
-    return {raw:{status:r.status, type, buf}};
+    return {raw:{status:r.status, type, buf, gain}};
   }
   const b = await r.arrayBuffer();
   if (b.byteLength < 28) return {raw:{status:502, type:"", buf:new ArrayBuffer(0)}};
@@ -64,8 +65,8 @@ async function fetchDec(req, scope, ck, gen, again){
       const p = await crypto.subtle.decrypt({name:"AES-GCM", iv, additionalData:aad}, k, ct);
       if (genOf(scope) !== gen) return {raw:{status:403, type:"", buf:new ArrayBuffer(0)}};
       const t = r.headers.get("X-Alb-T") || "";
-      const h = {buf:p, type:MIME_OK.test(t) ? t : "image/jpeg"};
-      memPut(ck, p, h.type);
+      const h = {buf:p, type:MIME_OK.test(t) ? t : "image/jpeg", gain};
+      memPut(ck, p, h.type, gain);
       return {h};
     } catch (e) {}
   }
@@ -75,8 +76,9 @@ async function fetchDec(req, scope, ck, gen, again){
 
 async function open(req, scope, ck, clientId){
   const base = "/a/" + albumPath(scope);
+  let cl;
   if (clientId) {
-    const cl = await self.clients.get(clientId);
+    cl = await self.clients.get(clientId);
     if (cl && cl.url) {
       const cu = new URL(cl.url);
       if (cu.origin !== self.location.origin || cu.pathname !== base) {
@@ -84,10 +86,15 @@ async function open(req, scope, ck, clientId){
       }
     }
   }
+  const report = gain => {
+    if (cl && (gain === "alb_gain" || gain === "alb_sdr")) {
+      try { cl.postMessage({type:"album-gain", url:req.url, gain:gain === "alb_gain"}); } catch (_) {}
+    }
+  };
   const hit = MEM.get(ck);
   if (hit) {
     MEM.delete(ck);
-    if (hit.until > performance.now()) { MEM.set(ck, hit); return memRes(hit); }
+    if (hit.until > performance.now()) { MEM.set(ck, hit); report(hit.gain); return memRes(hit); }
     memSz -= hit.buf.byteLength;
   }
   const gen = genOf(scope);
@@ -98,6 +105,7 @@ async function open(req, scope, ck, clientId){
   }
   const out = await p;
   if (genOf(scope) !== gen) return new Response("", {status:403});
+  report((out.h || out.raw).gain);
   return out.h ? memRes(out.h) : rawRes(out.raw);
 }
 

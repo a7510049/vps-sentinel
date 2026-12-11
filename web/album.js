@@ -954,6 +954,13 @@ function wallRects(m = 60){                                   // 現在畫面上
 const ZDUR = 440;
 const zEase = t => 1 - Math.pow(1 - t, 3.2);                  // 跟手指放開一樣的減速
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const imageGain = new Map();
+if (IOS) navigator.serviceWorker?.addEventListener("message", ({data}) => {
+  if (data?.type !== "album-gain" || typeof data.gain !== "boolean") return;
+  if (imageGain.size >= 64) imageGain.delete(imageGain.keys().next().value);
+  imageGain.set(data.url, data.gain);
+  LB?.imageSize?.();
+});
 const TCH = matchMedia("(pointer:coarse)").matches;   // 觸控螢幕：兩指捏是整頁放大，照片牆大小用 ＋－ 鈕
 const ANDR = /Android/i.test(navigator.userAgent);
 function zbSync(){ document.querySelectorAll("[data-zb]").forEach(b => { b.disabled = ZL + +b.dataset.zb < 0 || ZL + +b.dataset.zb > 3; }); }
@@ -1932,7 +1939,7 @@ function heroReel(cover){
   if (HEROSTOP) { HEROSTOP(); HEROSTOP = null; }
   const hero = $(".hero"), cv = hero && hero.querySelector(".cv"), cap = cv && cv.querySelector(".hcap");
   if (!hero || !cv || !cap) return;
-  const hi0 = cv.querySelector(".hi");
+  const photos = cv.querySelector(".cover-photos"), hi0 = photos.querySelector(".hi");
   if (hi0 && anim()) { hi0.style.setProperty("--kx", "-1.2%"); hi0.style.setProperty("--ky", "-.5%"); void hi0.offsetWidth; hi0.classList.add("kb"); }
   const picks = heroPicks(cover);
   if (picks.length < 2) return;
@@ -1960,8 +1967,8 @@ function heroReel(cover){
       if (LB || SS) return arm();
       idx = next;
       dots.querySelectorAll("button").forEach((b, k) => b.classList.toggle("on", k === idx));
-      const olds = [...cv.querySelectorAll(":scope > img.hi")];
-      cv.insertBefore(im, dots);
+      const olds = [...photos.querySelectorAll("img.hi")];
+      photos.appendChild(im);
       void im.offsetWidth;
       im.classList.add("ok");
       tint(p, 1300, im); heroAmb(p);
@@ -1998,7 +2005,7 @@ function draw(){
   const FIND = ALL.filter(p => !p.u).length >= 12;                // 照片夠多才放搜尋
   const pl = (D.places || []).slice(0, 3).join("・");
   $("#app").innerHTML = `
-    <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" data-i="${esc(cover.i)}" src="${sdr(cover)}">${D.private ? `<i class="pvframe" aria-hidden="true"></i>` : ""}
+    <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv"><div class="cover-photos">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" data-i="${esc(cover.i)}" src="${sdr(cover)}"></div>${D.private ? `<i class="pvframe" aria-hidden="true"></i>` : ""}
       <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
         <div class="hmeta"><button class="chip go" data-ss aria-label="播放回憶">${I("play")}<span>回憶</span></button>${FIND ? `<button class="chip ic" data-find aria-label="搜尋" title="搜尋">${I("find")}<span>搜尋</span></button>` : ""}${D.dl ? `<button class="chip ic" data-sel aria-label="下載" title="下載">${I("dl")}<span>下載</span></button>` : ""}${D.up ? `<button class="chip ic" data-up aria-label="放照片" title="放照片">${I("up")}<span>放照片</span></button>` : ""}</div></div></div></header>
     <div class="bar${D.private ? " pv" : ""}"><div class="btl">${D.private ? `<span class="pvi" aria-label="私人相簿">${I("prv")}</span>` : ""}<b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${TCH ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-ov="map" aria-label="旅程地圖" title="旅程地圖（整趟總覽）" hidden>${I("pin")}</button><button class="chip bact" data-ov="gear" aria-label="器材與統計" title="器材與統計" hidden>${I("cam")}</button><button class="chip bact" data-smapon aria-label="同步足跡側欄" title="同步足跡側欄（隨捲動跟隨當日）" aria-pressed="false" hidden>${I("loc")}</button><button class="chip bact" data-kind aria-label="種類" title="篩選種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋" title="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片" title="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載" title="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放" title="播放幻燈片">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
@@ -3402,6 +3409,7 @@ function openLb(i, from){
   el.className = "lb";
   const STRIP = matchMedia("(pointer:fine) and (min-width:900px)").matches && PH.length > 1;
   el.className = (STRIP ? "lb strip" : "lb") + (NG ? " ng" : "") + (AFON ? " afon" : "") + (ZEB ? " zbon" : "");
+  if (IOS) el.classList.add("ios-photo");
   el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "檢視照片");
   el.innerHTML = `<div class="bg"></div><div class="stage"><div class="track"></div></div>
     <div class="lbt"><button class="rb" data-x aria-label="關閉">${I("x")}</button><div class="ttl"><b></b><small class="num"></small></div><button class="rb lvb" data-lv aria-label="原況">${I("live")}</button><button class="rb" data-more aria-label="更多" aria-expanded="false">${I("more")}</button>
@@ -3485,13 +3493,13 @@ function openLb(i, from){
     const s1b = zw.querySelector(".s1b");
     if (s1b) {
       let s1t = 0;
-      const s1ok = () => { s1b.classList.add("ok"); setTimeout(() => { if (zw.isConnected && s1b.classList.contains("ok")) zw.classList.add("s1ok"); }, anim() ? T.fast : 0); };
+      const s1ok = () => { if (S.freeze) return; s1b.classList.add("ok"); imageSize(); setTimeout(() => { if (!S.freeze && s1b.isConnected) zw.classList.add("s1ok"); }, anim() ? T.fast : 0); };
       if (s1b.complete && s1b.naturalWidth) s1ok();
       else {
         s1b.addEventListener("load", s1ok, {once:true});
         s1b.addEventListener("error", () => {
           const wait = [1500, 3000, 5000][s1t++];
-          if (wait) setTimeout(() => { if (s1b.isConnected && !s1b.naturalWidth) s1b.src = src(p, "s") + `&r=${s1t}`; }, wait);
+          if (wait) setTimeout(() => { if (!S.closing && s1b.isConnected && !s1b.naturalWidth) s1b.src = src(p, "s") + `&r=${s1t}`; }, wait);
         });
       }
     }
@@ -3504,7 +3512,25 @@ function openLb(i, from){
       zw.querySelectorAll("img").forEach(m => m.complete && m.naturalWidth ? ok() : m.addEventListener("load", ok, {once:true}));
     }
   }
-  function place(){ sl.forEach((s, k) => { s.classList.toggle("cur", k === 1); s.style.transform = `translateX(${(k - 1) * (W() + GAPX)}px)`; }); }
+  function place(){ sl.forEach((s, k) => { s.classList.toggle("cur", k === 1); s.style.transform = IOS && k === 1 ? "" : `translateX(${(k - 1) * (W() + GAPX)}px)`; }); }
+  function imageSize(){
+    if (!IOS || S.info !== "info") return;
+    const label = inf.querySelector("[data-image-size] b");
+    const z = sl.find(s => PH[+s.dataset.i] === S.infP)?.firstChild;
+    if (!label || !z) return;
+    const big = z.querySelector(".s2.ok"), img = big || z.querySelector(".s1b.ok");
+    let name = big ? "大圖" : "預覽";
+    if (big && S.infP.hdr) {
+      let gain = imageGain.get(big.currentSrc);
+      if (gain == null) {
+        const metric = performance.getEntriesByName(big.currentSrc).at(-1)?.serverTiming?.find(t => /^alb_(gain|sdr)$/.test(t.name));
+        if (metric) gain = metric.name === "alb_gain";
+      }
+      if (gain != null) name = gain ? "含 HDR 增益圖" : "SDR 大圖";
+    }
+    label.textContent = img?.naturalWidth ? `${name} · ${img.naturalWidth} × ${img.naturalHeight}` : "載入中";
+  }
+  S.imageSize = imageSize;
   const nb = (k, d) => { for (k += d; k >= 0 && k < PH.length; k += d) if (!notReady(TM.get(PH[k].i))) return k; return -1; };   // 往 d 方向下一張準備好的（還在做縮圖的跳過），沒有就 -1
   function setAll(){ fill(sl[0], nb(S.i, -1)); fill(sl[1], S.i); fill(sl[2], nb(S.i, 1)); place(); chrome(); xlSoon(); if (ZEB) zbMake(); bigQ(); }
   /* 大圖 l 一張一張載：這張先、再左右兩張；在背景解碼好（decode）才淡入，iPhone 解 HDR 大圖時畫面不會卡住、照片不會突然跳出來 */
@@ -3542,12 +3568,15 @@ function openLb(i, from){
         if (!m.isConnected || !m.naturalWidth || S.closing || LB !== S) return;
         m.classList.add("ok");
         if (zw === cur()) xlSoon();
-        setTimeout(() => { if (m.isConnected) zw.classList.add("s2ok"); }, anim() ? T.slow : 0);
+        setTimeout(() => { if (!S.freeze && m.isConnected) zw.classList.add("s2ok"); }, anim() ? T.slow : 0);
       };
       // 先掛好事件才設 src。若等 decode 拒絕後才監聽，可能早已錯過 error，永遠停在縮圖。
       m.onload = () => {
         m.onload = m.onerror = null;
-        if (m.decode) m.decode().then(show, show); else show();
+        if (S.closing || LB !== S || !m.isConnected) return;
+        // Safari 已經觸發 load，讓原生圖片直接顯示，不讓額外的 decode 等待卡住整個佇列。
+        if (!IOS && m.decode) m.decode().then(show, show); else show();
+        if (IOS) imageSize();
       };
       m.onerror = () => {
         advance();
@@ -3592,13 +3621,21 @@ function openLb(i, from){
     const big = zw.querySelector("img.s2.ok");
     if (!big || need <= Math.max(big.naturalWidth, big.naturalHeight)) return;
     zw.dataset.xl = S.i; const i0 = S.i, im = new Image(); im.decoding = "async";
+    (S.pendingXL ||= new Set()).add(im);
     im.src = src(p, "x");                                     // 先在背景解碼好才換上，換的那一下不卡
     const swap = () => {
+      S.pendingXL.delete(im);
       if (!big.isConnected || S.closing || LB !== S || zw.dataset.i !== String(i0)) return;
-      if (im.naturalWidth > big.naturalWidth) big.src = im.src;
-      else delete zw.dataset.xl;
+      if (im.naturalWidth <= big.naturalWidth) { delete zw.dataset.xl; return; }
+      if (!IOS) { big.src = im.src; return; }
+      // 直接接手已載好的節點，避免 no-store 圖片重新請求時覆蓋有效的大圖。
+      im.onload = im.onerror = null;
+      im.className = big.className;
+      im.alt = ""; im.draggable = false;
+      big.replaceWith(im);
+      imageSize();
     };
-    if (im.decode) im.decode().then(swap, swap);
+    if (!IOS && im.decode) im.decode().then(swap, swap);
     else if (im.complete) swap(); else im.onload = im.onerror = swap;
   }
   /* 畫面大小變了（開關資訊、轉向）：照片從原本在螢幕上的位置、大小直接縮放過去（只動 transform）；
@@ -3985,10 +4022,12 @@ function openLb(i, from){
     if (RXP) RXP.close();
     clearTimeout(S.bqT); clearTimeout(S.fastT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.palT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(S.vpT); clearTimeout(S.calmT); clearTimeout(tapT);
     if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; }
-    if (S.pre) { S.pre = 0; el.style.visibility = ""; }
+    const unopened = S.pre;
     const slideRect = finish();
     /* 縮回哪裡：若蓋在地點清單或旅程地圖上，縮回該層對應的縮圖／泡泡（絕不偷捲底下照片牆）；在主頁則回到那張的格子 */
     const p = PH[S.i], oh = overlayHost(), jump = flick === "jump";
+    S.freeze = !oh && !jump && !isVid(p);
+    if (unopened && !S.freeze) { S.pre = 0; el.style.visibility = ""; }
     let to = null;
     if (!jump) {
       if (oh) {
@@ -4020,6 +4059,18 @@ function openLb(i, from){
     const hb = p.hdr && !toHd && zw.querySelector(".s2.ok"), sm = zw.querySelectorAll("img.s1")[1];
     const hdOpacity = hb && getComputedStyle(hb).opacity;
     /* 批次寫入 */
+    if (S.freeze) {
+      // 返回照片牆時沿用當下已顯示的圖，收合途中不再解碼大圖或播放載入光效。
+      S.bq++;
+      const stopPending = im => {
+        im.onload = im.onerror = null;
+        im.removeAttribute("src");
+      };
+      track.querySelectorAll("img.s2[src]:not(.ok)").forEach(stopPending);
+      S.pendingXL?.forEach(stopPending);
+      S.pendingXL?.clear();
+      track.querySelectorAll(".lbglow").forEach(gl => gl.remove());
+    }
     track.getAnimations().forEach(a => a.cancel());
     zw.getAnimations().forEach(a => a.cancel());
     if (toCov) { covClear(toCov); toCov.classList.add("cov-hide"); }
@@ -4046,7 +4097,7 @@ function openLb(i, from){
       S.cov = null;
       if (LB === S) { LB = null; dockSync(); } onScroll(); };
     S.kill = end; el.style.pointerEvents = "none";
-    if (!anim()) return end();
+    if (!anim() || (unopened && S.freeze)) return end();
     const cd = jump ? 200 : flick ? 240 : 280;
     setTimeout(end, cd + 200);                                 // 安卓返回手勢時動畫有時不會結束：時間到一定收掉
     el.querySelectorAll(".lbt,.lbb,.nav,.inf,.lbs").forEach(x => { x.style.opacity = 0; });
@@ -4113,6 +4164,7 @@ function openLb(i, from){
     S.pb0 = dir ? [...inf.querySelectorAll(".pbar i")].map(i => [i.getBoundingClientRect().width, getComputedStyle(i).backgroundColor]) : null;
     infFlip(() => {
       inf.innerHTML = infoHTML(p);
+      imageSize();
       if (oldPal) { const npb = $("[data-pal]", inf); if (npb) npb.innerHTML = oldPal; }
       pbSnap(inf);
       isc().scrollTop = y;
@@ -6106,6 +6158,7 @@ function infoHTML(p){
   }
   if (!isVid(p)) h += `<div class="ibox ipal"><div class="ipw" data-pal aria-label="直方圖和主要顏色">${palHTML(p)}</div><button class="ngb" data-ng aria-pressed="${!!NG}">${I("ng")}<span>中性灰背景</span><i class="sw"></i></button><button class="ngb" data-zb aria-pressed="${!!ZEB}">${I("zeb")}<span>過曝／死黑</span><small class="num" data-zbn>${ZEB ? zbTxt(p) : ""}</small><i class="sw"></i></button></div>`;
   const kv = [];
+  if (IOS && !isVid(p) && !p.broken) kv.push(["目前載入", "載入中", "", " data-image-size"]);
   if (x.ln && !isPhone(x)) {
     const ls = lensStd(x.ln), lnFull = x.lmk && !ls.startsWith(x.lmk) ? `${x.lmk} ${ls}` : ls;
     if (lnFull !== lens) kv.push(["鏡頭", lnFull]);

@@ -24,7 +24,7 @@ def load():
     with open(os.path.join(ROOT, "album.py"), encoding="utf-8") as f:
         tree = ast.parse(f.read())
     for n in tree.body:
-        if (isinstance(n, ast.FunctionDef) and n.name == "alb_boxes") or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "TIFF_SZ" for t in n.targets)):
+        if (isinstance(n, ast.FunctionDef) and n.name in ("alb_boxes", "alb_has_gain")) or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "TIFF_SZ" for t in n.targets)):
             exec(compile(ast.Module([n], []), "album.py", "exec"), G)   # noqa: S102
     with open(os.path.join(ROOT, "photo.py"), encoding="utf-8") as f:
         exec(compile(f.read(), "photo.py", "exec"), G)                 # noqa: S102
@@ -288,6 +288,10 @@ class PhotoUnit(unittest.TestCase):
         gm = b"\xff\xd8" + b"\xff\xe0\x00\x04\x00\x00" + b"\xff\xda\x00\x02" + b"\x22" * 20 + b"\xff\xd9"
         g = {"mn": 0.0, "mx": 2.5, "ga": 1.0, "os": 1 / 64, "oh": 1 / 64, "cn": 0.0, "cx": 2.5}
         out = P["pic_uhdr"](base, gm, g)
+        self.assertTrue(P["alb_has_gain"](out))
+        self.assertFalse(P["alb_has_gain"](base))
+        self.assertFalse(P["alb_has_gain"](out[:-10]))
+        self.assertFalse(P["alb_has_gain"](P["pic_sdr"](out)))
         imgs = P["pic_mpf_imgs"](out)
         self.assertEqual(len(imgs), 1)
         s, n = imgs[0]

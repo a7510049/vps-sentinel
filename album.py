@@ -614,7 +614,7 @@ def _alb_sec_headers(h, csp="frame-ancestors 'none'"):
         h.send_header("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
 
 
-def alb_img_out(h, a, b, ct, own=False):
+def alb_img_out(h, a, b, ct, own=False, gain=None):
     """看的照片一律加密送出（album-sw.js 在看的人的瀏覽器裡解開）；直接抓網址、用下載工具拿到的是亂碼"""
     extra = []
     if a.get("private") and not own and not (ALB_E and _seal_lib()):
@@ -628,6 +628,8 @@ def alb_img_out(h, a, b, ct, own=False):
             b = iv + _gcm(False, alb_ekey(a, th, ep), iv, b, aad)
             extra = [("X-Alb-E", alb_kid(th, ep)), ("X-Alb-T", ct)]
             ct = "application/octet-stream"
+    if gain is not None:
+        extra.append(("Server-Timing", "alb_gain" if gain else "alb_sdr"))
     h.send_response(200)
     h.send_header("Content-Type", ct)
     h.send_header("Content-Length", str(len(b)))
@@ -3522,6 +3524,17 @@ def alb_qa_make(a, pid, m, big=None, px=None):
         ALB_QA[ck] = q
 
 
+def alb_has_gain(b):
+    """檢查實際輸出的 JPEG，原檔標示 HDR 不代表轉檔成功。"""
+    if not b or pic_jpeg_iso(b) is None:
+        return False
+    for start, length in pic_mpf_imgs(b):
+        data = pic_jpeg_iso(b[start:start + min(length, 65536)])
+        if data and pic_iso_meta(data):
+            return True
+    return False
+
+
 def alb_get(a, pid, kind, meta=None, quick=False):
     """回傳 (bytes 或 None, 檔名)；照片還沒做好就現在做（quick：主機在忙就丟 AlbBusy，不排隊）"""
     m = meta if meta is not None else (alb_index(a, scan=False).get("ph") or {}).get(pid)
@@ -6273,8 +6286,19 @@ def alb_http(h, method):
             return h.send(503, '{"error":"還在做"}', extra=[("Retry-After", "5")]) or True
         if not b:
             return h.send(404, '{"error":"找不到"}') or True
+        gain = None
+        if kind in ("l", "x") and meta.get("hdr") and not meta.get("vid"):
+            gain = alb_has_gain(b)
+            # 清晰版可能只轉好底圖。保留有增益圖的大圖，不讓放大後反而失去 HDR。
+            if kind == "x" and size == "x" and not gain:
+                try:
+                    normal, _ = alb_get(a, pid, "l", meta=meta, quick=True)
+                except AlbBusy:
+                    normal = None
+                if normal and alb_has_gain(normal):
+                    b, gain = normal, True
         out_b = pic_sdr(b) if sdr else b
-        return alb_img_out(h, a, out_b, alb_img_ct(out_b), own=own)
+        return alb_img_out(h, a, out_b, alb_img_ct(out_b), own=own, gain=gain)
     if rest == "/zip":                                 # 全部打包（不壓縮，邊讀邊送；只給壓縮圖的打包大圖）
         dlm = alb_dl(a)
         if not dlm:

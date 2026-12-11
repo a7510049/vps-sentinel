@@ -159,7 +159,11 @@ html.ios-dark,html.ios-dark body{background:#000}
 .zw .s2:not(.hdr-photo){transition:opacity var(--t-mid) var(--dec)}
 .zw .s2.ok{opacity:1}
 .zw .s2.hdr-photo{dynamic-range-limit:no-limit}
-.zw.s2ok:has(.hdr-photo.ok) .s1b{visibility:hidden}
+/* iOS 停穩後讓大圖直接排在照片框裡，不沿用開場縮放時的合成層。 */
+.ios-photo .track,.ios-photo .zw{will-change:auto}
+.ios-photo .zw .s2.hdr-photo.ok{position:static;display:block}
+.ios-photo .zw:has(.hdr-photo.ok) .s1{visibility:hidden}
+.ios-photo .zw.s2ok .s1b{visibility:hidden}
 .zw .nope{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.5);text-align:center;font-size:var(--fs-m)}
 .lbt,.lbb{position:absolute;left:0;right:0;display:flex;align-items:center;gap:10px;padding:0 14px;transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--ease);z-index:2}
 .lbt{top:0;padding-top:calc(env(safe-area-inset-top) + 8px);padding-bottom:22px}
@@ -1025,7 +1029,8 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 @keyframes pw{to{background-position:-200% 0}}
 
 /* 電腦滑鼠指著照片：下面淡淡寫拍攝時間、相機 */
-.ph .hv{position:absolute;left:0;right:0;bottom:0;z-index:1;text-align:left;padding:26px 10px 8px;font-size:var(--fs-xs);font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+/* 方格尺寸常有小數，讓漸層超出底邊再由格子裁掉，文字仍留在原位。 */
+.ph .hv{position:absolute;left:0;right:0;bottom:-2px;z-index:1;text-align:left;padding:26px 10px 10px;font-size:var(--fs-xs);font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   background:linear-gradient(transparent,rgba(0,0,0,.55));opacity:0;transform:translateY(4px);transition:opacity var(--t-fast) var(--ease),transform var(--t-fast) var(--ease);pointer-events:none}
 @media (hover:hover) and (pointer:fine){.wall:not([data-z="2"]):not([data-z="3"]) .ph:hover .hv{opacity:1;transform:none}
   .ph:hover .bdg .lkt,.ph:hover .bdg .vt{opacity:0}}
@@ -1840,7 +1845,9 @@ html.splx #spl .spt{animation:none;opacity:0;transition:opacity var(--t-fast) va
   box-shadow:0 12px 26px -16px rgba(20,24,45,.26)}}
 .hero .cv::after{content:"";position:absolute;inset:-1px;z-index:1;pointer-events:none;
   background:linear-gradient(to top,rgba(7,8,12,.84) 0%,rgba(7,8,12,.62) 30%,rgba(7,8,12,.24) 54%,transparent 76%)}   /* 下面的字（地點、張數）在亮的照片上也有 4.5 倍（WCAG AA，2026-12-11） */
-.hero .cv>img{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover}
+/* 移動中的照片先裁進內圈，避免亮部穿過外圈漸層的反鋸齒邊緣。 */
+.hero .cover-photos{position:absolute;inset:1px;border-radius:calc(var(--r-xl) - 1px);overflow:hidden;isolation:isolate}
+.hero .cover-photos>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .hero .cv .lq{filter:blur(24px);transform:scale(1.15)}
 .hero .cv .hi{opacity:0;transform:scale(1.08) translate3d(var(--hx,0%),var(--hy,0%),0);will-change:opacity,transform}
 html.splx .hero .cv .hi{transition:opacity 1.3s var(--ease),transform 7.8s linear}
