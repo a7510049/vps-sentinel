@@ -67,5 +67,14 @@ class AlbumBack(unittest.TestCase):
         self.assertEqual(JS.count("TCH ? `"), 2)   # 選單和標題列的 ＋－ 鈕
 
 
+    def test_bar_no_pop_after_cover(self):
+        """慢慢往下捲過封面，標題列不能先冒出來再收（2026-12-11 使用者 iPhone 回報）；慢慢拖要累計距離"""
+        body = JS[JS.index("const dy = y - LASTY;"):JS.index("const barOn = y > H - 90 && !BARDOWN;")]
+        self.assertNotRegex(body, r"y <= H - 90 \|\|[^\n]*BARDOWN = false")   # 封面這段不能一律歸零
+        self.assertIn("else if (y <= H - 90) { if (dy > 0) BARDOWN = true;", body)
+        self.assertIn("BARACC > 14", body)
+        self.assertIn("BARACC < -10", body)
+
+
 if __name__ == "__main__":
     unittest.main()

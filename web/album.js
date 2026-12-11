@@ -2673,7 +2673,7 @@ addEventListener("resize", () => { clearTimeout(RZ); RZ = setTimeout(() => {
 
 /* 捲過封面後顯示頂部列：往下看照片時自動退讓、微微上滑或游標靠頂即滑出，讓整面螢幕留給照片 */
 let SCQ = 0;
-let HEROH = 0, BARON = null, LASTY = 0, BARDOWN = false, BARHOVER = false;
+let HEROH = 0, BARON = null, LASTY = 0, BARDOWN = false, BARHOVER = false, BARACC = 0;   // BARACC：同一個方向連續捲了多遠（慢慢拖每一格都很小，要累計）
 addEventListener("resize", () => { HEROH = 0; SCR.rgc = null; SCR.rows = null; SCR.th = 0; });
 addEventListener("pointermove", e => {
   if (e.pointerType !== "mouse") return;
@@ -2688,10 +2688,12 @@ function onScroll(){
     const y = scrollY, H = HEROH || (HEROH = hero.offsetHeight);   // 封面高度記著，不每一格逼瀏覽器重排
     const dy = y - LASTY;
     LASTY = y;
+    BARACC = dy && (dy > 0) === (BARACC > 0) ? BARACC + dy : dy;
     const maxY = Math.max(0, document.documentElement.scrollHeight - innerHeight);
-    if (y <= H - 90 || y >= maxY - 40 || BARHOVER || $(".kmenu")) BARDOWN = false;   // 剛捲過封面時往下捲也算「往下看」，不先冒出來再收（以前到封面下 80px 前都強制出現，使用者回報第一次往下捲會誤跳出來）
-    else if (dy > 14) BARDOWN = true;
-    else if (dy < -10) BARDOWN = false;
+    if (y >= maxY - 40 || BARHOVER || $(".kmenu")) BARDOWN = false;
+    else if (y <= H - 90) { if (dy > 0) BARDOWN = true; else if (dy < 0) BARDOWN = false; }   // 封面這段記住往哪個方向捲：往下捲過封面不先冒出來再收（以前在這段一律歸零，慢慢捲（iPhone 手指拖著）一跨過封面就冒出來，加速又收回去，2026-12-11 使用者回報）
+    else if (BARACC > 14) BARDOWN = true;
+    else if (BARACC < -10) BARDOWN = false;
     const barOn = y > H - 90 && !BARDOWN;
     if (barOn !== BARON) {
       BARON = barOn;
