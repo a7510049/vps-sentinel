@@ -1733,7 +1733,7 @@ function finCol(){
   const seq = pick.slice();
   while (seq.length < 8) seq.push(...pick);                      // 張數少時重複補滿，大螢幕也能無縫循環
   const row = (dup) => seq.map(p => `<button class="fmi" data-hl="${esc(p.i)}" style="--ar:${Math.max(.68, Math.min(1.6, p.w / p.h)).toFixed(3)}"${dup ? ` aria-hidden="true" tabindex="-1"` : ` aria-label="查看照片"`}><img alt="" decoding="async" draggable="false" data-src="${src(p, "s")}"></button>`).join("");
-  return `<div class="fmarq"><div class="fmtr"><div class="fmg">${row(0)}</div><div class="fmg" aria-hidden="true">${row(1)}</div></div></div>`;
+  return `<div class="fmarq"${WHO ? " hidden" : ""}><div class="fmtr"><div class="fmg">${row(0)}</div><div class="fmg" aria-hidden="true">${row(1)}</div></div></div>`;
 }
 function finSpeed(m){
   m = m || $(".fmarq"); if (!m) return;
@@ -2290,6 +2290,7 @@ function openStage(kind, trigger){
 }
 /* 朋友放的：每個人一個分頁，不跟主人的照片混在一起 */
 function whoBar(){
+  const fm = $(".fmarq"); if (fm && fm.hidden !== !!WHO) { fm.hidden = !!WHO; if (!fm.hidden) finSpeed(fm); }   // 看朋友放的照片時，底下的跑馬燈藏起來（2026-12-11 使用者要求）
   const nav = $(".who"); if (!nav) return;
   const ws = [...new Set(ALL.filter(p => p.u).map(p => p.u))];
   nav.hidden = !ws.length;

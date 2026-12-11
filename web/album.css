@@ -696,7 +696,7 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .fmi img.ok{opacity:1}
 @media (hover:hover) and (pointer:fine){.fmi:hover{transform:translate3d(0,-3px,0) scale(1.03)}}
 .fmi:active{transform:scale(.96)}
-.foot:has(.fmarq)::before{display:none}
+.foot:has(.fmarq:not([hidden]))::before{display:none}
 @media (prefers-reduced-motion:reduce){.fmarq{opacity:1}.fmtr{animation:none}}
 @media (min-width:900px){.stats{grid-template-columns:repeat(auto-fit,minmax(150px,200px))}}
 /* 去過的城市：一個城市一張卡（三張照片＋國旗、城市、日期、張數），點了只看那個城市 */

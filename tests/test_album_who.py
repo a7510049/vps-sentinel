@@ -12,6 +12,13 @@ def read(n):
 
 
 class WhoRow(unittest.TestCase):
+    def test_marquee_hidden_on_friend_tab(self):
+        js, css = read("album.js"), read("album.css")
+        self.assertIn('fm.hidden = !!WHO;', js[js.index("function whoBar(){"):][:400])   # 看朋友放的照片時跑馬燈藏起來（2026-12-11 使用者要求）
+        self.assertIn('<div class="fmarq"${WHO ? " hidden" : ""}>', js)
+        self.assertNotRegex(css, r"\.fmarq\{[^}]*display:")              # 不能被樣式蓋掉 hidden
+        self.assertIn(".foot:has(.fmarq:not([hidden]))::before", css)
+
     def test_switch_in_place_with_fade(self):
         js, css = read("album.js"), read("album.css")
         self.assertIn('old.forEach((b, k) => { b.classList.toggle("on", tabs[k][0] === WHO);', js)   # 同一排：原地換，不重畫（不然沒動畫、捲的位置跳回最左邊）
