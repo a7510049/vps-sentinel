@@ -3827,11 +3827,14 @@ function openLb(i, from){
     const big = z.querySelector("img.s2[data-src]"), sm = z.querySelectorAll("img.s1")[1], wait = [];
     /* 格子上已經是清楚的圖（照片牆放大過的格子、精選、封面）：直接用同一張開始長大。
        以前先換成模糊預覽和小圖、再重抓一次大圖（網址多了 access 對不上），第一次點開會「清楚→糊→清楚」閃一下 */
-    const tu = ti && ti.complete && ti.naturalWidth && !/^data:/.test(ti.currentSrc) ? ti.currentSrc : "", bare = u => u.replace(/[?&]access=[^&]*/, "");
-    if (big && tu && bare(tu) === bare(lu)) { big.src = tu; big.removeAttribute("data-src"); big.style.transition = "none";
-      wait.push((big.decode ? big.decode() : Promise.reject()).then(() => { big.classList.add("ok"); z.classList.add("s2ok"); }, () => {})); }
-    else if (sm && tu && tu !== sm.currentSrc && ti.naturalWidth > (sm.complete ? sm.naturalWidth : 0)) { sm.src = tu;
-      wait.push((sm.decode ? sm.decode() : Promise.reject()).then(() => { sm.classList.add("ok"); z.classList.add("s1ok"); if (sm.getAnimations) sm.getAnimations().forEach(a => a.finish()); }, () => {})); }   // 直接清楚，不再淡入
+    /* HDR 照片不借：格子是一般亮度的那份（d），點開要走原本的路載 HDR 大圖（借了會停在一般亮度、看起來劣化） */
+    const hdr = PH[i].hdr && !SDRK.l, tu = !hdr && ti && ti.complete && ti.naturalWidth && !/^data:/.test(ti.currentSrc) ? ti.currentSrc : "", bare = u => u.replace(/[?&]access=[^&]*/, "");
+    if (big && tu && bare(tu) === bare(lu)) { const bu = big.dataset.src; big.src = tu; big.removeAttribute("data-src"); big.style.transition = "none";
+      wait.push((big.decode ? big.decode() : Promise.reject()).then(() => { big.classList.add("ok"); z.classList.add("s2ok"); },
+        () => { if (big.complete && big.naturalWidth) { big.classList.add("ok"); z.classList.add("s2ok"); } else { big.removeAttribute("src"); big.dataset.src = bu; if (!S.hold) bigQ(); } })); }   // 解不開（iPhone 偶爾）：放回去照原本的路載，不會停在小圖
+    else if (sm && tu && tu !== sm.currentSrc && ti.naturalWidth > (sm.complete ? sm.naturalWidth : 0)) { const su = sm.src; sm.src = tu;
+      wait.push((sm.decode ? sm.decode() : Promise.reject()).then(() => { sm.classList.add("ok"); z.classList.add("s1ok"); if (sm.getAnimations) sm.getAnimations().forEach(a => a.finish()); },
+        () => { if (!(sm.complete && sm.naturalWidth)) sm.src = su; })); }   // 直接清楚，不再淡入；解不開就換回原本的小圖
     if (sm && sm.decode) wait.push(sm.decode().catch(() => {}));
     let started = 0;
     const start = () => { if (started++ || LB !== S || S.closing) return; reveal();

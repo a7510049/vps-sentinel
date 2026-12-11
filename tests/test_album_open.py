@@ -17,9 +17,16 @@ class OpenFromTile(unittest.TestCase):
         js = read("album.js")
         self.assertNotIn("ti.currentSrc === lu", js)
         self.assertIn('bare = u => u.replace(/[?&]access=[^&]*/, "")', js)
-        self.assertIn("if (big && tu && bare(tu) === bare(lu)) { big.src = tu;", js)
-        self.assertIn("else if (sm && tu && tu !== sm.currentSrc && ti.naturalWidth > (sm.complete ? sm.naturalWidth : 0)) { sm.src = tu;", js)
+        self.assertIn("if (big && tu && bare(tu) === bare(lu)) { const bu = big.dataset.src; big.src = tu;", js)
+        self.assertIn("else if (sm && tu && tu !== sm.currentSrc && ti.naturalWidth > (sm.complete ? sm.naturalWidth : 0)) { const su = sm.src; sm.src = tu;", js)
         self.assertIn("sm.getAnimations().forEach(a => a.finish())", js)   # 小圖那層直接清楚，不另外關淡入（不算新增動畫）
+
+    def test_hdr_and_decode_failure_keep_big_image(self):
+        """HDR 照片不借格子（格子是一般亮度的那份），走原本的路載 HDR 大圖；借來的圖解不開就放回去照原本的路載，不會停在小圖（2026-12-11 使用者回報點開劣化、沒有 HDR）"""
+        js = read("album.js")
+        self.assertIn("const hdr = PH[i].hdr && !SDRK.l, tu = !hdr && ti", js)
+        self.assertIn('big.removeAttribute("src"); big.dataset.src = bu; if (!S.hold) bigQ();', js)
+        self.assertIn("if (!(sm.complete && sm.naturalWidth)) sm.src = su;", js)
 
     def test_tile_hidden_after_growth_starts(self):
         """點開時格子等放大的動畫真的開始（ready）才空出來；以前同一格就藏，iPhone 第一次畫大圖慢一兩格，格子變成黑洞閃一下（2026-12-11 使用者錄影）"""
