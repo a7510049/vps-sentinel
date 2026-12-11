@@ -76,5 +76,13 @@ class AlbumBack(unittest.TestCase):
         self.assertIn("BARACC < -10", body)
 
 
+    def test_option_press_same(self):
+        """選項按下去一樣（2026-12-11 使用者要求）：選單、器材相機卡、鏡頭列、入口卡共用一條，底色亮一階、不縮小"""
+        css = open(os.path.join(os.path.dirname(__file__), "..", "web", "album.css"), encoding="utf-8").read()
+        self.assertIn(":is(.kmenu button,.lbm>*,.gbox .gcam,.glr,.ecard):active{background-color:var(--prs)}", css)
+        for sel in (".kmenu button:active", ".lbm>*:active", ".gcam:active", ".ecard:active", ".glr:active"):
+            self.assertNotIn(sel + "{", css, sel + " 不能再自己寫一套按下效果")
+
+
 if __name__ == "__main__":
     unittest.main()

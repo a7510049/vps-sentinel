@@ -186,7 +186,6 @@ html.ios-dark,html.ios-dark body{background:#000}
 .lbm .bad{color:var(--bad)}
 .lbm .bad.arm{background:rgba(255,80,80,.22)}
 @media (hover:hover) and (pointer:fine){.lbm>*:hover{background:var(--glass-sub)}}
-.lbm>*:active{background:var(--glass-sub)}
 /* 下面一顆玻璃膠囊：分享、愛心、留言、資訊（大拇指按得到） */
 .tbar{display:flex;align-items:center;gap:2px;padding:3px;box-sizing:border-box;flex:none;border-radius:var(--r-pill)}
 .tbar>*{flex:none}
@@ -1071,7 +1070,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .gbox .gcam.on{box-shadow:inset 0 0 0 2px var(--g2)}
 .glz{display:grid;gap:2px;padding:0 10px 10px;position:relative}
 .glz::before{content:"";position:absolute;left:36px;top:0;bottom:22px;width:2px;border-radius:var(--r-pill);background:var(--s2)}
-.glr{display:grid;grid-template-columns:20px minmax(0,1fr) minmax(48px,120px) 32px;align-items:center;gap:10px;padding:8px 10px 8px 46px;border-radius:var(--r-md);text-align:left;font-size:var(--fs-s);position:relative;transition:background var(--t-fast) var(--ease)}
+.glr{display:grid;grid-template-columns:20px minmax(0,1fr) minmax(48px,120px) 32px;align-items:center;gap:10px;padding:8px 10px 8px 46px;border-radius:var(--r-md);text-align:left;font-size:var(--fs-s);position:relative}
 .glr::before{content:"";position:absolute;left:26px;top:50%;width:14px;height:2px;border-radius:var(--r-pill);background:var(--s2)}
 .glr svg{width:20px;height:20px;stroke-width:2.4;color:var(--g2)}   /* 20 寬、線 2 像素整：不糊 */
 .glr>span:first-of-type{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
@@ -1079,9 +1078,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 @media (hover:hover) and (pointer:fine){.glr:hover{background:var(--s2)}}
 .glr.on{background:color-mix(in oklab,var(--g2) 16%,transparent)}
 @media (max-width:560px){.glr{grid-template-columns:20px minmax(0,1fr) 28px}.glr .gbr{display:none}}
-.gcam{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:12px;row-gap:8px;align-items:center;padding:14px 16px;border-radius:var(--r-lg);background:var(--s1);box-shadow:var(--sh-card);text-align:left;
-  transition:transform var(--sp-fast)}
-.gcam:active{transform:scale(.98)}
+.gcam{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:12px;row-gap:8px;align-items:center;padding:14px 16px;border-radius:var(--r-lg);background:var(--s1);box-shadow:var(--sh-card);text-align:left}
 .gcam.on{box-shadow:0 0 0 2px var(--g2),var(--sh-card)}
 .gic{grid-row:1 / span 2;width:42px;height:42px;border-radius:var(--r-md);display:grid;place-items:center;background:color-mix(in oklab,var(--g2) 16%,transparent);color:var(--g2)}
 .gic svg{width:22px;height:22px}
@@ -1493,8 +1490,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 
 /* 種類篩選的選單（上面那條的篩選鈕） */
 .kmenu{position:fixed;z-index:calc(var(--z-bar) + 2);min-width:196px;padding:6px;border-radius:var(--r-lg);background:var(--glass-modal);-webkit-backdrop-filter:var(--blur-menu);backdrop-filter:var(--blur-menu);color:var(--tx);border:1px solid var(--glass-b);box-shadow:var(--sh-float);transform-origin:top right}
-.kmenu button{display:grid;grid-template-columns:20px 1fr auto 18px;align-items:center;gap:10px;width:100%;min-height:42px;padding:0 12px;border-radius:var(--r-md);text-align:left;font-size:var(--fs-m);color:var(--tx);transition:background var(--t-fast) var(--ease),transform var(--sp-fast)}
-.kmenu button:active{transform:scale(.97)}
+.kmenu button{display:grid;grid-template-columns:20px 1fr auto 18px;align-items:center;gap:10px;width:100%;min-height:42px;padding:0 12px;border-radius:var(--r-md);text-align:left;font-size:var(--fs-m);color:var(--tx)}
 .kmenu button svg{width:18px;height:18px;color:var(--tx2)}
 .kmenu button small{color:var(--tx3);font-size:var(--fs-s)}
 .kmenu button>i{width:18px}
@@ -1524,6 +1520,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   --sh-btn:0 8px 24px -10px rgba(0,0,0,.5);
   --card-f:color-mix(in oklab,var(--tx) 5.5%,transparent);   /* 卡片：無邊、淡淡的實心（跟按鈕同一套），頁面上、毛玻璃視窗裡都看得出來 */
   --card-fh:color-mix(in oklab,var(--tx) 9%,transparent);
+  --prs:color-mix(in oklab,var(--tx) 12%,transparent);   /* 選項按下去：底色亮一階（選單、器材、入口卡同一套） */
 }
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){
   --glass-sub:color-mix(in oklab,var(--tx3) 8%,transparent);
@@ -1587,12 +1584,10 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .deck[hidden]{display:none}
 .deck[data-n="1"]{grid-template-columns:minmax(0,1fr)}
 .ecard{position:relative;display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0;min-height:84px;padding:12px 13px;
-  border-radius:var(--r-lg);background:var(--card-f);border:1px solid transparent;text-align:left;color:var(--tx);overflow:hidden;
-  transition:transform var(--sp-fast),background var(--t-fast) var(--dec)}
+  border-radius:var(--r-lg);background:var(--card-f);border:1px solid transparent;text-align:left;color:var(--tx);overflow:hidden}
 .ecard::before{content:"";position:absolute;right:-18%;top:-55%;width:58%;height:170%;pointer-events:none;
   background:radial-gradient(closest-side,color-mix(in oklab,var(--g2) 11%,transparent),transparent)}
 .ecard.ec-gear::before{background:radial-gradient(closest-side,color-mix(in oklab,var(--g3) 10%,transparent),transparent)}
-.ecard:active{transform:scale(.975)}
 @media (hover:hover) and (pointer:fine){
   .ecard:hover{background:var(--card-fh)}
   .ecard:hover .ec-arr{transform:translate3d(3px,0,0);color:var(--tx)}
@@ -2031,6 +2026,9 @@ html.hero-off .hero .cv .hi{transition:none}
 }
 /* 細線：高解析度螢幕一律一個實際像素 */
 @media (min-resolution:2dppx){:root{--hair:.5px}}
+/* 選項按下去（2026-12-11 使用者要求一致）：選單兩種、器材的相機卡和鏡頭列、首頁入口卡都一樣，底色亮一階、很快亮起淡回，不縮小（整列縮小在選單裡看起來怪）；小的圓鈕照舊按下縮一點 */
+:is(.kmenu button,.lbm>*,.gbox .gcam,.glr,.ecard){transition:background-color var(--t-fast) var(--ease)}
+:is(.kmenu button,.lbm>*,.gbox .gcam,.glr,.ecard):active{background-color:var(--prs)}
 /* 浮起來的視窗不畫邊線，深色用一圈白光、淺色用柔影（使用者要求；按鈕、提示泡泡不套）；2026-12-11 使用者要求手機也一樣（以前只有電腦） */
 :root{--sh-win:0 0 0 .5px rgba(255,255,255,.05),0 0 48px -6px rgba(255,255,255,.14),0 24px 60px -20px rgba(0,0,0,.7)}
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){--sh-win:0 1px 2px rgba(0,0,0,.06),0 12px 40px -8px rgba(0,0,0,.18)}}
