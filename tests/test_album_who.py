@@ -12,6 +12,13 @@ def read(n):
 
 
 class WhoRow(unittest.TestCase):
+    def test_short_page_bottom_no_bar(self):
+        js = read("album.js")
+        f = js[js.index("function onScroll(){"):][:2200]
+        self.assertIn("longPg = maxY - H > innerHeight * 2", f)          # 照片少的朋友分頁：一往下捲就到底，不能因為「到底」冒出標題列（2026-12-11 使用者回報）
+        self.assertIn("if ((end && longPg) || BARHOVER", f)
+        self.assertIn("if (dy > 0) BARDOWN = true; else if (dy < 0 && y < maxY - 2", f)   # iPhone 回彈不算往上捲
+
     def test_marquee_hidden_on_friend_tab(self):
         js, css = read("album.js"), read("album.css")
         self.assertIn('fm.hidden = !!WHO;', js[js.index("function whoBar(){"):][:400])   # 看朋友放的照片時跑馬燈藏起來（2026-12-11 使用者要求）

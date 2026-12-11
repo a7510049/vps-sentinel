@@ -2701,7 +2701,9 @@ function onScroll(){
     LASTY = y;
     BARACC = dy && (dy > 0) === (BARACC > 0) ? BARACC + dy : dy;
     const maxY = Math.max(0, document.documentElement.scrollHeight - innerHeight);
-    if (y >= maxY - 40 || BARHOVER || $(".kmenu")) BARDOWN = false;
+    const end = y >= maxY - 40, longPg = maxY - H > innerHeight * 2;   // 封面後不到兩個畫面高（朋友分頁照片少）：一往下捲就到底，到底不算「捲完了」（以前一往下捲就冒出來，2026-12-11 使用者回報）
+    if ((end && longPg) || BARHOVER || $(".kmenu")) BARDOWN = false;
+    else if (end && y > H - 90) { if (dy > 0) BARDOWN = true; else if (dy < 0 && y < maxY - 2 && BARACC < -10) BARDOWN = false; }   // 短的頁面到底：iPhone 回彈（捲過頭再彈回 maxY）不算往上捲，真的往上捲才出來
     else if (y <= H - 90) { if (dy > 0) BARDOWN = true; else if (dy < 0) BARDOWN = false; }   // 封面這段記住往哪個方向捲：往下捲過封面不先冒出來再收（以前在這段一律歸零，慢慢捲（iPhone 手指拖著）一跨過封面就冒出來，加速又收回去，2026-12-11 使用者回報）
     else if (BARACC > 14) BARDOWN = true;
     else if (BARACC < -10) BARDOWN = false;
