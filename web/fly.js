@@ -1238,7 +1238,7 @@ const flyFnN = s => (s || "").toUpperCase().replace(/\s+/g, "").replace(/^([A-Z0
 function flyWhere(){
   const d = FLYD; if (!d) return;
   const v = document.createElement("div"); v.className = "veil";
-  v.innerHTML = `<div class="dialog fplc"><div class="form"><input class="field" type="search" placeholder="搜尋航班或地點" enterkeyhint="search" autocomplete="off"><div class="fpll"></div></div></div>`;
+  v.innerHTML = `<div class="dialog fplc nox"><div class="form"><input class="field" type="search" placeholder="搜尋航班或地點" enterkeyhint="search" autocomplete="off"><div class="fpll"></div></div></div>`;
   $("#layer").appendChild(v);
   const box = v.querySelector(".fpll"), inp = v.querySelector("input"), tz = d.ap && d.ap.tz;
   const ck = `<span class="fon">${I("check")}</span>`;
@@ -1685,7 +1685,7 @@ async function flyPick(){
     ${flyApLg(a.code)}
     <span class="lab">${esc(a.name)}<small>${esc(a.city)}</small></span><span class="fon">${I("check")}</span></button>`;
   const home = () => `<div class="fapg">${FLYPIN.map(row).join("")}</div>`;
-  v.innerHTML = `<div class="dialog fpick"><div class="fapl" data-sw>${FLYPIN.length ? home() : `<div class="calm">讀取中…</div>`}</div></div>`;   // 點旁邊空白處就關
+  v.innerHTML = `<div class="dialog fpick nox"><div class="fapl" data-sw>${FLYPIN.length ? home() : `<div class="calm">讀取中…</div>`}</div></div>`;   // 點旁邊空白處就關
   $("#layer").appendChild(v);
   const box = v.querySelector(".fapl");
   const done = () => { if (v._d) return; v._d = 1; v.classList.add("closing"); setTimeout(() => v.remove(), 360); };
@@ -1734,7 +1734,7 @@ function flyInfo(id){
     ["飛機訊號", air ? "" : p.seen ? `${hm(p.seen)} 之後收不到` : p.fids ? "收不到" : ""],
   ].filter(r => r[1]);
   const reg = encodeURIComponent(p.reg || "");
-  v.innerHTML = `<div class="dialog finfo"><div class="form">
+  v.innerHTML = `<div class="dialog finfo nox"><div class="form">
     <a class="fph" target="_blank" rel="noopener noreferrer" hidden></a>
     <div class="bpass"><div class="fih">${flyLogo(flyAl(p.fn), "lg")}<div class="lab"><b class="ffn">${esc(p.fn || p.reg || "—")}</b><small>${esc([p.al, p.use].filter(Boolean).join("・") || "航空公司不明")}</small></div>
       ${p.st ? `<span class="fst2${p.emg || /取消|轉降/.test(p.st) ? " bad" : ""}">${esc(p.st)}</span>` : ""}</div>

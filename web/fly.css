@@ -168,21 +168,21 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .fplace .fpn{display:inline-flex;align-items:center;white-space:nowrap}
 .fplc{max-width:460px}
 .fplc .form{margin-top:0}
-.fpll{display:flex;flex-direction:column;gap:2px;max-height:min(60vh,520px);overflow-y:auto;margin:0 -8px}.fpll>*{flex-shrink:0}   /* 清單捲動時不要把正在展開的城市擠扁（不然展開沒有動畫） */
-.fplr{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 12px;border-radius:var(--r-md);text-align:left;color:var(--tx);transition:background-color var(--t-fast) var(--ease)}
+.fpll{display:flex;flex-direction:column;gap:2px;max-height:min(60vh,520px);overflow-y:auto;margin:0}.fpll>*{flex-shrink:0}   /* 清單捲動時不要把正在展開的城市擠扁（不然展開沒有動畫） */
+.fplr{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 16px;border-radius:var(--r-pill);text-align:left;color:var(--tx);transition:background-color var(--t-fast) var(--ease)}
 @media (hover:hover){.fplr:hover{background:var(--glass-sub)}}
 .fplr.on{background:var(--pc);color:var(--on-pc)}
 .fplr .lab{flex:1;min-width:0;font-size:var(--fs-m)}.fplr .lab small{display:block;color:var(--tx3);font-size:var(--fs-s)}
 .fplr .n{font-size:var(--fs-s);color:var(--tx3);font-variant-numeric:tabular-nums}.fplr.on .n,.fplr.on .lab small{color:inherit;opacity:.75}
 .fplr .fon{width:20px;opacity:0;transition:opacity var(--t-fast) var(--ease)}.fplr.on .fon{opacity:1;color:inherit}
 .fplr:not(.sub)[data-fpl^="@"] .lab{font-weight:500}             /* 國家那一列 */
-.fplr.sub{padding-left:calc(12px + 1.8em)}                         /* 城市：往裡縮一點 */
-.fplr.sub.sf{padding-left:12px}                                     /* 中國大陸・港澳：香港、澳門的國旗放在縮排的位置，名字還是對齊 */
+.fplr.sub{padding-left:calc(16px + 1.8em)}                         /* 城市：往裡縮一點 */
+.fplr.sub.sf{padding-left:16px}                                     /* 中國大陸・港澳：香港、澳門的國旗放在縮排的位置，名字還是對齊 */
 .fpls{display:flex;flex-direction:column;gap:2px}
 .fplx{display:inline-grid;place-items:center;vertical-align:middle;width:32px;height:32px;margin:-8px -6px -8px 2px;border-radius:var(--r-pill);color:var(--tx2)}
 .fplx svg{width:18px;height:18px;transition:transform var(--t-mid) var(--ease)}.fplx.open svg{transform:rotate(180deg)}
 @media (hover:hover){.fplx:hover{background:var(--glass-sub)}}
-.fplh{padding:10px 12px 4px;font-size:var(--fs-xs);font-weight:500;color:var(--tx3)}
+.fplh{padding:10px 16px 4px;font-size:var(--fs-xs);font-weight:500;color:var(--tx3)}
 /* 延誤、改登機門橘框，取消紅框：慢慢呼吸（只動透明度；每一列對齊同一個節拍，flyBeat） */
 .fr{position:relative}.fr.pend{display:none}
 .fr::after{content:"";position:absolute;inset:3px 0;border-radius:inherit;border:2px solid transparent;pointer-events:none;opacity:0}

@@ -3105,7 +3105,7 @@ async function newToken(node, label){
 }
 function restart(){ clearTimeout(timer); timer = setTimeout(tick, (PREF.refresh || 5) * 1000); }
 addEventListener("keydown", e => { if (e.key === "Escape") { const v = [...document.querySelectorAll("#layer .veil")].pop(); if (v && v._esc) v._esc(); } });
-/* 對話框：點旁邊、Esc 都會關；電腦上右上角一個 ×；要小心的動作（刪除、重開機、換密碼）另外有「取消」鈕。
+/* 對話框：點旁邊、Esc 都會關；右上角一個 ×（.nox 不放：選一個就關的清單、機場班機細節這種沒有標題列、× 只會壓到內容的）；要小心的動作（刪除、重開機、換密碼）另外有「取消」鈕。
    打開時記一筆瀏覽紀錄（nav.js 的 histMark），返回手勢先關最上面的視窗，不會整頁退出；
    鍵盤：焦點放進視窗、Tab 只在視窗裡面轉、關掉後回到打開它的那顆按鈕。 */
 const FINEP = matchMedia("(pointer:fine)");
@@ -3123,7 +3123,7 @@ function dlgIn(v){
   d.setAttribute("role", v.classList.contains("dlga") || d.classList.contains("dlga") ? "alertdialog" : "dialog"); d.setAttribute("aria-modal", "true");
   const h = d.querySelector("h3"); if (h) { h.id = h.id || "dlgt" + (++DLGID); d.setAttribute("aria-labelledby", h.id); }
   if (!d.hasAttribute("tabindex")) d.tabIndex = -1;
-  if ((FINEP.matches || !d.classList.contains("dlga")) && !v.classList.contains("upv") && !v.classList.contains("stay") && !d.querySelector(".dx")) {
+  if (!d.classList.contains("nox") && (FINEP.matches || !d.classList.contains("dlga")) && !v.classList.contains("upv") && !v.classList.contains("stay") && !d.querySelector(".dx")) {
     d.insertAdjacentHTML("afterbegin", `<button type="button" class="dx" aria-label="關閉">${I("x")}</button>`);
     d.firstChild.addEventListener("click", e => { e.stopPropagation(); if (v._esc) v._esc(); });
   }

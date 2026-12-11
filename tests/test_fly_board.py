@@ -60,6 +60,16 @@ class FlyBoard(unittest.TestCase):
         self.assertIn(".fwrap:not(.solo)>.fhead{grid-column:2;grid-row:1}", ph)
         self.assertIn("background:none;box-shadow:none", ph[ph.index(".fhead{"):])
 
+    def test_no_squeezed_close(self):
+        """選一個就關的清單（地點、換機場）、班機細節沒有標題列：不放右上的 ×（以前壓在搜尋框、照片、松山機場卡片上）"""
+        js, app, css = read("fly.js"), read("app.js"), read("fly.css")
+        self.assertIn('if (!d.classList.contains("nox") && (FINEP.matches', app)
+        for c in ("fplc", "fpick", "finfo"):
+            self.assertIn(f'<div class="dialog {c} nox">', js)
+        self.assertNotIn('class="dialog shd nox', js)                       # 分享視窗有標題，× 照樣在
+        self.assertIn(".fplr{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 16px;border-radius:var(--r-pill);", css)   # 選中的是膠囊
+        self.assertIn(".fplh{padding:10px 16px 4px;", css)                   # 分段標題、地名、搜尋框的字同一條線
+
 
 if __name__ == "__main__":
     unittest.main()
