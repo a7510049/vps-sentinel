@@ -73,6 +73,7 @@ class Demo(unittest.TestCase):
         self.assertTrue(url.startswith(f"/a/{CODE}/demo?t="))
         code, _, cks, ex = call(url[len(f"/a/{CODE}"):])
         self.assertEqual((code, ex.get("Location")), (302, f"/a/{CODE}"))
+        self.assertEqual(set(cks), {"vsdm_" + ID})                         # 只發預覽代碼：不發密碼通行證、不發裝置代碼
         return url, "; ".join(cks.values())
 
     def test_link_once_and_only_owner(self):
@@ -102,8 +103,9 @@ class Demo(unittest.TestCase):
         self.assertNotIn("demo", f)
         self.assertEqual(f["photos"][0]["x"]["mk"], "真的")
         self.assertEqual(f["dl"], 0)
-        fake = "vsdm_" + ID + "=" + "0" * 32                                 # 自己編的預覽代碼：不算
-        self.assertNotIn("demo", call("/m", cookie=fake + "; " + cks.get("vsad_" + ID, ""))[1])
+        fake = "vsdm_" + ID + "=" + "0" * 32                                 # 自己編的預覽代碼：不算，也不會拿到假資料
+        code, out, _, _ = call("/m", cookie=fake + "; " + cks.get("vsad_" + ID, ""))
+        self.assertEqual((code, out.get("photos")), (403, None))
 
     def test_talk_not_saved_and_upload_refused(self):
         _, ck = self.open_demo()
@@ -127,11 +129,54 @@ class Demo(unittest.TestCase):
         self.assertEqual(call("/snap", "POST", ck, {})[1]["lock"], False)   # 截圖鎖不會鎖到主人
         self.assertEqual(self.a()["devs"], {})
 
+    def test_ended_preview_never_takes_a_slot(self):
+        for pw in ("", "secret"):
+            with self.subTest(pw=pw):
+                self.a().update(pw=pw, devs={}, views=0); S.ALB_DEMO.clear(); S.ALB_DEMO_USED.clear()
+                _, ck = self.open_demo()
+                self.assertEqual(call("/m", cookie=ck)[0], 200)              # 有密碼也不用另外輸入
+                S.ALB_DEMO.clear()                                           # 主機重開：預覽沒了，瀏覽器還帶著代碼
+                code, out, cks, _ = call("/m", cookie=ck)
+                self.assertEqual((code, out["demo"]), (403, True))            # 有密碼的也先說預覽結束
+                self.assertEqual(cks.get("vsdm_" + ID), "vsdm_" + ID + "=")   # 清掉預覽代碼
+                self.assertEqual((self.a()["devs"], self.a().get("views", 0)), ({}, 0))
+                code, _, fck, _ = call("/m")                                 # 朋友照常進得去（名額 1 台沒被佔）
+                if not pw:
+                    self.assertEqual(code, 200)
+
+    def test_key_change_ends_preview(self):
+        _, ck = self.open_demo()
+        self.assertTrue(call("/m", cookie=ck)[1].get("demo"))
+        self.a()["k"] = "2" * 32                                            # 換密碼、改私人分享會換鑰匙
+        self.assertEqual(call("/m", cookie=ck)[0], 403)
+
+    def test_reply_must_exist_and_cap(self):
+        _, ck = self.open_demo()
+        p = call("/m", cookie=ck)[1]["photos"][2]
+        out = call("/talk", "POST", ck, {"i": p["i"], "n": "我", "s": "嗨", "re": "<img src=x>"})[1]
+        self.assertNotIn("r", [c for c in out["cm"] if c.get("me")][-1])
+        mine = [c for c in out["cm"] if c.get("me")][-1]["id"]
+        out = call("/talk", "POST", ck, {"i": p["i"], "n": "我", "s": "回你", "re": mine})[1]
+        self.assertEqual([c for c in out["cm"] if c.get("me")][-1]["r"], mine)
+        with mock.patch.object(S, "ALB_DEMO_CMMAX", 2):
+            self.assertEqual(call("/talk", "POST", ck, {"i": p["i"], "n": "我", "s": "第三則"})[0], 429)
+
+    def test_downloads_keep_album_location_setting(self):
+        _, ck = self.open_demo()
+        seen, real = [], S.alb_dev_check
+        with mock.patch.object(S, "alb_dev_check", lambda h, a, r: seen.append((a.get("loc"), a.get("dl"))) or real(h, a, r)):
+            self.assertTrue(call("/m", cookie=ck)[1]["loc"])                # 畫面照樣有定位
+        self.assertEqual(seen, [(False, 2)])
+        seen = [s for s, _ in seen]
+        self.assertFalse(seen[0])                                           # 相簿關了地點：預覽裡下載的原檔照樣去掉定位
+
     def test_session_expires(self):
         _, ck = self.open_demo()
         for d in S.ALB_DEMO.values():
             d["t"] = time.time() - 1
-        self.assertNotIn("demo", call("/m", cookie=ck)[1])
+        code, out, _, _ = call("/m", cookie=ck)
+        self.assertEqual((code, out.get("demo")), (403, True))             # 到時間：告訴主人預覽結束了
+        self.assertEqual(self.a()["devs"], {})
 
 
 if __name__ == "__main__":

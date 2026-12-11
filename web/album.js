@@ -508,6 +508,7 @@ async function boot(){
     if (x.browser) return gate("ext", "不安全的環境", "", "請在 Safari、Chrome 或其他瀏覽器開啟");
     if (x.lock) return gate("phlk", "違規行為", "", "偵測到截圖，請聯絡管理者解除");
     if (x.full) return reqGate(x.req || "");
+    if (x.demo) return gate("clock", "範例預覽已結束", "", "回相簿設定重新打開");
     return gate("phx", "裝置已被禁止"); }
   if (r.status >= 500) { const x = await r.json().catch(() => ({}));   // 主機給的原因（例如照片加密、浮水印暫時不能用）寫在下面
     return gate("alrt", "主機異常", `<button type="button" class="btn" data-retry>再試一次</button>`, typeof x.error === "string" ? x.error.slice(0, 40) : ""); }
