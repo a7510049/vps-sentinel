@@ -127,12 +127,12 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .alg img{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:contain;opacity:0;transition:opacity var(--t-fast) var(--ease)}
 .alg.ok{background:#fff;border-color:transparent;color:transparent}.alg.ok img{opacity:1}
 .alg.pad img{inset:16%;width:68%;height:68%}                    /* 圖碰到四個角：縮小一點，圓角才不會切到 */
-.alg.fill img{inset:0;width:100%;height:100%;object-fit:cover}  /* 本身是方形色塊：整格填滿（底色是它自己的顏色） */
+.alg.lgfill img{inset:0;width:100%;height:100%;object-fit:cover}  /* 本身是方形色塊：整格填滿（底色是它自己的顏色）；不能叫 .fill，那是主畫面進度條（會縮成 0 寬、看不到標誌） */
 .alg.lg{width:3.2em;height:3.2em;border-radius:var(--r-md);font-size:var(--fs-s)}
 .fr .reg{font-variant-numeric:tabular-nums}
 .fr .t,.fr .fn{display:flex;align-items:center;gap:6px;white-space:nowrap}.fr .t{position:relative}
 .fr .t.late b{color:var(--warn)}.fr .t.early b{color:var(--ok)}.fsh:empty{display:none}   /* 時間改了：只寫新的，早到綠字、晚到橘字 */
-.fr .fn{position:relative}.fsh{position:absolute;right:0;top:50%;translate:0 -50%;font-size:var(--fs-xs);font-weight:500;color:var(--tx3)}     /* 共掛班號：+2 疊在翻牌最後一格（班號很少用滿七格），不多佔寬度 */
+.fsh{font-size:var(--fs-xs);font-weight:500;color:var(--tx3);font-variant-numeric:tabular-nums}     /* 共掛班號：+2 排在航班翻牌後面（以前疊在最後一格，六碼的班號會黏在一起），每列同一個位置 */
 .fh .st,.fr .st{justify-self:end}                                   /* 狀態靠右，標題也靠右 */
 .fr .st{font-size:var(--fs-m);font-weight:500;white-space:nowrap;color:var(--tx)}   /* 狀態是彩色字：一般照常、快到了主題色、延誤橘、取消紅 */
 .fdone{grid-column:1/-1;display:flex;align-items:center;gap:6px;justify-self:start;margin:4px 0 6px;padding:7px 12px;border-radius:var(--r-pill);background:var(--glass-sub);border:1px solid var(--line);color:var(--tx2);font-size:var(--fs-s);font-weight:500;transition:background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease)}   /* 已到／已飛的收成一顆琉璃膠囊 */

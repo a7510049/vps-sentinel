@@ -179,7 +179,7 @@ function flyFit(img){
     if (tile) {
       const s = 1 / k, cc = document.createElement("canvas"); cc.width = Math.max(1, Math.round(bw * s)); cc.height = Math.max(1, Math.round(bh * s));
       cc.getContext("2d").drawImage(img, (x0 - ox) * s, (y0 - oy) * s, bw * s, bh * s, 0, 0, cc.width, cc.height);
-      ft = {cls: "fill", bg: `rgb(${cs[0][0]},${cs[0][1]},${cs[0][2]})`, src: cc.toDataURL()};
+      ft = {cls: "lgfill", bg: `rgb(${cs[0][0]},${cs[0][1]},${cs[0][2]})`, src: cc.toDataURL()};
     } else if ([px(2, 2), px(n - 3, 2), px(2, n - 3), px(n - 3, n - 3)].some(ink)) ft.cls = "pad";
     FLYFIT[c] = ft;
     document.querySelectorAll(`.alg[data-c="${c}"]`).forEach(e => { if (ft.cls) e.classList.add(ft.cls); if (ft.bg) e.style.background = ft.bg; const im = e.querySelector("img"); if (im && im.src !== ft.src) im.src = ft.src; });

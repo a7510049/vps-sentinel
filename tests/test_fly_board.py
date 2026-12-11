@@ -70,6 +70,14 @@ class FlyBoard(unittest.TestCase):
         self.assertIn(".fplr{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 16px;border-radius:var(--r-pill);", css)   # 選中的是膠囊
         self.assertIn(".fplh{padding:10px 16px 4px;", css)                   # 分段標題、地名、搜尋框的字同一條線
 
+    def test_logo_class_not_progress_fill(self):
+        """方形色塊的航空公司標誌（可伊航空）以前叫 .fill，跟主畫面進度條 .fill 撞名，被縮成 0 寬看不到"""
+        js, css = read("fly.js"), read("fly.css")
+        self.assertIn('ft = {cls: "lgfill"', js)
+        self.assertNotRegex(js, r'cls: "fill"')
+        self.assertNotRegex(css, r"\.alg\.fill\b")
+        self.assertRegex(read("style.css"), r"\n\.fill\{[^}]*scaleX")   # 進度條那條還在：所以標誌不能叫這個名字
+
 
 if __name__ == "__main__":
     unittest.main()
