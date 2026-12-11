@@ -3823,15 +3823,22 @@ function openLb(i, from){
     el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = 0; });
     const ti = t0 && (t0.tagName === "IMG" ? t0 : t0.querySelector("img.hi,img")), lu = new URL(src(PH[i], "l"), location.href).href;
     const big = z.querySelector("img.s2[data-src]"), sm = z.querySelectorAll("img.s1")[1], wait = [];
-    if (big && ti && ti.currentSrc === lu) { big.src = big.dataset.src; big.removeAttribute("data-src"); big.style.transition = "none";
-      wait.push((big.decode ? big.decode() : Promise.reject()).then(() => { big.classList.add("ok"); }, () => {})); }
+    /* 格子上已經是清楚的圖（照片牆放大過的格子、精選、封面）：直接用同一張開始長大。
+       以前先換成模糊預覽和小圖、再重抓一次大圖（網址多了 access 對不上），第一次點開會「清楚→糊→清楚」閃一下 */
+    const tu = ti && ti.complete && ti.naturalWidth && !/^data:/.test(ti.currentSrc) ? ti.currentSrc : "", bare = u => u.replace(/[?&]access=[^&]*/, "");
+    if (big && tu && bare(tu) === bare(lu)) { big.src = tu; big.removeAttribute("data-src"); big.style.transition = "none";
+      wait.push((big.decode ? big.decode() : Promise.reject()).then(() => { big.classList.add("ok"); z.classList.add("s2ok"); }, () => {})); }
+    else if (sm && tu && tu !== sm.currentSrc && ti.naturalWidth > (sm.complete ? sm.naturalWidth : 0)) { sm.src = tu;
+      wait.push((sm.decode ? sm.decode() : Promise.reject()).then(() => { sm.classList.add("ok"); z.classList.add("s1ok"); if (sm.getAnimations) sm.getAnimations().forEach(a => a.finish()); }, () => {})); }   // 直接清楚，不再淡入
     if (sm && sm.decode) wait.push(sm.decode().catch(() => {}));
     let started = 0;
     const start = () => { if (started++ || LB !== S || S.closing) return; reveal();
       requestAnimationFrame(() => requestAnimationFrame(() => {   // 露出來那一格畫好了才開始動
         if (LB !== S || S.closing) return;
-        z.style.transform = ""; z.style.clipPath = ""; if (big) big.style.transition = ""; goneSet();
-        z.animate(a0.crop ? [{transform:a0.t, clipPath:a0.c}, {transform:"translate(0px,0px) scale(1)", clipPath:NOCLIP}] : [{transform:a0.t}, {transform:"translate(0px,0px) scale(1)"}], {duration:360, easing:EASE});
+        z.style.transform = ""; z.style.clipPath = ""; if (big) big.style.transition = "";
+        z.animate(a0.crop ? [{transform:a0.t, clipPath:a0.c}, {transform:"translate(0px,0px) scale(1)", clipPath:NOCLIP}] : [{transform:a0.t}, {transform:"translate(0px,0px) scale(1)"}], {duration:360, easing:EASE}).ready.then(() => { if (LB === S && !S.closing) goneSet(); }, () => {});
+        /* 格子等放大真的開始動（動畫 ready）才空出來：以前同一格就藏，iPhone 第一次畫大圖慢一兩格，中間那格兩邊都沒畫，格子變成黑洞閃一下（使用者錄影）；
+           這段時間格子在照片底下，照片一樣大、蓋得住 */
         bg.style.opacity = 1; bg.animate([{opacity:0}, {opacity:1}], {duration:280, easing:DEC});
         if (iv) iv.show(280, DEC);
         el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; if (!x.disabled) x.animate([{opacity:0}, {opacity:x.classList.contains("lbs") ? .62 : 1}], {duration:200, delay:100, easing:DEC, fill:"backwards"}); });

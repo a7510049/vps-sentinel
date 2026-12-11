@@ -1,0 +1,32 @@
+"""相簿看大圖：從格子點開的那一下"""
+import os
+import unittest
+
+WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
+
+
+def read(n):
+    with open(os.path.join(WEB, n), encoding="utf-8") as f:
+        return f.read()
+
+
+class OpenFromTile(unittest.TestCase):
+    def test_reuse_tile_image(self):
+        """格子上已經是清楚的圖（放大過的格子、精選、封面）：直接用同一張開始長大，不先換成糊的預覽和小圖再重抓大圖。
+        以前比網址時多了 access 永遠對不上，第一次點開會「清楚→糊→清楚」閃一下（2026-12-11 使用者回報）"""
+        js = read("album.js")
+        self.assertNotIn("ti.currentSrc === lu", js)
+        self.assertIn('bare = u => u.replace(/[?&]access=[^&]*/, "")', js)
+        self.assertIn("if (big && tu && bare(tu) === bare(lu)) { big.src = tu;", js)
+        self.assertIn("else if (sm && tu && tu !== sm.currentSrc && ti.naturalWidth > (sm.complete ? sm.naturalWidth : 0)) { sm.src = tu;", js)
+        self.assertIn("sm.getAnimations().forEach(a => a.finish())", js)   # 小圖那層直接清楚，不另外關淡入（不算新增動畫）
+
+    def test_tile_hidden_after_growth_starts(self):
+        """點開時格子等放大的動畫真的開始（ready）才空出來；以前同一格就藏，iPhone 第一次畫大圖慢一兩格，格子變成黑洞閃一下（2026-12-11 使用者錄影）"""
+        js = read("album.js")
+        self.assertIn('{duration:360, easing:EASE}).ready.then(() => { if (LB === S && !S.closing) goneSet(); }, () => {});', js)
+        self.assertNotIn('big.style.transition = ""; goneSet();', js)
+
+
+if __name__ == "__main__":
+    unittest.main()
