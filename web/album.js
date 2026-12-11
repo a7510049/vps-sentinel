@@ -1625,7 +1625,7 @@ function bmenu(btn){                                          // 手機頂部列
   const navs = [
     hasMapStage() ? `<button role="menuitem" data-ov="map">${I("pin")}<span>旅程地圖</span><small></small><i></i></button>` : "",
     hasGearStage() ? `<button role="menuitem" data-ov="gear">${I("cam")}<span>器材與統計</span><small></small><i></i></button>` : "",
-    !WHO && D.talk ? `<button role="menuitem" data-gbgo>${I("chat")}<span>留言簿</span><small class="num">${(D.gb || []).length || ""}</small><i></i></button>` : ""
+    !WHO && D.talk ? `<button role="menuitem" data-gbgo>${I("chat")}<span>留言簿</span><small></small><i></i></button>` : ""
   ].filter(Boolean);
   const rows = [
     ...navs,

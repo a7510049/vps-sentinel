@@ -1833,9 +1833,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 /* 浮在地圖上的按鈕：柔影（使用者選 B：無邊、淡實心） */
 [data-mode="dark"]{--sh-btn:0 8px 24px -10px rgba(0,0,0,.55)}
 [data-mode="light"]{--sh-btn:0 6px 18px -8px rgba(0,0,0,.18)}
-/* 電腦（有滑鼠）：浮起來的視窗（對話框、選單、雷達卡片）深色用一圈白光、淺色用柔影（使用者要求，按鈕不套） */
-@media (hover:hover) and (pointer:fine){
-  [data-mode="dark"]{--sh-win:0 0 0 .5px rgba(255,255,255,.05),0 0 48px -6px rgba(255,255,255,.14),0 24px 60px -20px rgba(0,0,0,.7)}
-  [data-mode="light"]{--sh-win:0 1px 2px rgba(0,0,0,.06),0 12px 40px -8px rgba(0,0,0,.18)}
-  :root :is(.lmenu,.dialog,.frcard){box-shadow:var(--sh-win)}
-}
+/* 浮起來的視窗（對話框、選單、雷達卡片）深色用一圈白光、淺色用柔影（使用者要求，按鈕不套）；2026-12-11 使用者要求手機也一樣（以前只有電腦） */
+[data-mode="dark"]{--sh-win:0 0 0 .5px rgba(255,255,255,.05),0 0 48px -6px rgba(255,255,255,.14),0 24px 60px -20px rgba(0,0,0,.7)}
+[data-mode="light"]{--sh-win:0 1px 2px rgba(0,0,0,.06),0 12px 40px -8px rgba(0,0,0,.18)}
+:root :is(.lmenu,.dialog,.frcard){box-shadow:var(--sh-win)}
