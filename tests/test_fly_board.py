@@ -78,6 +78,25 @@ class FlyBoard(unittest.TestCase):
         self.assertNotRegex(css, r"\.alg\.fill\b")
         self.assertRegex(read("style.css"), r"\n\.fill\{[^}]*scaleX")   # 進度條那條還在：所以標誌不能叫這個名字
 
+    def test_airport_cards_press_color_only(self):
+        """換機場的卡片：不畫邊線；按下去、選中只換顏色，圓角和大小不變（以前按下去縮小、圓角變小，選中又變大，看起來在變形）"""
+        css = read("fly.css")
+        card = re.search(r"\n\.fapc\{[^}]*\}", css).group(0)
+        self.assertIn("border:0", card)
+        self.assertNotIn("transform", card)
+        self.assertNotIn("border-radius var", card)
+        for m in re.finditer(r"\.fapc(?:\.on|\.prs|:active|:is\([^)]*\)|:not\([^)]*\))+\{([^}]*)\}", css):   # 卡片本身（不含裡面的勾勾）
+            self.assertNotRegex(m.group(1), r"border-radius|transform|border-color", m.group(0))
+        self.assertIn(".fapc:is(.prs,:active):not(.on){background:var(--act)}", css)
+        self.assertNotRegex(css, r"\.fhead\[data-fpick\]:active\{[^}]*transform")
+
+    def test_airport_no_copy(self):
+        """機場起降不能選取、複製文字（2026-12-11 使用者要求）；輸入框照樣能打字；分享視窗不鎖（複製不了要長按網址）"""
+        css = read("fly.css")
+        self.assertIn(":is(.flyv,.frad,.fplc,.fpick,.finfo){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}", css)
+        self.assertIn(":is(.flyv,.frad,.fplc,.fpick,.finfo) :is(input,textarea){-webkit-user-select:text;user-select:text", css)
+        self.assertNotIn(".shd{-webkit-user-select:none", css)
+
 
 if __name__ == "__main__":
     unittest.main()

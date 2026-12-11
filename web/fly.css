@@ -49,9 +49,9 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .fname{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .fname b{font-size:var(--fs-2xl);font-weight:500;line-height:1.2}
 .fnm{display:flex;align-items:center;gap:4px;min-width:0}.fnm .chv{width:18px;height:18px;flex:none;color:var(--tx3)}   /* 點大標題換機場（右上不再多一顆寫一樣的按鈕） */
-.fhead[data-fpick]{cursor:pointer;transition:transform var(--sp-fast),background-color var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease)}
-.fhead[data-fpick]:active{transform:scale(.988)}
-@media (hover:hover){.fhead[data-fpick]:hover{border-color:var(--glass-b);background:color-mix(in oklab,var(--card) 92%,var(--tx))}}
+.fhead[data-fpick]{cursor:pointer;transition:background-color var(--t-fast) var(--ease)}
+.fhead[data-fpick]:active{background:color-mix(in oklab,var(--card) 88%,var(--tx))}   /* 按下去只換顏色，不縮 */
+@media (hover:hover){.fhead[data-fpick]:hover{background:color-mix(in oklab,var(--card) 92%,var(--tx))}}
 .fclock{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .fmain{display:flex;flex-direction:column;gap:14px}
 .fleft{min-width:0;display:flex;flex-direction:column;gap:12px}
@@ -466,11 +466,11 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .fme .dot{fill:var(--me);stroke:white;stroke-width:.3;transform:scale(calc(8 * var(--fz)));transition:transform var(--t-slow) var(--dec)}
 .fgs{text-align:center}                          /* 資訊頁每一塊的間距都一樣 */
 .fapg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.fapc{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:16px;border-radius:var(--r-xl);background:var(--glass-sub);border:1px solid var(--line);color:var(--tx);text-align:left;overflow:hidden;
-  transition:background-color var(--t-mid) var(--ease),border-color var(--t-fast) var(--ease),border-radius var(--sp-fast),transform var(--sp-fast)}
-@media (hover:hover){.fapc:not(.on):hover{border-color:var(--glass-b);background:var(--pill-bg)}}
-.fapc.on{background:var(--pc);border-color:color-mix(in oklab,var(--p) 38%,transparent);color:var(--on-pc);border-radius:var(--r-2xl)}
-.fapc.prs{border-radius:var(--r-md);transform:scale(.96)}
+.fapc{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:16px;border-radius:var(--r-xl);background:var(--glass-sub);border:0;color:var(--tx);text-align:left;overflow:hidden;
+  transition:background-color var(--t-fast) var(--ease)}   /* 卡片不畫邊線；按下去只換顏色，形狀、大小都不變（跟全站的按鈕一樣） */
+@media (hover:hover){.fapc:not(.on):hover{background:var(--pill-bg)}}
+.fapc.on{background:var(--pc);color:var(--on-pc)}
+.fapc:is(.prs,:active):not(.on){background:var(--act)}.fapc.on:is(.prs,:active){background:color-mix(in oklab,var(--pc),var(--tx) 8%)}
 .faplg{position:relative;display:grid;place-items:center;width:56px;height:56px;border-radius:var(--r-lg);background:var(--glass-sub);border:1px solid var(--line);color:var(--tx2);font-weight:500;font-size:var(--fs-s);overflow:hidden}
 .faplg img{position:absolute;inset:11%;width:78%;height:78%;object-fit:contain;opacity:0;transition:opacity var(--t-fast) var(--ease)}
 .faplg.ok{background:#fff;border-color:transparent;color:transparent}.faplg.ok img{opacity:1}
@@ -485,3 +485,6 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .fapc .fon svg{width:16px;height:16px}
 .fapc.on .fon{opacity:1;transform:none}
 .fon{color:var(--p)}.fon svg{width:20px;height:20px}
+/* 機場起降不能選取、複製文字，長按也不跳出存圖、分享選單（2026-12-11 使用者要求：這裡沒什麼好複製的）；輸入框照樣能打字、貼上。分享視窗不鎖（複製不了時要長按網址） */
+:is(.flyv,.frad,.fplc,.fpick,.finfo){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+:is(.flyv,.frad,.fplc,.fpick,.finfo) :is(input,textarea){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
