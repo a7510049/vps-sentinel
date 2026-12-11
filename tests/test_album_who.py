@@ -1,0 +1,41 @@
+"""相簿朋友分頁那排：切換有淡進淡出、不整排重畫、光暈不被切；跑馬燈在朋友分頁也點得到（2026-12-11 使用者回報）"""
+import os
+import re
+import unittest
+
+WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
+
+
+def read(n):
+    with open(os.path.join(WEB, n), encoding="utf-8") as f:
+        return f.read()
+
+
+class WhoRow(unittest.TestCase):
+    def test_switch_in_place_with_fade(self):
+        js, css = read("album.js"), read("album.css")
+        self.assertIn('old.forEach((b, k) => { b.classList.toggle("on", tabs[k][0] === WHO);', js)   # 同一排：原地換，不重畫（不然沒動畫、捲的位置跳回最左邊）
+        self.assertIn(".who .chip.on::before{opacity:1}", css)
+        self.assertNotRegex(css, r"\.who \.chip\.on\{[^}]*background")      # 選到的底色在 ::before 淡進淡出，不在按鈕本身換（漸層沒辦法漸變）
+
+    def test_glow_room(self):
+        css = read("album.css")
+        m = re.search(r"\.whr\{[^}]*padding:(\d+)px var\(--pad\) (\d+)px;margin:-(\d+)px 0 -(\d+)px\}", css)
+        self.assertTrue(m)
+        top, bot, mt, mb = map(int, m.groups())
+        self.assertGreaterEqual(bot, 26)                                     # 光暈往下 8+26-8＝26px
+        self.assertEqual((top - mt, bot - mb), (2, 6))                       # 拉回原本的位置，版面不動
+
+    def test_row_stays_in_place(self):
+        js = read("album.js")
+        self.assertIn("n0 = $(\".who\"), y0 = n0 && !n0.hidden ? n0.getBoundingClientRect().top : null", js)
+        self.assertIn("const d = nav.getBoundingClientRect().top - y0; if (Math.abs(d) > 1) scrollTo(", js)
+
+    def test_marquee_switches_tab(self):
+        js = read("album.js")
+        self.assertIn("const p = ALL.find(q => q.i === hc.dataset.hl), w = p ? p.u || \"\" : null;", js)
+        self.assertIn("return whoSet(w, w === WHO).then(", js)
+
+
+if __name__ == "__main__":
+    unittest.main()

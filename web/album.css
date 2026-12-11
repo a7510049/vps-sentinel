@@ -547,11 +547,14 @@ html,body{touch-action:manipulation}   /* 可以兩指放大整頁（WCAG），�
 /* ── 朋友放的：每個人一個分頁 ── */
 .who{max-width:var(--wmax);margin:0 auto;padding:clamp(12px,2vw,20px) 0 4px}
 .who[hidden],.msec[hidden]{display:none}
-.whr{display:flex;gap:8px;overflow-x:auto;padding:2px var(--pad) 6px}
-.who .chip{flex:none;-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--s2);box-shadow:none;transition:background var(--t-mid) var(--ease),color var(--t-mid) var(--ease),transform var(--sp-fast)}
+.whr{display:flex;gap:8px;overflow-x:auto;padding:12px var(--pad) 28px;margin:-10px 0 -22px}   /* 上下多留光暈的空間（左右能滑的那排會把超出的切掉），再用負的外距拉回原本的位置 */
+.who .chip{flex:none;position:relative;isolation:isolate;-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--s2);box-shadow:none}
+.who .chip,.who .chip::before{transition:opacity var(--t-mid) var(--ease),color var(--t-mid) var(--ease),transform var(--sp-fast)}
+.who .chip::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--p);opacity:0}   /* 選到的底色另外一層：切換時淡進淡出（漸層沒辦法直接變色） */
+.who .chip.on::before{opacity:1}
 .who .chip:active{transform:scale(.95)}
 .who .chip small{color:var(--tx3);font-weight:500}
-.who .chip.on{background:var(--p);color:var(--on-p)}
+.who .chip.on{color:var(--on-p)}
 .who .chip.on svg,.who .chip.on small{color:var(--on-p)}
 .who .av{width:20px;height:20px;margin-left:-6px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:var(--fs-xs);font-weight:700;background:color-mix(in oklab,var(--p) 22%,var(--s3));color:var(--tx)}
 .who .chip.on .av{background:color-mix(in oklab,var(--on-p) 22%,transparent);color:var(--on-p)}
@@ -620,7 +623,8 @@ html,body{touch-action:manipulation}   /* 可以兩指放大整頁（WCAG），�
 .btn,.card .btn{background:var(--grad);color:var(--on-g);box-shadow:var(--glow)}
 
 /* 誰放的分頁：選到的是漸層 */
-.who .chip.on{background:var(--grad);color:var(--on-g);box-shadow:var(--glow)}
+.who .chip.on{color:var(--on-g)}
+.who .chip::before{background:var(--grad);box-shadow:var(--glow)}
 .who .chip.on svg,.who .chip.on small{color:var(--on-g)}
 .who .chip.on .av{background:rgba(255,255,255,.24);color:var(--on-g)}
 

@@ -2296,7 +2296,13 @@ function whoBar(){
   if (!ws.length) { nav.innerHTML = ""; return; }
   const cnt = w => ALL.filter(p => (p.u || "") === w).length, mine = w => ALL.some(p => p.u === w && p.um);
   const tabs = [...(ALL.some(p => !p.u) ? [["", "相簿", "photo"]] : []), ...ws.map(w => [w, w, mine(w) ? "up" : ""])];
-  nav.innerHTML = `<div class="whr">${tabs.map(([w, l, ic]) => `<button class="chip${w === WHO ? " on" : ""}" data-who="${esc(w)}">${ic ? I(ic) : `<i class="av">${esc([...l][0])}</i>`}<span>${esc(l)}</span><small class="num">${cnt(w)}</small></button>`).join("")}</div>`;
+  const r0 = nav.querySelector(".whr"), old = r0 ? [...r0.children] : [];
+  if (old.length === tabs.length && old.every((b, k) => b.dataset.who === tabs[k][0] && !b.querySelector("svg") === !tabs[k][2])) {   // 同一排分頁：原地換選到的那顆（底色淡進淡出、捲的位置不跳回最左邊）
+    old.forEach((b, k) => { b.classList.toggle("on", tabs[k][0] === WHO); const n = b.querySelector("small"), v = String(cnt(tabs[k][0])); if (n && n.textContent !== v) n.textContent = v; });
+  } else nav.innerHTML = `<div class="whr">${tabs.map(([w, l, ic]) => `<button class="chip${w === WHO ? " on" : ""}" data-who="${esc(w)}">${ic ? I(ic) : `<i class="av">${esc([...l][0])}</i>`}<span>${esc(l)}</span><small class="num">${cnt(w)}</small></button>`).join("")}</div>`;
+  const r = nav.querySelector(".whr"), c = r && r.querySelector(".chip.on");
+  if (c && (c.offsetLeft < r.scrollLeft || c.offsetLeft + c.offsetWidth > r.scrollLeft + r.clientWidth))   // 選到的那顆露一半：滑到看得到
+    r.scrollTo({left:Math.max(0, c.offsetLeft - (r.clientWidth - c.offsetWidth) / 2), behavior:anim() ? "smooth" : "auto"});
 }
 let WHOBZ = 0;
 /* 照顏色排：照片從原本的位置飛到新的位置，排成一條彩虹 */
@@ -2333,7 +2339,7 @@ async function whoSet(w, keep, land){
   let parts = [];
   try {
     if (SEL.on) popBack();
-    const cut = !!land;
+    const cut = !!land, n0 = $(".who"), y0 = n0 && !n0.hidden ? n0.getBoundingClientRect().top : null;   // 分頁那排原本在畫面上的位置
     parts = [".deck", ".hl", ".cityf", ".wall", ".smap", ".gbk"].map(q => $(q)).filter(Boolean);
     if (anim() && !cut) await Promise.all(parts.map(x => x.animate([{opacity:1}, {opacity:0, transform:"translateY(6px)"}], {duration:T.fast, easing:EXIT, fill:"forwards"}).finished.catch(() => {})));
     if (!keep || w !== WHO) { CITY = ""; GEAR = ""; SQ = ""; HUE = 0; KIND = ""; }
@@ -2350,7 +2356,9 @@ async function whoSet(w, keep, land){
       fix(); setTimeout(fix, 40);                              // 上面的區塊下一格才排好高度：淡入剛開始（還看不到）再對一次
     }
     else if (nav && scrollY > top) scrollTo({top, behavior:"auto"});
-    parts.forEach(x => { x.getAnimations().forEach(a => a.cancel()); if (anim()) x.animate([{opacity:0, transform:"translateY(6px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}); });
+    else if (y0 !== null && nav && !nav.hidden) { const d = nav.getBoundingClientRect().top - y0; if (Math.abs(d) > 1) scrollTo({top:Math.max(0, scrollY + d), behavior:"instant"}); }   // 上面的卡片（旅程地圖、器材）朋友分頁沒有：捲一下讓這排留在原地，不會整頁往上跳
+    const dy = y0 !== null && nav && !nav.hidden && !lw ? Math.round(y0 - nav.getBoundingClientRect().top) : 0;   // 靠近最上面捲不回去的那段：這排和下面從原本的位置滑上去
+    [...parts, ...(dy ? [nav] : [])].forEach(x => { x.getAnimations().forEach(a => a.cancel()); if (anim()) x.animate([{opacity:x === nav ? 1 : 0, transform:`translateY(${dy + (x === nav ? 0 : 6)}px)`}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}); });
   } catch (e) { parts.forEach(x => x.getAnimations().forEach(a => a.cancel())); throw e; }
   finally { WHOBZ = 0; }
 }
@@ -2905,7 +2913,10 @@ document.addEventListener("click", e => {
   const hg = e.target.closest("[data-hlgo]");
   if (hg) { const r = hg.closest(".hl").querySelector(".hlr"); return glideX(r, (r._tx != null ? r._tx : r.scrollLeft) + +hg.dataset.hlgo * r.clientWidth * .8); }
   const hc = e.target.closest("[data-hl]");
-  if (hc) { const k = PH.findIndex(p => p.i === hc.dataset.hl); return k < 0 ? undefined : openLb(k, hc.querySelector("img")); }   // 用照片編號找（照片牆換過順序也對得上）
+  if (hc) { const k = PH.findIndex(p => p.i === hc.dataset.hl); if (k >= 0) return openLb(k, hc.querySelector("img"));   // 用照片編號找（照片牆換過順序也對得上）
+    const p = ALL.find(q => q.i === hc.dataset.hl), w = p ? p.u || "" : null; if (w === null || WHOBZ) return;
+    if (w === WHO) { CITY = ""; GEAR = ""; SQ = ""; HUE = 0; KIND = ""; }   // 這張被篩掉了：清掉篩選
+    return whoSet(w, w === WHO).then(() => { const k2 = PH.findIndex(q => q.i === p.i); if (k2 >= 0) openLb(k2, hc.querySelector("img")); }); }   // 跑馬燈是整本的精選：在看朋友的分頁時點到相簿的照片，先切回那個分頁再打開
 });
 
 /* 去過的城市：照片照城市分組（主機從拍攝地點查到的城市、國家） */
