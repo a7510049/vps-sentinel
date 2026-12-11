@@ -524,7 +524,7 @@ def alb_ua_name(ua):
 
 
 def alb_dev_tok(h, a):
-    d = alb_demo_of(h, a)
+    d = a.get("_demo")
     if d:                                              # 範例預覽：照片鑰匙用這次預覽自己的代碼，不動這個瀏覽器原本的
         return d["tok"]
     for part in (h.headers.get("Cookie") or "").split(";"):
@@ -575,13 +575,17 @@ def alb_th(h, a):
     return alb_dev_hash(tok) if tok else ""
 
 
+def alb_plain_cookie(a):
+    return ("vsap_demo_" if a.get("_demo") else "vsap_") + a["id"]
+
+
 def alb_plain_ok(h, a, th):
     """只有真的不能在背景解開的 App 內建瀏覽器（例如 LINE）才允許明文傳圖，一般瀏覽器一律強制加密"""
     if a.get("private") or not alb_webview(h):
         return False
     for part in (h.headers.get("Cookie") or "").split(";"):
         k, _, v = part.strip().partition("=")
-        if k == f"vsap_{a['id']}":
+        if k == alb_plain_cookie(a):
             return alb_eq(v, alb_pl_val(a, th))
     return False
 
@@ -642,10 +646,8 @@ def alb_img_out(h, a, b, ct, own=False):
 
 def alb_dev_check(h, a, register):
     """這支手機能不能看；register＝打開相簿那一下（要記下來、可能佔一個名額）。回傳 (能不能看, 原因, 要給的新 cookie)"""
-    if alb_demo_of(h, a):                              # 主人開的範例預覽：不佔名額、不算次數
+    if a.get("_demo"):                              # 主人開的範例預覽：不佔名額、不算次數
         return True, "", ""
-    if f"vsdm_{a['id']}=" in (h.headers.get("Cookie") or ""):   # 預覽結束了（到時間、主機重開、換密碼）：不當成朋友登記
-        return False, "demo", ""
     tok, new = alb_dev_tok(h, a), ""
     lim = a.get("dev") or 0
     strict = bool(a.get("private") or lim or a.get("ban") or a.get("lock"))
@@ -5510,7 +5512,7 @@ def alb_cookie_val(a, exp):
 
 
 def alb_cookie_ok(h, a):
-    if alb_demo_of(h, a):                              # 範例預覽：主人開的，不用密碼（不另外發密碼通行證）
+    if a.get("_demo"):                              # 範例預覽：主人開的，不用密碼（不另外發密碼通行證）
         return True
     if not a.get("pw"):
         return not a.get("private")
@@ -5724,7 +5726,7 @@ def alb_demo_link(a):
     return f"/a/{a['code']}/demo?t={alb_demo_val(a, time.time() + ALB_DEMO_OPEN)}"
 
 
-def alb_demo_of(h, a):
+def alb_demo_session(h, a):
     """這個瀏覽器是不是在看範例預覽；是就回這次預覽的資料（換密碼、改私人分享會換相簿鑰匙，打開的預覽跟著失效）"""
     ck, name = h.headers.get("Cookie") or "", f"vsdm_{a['id']}"
     if name + "=" not in ck:
@@ -5763,8 +5765,8 @@ def alb_demo_open(h, a, code):
     if not ok:
         return h.send(403, "範例預覽的連結已經失效，請回相簿設定重新打開", "text/plain; charset=utf-8", cache=False) or True
     sec, age = ("; Secure" if h.https() else ""), ALB_DEMO_H * 3600
-    ck = ("Set-Cookie", f"vsdm_{a['id']}={sid}; Path=/a/{code}; Max-Age={age}; HttpOnly; SameSite=Strict" + sec)   # 只發預覽代碼：密碼、裝置代碼都不發（預覽結束就什麼都沒留）
-    return h.send(302, "", cache=False, extra=[("Location", f"/a/{code}"), ck]) or True
+    ck = ("Set-Cookie", f"vsdm_{a['id']}={sid}; Path=/a/{code}/preview; Max-Age={age}; HttpOnly; SameSite=Strict" + sec)   # 只發預覽代碼：密碼、裝置代碼都不發（預覽結束就什麼都沒留）
+    return h.send(302, "", cache=False, extra=[("Location", f"/a/{code}/preview"), ck]) or True
 
 
 def alb_demo_tile_ok(z, x, y):
@@ -5930,6 +5932,9 @@ def alb_http(h, method):
             return h.send(404, alb_page(h), "text/html; charset=utf-8", csp=ALB_CSP) or True
         return h.send(404, '{"error":"找不到"}') or True
     code, rest = m[1], m[2] or ""
+    preview = rest == "/preview" or rest.startswith("/preview/")
+    if preview:
+        rest = rest[len("/preview"):]
     left = alb_ban_left(h) if rest else 0                # 被暫停：網頁照樣給，裡面的資料、密碼都不給
     if left:
         return h.send(429, json.dumps({"ok": False, "block": left, "message": f"嘗試太多亂輸的網址，請 {left} 分鐘後再試"}, ensure_ascii=False), cache=False) or True
@@ -5949,9 +5954,17 @@ def alb_http(h, method):
             alb_probe(h, code, rest in ("", "/open"))
         time.sleep(1)
         return h.send(404, json.dumps({"ok": False, "gone": True, **({"exp": exp} if exp else {})}), cache=False) or True
-    if rest == "/demo" and method == "GET":            # 主人從後台開的範例預覽
+    if not preview and rest == "/demo" and method == "GET":            # 主人從後台開的範例預覽
         return alb_demo_open(h, a, code)
-    if alb_demo_of(h, a):                              # 範例預覽：下載、定位、留言、朋友上傳全開（只在這次請求裡，不改設定）
+    if preview:
+        dm = alb_demo_session(h, a)
+        if not dm:
+            sec = "; Secure" if h.https() else ""
+            clear = ("Set-Cookie", f"vsdm_{a['id']}=; Path=/a/{code}/preview; Max-Age=0; HttpOnly; SameSite=Strict" + sec)
+            return h.send(403, '{"ok":false,"demo":true}', cache=False, extra=[clear]) or True
+        if rest == "/open":
+            return h.send(404, '{"error":"找不到"}') or True
+        a["_demo"] = dm   # 只在這次請求的相簿副本保留預覽身分，過期不能退回正式寫入
         a = {**a, "dl": 1 if a.get("private") else 2, "talk": True, "up": max(ALB_UPS)}
     if rest == "/open" and method == "POST":
         raw_ip, now = h.client_ip(), time.time()
@@ -6013,13 +6026,13 @@ def alb_http(h, method):
         ck = (f"{alb_cookie_name(a)}={alb_cookie_val(a, exp)}; Path=/a/{code}; Max-Age={int(exp - now)}; HttpOnly; SameSite=Strict"
               + ("; Secure" if h.https() else ""))
         return h.send(200, '{"ok":true}', cache=False, extra=[("Set-Cookie", ck)]) or True
-    if rest == "/talk" and method == "POST" and (dm := alb_demo_of(h, a)):   # 範例預覽：只記在這次預覽裡
+    if rest == "/talk" and method == "POST" and (dm := a.get("_demo")):   # 範例預覽：只記在這次預覽裡
         raw = h.read_body(4096)
         if raw is None:
             return h.send(400, '{"ok":false,"message":"請求格式不對"}') or True
         code2, out = alb_demo_talk(a, dm, h.jbody(raw))
         return h.send(code2, json.dumps(out, ensure_ascii=False), cache=False) or True
-    if rest in ("/up", "/di", "/snap", "/req") and method == "POST" and alb_demo_of(h, a):   # 範例預覽：上傳、截圖鎖、設備資料都不存
+    if rest in ("/up", "/di", "/snap", "/req") and method == "POST" and a.get("_demo"):   # 範例預覽：上傳、截圖鎖、設備資料都不存
         rm = rest == "/up" and (h.headers.get("Content-Type") or "").startswith("application/json")   # 朋友刪掉自己放的
         return h.send(403 if rest == "/up" else 200, json.dumps({"ok": rest != "/up", "lock": False, "message": "範例預覽不會真的刪除" if rm else "範例預覽不會真的上傳"}, ensure_ascii=False), cache=False) or True
     if rest == "/talk" and method == "POST":          # 朋友按愛心、留言
@@ -6078,9 +6091,6 @@ def alb_http(h, method):
         return h.send(404, '{"error":"找不到"}') or True
     own = bool(re.fullmatch(r"/i/[0-9a-f]{12}/[sl]", rest)) and alb_own_ok(h, a)   # 主人挑照片：只給小圖、大圖
     if not own and not alb_cookie_ok(h, a):
-        if rest == "/m" and f"vsdm_{a['id']}=" in (h.headers.get("Cookie") or ""):   # 範例預覽結束：先說結束了、清掉預覽代碼，不直接跳密碼
-            sec = "; Secure" if h.https() else ""
-            return h.send(403, '{"ok":false,"demo":true}', cache=False, extra=[("Set-Cookie", f"vsdm_{a['id']}=; Path=/a/{code}; Max-Age=0; HttpOnly; SameSite=Strict" + sec)]) or True
         return h.send(401, json.dumps({"ok": False, "pw": True, **({"pv": True} if a.get("private") else {})}), cache=False) or True   # pv：門口寫「私人相簿」
     if not own:
         if a.get("private") and rest in ("/m", "/access", "/k") and not (ALB_E and _seal_lib()):
@@ -6093,8 +6103,6 @@ def alb_http(h, method):
         sec = "; Secure" if h.https() else ""
         if not ok:
             out, extra = {"ok": False, why: True}, []
-            if why == "demo":                                  # 範例預覽結束：把預覽代碼清掉，下次就照一般朋友走
-                extra = [("Set-Cookie", f"vsdm_{a['id']}=; Path=/a/{code}; Max-Age=0; HttpOnly; SameSite=Strict" + sec)]
             if why == "full" and rest == "/m":                 # 名額滿了：給這台代碼（才能請求放行），告訴它請求到哪了
                 tok = new or alb_dev_tok(h, a)
                 if tok:
@@ -6106,11 +6114,13 @@ def alb_http(h, method):
             extra = [("Set-Cookie", f"vsad_{a['id']}={new}; Path=/a/{code}; Max-Age={400 * 86400}; HttpOnly; SameSite=Strict" + sec)] if new else []
             th = alb_dev_hash(new or alb_dev_tok(h, a))
             qs = urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query)
+            plain = alb_plain_cookie(a)
+            cookie_path = f"/a/{code}" + ("/preview" if preview else "")
             if not a.get("private") and (qs.get("pl") or [""])[0] == "1" and alb_webview(h):
-                extra.append(("Set-Cookie", f"vsap_{a['id']}={alb_pl_val(a, th)}; Path=/a/{code}; Max-Age={400 * 86400}; HttpOnly; SameSite=Strict" + sec))
-            elif f"vsap_{a['id']}=" in (h.headers.get("Cookie") or ""):
-                extra.append(("Set-Cookie", f"vsap_{a['id']}=; Path=/a/{code}; Max-Age=0; HttpOnly; SameSite=Strict" + sec))
-            dm = alb_demo_of(h, a)
+                extra.append(("Set-Cookie", f"{plain}={alb_pl_val(a, th)}; Path={cookie_path}; Max-Age={400 * 86400}; HttpOnly; SameSite=Strict" + sec))
+            elif f"{plain}=" in (h.headers.get("Cookie") or ""):
+                extra.append(("Set-Cookie", f"{plain}=; Path={cookie_path}; Max-Age=0; HttpOnly; SameSite=Strict" + sec))
+            dm = a.get("_demo")
             body = json.dumps(alb_demo_manifest(a, th, dm) if dm else alb_manifest(a, th), ensure_ascii=False, separators=(",", ":"))
             tag = f'"{page_tag(body.encode())}"'           # 朋友那頁定時問：沒變只回「沒變」，不再傳整份（省朋友手機的電和流量）
             same = tag in [t.strip() for t in (h.headers.get("If-None-Match") or "").split(",")]
@@ -6145,7 +6155,7 @@ def alb_http(h, method):
     if m:                                              # 地圖底圖與透明地名層：主機幫忙拿 Esri 灰階／深色圖塊（免金鑰，朋友不用連外面）
         dark, ref = bool(m[1]), bool(m[2])
         z, x, y = int(m[3]), int(m[4]), int(m[5])
-        dm = alb_demo_of(h, a)
+        dm = a.get("_demo")
         if a.get("private") or not (alb_demo_tile_ok(z, x, y) if dm else a["loc"] and alb_tile_ok(a, z, x, y)):   # 私人分享不拿外面的地圖；範例預覽只給假行程附近
             return h.send(404, '{"error":"找不到"}') or True
         b = alb_tile(z, x, y, dark=dark, ref=ref)

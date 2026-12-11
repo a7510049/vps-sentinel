@@ -22,13 +22,16 @@ class LbSwap(unittest.TestCase):
         self.assertTrue(body.split("\n")[1].strip().startswith("S.infP = p;"))
         self.assertNotIn("PH[S.i] !== p) return;", js[js.index("function morph("):js.index("function infoMap(")])   # 數字轉動看資訊是哪一張，不看 S.i（滑的途中還是上一張）
 
-    def test_toolbar_background_follows_buttons(self):
+    def test_toolbar_stays_icon_only(self):
         js, css = read("album.js"), read("album.css")
         self.assertIn('<div class="tbar"><i class="tbg" aria-hidden="true"></i>', js)
         self.assertIn(".tbar>.tbg{position:absolute;inset:-1px;z-index:-1;", css)
         self.assertNotRegex(css, r"(^|[,}])\.tbar[,{][^}]*background:var\(--btn-f\)")   # 底色只在 .tbg：按鈕滑的時候底色一起伸縮
-        flip = js[js.index("const bg = tb.querySelector(\".tbg\")"):]
-        self.assertIn("scaleX(", flip[:flip.index("\n    };")])
+        toolbar = js.split('<div class="tbar">', 1)[1].split("</div>", 1)[0]
+        self.assertNotIn('class="num"', toolbar)
+        self.assertNotIn('data-rx', toolbar)
+        self.assertIn('data-lk', toolbar)
+        self.assertIn('rxPick(i, heart, social)', js)
 
     def test_cards_slide_not_jump(self):
         js = read("album.js")

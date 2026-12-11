@@ -2,8 +2,10 @@
 /* 相簿分享：朋友打開 /a/十碼 看到的照片牆、看大圖、照片資訊、地圖。只跟這台主機要資料（地圖底圖例外） */
 const T = {fast:160, mid:300, slow:420, long:680};
 const EASE = "cubic-bezier(.32,.72,0,1)", DEC = "cubic-bezier(.23,1,.32,1)", EXIT = "cubic-bezier(.23,1,.32,1)", FADE = "cubic-bezier(.22,.61,.36,1)";
-const CODE = location.pathname.split("/")[2] || "", BASE = `/a/${CODE}`;
-const NMK = "vsa-name-" + CODE;                                  // 名字每本相簿各記各的（使用者要求：開新的相簿要重新填，不帶上一本的名字）
+const CODE = location.pathname.split("/")[2] || "";
+const PREVIEW = location.pathname === `/a/${CODE}/preview`;
+const ALBUM_KEY = CODE + (PREVIEW ? "/preview" : ""), BASE = `/a/${ALBUM_KEY}`;
+const NMK = "vsa-name-" + ALBUM_KEY;
 /* iPhone、iPad：點到不是按鈕的東西時，Safari 只在「上面有人在聽點擊」才送 click，掛在 document 上的不算；body 下每個區塊掛一個空的 */
 (function(){
   const nop = () => {}, tag = el => { if (el.nodeType === 1 && !el._tapOk) { el._tapOk = 1; el.addEventListener("click", nop); } };
@@ -40,7 +42,6 @@ const P = {
   up:ICONS["upload"], sel:ICONS["select"], ck:ICONS["check"],
   trash:ICONS["delete"],
   stk:ICONS["stack"],
-  smile:ICONS["smile"],
   moon:ICONS["moon"],
   wsun:ICONS["sun"],
   wpart:'<path d="M8 4.5v1.2M3.8 9H5M4.9 5.9l.9.9M11.1 5.9l-.9.9"/><path d="M5.6 11.2a3.2 3.2 0 1 1 5.6-3"/><path d="M8 20h9.5a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6 1.2A3 3 0 0 0 8 20Z"/>',
@@ -58,7 +59,21 @@ const I = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 /* 安卓完全不用 HDR（使用者決定）：HDR 照片一律拿不帶增益圖的大圖（d／y）。Chrome 畫面上一出現增益圖，整頁就重畫、閃一下 */
 const SDRK = /Android/i.test(navigator.userAgent) ? {l:"d", x:"y"} : {};
 const src = (p, k) => `${BASE}/i/${encodeURIComponent(p.i)}/${p.hdr && SDRK[k] || k}?v=${encodeURIComponent(p.v ?? "")}&access=${encodeURIComponent(D?.access || "1")}`;
-const sdr = p => `${BASE}/i/${encodeURIComponent(p.i)}/${p.hdr ? "d" : "l"}?v=${encodeURIComponent(p.v ?? "")}`;   // 首頁封面、精選、照片牆一律用 SDR 大圖，點開大圖才進 HDR
+const sdr = p => src(p, p.hdr ? "d" : "l");   // 同一版本、權限和畫質共用網址，點開大圖才進 HDR
+// 封面與回憶各只預載下一張，播放時直接接手原本的圖片。
+function nextImage(){
+  let pending;
+  return (url, take = false) => {
+    if (!pending || pending.getAttribute("src") !== url || (pending.complete && !pending.naturalWidth)) {
+      pending = new Image();
+      pending.decoding = "async";
+      pending.src = url;
+    }
+    const image = pending;
+    if (take) pending = null;
+    return image;
+  };
+}
 const qurl = q => typeof q === "string" && /^[A-Za-z0-9+/=]+$/.test(q) ? `data:image/${q.startsWith("UklGR") ? "webp" : "jpeg"};base64,${q}` : "";
 const ctx2d = (c, freq) => {
   try {
@@ -448,7 +463,7 @@ async function swOn(){                                       // 照片加密送�
       sw.addEventListener("controllerchange", () => { clearTimeout(t); res(true); }, {once:true}); });
   } catch (e) { return false; }
 }
-const swClear = revision => { try { navigator.serviceWorker?.controller?.postMessage({type:"clear", code:CODE, revision}); } catch (e) {} };
+const swClear = revision => { try { navigator.serviceWorker?.controller?.postMessage({type:"clear", code:CODE, preview:PREVIEW, revision}); } catch (e) {} };
 let SWOK = false, accessAt = 0, accessCheck = null, accessEnded = false;
 function closeAccess(changed = false){
   if (accessEnded) return;
@@ -513,7 +528,7 @@ async function boot(){
   if (r.status >= 500) { const x = await r.json().catch(() => ({}));   // 主機給的原因（例如照片加密、浮水印暫時不能用）寫在下面
     return gate("alrt", "主機異常", `<button type="button" class="btn" data-retry>再試一次</button>`, typeof x.error === "string" ? x.error.slice(0, 40) : ""); }
   if (!r.ok) { const x = r.status === 404 ? await r.json().catch(() => ({})) : {};
-    if (r.status === 404 || r.status === 410) { swClear(); [NMK, "vsa-di-" + CODE].forEach(store.del); }   // 收回、過期：這台留下的名字與背景快取一起清掉
+    if (r.status === 404 || r.status === 410) { swClear(); [NMK, "vsa-di-" + ALBUM_KEY].forEach(store.del); }   // 收回、過期：這台留下的名字與背景快取一起清掉
     if (x.exp > 0) { const d = new Date(x.exp * 1000); return gate("clock", "相簿已失效", "", `已於 ${d.getMonth() + 1} 月 ${d.getDate()} 日到期`); }   // 過期的寫哪天到期；收回的、從來沒有的不分開說
     return gate("off", "相簿已銷毀", "", "網址已收回或不存在"); }
   D = await r.json();
@@ -633,9 +648,9 @@ async function devInfo(ret){                                 // ret：只回傳�
     const br = `${bn} ${bv}`.trim();
     const k = JSON.stringify({m, os, br, sc:ios || /Android/.test(u) ? `${w}×${h}` : `${screen.width}×${screen.height}`});   // 手機寫直的、電腦寫橫的
     if (ret) return JSON.parse(k);
-    if (store.get("vsa-di-" + CODE) === k) return;                 // 一樣就不再送
+    if (store.get("vsa-di-" + ALBUM_KEY) === k) return;                 // 一樣就不再送
     const r = await fetch(BASE + "/di", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:k});
-    if (r.ok) store.set("vsa-di-" + CODE, k);
+    if (r.ok) store.set("vsa-di-" + ALBUM_KEY, k);
   } catch (e) {}
 }
 /* 名額滿了：請主人放行（主機傳 Telegram 給主人）；送出後每 10 秒看一次，放行了就直接進去，最多等 30 分鐘 */
@@ -1920,11 +1935,12 @@ function heroReel(cover){
     if (dead || !inView || document.hidden || !anim()) return;
     timer = setTimeout(() => { if (LB || SS) return arm(); step((idx + 1) % picks.length); }, 5800);
   };
-  const pre = k => { const im = new Image(); im.decoding = "async"; im.src = sdr(picks[k]); };
+  const nextCover = nextImage();
+  const pre = k => nextCover(sdr(picks[k]));
   const step = next => {
     if (dead || next === idx || !cv.isConnected) return arm();
     const my = ++seq, p = picks[next], [hx, hy] = DIRS[next % DIRS.length];
-    const im = document.createElement("img");
+    const im = nextCover(sdr(p), true);
     im.className = "hi"; im.alt = ""; im.decoding = "async"; im.draggable = false;
     im.style.setProperty("--hx", hx + "%"); im.style.setProperty("--hy", hy + "%");
     const put = () => {
@@ -1940,7 +1956,6 @@ function heroReel(cover){
       setTimeout(() => { olds.forEach(o => o.remove()); pre((idx + 1) % picks.length); }, 1450);
       arm();
     };
-    im.src = sdr(p);
     const ready = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(put);
     if (im.complete && im.naturalWidth) ready();
     else { im.addEventListener("load", ready, {once:true}); im.addEventListener("error", () => { if (my === seq) arm(); }, {once:true}); }
@@ -1975,7 +1990,7 @@ function draw(){
       <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
         <div class="hmeta"><button class="chip go" data-ss aria-label="播放回憶">${I("play")}<span>回憶</span></button>${FIND ? `<button class="chip ic" data-find aria-label="搜尋" title="搜尋">${I("find")}<span>搜尋</span></button>` : ""}${D.dl ? `<button class="chip ic" data-sel aria-label="下載" title="下載">${I("dl")}<span>下載</span></button>` : ""}${D.up ? `<button class="chip ic" data-up aria-label="放照片" title="放照片">${I("up")}<span>放照片</span></button>` : ""}</div></div></div></header>
     <div class="bar${D.private ? " pv" : ""}"><div class="btl">${D.private ? `<span class="pvi" aria-label="私人相簿">${I("prv")}</span>` : ""}<b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${TCH ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-ov="map" aria-label="旅程地圖" title="旅程地圖（整趟總覽）" hidden>${I("pin")}</button><button class="chip bact" data-ov="gear" aria-label="器材與統計" title="器材與統計" hidden>${I("cam")}</button><button class="chip bact" data-smapon aria-label="同步足跡側欄" title="同步足跡側欄（隨捲動跟隨當日）" aria-pressed="false" hidden>${I("loc")}</button><button class="chip bact" data-kind aria-label="種類" title="篩選種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋" title="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片" title="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載" title="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放" title="播放幻燈片">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
-    <section class="deck" aria-label="相簿摘要" hidden></section>
+    <div class="deck-slot"><section class="deck" aria-label="相簿摘要" hidden></section></div>
     <nav class="who" hidden></nav>
     <section class="hl" hidden></section>
     <div class="cityf" hidden></div>
@@ -2306,6 +2321,7 @@ function whoBar(){
     r.scrollTo({left:Math.max(0, c.offsetLeft - (r.clientWidth - c.offsetWidth) / 2), behavior:anim() ? "smooth" : "auto"});
 }
 let WHOBZ = 0;
+let pendingWho = null;
 /* 照顏色排：照片從原本的位置飛到新的位置，排成一條彩虹 */
 async function hueSet(on){
   on = on ? 1 : 0;
@@ -2335,15 +2351,31 @@ async function hueSet(on){
   } finally { WHOBZ = 0; }
 }
 async function whoSet(w, keep, land){
+  if (pendingWho !== null && !keep) { pendingWho = w; return; }
   if (w === WHO && !keep) return;
   if (WHOBZ) return; WHOBZ = 1;
   let parts = [];
   try {
     if (SEL.on) popBack();
-    const cut = !!land, n0 = $(".who"), y0 = n0 && !n0.hidden ? n0.getBoundingClientRect().top : null;   // 分頁那排原本在畫面上的位置
+    const cut = !!land, deck = $(".deck"), hadDeck = deck && !deck.hidden;
     parts = [".deck", ".hl", ".cityf", ".wall", ".smap", ".gbk"].map(q => $(q)).filter(Boolean);
-    if (anim() && !cut) await Promise.all(parts.map(x => x.animate([{opacity:1}, {opacity:0, transform:"translateY(6px)"}], {duration:T.fast, easing:EXIT, fill:"forwards"}).finished.catch(() => {})));
+    if (!keep) pendingWho = w;
+    // 連點時從當下的透明度淡出，直接換到最後選的分頁。
+    const exits = anim() && !cut ? parts.filter(x => !x.hidden).map(x => {
+      const {opacity, transform} = getComputedStyle(x);
+      return x.animate([{opacity, transform}, {opacity:0, transform:x === deck ? transform : "translateY(6px)"}], {duration:T.fast, easing:x === deck ? "linear" : EXIT, fill:"forwards"});
+    }) : [];
+    if (exits.length) await Promise.all(exits.map(a => a.finished.catch(() => {})));
+    if (pendingWho !== null) w = pendingWho;
+    if (w === WHO && !keep) {
+      exits.forEach(a => a.reverse());
+      return;
+    }
     if (!keep || w !== WHO) { CITY = ""; GEAR = ""; SQ = ""; HUE = 0; KIND = ""; }
+    // 上一次展開還沒結束就切走時，從此刻分頁列的位置接續。
+    const n0 = $(".who"), y0 = n0 && !n0.hidden ? n0.getBoundingClientRect().top : null;
+    if (n0) n0.getAnimations().forEach(a => { if (a.id === "who-shift") a.cancel(); });
+    const scrollBefore = scrollY;
     WHO = w; PH = pickW(); citybar(); stackCalc();
     TILES.forEach(t => t.classList.remove("on"));
     TILES = PH.map((p, i) => { const t = TM.get(p.i); if (t) { t.dataset.i = i; return t; } return tile(p, i); });
@@ -2352,16 +2384,27 @@ async function whoSet(w, keep, land){
     smapOn(); sections(); layout(true); highlights(); gbook(); smapWatch();
     document.querySelectorAll(".hcnt, .bar small").forEach(x => { x.textContent = cntTxt(); });
     const nav = $(".who"), top = nav && !nav.hidden ? nav.getBoundingClientRect().top + scrollY - 70 : 0, lw = cut && $(land);
+    const revealDeck = !hadDeck && deck && !deck.hidden && !cut && y0 !== null;
     if (lw && !lw.hidden) {
       const fix = () => { const d = lw.getBoundingClientRect().top - 70; if (Math.abs(d) > 1) scrollTo({top:Math.max(0, scrollY + d), behavior:"instant"}); };
       fix(); setTimeout(fix, 40);                              // 上面的區塊下一格才排好高度：淡入剛開始（還看不到）再對一次
     }
+    // 能容納卡片時讓分頁跟著往下移，避免補捲整頁造成封面跳動。
+    else if (revealDeck && y0 >= 70 && y0 + deck.offsetHeight + nav.offsetHeight <= innerHeight) {
+      if (scrollY !== scrollBefore) scrollTo({top:scrollBefore, behavior:"instant"});
+    }
     else if (nav && scrollY > top) scrollTo({top, behavior:"auto"});
     else if (y0 !== null && nav && !nav.hidden) { const d = nav.getBoundingClientRect().top - y0; if (Math.abs(d) > 1) scrollTo({top:Math.max(0, scrollY + d), behavior:"instant"}); }   // 上面的卡片（旅程地圖、器材）朋友分頁沒有：捲一下讓這排留在原地，不會整頁往上跳
-    const dy = y0 !== null && nav && !nav.hidden && !lw ? Math.round(y0 - nav.getBoundingClientRect().top) : 0;   // 靠近最上面捲不回去的那段：這排和下面從原本的位置滑上去
-    [...parts, ...(dy ? [nav] : [])].forEach(x => { x.getAnimations().forEach(a => a.cancel()); if (anim()) x.animate([{opacity:x === nav ? 1 : 0, transform:`translateY(${dy + (x === nav ? 0 : 6)}px)`}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC}); });
+    const dy = y0 !== null && nav && !nav.hidden && !lw ? y0 - nav.getBoundingClientRect().top : 0;
+    [...parts, ...(dy ? [nav] : [])].forEach(x => {
+      x.getAnimations().forEach(a => a.cancel());
+      if (!anim() || x.hidden) return;
+      const offset = revealDeck || x === nav ? dy : dy + 6;
+      x.animate([{opacity:x === nav ? 1 : 0, transform:`translateY(${offset}px)`}, {opacity:1, transform:"none"}],
+        {id:"who-shift", duration:T.mid, easing:revealDeck ? "linear" : DEC});
+    });
   } catch (e) { parts.forEach(x => x.getAnimations().forEach(a => a.cancel())); throw e; }
-  finally { WHOBZ = 0; }
+  finally { pendingWho = null; WHOBZ = 0; }
 }
 /* 整頁顏色跟著封面照片：抓照片裡最多、最鮮豔的幾個色相，算成三個顏色（亮度、彩度固定，深淺模式都好讀） */
 function oklchOf(r, g, b){
@@ -2418,8 +2461,14 @@ function tintExtract(p, im){
     return p._tint = tintFrom(x.getImageData(0, 0, c.width, c.height).data);
   } catch (e) { return null; }
 }
+function loadedTileImage(p){
+  const image = TM.get(p.i)?.querySelector("img.hi");
+  return image && image.complete && image.naturalWidth ? image : null;
+}
 function tintWarm(p){
   if (!p || p.broken || p._tint || p._tintP) return;
+  const loaded = !p.q && loadedTileImage(p);
+  if (loaded) return tintExtract(p, loaded);
   p._tintP = 1;
   const im = new Image();
   im.onload = () => { p._tintP = 0; if (!p._tint) tintExtract(p, im); };
@@ -2494,19 +2543,26 @@ const PIO = "IntersectionObserver" in window ? new IntersectionObserver(es => { 
 function sharp(el, h){
   const hi = el.querySelector("img.hi"), p = PH[+el.dataset.i];
   if (h) el._h = h; else h = el._h;                         // 格子高度用看得到時量好的（不在這裡讀 clientHeight：快速滑動時每張都逼瀏覽器重排）
-  if (!h || !hi || !p || p.broken || hi.dataset.sh || !hi.complete || !hi.naturalHeight) return;
+  if (!h || !hi || !p || !el.isConnected || TM.get(p.i) !== el || p.broken || hi.dataset.sh || !hi.complete || !hi.naturalHeight) return;
   const dpr = Math.min(3, devicePixelRatio || 1); if (h * dpr < hi.naturalHeight * 1.2) return;
-  hi.dataset.sh = 1; const u = sdr(p), im = new Image(); im.decoding = "async";
-  im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => { if (hi.isConnected && hi.dataset.sh) { hi.src = u; if (FIO) FIO.observe(el); } }); };   // 解好才換上；這段時間已經捲遠（soft）就不換
+  hi.dataset.sh = hi.src; const u = sdr(p), im = new Image(); im.decoding = "async";
+  im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => {
+    if (!hi.isConnected) { delete hi.dataset.sh; return; }
+    if (hi.dataset.sh) { hi.src = u; if (FIO) FIO.observe(el); }
+  }); };
   im.onerror = () => { delete hi.dataset.sh; }; im.src = u;
 }
 /* 捲離畫面很遠（上下超過 5 個螢幕高）的格子換回小圖，放掉解開的大圖：以前換上就不換回來，捲越多記憶體裡的大圖越多，
    iPhone 記憶體吃緊就重解、搬圖，開大圖跟著卡，重新整理才變順；捲回來到 100% 範圍內 sharp() 會先在背景解好大圖再換上，不閃 */
 function soft(el){
-  const hi = el.querySelector("img.hi"), p = PH[+el.dataset.i];
+  // 分頁暫時移除的格子會直接重用，只有仍在照片牆上、捲遠的格子才降回縮圖。
+  if (!el.isConnected) return;
+  const hi = el.querySelector("img.hi");
   if (FIO) FIO.unobserve(el);
-  if (!hi || !p || p.broken || !hi.dataset.sh) return;
-  delete hi.dataset.sh; hi.src = src(p, "s");               // 跟格子一開始那張同一個網址，瀏覽器手上就有，不用重抓
+  if (!hi || !hi.dataset.sh) return;
+  // 用格子自己的縮圖網址，避免重新排序後索引指到另一張照片。
+  hi.src = hi.dataset.sh;
+  delete hi.dataset.sh;
 }
 const SIO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) sharp(e.target, e.boundingClientRect.height); }), {rootMargin:"100% 0px"}) : null;
 const FIO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) soft(e.target); }), {rootMargin:"500% 0px"}) : null;
@@ -2541,6 +2597,15 @@ function tileRevive(el, p){                                  // 背景轉檔完�
   phTint(el, p);
   if (hi && !hi.naturalWidth) { hi.removeAttribute("data-src"); hi.src = src(p, "s") + `&rev=${Date.now() % 10000}`; }
 }
+function revealThumbnail(hi, after){
+  const show = () => {
+    // 切走時解碼完成也要記下狀態，重用格子時不會再觸發 load。
+    if (hi.isConnected) void hi.offsetWidth;
+    hi.classList.add("ok");
+    if (after) after();
+  };
+  if (hi.decode) hi.decode().then(show, show); else show();
+}
 function tile(p, i){
   const el = document.createElement("button");
   el.className = p.q || p.ready ? "ph" : "ph wt"; el.dataset.i = i; el.setAttribute("aria-label", p.n.split("/").pop());   // wt：主機還在做小圖，先跑一道光
@@ -2554,15 +2619,11 @@ function tile(p, i){
   let retried = 0;
   hi.addEventListener("load", () => {
     p.broken = 0; el.classList.remove("wt");
-    const show = () => {
-      if (!hi.isConnected) return;
-      void hi.offsetWidth;                                   // 確保 Safari 先認得 opacity:0 起始狀態，載入後必跑平滑淡入、不突然跳出
-      hi.classList.add("ok");
+    revealThumbnail(hi, () => {
       setTimeout(() => el.classList.add("ld"), T.mid + 50);  // 底色等縮圖淡入完才拿掉（以前一載好就變透明，淡入那一下格子是空的，會閃）
       setTimeout(() => { const q = el.querySelector(".lq"); if (q) q.remove(); }, T.slow * 2);
       sharp(el);
-    };
-    if (hi.decode) hi.decode().then(show, show); else show();
+    });
   }, {once:true});
   hi.addEventListener("error", () => {
     const wait = [1500, 3000, 5000, 8000][retried++];
@@ -3332,7 +3393,7 @@ function openLb(i, from){
       <div class="lbm" role="menu"><button role="menuitem" data-ssi>${I("play")}<span>從這張開始播放</span></button><button role="menuitem" data-cmpb hidden>${I("cmp")}<span>跟同一疊的比較</span></button>${D.dl ? `<a role="menuitem" data-dl download>${I("dl")}<span>${D.dl > 1 ? "下載原圖" : "下載"}</span></a>` : ""}<button role="menuitem" class="bad" data-del hidden>${I("trash")}<span>刪掉</span></button></div></div>
     <button class="rb nav l" aria-label="上一張">${I("l")}</button><button class="rb nav r" aria-label="下一張">${I("r")}</button>
     <div class="lbb"><div class="vbar"><button class="vpp" data-vpp aria-label="播放">${I("play")}</button><span class="vt0 num">0:00</span><div class="vtr" data-vseek><i><b></b></i><u></u></div><span class="vt1 num"></span><button class="vpp" data-vmu aria-label="聲音">${I("snd")}</button></div>
-      <div class="lbr"><div class="cap"><b></b><span></span></div><div class="tbar"><i class="tbg" aria-hidden="true"></i>${D.private ? "" : `<button class="sb" data-shr aria-label="分享這張">${I("shr")}</button>`}${D.talk ? `<button class="sb" data-lk aria-label="愛心（按住選其他表情）">${I("heart")}<span class="num"></span></button><button class="sb rxb" data-rx aria-label="其他表情" hidden>${I("smile")}<span class="num"></span></button><button class="sb" data-cm aria-label="留言">${I("chat")}<span class="num"></span></button>` : ""}<button class="sb" data-inf aria-label="照片資訊">${I("info")}</button></div></div></div><div class="infs"><div class="inf"></div></div>${D.talk ? `<div class="inf cmp"></div>` : ""}${STRIP ? `<div class="lbs"><div class="lbsr"></div></div>` : ""}`;
+      <div class="lbr"><div class="cap"><b></b><span></span></div><div class="tbar"><i class="tbg" aria-hidden="true"></i>${D.private ? "" : `<button class="sb" data-shr aria-label="分享這張">${I("shr")}</button>`}${D.talk ? `<button class="sb" data-lk aria-label="愛心（按住選其他表情）" aria-pressed="false">${I("heart")}</button><button class="sb" data-cm aria-label="留言">${I("chat")}</button>` : ""}<button class="sb" data-inf aria-label="照片資訊">${I("info")}</button></div></div></div><div class="infs"><div class="inf"></div></div>${D.talk ? `<div class="inf cmp"></div>` : ""}${STRIP ? `<div class="lbs"><div class="lbsr"></div></div>` : ""}`;
   if (anim()) el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = 0; });   // 上下兩排按鈕先藏好再放上畫面（以前放上去後才藏，會先閃一下）
   document.body.appendChild(el);
   const iv = iosVeil("lb", el);
@@ -3395,7 +3456,12 @@ function openLb(i, from){
     zw.classList.remove("s1ok", "s2ok");
     zw.dataset.i = idx;
     if (p.broken) { zw.innerHTML = `<div class="nope">${I("off")}</div>`; return; }
-    zw.innerHTML = `<img class="s1" alt="" draggable="false" src="${p.q ? qurl(p.q) : src(p, "s")}"><img class="s1 s1b" alt="" draggable="false" src="${src(p, "s")}"><img class="s2" alt="" draggable="false" decoding="async" data-src="${src(p, "l")}">`
+    // 精選與照片牆已顯示同一份大圖時，開場和鄰張都不必再請求縮圖。
+    const tile = idx === S.fi && S.from ? S.from : TM.get(p.i);
+    const image = tile && (tile.tagName === "IMG" ? tile : tile.querySelector("img.hi"));
+    const large = src(p, "l");
+    const preview = image && image.complete && image.naturalWidth && image.currentSrc === new URL(large, location.href).href ? large : src(p, "s");
+    zw.innerHTML = `<img class="s1" alt="" draggable="false" src="${p.q ? qurl(p.q) : preview}"><img class="s1 s1b" alt="" draggable="false" src="${preview}"><img class="s2" alt="" draggable="false" decoding="async" data-src="${large}">`
       + (p.x.afp && !isVid(p) && !afFace(p) ? `<i class="afb${p.fm ? " miss" : ""}" style="left:${(p.x.afp[0] * 100).toFixed(2)}%;top:${(p.x.afp[1] * 100).toFixed(2)}%;width:${(p.x.afp[2] * Math.min(p.w, p.h) / p.w * 100).toFixed(2)}%;height:${(p.x.afp[2] * Math.min(p.w, p.h) / p.h * 100).toFixed(2)}%"></i>` : "")
       + (p.x.fcs && !isVid(p) ? p.x.fcs.map((f, k) => `<i class="fcb${afFace(p) === k + 1 ? ` af${p.fm ? " miss" : ""}` : ""}" style="left:${(f[0] * 100).toFixed(2)}%;top:${(f[1] * 100).toFixed(2)}%;width:${(f[2] * 100).toFixed(2)}%;height:${(f[3] * 100).toFixed(2)}%"></i>`).join("") : "")
       + (isVid(p) ? `<video class="vv" playsinline preload="none" disablepictureinpicture></video><i class="spin vbuf"></i><span class="vbig">${p.vr === 1 ? I("play") : p.vr === 0 ? I("x") : `<i class="spin"></i>`}</span>${p.vr === -1 ? `<span class="vstat">影片轉檔中，完成後即可播放</span>` : ""}` : p.gf === 2 ? `<img class="awp" alt="" draggable="false" src="${src(p, "a")}">` : p.lv ? `<video class="lvv" muted playsinline preload="none"${p.gf ? " loop" : ""}></video>` : "");
@@ -3587,39 +3653,10 @@ function openLb(i, from){
     el.appendChild(h); setTimeout(() => h.remove(), T.slow * 2);
     if (!p.me) like(S.i, $("[data-lk]", el), social);
   }
-  function tbarFlip(){                                        // 下面那條工具列：按鈕出現消失時平滑滑位（純 GPU translate，不觸發寬度重排）
-    const tb = $(".tbar", el); if (!tb || !anim() || !tb.offsetWidth) return () => {};
-    const bg = tb.querySelector(".tbg"), kids = [...tb.children].filter(k => k !== bg), sig = () => kids.map(k => k.hidden ? "-" : k.textContent + (k.querySelector(".rxe") || {}).textContent).join("|");
-    const v0 = sig(), x0 = kids.map(k => k.hidden ? null : k.getBoundingClientRect().left), b0 = tb.getBoundingClientRect();
-    return () => {
-      if (sig() === v0) return;                                // 內容沒變（例如送出後主機回來再更新一次）就不重來
-      [...kids, bg].forEach(k => k && k.getAnimations().forEach(a => a.id === "tf" && a.cancel()));
-      const x1 = kids.map(k => k.hidden ? null : k.getBoundingClientRect().left), b1 = tb.getBoundingClientRect();
-      const o = {duration:T.mid, easing:DEC, id:"tf"};
-      const mv = kids.map((k, i) => x1[i] == null || x0[i] == null || Math.abs(x0[i] - x1[i]) <= .5 ? null : [k, [{translate:`${x0[i] - x1[i]}px 0`}, {translate:"0 0"}]]);
-      /* 底色也從原本的位置、寬度滑過去（以前按鈕在滑、底色一下就變成新的寬度，按鈕跑到底色外面；使用者錄影） */
-      if (bg && b1.width && (Math.abs(b0.left - b1.left) > .5 || Math.abs(b0.width - b1.width) > .5)) mv.push([bg, [{transform:`translateX(${(b0.left - b1.left).toFixed(1)}px) scaleX(${(b0.width / b1.width).toFixed(4)})`}, {transform:"none"}]]);
-      mv.forEach(m => { if (m) m[0].animate(m[1], o); });
-    };
-  }
   function social(){
-    const p = PH[S.i], lk = $("[data-lk]", el), cm = $("[data-cm]", el); if (!lk) return;
-    const fl = tbarFlip();
-    lk.classList.toggle("on", !!p.me); lk.querySelector("span").textContent = p.lk || "";
-    const rb = $("[data-rx]", el), rn = Object.values(p.rx || {}).reduce((a, b) => a + b, 0);
-    if (rn || rb.hidden) {                                     // 正要收起來的那顆不換圖示、數字（以前收的同時先換成笑臉、數字消失，看起來閃一下）
-      rb.classList.toggle("on", !!p.mr);
-      const ic = rb.querySelector("svg, .rxe"), k = p.mr || "";
-      if ((ic.dataset.k || "") !== k) { ic.outerHTML = k ? `<i class="rxe" data-k="${esc(k)}">${esc(k)}</i>` : I("smile"); const n2 = rb.querySelector("svg, .rxe"); if (!rb.hidden && anim()) n2.animate([{opacity:0, transform:"scale(.86)"}, {opacity:1, transform:"none"}], {duration:T.fast, easing:DEC}); }
-      rb.querySelector(".num").textContent = rn || "";
-    }
-    if (rb.hidden !== !rn && !(rb.out && !rn)) {              // 其他表情：有人按過才出現（平常按住愛心選），拿掉時縮小淡出
-      if (rb.out) { rb.out.cancel(); rb.out = null; }
-      if (rn || !anim()) { rb.hidden = !rn; if (rn && anim()) rb.animate([{opacity:0, transform:"scale(.86)"}, {opacity:1, transform:"none"}], {duration:T.fast, easing:DEC}); }
-      else { rb.out = rb.animate([{opacity:1}, {opacity:0, transform:"scale(.86)"}], {duration:120, easing:EXIT, fill:"forwards"}); rb.out.finished.then(() => { const f = tbarFlip(); rb.hidden = true; rb.out.cancel(); rb.out = null; f(); }, () => {}); }
-    } else if (rn && rb.out) { rb.out.cancel(); rb.out = null; }
-    cm.querySelector("span").textContent = (p.cm || []).length || "";
-    fl();
+    const p = PH[S.i], lk = $("[data-lk]", el); if (!lk) return;
+    lk.classList.toggle("on", !!p.me);
+    lk.setAttribute("aria-pressed", String(!!p.me));
     const th = $(".italk .th", el), h = talkHead(p);           // 資訊裡的「誰按了愛心」跟著換（文字變了才換、淡入）
     if (th && th.dataset.v !== h) { const was = th.dataset.v != null; th.innerHTML = h; th.dataset.v = h; if (was && anim()) [...th.children].slice(1).forEach(x => x.animate([{opacity:0, transform:"translateY(3px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC})); }
   }
@@ -3679,7 +3716,8 @@ function openLb(i, from){
   let vAmbT = 0;
   function amb(p){                                           // 後面透出這張的顏色：電視 LED 背光燈條效果，換張與播影片都即時同步
     if (p.broken) return;
-    tint(p, 650);
+    const loaded = !p.q && loadedTileImage(p);
+    tint(p, 650, loaded);
     clearInterval(vAmbT); vAmbT = 0;
     const A = .52, raw = p.q ? qurl(p.q) : src(p, "s");
     const show = (url, dur) => {
@@ -3705,6 +3743,10 @@ function openLb(i, from){
       }, 850);
     }
     if (p._amb) return show(p._amb);
+    if (loaded) {
+      p._amb = ambBake(loaded);
+      if (p._amb) return show(p._amb);
+    }
     const pr = new Image(); pr.decoding = "async";
     pr.onload = () => { p._amb = ambBake(pr) || raw; show(p._amb); };
     pr.onerror = () => show(raw);
@@ -3745,6 +3787,7 @@ function openLb(i, from){
   function jump(n){                                          // 點小圖直接跳過去：淡一下換好
     if (n === S.i || n < 0 || n >= PH.length) return;
     if (notReady(TM.get(PH[n].i))) return toast("照片處理中，請稍候");
+    if (RXP) RXP.close();
     finish(); stopAll(); setZoom(1, 0, 0);
     S.i = n; setAll();
     if (anim()) sl[1].animate([{opacity:0, transform:"scale(.97)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC});
@@ -3876,6 +3919,7 @@ function openLb(i, from){
     const n = nb(S.i, d);
     stopAll();
     if (n < 0) return snap();
+    if (RXP) RXP.close();
     clearTimeout(S.infT); sl.forEach(s => { s.style.visibility = ""; });
     if (S.info === "info" && anim() && performance.now() - (S.mvT || -1e9) >= 220) infSet(PH[n], d, PH[S.i]);   // 資訊跟照片一起換（以前等照片滑完才換，慢了半拍；使用者錄影）；連續快速換張照舊停下來才補
     const span = W() + GAPX, from = curX(), to = -d * span;
@@ -3931,7 +3975,9 @@ function openLb(i, from){
     const zw = cur(), f = box0(), now = getComputedStyle(zw).transform, bgOp = getComputedStyle(bg).opacity;
     const sty = parseFloat((stage.style.translate || "0 0").split(" ")[1]) || 0;
     const zr = zw.getBoundingClientRect(), zk = zr.width / f.w || 1;   // 這張現在在畫面上的樣子（放大、資訊往上推都算進去）：起點照這個，資訊收起、照片框移動也不跳
-    const bi = !ANDR && box && box.querySelector("img.hi,.hlc>img"), toHd = !!(bi && bi.currentSrc && bi.currentSrc === new URL(src(p, "l"), location.href).href);
+    // Android 上大圖和格子可能同為 SDR，縮回去時不必先淡回低解析度的小圖。
+    const bi = box && box.querySelector("img.hi");
+    const toHd = bi && bi.currentSrc === new URL(src(p, "l"), location.href).href;
     const hb = p.hdr && !toHd && zw.querySelector(".s2.ok"), sm = zw.querySelectorAll("img.s1")[1];
     /* 批次寫入 */
     if (toCov) { covClear(toCov); toCov.classList.add("cov-hide"); }
@@ -4339,10 +4385,27 @@ function openLb(i, from){
     if (!wz.raf) { wz.lt = 0; wz.raf = requestAnimationFrame(wzStep); }
   }, {passive:false});
 
-  {                                                          // 按住愛心：跳出其他表情
-    let ht = 0;
-    el.addEventListener("pointerdown", e => { const b = e.target.closest("[data-lk]"); if (!b) return; clearTimeout(ht); ht = setTimeout(() => { S.rxHold = performance.now(); rxPick(S.i, b, social); }, 420); });
-    ["pointerup", "pointercancel", "pointerleave"].forEach(t => el.addEventListener(t, () => clearTimeout(ht)));
+  let heldHeart = false;
+  const heart = $("[data-lk]", el);
+  if (heart) {
+    let press, timer;
+    const cancel = () => { clearTimeout(timer); press = null; };
+    heart.addEventListener("pointerdown", e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      cancel();
+      heldHeart = false;
+      press = e;
+      const i = S.i;
+      timer = setTimeout(() => {
+        if (S.closing || S.busy || S.i !== i) return;
+        heldHeart = true;
+        rxPick(i, heart, social);
+      }, 420);
+    });
+    heart.addEventListener("pointermove", e => {
+      if (press && Math.hypot(e.clientX - press.clientX, e.clientY - press.clientY) > 10) cancel();
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(t => heart.addEventListener(t, cancel));
   }
   el.addEventListener("click", e => {
     if (e.target.closest("[data-more]")) return lbMenu(!el.classList.contains("mo"));
@@ -4361,8 +4424,10 @@ function openLb(i, from){
     if (e.target.closest("[data-vpp]")) return vToggle();
     if (e.target.closest("[data-vmu]")) { const v = vid(); if (v) { v.muted = !v.muted; vSync(); } return; }
     if (e.target.closest("[data-vseek]")) return;              // 跳到哪一段在按下、拖的時候就做了（下面 vtr 的 pointerdown）
-    if (e.target.closest("[data-lk]")) return performance.now() - (S.rxHold || 0) < 800 ? undefined : like(S.i, e.target.closest("[data-lk]"), social);
-    if (e.target.closest("[data-rx]")) return rxPick(S.i, e.target.closest("[data-rx]"), social);
+    if (e.target.closest("[data-lk]")) {
+      if (!heldHeart || e.detail === 0) like(S.i, heart, social);
+      return;
+    }
     if (e.target.closest("[data-cm]")) return setInfo(S.info !== "cm", "cm");
     if (e.target.closest(".nav.l")) return go(-1);
     if (e.target.closest(".nav.r")) return go(1);
@@ -4494,7 +4559,7 @@ function openLb(i, from){
     if ((e.key === "c" || e.key === "C") && !$("[data-cmpb]", el).hidden) return $("[data-cmpb]", el).click();
     if (e.key === "ArrowRight") go(1);
     else if (e.key === "ArrowLeft") go(-1);
-    else if (e.key === "Escape") el.classList.contains("mo") ? lbMenu(false) : S.info ? setInfo(false) : lbBack(S);
+    else if (e.key === "Escape") RXP ? RXP.close() : el.classList.contains("mo") ? lbMenu(false) : S.info ? setInfo(false) : lbBack(S);
     else if (e.key === "i" || e.key === "I") setInfo(S.info !== "info");
   };
 }
@@ -4540,7 +4605,7 @@ function like(i, btn, after){
   p.me = on; p.lk = Math.max(0, (p.lk || 0) + (on ? 1 : -1)); after(); badge(i);
   if (on && anim()) {
     btn.querySelector("svg").animate([{transform:"scale(1)"}, {transform:"scale(1.45)", offset:.35}, {transform:"scale(.9)", offset:.7}, {transform:"scale(1)"}], {duration:T.slow, easing:EASE});
-    const sv = btn.querySelector("svg"), bq = btn.getBoundingClientRect(), sq = sv.getBoundingClientRect();   // 圈圈的中心對準愛心（按鈕有沒有數字都一樣）
+    const sv = btn.querySelector("svg"), bq = btn.getBoundingClientRect(), sq = sv.getBoundingClientRect();   // 圈圈的中心對準愛心
     btn.insertAdjacentHTML("beforeend", `<i class="burst" style="left:${(sq.left + sq.width / 2 - bq.left - btn.clientLeft).toFixed(1)}px;top:${(sq.top + sq.height / 2 - bq.top - btn.clientTop).toFixed(1)}px"></i>`); setTimeout(() => { const b = btn.querySelector(".burst"); if (b) b.remove(); }, T.slow + 100);
   }
   talk(i, {like:on}).then(ok => { if (!ok) { p.me = !on; p.lk = Math.max(0, p.lk + (on ? -1 : 1)); const k = PH.indexOf(p); if (k >= 0) badge(k); } after(); });
@@ -5049,6 +5114,7 @@ function show(start, day){
     const step = () => { if (tk !== fadeTk) return; const k = Math.min(1, (performance.now() - st) / 1200); try { a.volume = from + (to - from) * k; } catch (e) {} if (k < 1) requestAnimationFrame(step); else if (done) done(); };
     step();
   }
+  const nextSlide = nextImage();
   function layer(it){
     const i = it.i, p = PH[i], d = pd(p.x.dt), L = document.createElement("div");
     const bg = p.q ? qurl(p.q) : src(p, "s");
@@ -5062,10 +5128,18 @@ function show(start, day){
     const where = p.p ? p.p.n : "", when = d ? `${d.y}年${d.mo}月${d.d}日` : "";
     const fill = Math.abs(Math.log((p.w / p.h) / (innerWidth / innerHeight))) < .22;   // 跟螢幕差不多比例就填滿
     L.innerHTML = `<img class="sbg" alt="" src="${bg}"><div class="sfg${fill ? " cv" : ""}">${isVid(p) ? `<video muted playsinline preload="auto" src="${src(p, p.vk || "v")}"></video>`
-      : `<img class="sl" alt="" src="${src(p, "s")}"><img class="hi2" alt="" src="${src(p, "l")}">`}</div>${where || when ? `<div class="scap"><b>${esc(where || when)}</b>${where && when ? `<span class="num">${esc(when)}</span>` : ""}</div>` : ""}`;
+      : `<img class="sl" alt="" src="${src(p, "s")}">`}</div>${where || when ? `<div class="scap"><b>${esc(where || when)}</b>${where && when ? `<span class="num">${esc(when)}</span>` : ""}</div>` : ""}`;
+    if (!isVid(p)) {
+      const hi = nextSlide(src(p, "l"), true);
+      hi.className = "hi2"; hi.alt = "";
+      L.querySelector(".sfg").appendChild(hi);
+    }
     return L;
   }
-  function preload(k){ const it = seq[k] && seq[k].ch ? seq[k + 1] : seq[k], i = it && it.i; if (i != null && !isVid(PH[i])) { const im = new Image(); im.src = src(PH[i], "l"); } }
+  function preload(k){
+    const it = seq[k] && seq[k].ch ? seq[k + 1] : seq[k];
+    if (it && !isVid(PH[it.i])) nextSlide(src(PH[it.i], "l"));
+  }
   function kb(L, ms){                                        // 慢慢推近，方向每張不同
     const f = L.querySelector(".sfg"); if (!anim()) return;
     const dirs = [[-1.5, -1], [1.5, 1], [1.5, -1], [-1.5, 1], [0, 0]], [x, y] = dirs[seq[at].i % dirs.length];
@@ -5079,7 +5153,9 @@ function show(start, day){
     ended = false;
     view.querySelectorAll(".ssend").forEach(x => x.remove());
     at = Math.max(0, k);
-    const old = view.querySelector(".ssl:not(.out)"), L = layer(seq[at]);
+    // 快速跳過尚未顯示的章節或照片時，移除仍在等待解碼的舊層。
+    view.querySelectorAll(".ssl:not(.in):not(.out)").forEach(pending => { relVids(pending); pending.remove(); });
+    const old = view.querySelector(".ssl.in:not(.out)"), L = layer(seq[at]);
     view.appendChild(L);
     const p = PH[seq[at].i], v = L.querySelector("video");
     let ms = seq[at].ch ? SSCH : SSD;
@@ -5220,12 +5296,40 @@ const lg = (v, a, b) => Math.max(0, Math.min(1, (Math.log(v) - Math.log(a)) / (M
 /* ── 精選：最多愛心的幾張（還沒人按愛心就平均挑幾張橫的），封面下面左右滑 ── */
 function highlights(){
   const box = $(".hl"); if (!box) return;
-  const ok = PH.map((p, i) => [p, i]).filter(([p]) => !p.broken && !p.raw && !p.o);
-  const pick = ok.filter(([p]) => p.lk > 0).sort((a, b) => b[0].lk - a[0].lk).slice(0, 8);
-  box.hidden = !!WHO || !!CITY || pick.length < 3;
-  box.innerHTML = box.hidden ? "" : `<div class="hlh"><b>${I("heart")}大家最愛</b><span class="hla"><button class="rb" data-hlgo="-1" aria-label="往左" disabled>${I("l")}</button><button class="rb" data-hlgo="1" aria-label="往右">${I("r")}</button></span></div><div class="hlr">${pick.map(([p, i], k) =>
-    `<button class="hlc" data-hl="${esc(p.i)}" style="--ar:${Math.max(.6, Math.min(1.8, p.w / p.h)).toFixed(3)};animation-delay:${k * 70}ms"><img alt="" loading="lazy" draggable="false" src="${sdr(p)}">${p.lk ? `<i class="num">${I("heart")}${p.lk}</i>` : ""}${isVid(p) ? `<em>${I("play")}</em>` : ""}</button>`).join("")}</div>`;
-  const r = box.querySelector(".hlr"); if (r) { requestAnimationFrame(() => { r.scrollLeft = 0; hlArrows(r); }); dragX(r); r.addEventListener("scroll", () => hlArrows(r), {passive:true}); }
+  box.hidden = !!WHO || !!CITY;
+  if (box.hidden) return;   // 切去朋友分頁時保留卡片、解碼結果和捲動位置
+  const pick = PH.filter(p => !p.broken && !p.raw && !p.o && p.lk > 0).sort((a, b) => b.lk - a.lk).slice(0, 8);
+  box.hidden = pick.length < 3;
+  if (box.hidden) return;
+  let row = box.querySelector(".hlr");
+  if (!row) {
+    box.innerHTML = `<div class="hlh"><b>${I("heart")}大家最愛</b><span class="hla"><button class="rb" data-hlgo="-1" aria-label="往左" disabled>${I("l")}</button><button class="rb" data-hlgo="1" aria-label="往右">${I("r")}</button></span></div><div class="hlr"></div>`;
+    row = box.querySelector(".hlr");
+    dragX(row);
+    row.addEventListener("scroll", () => hlArrows(row), {passive:true});
+  }
+  const cards = new Map([...row.children].map(card => [card.querySelector("img").getAttribute("src"), card]));
+  pick.forEach((p, index) => {
+    const url = sdr(p);
+    let card = cards.get(url);
+    cards.delete(url);
+    if (!card) {
+      card = document.createElement("button");
+      card.className = "hlc";
+      card.dataset.hl = p.i;
+      card.style.setProperty("--ar", Math.max(.6, Math.min(1.8, p.w / p.h)).toFixed(3));
+      card.innerHTML = `<img class="hi" alt="" loading="lazy" decoding="async" draggable="false"><i class="num">${I("heart")}<span></span></i>${isVid(p) ? `<em>${I("play")}</em>` : ""}`;
+      const hi = card.querySelector("img");
+      hi.addEventListener("load", () => revealThumbnail(hi), {once:true});
+      hi.src = url;
+      if (IO) IO.observe(card); else card.classList.add("in");
+    }
+    const count = card.querySelector("i span");
+    if (count.textContent !== String(p.lk)) count.textContent = p.lk;
+    if (row.children[index] !== card) row.insertBefore(card, row.children[index] || null);
+  });
+  cards.forEach(card => { if (IO) IO.unobserve(card); card.remove(); });
+  requestAnimationFrame(() => hlArrows(row));
 }
 function hlArrows(r){                                          // 電腦上的左右鈕：到頭了就不能按
   const h = r.parentNode.querySelector(".hla"); if (!h) return;
@@ -5696,8 +5800,7 @@ function palette(p){
   if (p.pal) return Promise.resolve(p.pal);
   if (p._palP) return p._palP;
   return p._palP = new Promise(ok => {
-    const im = new Image();
-    im.onload = () => {
+    const analyze = im => {
       p._palP = null;
       try {
         p.gam = gamut(im);                                   // 先畫進 P3 畫布：Chrome 第一次畫成哪一種顏色，之後都沿用那一份（先畫一般的就被裁掉了）
@@ -5724,6 +5827,13 @@ function palette(p){
       } catch (e) { p.pal = []; }
       ok(p.pal);
     };
+    const loaded = loadedTileImage(p);
+    if (loaded) {
+      queueMicrotask(() => analyze(loaded));
+      return;
+    }
+    const im = new Image();
+    im.onload = () => analyze(im);
     im.onerror = () => { p._palP = null; ok([]); };
     im.src = src(p, "s");
   });

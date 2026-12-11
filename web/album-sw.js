@@ -1,7 +1,8 @@
 /* 相簿的照片是加密送來的：在看的人的瀏覽器裡解開，再交給網頁（直接抓網址、用下載工具拿到的是亂碼） */
 const KEYS = new Map();                                       // 相簿、權限版本與鑰匙代號 → 解密鑰匙（Promise）
 const GEN = new Map();                                        // 清除時遞增，避免仍在下載的圖片回寫
-const genOf = scope => `${GEN.get(scope.slice(0, 10)) || 0}:${GEN.get(scope) || 0}`;
+const albumPath = scope => scope.split("|", 1)[0];
+const genOf = scope => `${GEN.get(albumPath(scope)) || 0}:${GEN.get(scope) || 0}`;
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const ENC = new TextEncoder();
 
@@ -13,7 +14,7 @@ function keyOf(scope, kid, fresh, gen){
   if (!fresh && KEYS.has(id)) return KEYS.get(id);
   const p = (async () => {
     try {
-      const r = await fetch(`/a/${scope.slice(0, 10)}/k`, {credentials:"same-origin", cache:"no-store"});
+      const r = await fetch(`/a/${albumPath(scope)}/k`, {credentials:"same-origin", cache:"no-store"});
       if (!r.ok) return null;
       const j = await r.json();
       if (!j || !j.k || genOf(scope) !== gen) return null;
@@ -73,12 +74,12 @@ async function fetchDec(req, scope, ck, gen, again){
 }
 
 async function open(req, scope, ck, clientId){
-  const code = scope.slice(0, 10);
+  const base = "/a/" + albumPath(scope);
   if (clientId) {
     const cl = await self.clients.get(clientId);
     if (cl && cl.url) {
       const cu = new URL(cl.url);
-      if (cu.origin !== self.location.origin || !(cu.pathname === "/a/" + code || cu.pathname.startsWith("/a/" + code + "/"))) {
+      if (cu.origin !== self.location.origin || cu.pathname !== base) {
         return new Response("", {status:403});
       }
     }
@@ -104,9 +105,10 @@ self.addEventListener("message", e => {
   const d = e.data;
   if (!d || d.type !== "clear" || typeof d.code !== "string" || !/^[A-Za-z0-9]{10}$/.test(d.code)) return;
   if (e.source && e.source.url && new URL(e.source.url).origin !== self.location.origin) return;
-  const scope = d.revision ? `${d.code}|${d.revision}` : d.code;
+  const album = d.code + (d.preview ? "/preview" : "");
+  const scope = d.revision ? `${album}|${d.revision}` : album;
   GEN.set(scope, (GEN.get(scope) || 0) + 1);
-  const pref = `/a/${d.code}/`;
+  const pref = `/a/${album}/i/`;
   const matches = k => k.startsWith(pref) && (!d.revision || new URL(k, self.location.origin).searchParams.get("access") === d.revision);
   for (const [k, v] of MEM) { if (matches(k)) { MEM.delete(k); memSz -= v.buf.byteLength; } }
   for (const k of [...INFLIGHT.keys()]) { if (matches(k)) INFLIGHT.delete(k); }
@@ -118,7 +120,7 @@ self.addEventListener("fetch", e => {
   if (q.method !== "GET" || q.destination !== "image") return;   // 只解開網頁上的 <img>：直接打開網址、「儲存圖片」、下載都照樣是亂碼
   const u = new URL(q.url);
   if (u.origin !== self.location.origin) return;
-  const m = u.pathname.match(/^\/a\/([A-Za-z0-9]{10})\/i\/[0-9a-f]{12}\/[slqxady]$/);
+  const m = u.pathname.match(/^\/a\/([A-Za-z0-9]{10}(?:\/preview)?)\/i\/[0-9a-f]{12}\/[slqxady]$/);
   if (!m) return;
   e.respondWith(open(q, `${m[1]}|${u.searchParams.get("access") || ""}`, u.pathname + u.search, e.clientId));
 });

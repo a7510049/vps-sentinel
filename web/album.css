@@ -77,16 +77,17 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .dh b{font-size:var(--fs-xl);font-weight:750;letter-spacing:-.01em}
 .dh>span{font-size:var(--fs-s);color:var(--tx3);font-weight:500}
 .row{display:flex;gap:var(--gap);margin-bottom:var(--gap)}
-.ph{position:relative;flex:none;overflow:hidden;overflow:clip;contain:layout style;border-radius:var(--r-xs);background:var(--s2);cursor:zoom-in;
+.ph{position:relative;flex:none;overflow:hidden;overflow:clip;contain:layout style;border-radius:var(--r-xs);background:var(--s2);cursor:zoom-in}
+.ph,.hlc{
   opacity:0;transform:translate3d(0,10px,0) scale(.985);transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--dec)}
 @media (min-width:700px){.ph{border-radius:var(--r-sm)}}
-.ph.in{opacity:1;transform:none}
+.ph.in,.hlc.in{opacity:1;transform:none}
 .ph.ld{background:transparent}
 .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;-webkit-user-drag:none}
 .ph .lq{filter:blur(12px);transform:scale(1.12)}
 .ph,.day.cov .row.feat .ph.wt{background:color-mix(in oklab,var(--phc,var(--s2)) 32%,var(--s2))}   /* 還沒有縮圖：這張的平均色，調得很淡（album.js phTint）；封面那格平常是透明的，還在處理時也要有底色 */
-.ph .hi{opacity:0;transition:opacity var(--t-mid) var(--dec),transform .48s var(--dec)}
-.ph .hi.ok{opacity:1}
+.ph .hi,.hlc .hi{opacity:0;transition:opacity var(--t-mid) var(--dec),transform .48s var(--dec)}
+.ph .hi.ok,.hlc .hi.ok{opacity:1}
 .ph.gone,.lbo{visibility:hidden}
 .ph.wt::before{content:"";position:absolute;top:0;bottom:0;left:0;width:60%;z-index:1;pointer-events:none;background:linear-gradient(100deg,transparent,color-mix(in oklab,var(--tx) 9%,transparent),transparent);transform:translateX(-100%);animation:wtshim 1.5s var(--ease) infinite}
 @keyframes wtshim{to{transform:translateX(270%)}}
@@ -94,7 +95,7 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .zw .lbw.off{opacity:0}
 .ph .nope{position:absolute;inset:0;display:grid;place-items:center;color:var(--tx3)}
 .ph .nope svg{width:28px;height:28px}
-@media (hover:hover) and (pointer:fine){.ph:hover .hi{transform:scale(1.03)}}
+@media (hover:hover) and (pointer:fine){.ph:hover .hi,.hlc:hover .hi{transform:scale(1.03)}}
 .ph:focus-visible{outline:2px solid var(--p);outline-offset:2px}
 
 /* ── 拍攝地點地圖 ── */
@@ -249,7 +250,8 @@ html.ios-dark,html.ios-dark body{background:#000}
   /* 捲到底時 iPhone 回彈一段：直接由 .inf 往下延伸 42vh 同色實底（box-shadow 不影響捲動高度，且跟著合成層走，回彈絕不露背後模糊圖） */
   .infs.end{background:linear-gradient(transparent 40%,var(--bg) 40%)}
   .infs>.inf{position:relative;left:auto;right:auto;bottom:auto;height:auto;min-height:62vh;min-height:62dvh;overflow:visible;overscroll-behavior:auto;touch-action:auto;
-    padding-bottom:calc(36px + env(safe-area-inset-bottom))}
+    /* 滑入結束後保留面板的合成層，避免只剩獨立繪製的焦距刻度。 */
+    will-change:transform;padding-bottom:calc(36px + env(safe-area-inset-bottom))}
 }
 @media (min-width:900px){
   .inf::before{content:"";display:block;width:40px;height:5px;border-radius:var(--r-pill);background:var(--s3);margin:0 auto 12px}
@@ -417,7 +419,6 @@ img,video,.ph img,.zw img,.mk img,.hero img{-webkit-touch-callout:none;-webkit-u
 .sb{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:var(--r-pill);background:rgba(255,255,255,.12);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);
   font-weight:650;font-size:var(--fs-s);position:relative;transition:transform var(--sp-fast),background var(--t-fast) var(--ease)}
 .sb svg{width:20px;height:20px}
-.sb span:empty{display:none}
 .sb:active{transform:scale(.92)}
 .sb.on svg{fill:#ff4d6a;stroke:#ff4d6a}
 .sb[data-cm].on svg{fill:currentColor;stroke:currentColor}
@@ -676,7 +677,7 @@ html,body{touch-action:manipulation}   /* 可以兩指放大整頁（WCAG），�
 .ph{border-radius:var(--r-sm)}
 @media (min-width:700px){.ph{border-radius:var(--r-md)}}
 .wall[data-z="2"] .ph,.wall[data-z="3"] .ph{border-radius:var(--r-xs)}
-@media (hover:hover) and (pointer:fine){.ph.in:hover{transform:translate3d(0,-2px,0)}}
+@media (hover:hover) and (pointer:fine){.ph.in:hover,.hlc.in:hover{transform:translate3d(0,-2px,0)}}
 
 /* 結尾：精選膠捲跑馬燈（無縫循環，捲進視窗才動；固定卡寬避免 WebKit max-content 撐爆，兩側漸層偽元素取代 mask-image 避免合成層掉圖） */
 .fmarq{--fmh:clamp(88px,12vw,136px);--fmg:10px;position:relative;isolation:isolate;width:100%;max-width:min(1180px,100%);margin:0 auto 22px;overflow:hidden;overflow:clip;padding:6px 0;opacity:0;transition:opacity var(--t-slow) var(--ease)}
@@ -893,7 +894,7 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 }
 
 /* 照片慢慢顯影：從淡淡、微放大俐落變清楚（只動合成層屬性，捲動不掉幀） */
-.ph .hi:not(.ok){transform:scale(1.025)}
+.ph .hi:not(.ok),.hlc .hi:not(.ok){transform:scale(1.025)}
 .ph .hi.ok{transition:opacity var(--t-mid) var(--dec),transform .48s var(--dec)}
 .selm .ph .hi,.selm .ph .lq{transition:opacity var(--t-mid) var(--ease),transform var(--sp-fast)}
 
@@ -933,11 +934,8 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 @media (pointer:fine){.hla{display:flex}.hla[hidden]{display:none}.hl .hlr{cursor:grab;scroll-snap-type:none}.hl .hlr.drag{cursor:grabbing;scroll-snap-type:none}.hl .hlr.drag .hlc{pointer-events:none}}
 .hlr{display:flex;gap:12px;overflow-x:auto;margin:12px calc(-1 * var(--pad)) 0;padding:6px var(--pad) 20px;scroll-snap-type:x mandatory;scroll-padding:0 var(--pad)}
 .hlc{position:relative;flex:none;height:clamp(230px,58vw,440px);aspect-ratio:var(--ar);max-width:84vw;border-radius:var(--r-lg);overflow:hidden;overflow:clip;scroll-snap-align:start;background:var(--s2);
-  box-shadow:var(--sh-card);animation:hlin var(--t-slow) var(--dec) both;transition:transform var(--sp-fast)}
-@keyframes hlin{from{opacity:0;translate:0 16px}}
-.hlc img{width:100%;height:100%;object-fit:cover;display:block;transition:transform var(--t-slow) var(--dec)}
-@media (hover:hover) and (pointer:fine){.hlc:hover img{transform:scale(1.035)}}
-.hlc:active{transform:scale(.98)}
+  box-shadow:var(--sh-card)}
+.hlc img{width:100%;height:100%;object-fit:cover;display:block}
 .hlc i,.hlc em{position:absolute;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px;border-radius:var(--r-pill);background:rgba(0,0,0,.58);color:#fff;font:700 var(--fs-xs)/1 var(--font);font-style:normal;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
 .hlc i{left:12px;bottom:12px}
 .hlc em{right:12px;top:12px;width:28px;padding:0;justify-content:center}
@@ -1003,8 +1001,6 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 .bdg .lkt svg+.rxe{margin-left:-1px}
 
 /* 其他表情 */
-.sb .rxe{font-style:normal;font-size:18px;line-height:1}
-.sb.rxb.on{background:rgba(255,255,255,.22)}
 .rxp{position:fixed;z-index:6;display:flex;gap:4px;padding:6px;border-radius:var(--r-pill)}
 .rxp button{width:46px;height:46px;border-radius:50%;font-size:28px;line-height:1;display:grid;place-items:center;transition:transform var(--sp-fast),background var(--t-fast) var(--ease);animation:rxin var(--t-mid) var(--dec) both;animation-delay:calc(var(--i) * 35ms)}
 .rxp button.on{background:var(--pill-bg)}
@@ -1581,7 +1577,8 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .morph-shd{position:fixed;margin:0;pointer-events:none;background:transparent;transform-origin:center}
 
 /* ── 封面下方的雜誌摘要列（旅程地圖／器材與統計）：點擊從原位展開成全螢幕舞台 ── */
-.deck{max-width:var(--wmax);margin:clamp(10px,1.6vw,18px) auto 0;padding:0 max(var(--pad),env(safe-area-inset-right)) 0 max(var(--pad),env(safe-area-inset-left));
+.deck-slot{overflow:clip}
+.deck{max-width:var(--wmax);margin:0 auto;padding:0 max(var(--pad),env(safe-area-inset-right)) 0 max(var(--pad),env(safe-area-inset-left));
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(8px,1.4vw,14px)}
 .deck[hidden]{display:none}
 .deck[data-n="1"]{grid-template-columns:minmax(0,1fr)}
