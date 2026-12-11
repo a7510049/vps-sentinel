@@ -97,6 +97,13 @@ class FlyBoard(unittest.TestCase):
         self.assertIn(":is(.flyv,.frad,.fplc,.fpick,.finfo) :is(input,textarea){-webkit-user-select:text;user-select:text", css)
         self.assertNotIn(".shd{-webkit-user-select:none", css)
 
+    def test_radar_trail_breaks_on_gap(self):
+        """雷達尾跡：切到別的視窗再回來（資料中間斷掉）或飛機一下跳很遠，尾跡重新畫，不從舊位置拉一條直線過來（2026-12-11 使用者回報）"""
+        js = read("fly.js")
+        self.assertIn("o.h.push([q.x, q.y, p.alt, t])", js)   # 每個點記時間
+        self.assertRegex(js, r"if \(far \|\| o\.h\.length && t - o\.h\[o\.h\.length - 1\]\[3\] > FLYEV \* 2\.5\) o\.h = \[\];")
+        self.assertIn("let m0 = null, r0 = null, far = false;", js)   # far 要在外面才看得到
+
 
 if __name__ == "__main__":
     unittest.main()

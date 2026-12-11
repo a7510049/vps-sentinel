@@ -487,10 +487,10 @@ function radarView(cv, full){
       if (p.x == null || seen.has(p.id)) return;
       seen.add(p.id);
       let o = pl.get(p.id);
-      let m0 = null, r0 = null;
+      let m0 = null, r0 = null, far = false;
       if (!o) { const q = flySnap(R.rws, p); o = {id:p.id, x0:q.x, y0:q.y, x1:q.x, y1:q.y, t0:t, a:pl.size && canAnim() ? 0 : 1, h:[]}; pl.set(p.id, o); }
       else {
-        const [x, y] = R.at(o, t), far = Math.hypot(p.x - x, p.y - y) > 8;
+        const [x, y] = R.at(o, t); far = Math.hypot(p.x - x, p.y - y) > 8;
         if (!far) { m0 = R.vel(o, t); r0 = R.hd(o, t); }        // 現在飛的方向、機頭方向：接著飛，不會在每次更新時折一下
         Object.assign(o, far ? {x0:p.x, y0:p.y} : {x0:x, y0:y}); o.t0 = t;   // 很遠才跳過去（snap 後的位置在下面設）
       }
@@ -503,8 +503,9 @@ function radarView(cv, full){
       if (m0 && !Math.hypot(m0[0], m0[1]) && r0 != null) m0 = [Math.sin(r0 * Math.PI / 180) * L, Math.cos(r0 * Math.PI / 180) * L];   // 剛出現、還沒動過：從現在機頭的方向開始轉
       o.m0 = m0 && hv && L > .05 ? tan(m0) : null; o.m1 = o.m0 ? tan(hv) : null;
       o.r0 = r0 == null ? q.trk || 0 : r0; o.r1 = q.trk == null ? o.r0 : q.trk;
+      if (far || o.h.length && t - o.h[o.h.length - 1][3] > FLYEV * 2.5) o.h = [];   // 中間斷掉（切到別的視窗回來、資料隔太久）：尾跡重新畫，不拉一條直線接過去
       const l = o.h[o.h.length - 1];
-      if (p.ph !== "gnd" && (!l || l[0] !== q.x || l[1] !== q.y)) { o.h.push([q.x, q.y, p.alt]); if (o.h.length > 18) o.h.shift(); }
+      if (p.ph !== "gnd" && (!l || l[0] !== q.x || l[1] !== q.y)) { o.h.push([q.x, q.y, p.alt, t]); if (o.h.length > 18) o.h.shift(); }
     });
     pl.forEach(o => { if (!seen.has(o.id)) o.gone = true; });
     R.kick();
