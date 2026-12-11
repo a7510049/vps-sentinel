@@ -102,10 +102,9 @@ function flyRowV(p, tab, tz){
   const mch = !!(!done && p.fids && tab !== "gnd" && p.type0 && (p.model || p.t) && p.st !== "取消");   // 換機型
   const gap = !done && p.fids && tab !== "gnd" && p.sch && p.st !== "取消" ? Math.round(((p.lag ? Date.now() / 1000 : p.est || p.sch) - p.sch) / 60) : 0;   // 比表定晚（正）或早（負）幾分鐘；過了時間還沒到的算到現在
   return {t, fn: p.fn || p.reg, pc: pl ? pl.code : "", pl: pl ? pl.name || "" : "", al: FLYNARROW.matches ? flyAlShort(p.al || "") : p.al || "", m: p.model || p.t || "", mch, reg: (FLYD.fids && flyFT(tab) ? p.gate : p.reg) || "", st: p.st, gch: !!(!done && FLYD.fids && flyFT(tab) && p.gate0 && p.gate && p.st !== "取消"),
-    cls: p.emg || /取消|轉降/.test(p.st) ? "bad" : /降落|剛起飛|跑道|登機|滑行/.test(p.st) ? "hot" : "", late: gap >= 15 ? gap : 0, early: gap <= -10 ? -gap : 0,
+    cls: p.emg || /取消|轉降/.test(p.st) ? "bad" : /延誤|盤旋/.test(p.st) ? "warn" : /降落|剛起飛|跑道|登機|滑行/.test(p.st) ? "hot" : "", late: gap >= 15 ? gap : 0, early: gap <= -10 ? -gap : 0,   // 狀態字的顏色：取消紅、延誤橘、快到了主題色
     cc: flyCc(pl), gout: flyGo(p, tab), sh: p.share && p.share.length ? `+${p.share.length}` : "", bx: p.fids && tab !== "gnd" && p.st !== "取消" ? p.bx || "" : ""};
 }
-const flyRight = (v, n) => " ".repeat(Math.max(0, n - [...(v || "")].length)) + (v || "");   // 狀態靠右
 const flyMin = m => m >= 60 ? `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ""}` : `${m} 分`;
 /* 捲動看板：一列一列浮現（一開始就在畫面上的不動） */
 function flyObs(f){
@@ -196,18 +195,20 @@ document.addEventListener("load", e => { const t = e.target; if (t.tagName !== "
 document.addEventListener("error", e => { const t = e.target; if (t.tagName === "IMG" && t.parentNode && t.parentNode.classList.contains("faplg")) t.remove();
   if (t.tagName === "IMG" && t.classList.contains("flg")) { if (t.dataset.c) FLYNOFL.add(t.dataset.c); if (t.classList.contains("at")) t.style.visibility = "hidden"; else t.hidden = true; }   // 清單裡抓不到國旗也留位置，名字才對齊
   if (t.tagName === "IMG" && t.parentNode && t.parentNode.classList.contains("alg")) { FLYNOLG.add(t.parentNode.dataset.c); t.remove(); } }, true);
-const FLYF = ["t", "fn", "pc", "st"], FLYX = ["pl", "al", "m", "reg", "bx"];   // 翻牌的欄位／一般文字的欄位（城市、航空公司、機型、註冊號用一般字比較好讀）
-const FLYW = {t:5, fn:7, pc:3, st:4};             // 狀態最多四個中文字，每格都是中文字寬，長短不一也對齊
+const FLYF = ["t", "fn"], FLYX = ["pc", "pl", "al", "m", "reg", "bx", "st"];   // 翻牌只留時間和航班號；其他用一般字（狀態是彩色字，一眼看出哪班有狀況）
+const FLYW = {t:5, fn:7};
 const FLYCOL = ["t", "fn", "pc", "pl", "fal", "al", "m", "reg", "bx", "st"];   // fal：航空公司標誌自己一欄，每列都對齊
 const FLYHEAD = {arr:["抵達", "航班", "出發地", "", "", "航空公司", "機型", "註冊號", "", "狀態"],
   dep:["出發", "航班", "目的地", "", "", "航空公司", "機型", "註冊號", "", "狀態"], gnd:["", "航班", "從哪來／去哪", "", "", "航空公司", "機型", "註冊號", "", "狀態"],
   cargo:["時間", "航班", "從哪來／去哪", "", "", "航空公司", "機型", "註冊號", "", "狀態"]};
 const FLYHEADF = {arr:["抵達", "航班", "出發地", "", "", "航空公司", "機型", "登機門", "行李", "狀態"], dep:["出發", "航班", "目的地", "", "", "航空公司", "機型", "登機門", "報到", "狀態"]};   // 有機場官網航班表時
-const flyRow = i => `<div class="fr" data-i="${i}" role="button" tabindex="0">${FLYCOL.map(k => `<span class="fk ${k}">${FLYW[k] ? flap("", FLYW[k], k === "st" ? "zh" : "") + (k === "fn" ? `<span class="fsh"></span>` : "") : k === "fal" ? `<i class="alg none" data-c=""></i>` : k === "pl" ? `<img class="flg at" alt="" hidden><span class="plt"></span>` : ""}</span>`).join("")}<span class="ftag"></span><i class="br b1"></i><i class="br b2"></i></div>`;
+const flyCol = k => `<span class="fk ${k}">${FLYW[k] ? flap("", FLYW[k]) + (k === "fn" ? `<span class="fsh"></span>` : "") : k === "fal" ? `<i class="alg none" data-c=""></i>` : k === "pl" ? `<img class="flg at" alt="" hidden><span class="plt"></span>` : ""}</span>`;
+/* 一列：電腦上每格都是看板的一欄（.fl2 不佔位置）；手機上 .fl2 是第二行（從哪來、登機門、機型），第一行時間、航班、狀態 */
+const flyRow = i => `<div class="fr" data-i="${i}" role="button" tabindex="0">${flyCol("t")}${flyCol("fn")}<span class="fl2">${FLYCOL.slice(2, -1).map(flyCol).join("")}</span>${flyCol("st")}<span class="ftag"></span></div>`;
 function flyShell(){
-  return `<div class="flyv" id="fly"><button class="fmini" data-fmini tabindex="-1"><span data-k="mini-l"></span><b data-k="mini-n"></b>${I("chev").replace("<svg", '<svg class="chv"')}</button><div class="fscroll"><div class="fwrap">
+  return `<div class="flyv" id="fly"><button class="fmini" data-fmini tabindex="-1"><span data-k="mini-l"></span><b data-k="mini-n"></b>${I("chev").replace("<svg", '<svg class="chv"')}</button><div class="fscroll"><div class="fwrap${SHARE ? " solo" : ""}">
     <div class="ftop">${SHARE ? `<span class="fexp sub" data-k="left"></span>` : `<button class="icbtn" data-fback title="返回">${I("back")}</button>`}<span class="grow"></span>
-      ${SHARE ? "" : `<button class="fchip fap" data-fshare>${I("share")}<span>分享</span></button>`}</div>
+      ${SHARE ? "" : `<button class="fchip fap" data-fshare aria-label="分享">${I("share")}<span>分享</span></button>`}</div>
     <div class="fhead"${SHAREAP ? "" : ` data-fpick role="button" tabindex="0" title="換機場"`}><div class="fcode">${flap("", 3, "xl")}</div><div class="fname"><span class="fnm"><b data-k="name"></b>${SHAREAP ? "" : I("chev").replace("<svg", '<svg class="chv"')}</span><span class="sub" data-k="city"></span></div>
       <div class="fclock" title="當地時間">${flap("", 5, "lg")}</div></div>
     <div class="fmain"><div class="fleft">
@@ -1427,11 +1428,11 @@ function flyRows(f, d, list, n, byHr, tz, anim){
     const sig = p ? [p.id, p.fids ? v.t : "", v.st, v.reg, v.m].join("|") : "";   // 同一班的時間、狀態、登機門、機型變了：整列淡淡亮一下（看得出哪一班剛變）
     if (p && r._sig && r._sig !== sig && r.dataset.id === p.id && !off && anim !== false && canAnim()) { r.classList.remove("chg"); void r.offsetWidth; r.classList.add("chg"); }
     r._sig = sig;
-    r.dataset.id = p ? p.id : ""; r.classList.toggle("bad", v.cls === "bad"); r.classList.toggle("hot", v.cls === "hot"); r.querySelector(".fk.t").classList.toggle("late", !!v.late); r.querySelector(".fk.t").classList.toggle("early", !!v.early); r.querySelector(".fk.reg").classList.toggle("gch", !!v.gch); r.querySelector(".fk.m").classList.toggle("gch", !!v.mch); r.classList.toggle("done", /已到|已飛/.test(v.st || "")); r.classList.toggle("empty", !p); r.classList.toggle("nopc", !!p && !v.pc); r.classList.toggle("nopl", !v.pl); r.classList.toggle("no3", !v.reg && !v.bx && !v.m); r.classList.toggle("sel", !!p && p.id === FLYSEL);
+    r.dataset.id = p ? p.id : ""; r.classList.toggle("bad", v.cls === "bad"); r.classList.toggle("hot", v.cls === "hot"); r.classList.toggle("warn", v.cls === "warn"); r.querySelector(".fk.t").classList.toggle("late", !!v.late); r.querySelector(".fk.t").classList.toggle("early", !!v.early); r.querySelector(".fk.reg").classList.toggle("gch", !!v.gch); r.querySelector(".fk.m").classList.toggle("gch", !!v.mch); r.classList.toggle("done", /已到|已飛/.test(v.st || "")); r.classList.toggle("empty", !p); r.classList.toggle("nopc", !!p && !v.pc); r.classList.toggle("nopl", !v.pl); r.classList.toggle("no3", !v.reg && !v.bx && !v.m); r.classList.toggle("sel", !!p && p.id === FLYSEL);
     r.classList.toggle("onr", !!p && !!p.live && p.x != null && !flyDone(p) && (FLYS.tab === "arr" || FLYS.tab === "dep") && !!flyAl(p.fn));   // 雷達上看得到這班：標誌右下角一個點
     const g = (FLYS.tab === "gnd" || FLYS.tab === "cargo") && !!p, gh = g && (i === 0 || items[i - 1] && flyGo(items[i - 1], FLYS.tab) !== v.gout) ? (FLYS.tab === "gnd" ? v.gout ? "準備起飛" : "剛降落" : v.gout ? "起飛" : "降落") : "";   // 機坪、貨機：降落、起飛分兩段，每段第一列上面寫標題
     r.classList.toggle("gh", !!gh); if ((r.dataset.gh || "") !== gh) r.dataset.gh = gh;
-    FLYF.forEach((k, j) => flapSet(r.querySelector(`.fk.${k} .sf`), k === "st" ? flyRight(v.st, FLYW.st) : v[k], i * T.fast * .35 + j * T.fast * .2, off));
+    FLYF.forEach((k, j) => flapSet(r.querySelector(`.fk.${k} .sf`), v[k], i * T.fast * .35 + j * T.fast * .2, off));
     FLYX.forEach(k => put(r.querySelector(k === "pl" ? ".plt" : `.fk.${k}`), v[k]));
     const fl = r.querySelector(".flg");
     if ((fl.dataset.c || "") !== v.cc) { fl.dataset.c = v.cc; fl.classList.remove("ok"); fl.style.visibility = ""; v.cc ? fl.src = `/api/fly-logo?k=@${v.cc}` : fl.removeAttribute("src"); fl.hidden = !v.cc; }

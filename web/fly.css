@@ -103,7 +103,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .board{background:var(--card);box-shadow:var(--cs);border-radius:var(--r-xl);padding:10px 12px;display:grid;grid-template-columns:auto auto auto minmax(5.6em,1fr) auto minmax(5em,1fr) auto auto auto auto auto;column-gap:12px;overflow:hidden}
 .board:not(.hasbx),.board:not(.hastag){grid-template-columns:auto auto auto minmax(5.6em,1fr) auto minmax(5em,1fr) auto auto auto auto}
 .board:not(.hasbx):not(.hastag){grid-template-columns:auto auto auto minmax(5.6em,1fr) auto minmax(5em,1fr) auto auto auto}
-.board:not(.hasbx) :is(.fh,.fr)>.fk.bx,.board:not(.hastag) .fr>.ftag{display:none}
+.board:not(.hasbx) :is(.fh,.fr) .fk.bx,.board:not(.hastag) .fr>.ftag{display:none}
 .fh,.frows,.fr{display:grid;grid-column:1/-1;grid-template-columns:subgrid}
 .frows{row-gap:2px}
 .fh{padding:6px 10px 10px;margin-bottom:4px;border-bottom:1px solid var(--line);font-size:var(--fs-xs);color:var(--tx3);font-weight:500;white-space:nowrap}
@@ -112,8 +112,8 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .fr.sel{background:var(--pc)}
 .fr.chg{animation:fchg calc(var(--t-long) * 2) var(--dec)}@keyframes fchg{from{background-color:color-mix(in oklab,var(--p) 16%,transparent)}}   /* 這班剛改了時間、登機門、狀態：整列淡淡亮一下再退，只一次 */
 @media (hover:hover){.fr:not(.empty):not(.sel):is(:hover,.hl){background:var(--glass-sub)}}   /* .hl：滑鼠在雷達上指著這班 */
-.fr .br{display:none}
-.fr .pc{margin-right:-4px}
+.fl2{display:contents}                                            /* 電腦：第二行那幾格照樣是看板的欄（手機才變成第二行） */
+.fr .pc{font-size:var(--fs-m);font-weight:500;color:var(--tx2);font-variant-numeric:tabular-nums;letter-spacing:.04em}   /* 機場代碼：一般字（翻牌只留時間和航班號） */
 .fr.nopc .pc{visibility:hidden}                                   /* 官網只給中文地名、查不到代碼：不留空格子 */
 .fr .pl,.fr .al,.fr .m,.fr .reg,.fr .bx{font-size:var(--fs-m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .fr .pl{color:var(--tx)}
@@ -133,17 +133,19 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .fr .t,.fr .fn{display:flex;align-items:center;gap:6px;white-space:nowrap}.fr .t{position:relative}
 .fr .t.late b{color:var(--warn)}.fr .t.early b{color:var(--ok)}.fsh:empty{display:none}   /* 時間改了：只寫新的，早到綠字、晚到橘字 */
 .fr .fn{position:relative}.fsh{position:absolute;right:0;top:50%;translate:0 -50%;font-size:var(--fs-xs);font-weight:500;color:var(--tx3)}     /* 共掛班號：+2 疊在翻牌最後一格（班號很少用滿七格），不多佔寬度 */
-.fh .st{justify-self:end}                                          /* 狀態靠右，標題也靠右 */
+.fh .st,.fr .st{justify-self:end}                                   /* 狀態靠右，標題也靠右 */
+.fr .st{font-size:var(--fs-m);font-weight:500;white-space:nowrap;color:var(--tx)}   /* 狀態是彩色字：一般照常、快到了主題色、延誤橘、取消紅 */
 .fdone{grid-column:1/-1;display:flex;align-items:center;gap:6px;justify-self:start;margin:4px 0 6px;padding:7px 12px;border-radius:var(--r-pill);background:var(--glass-sub);border:1px solid var(--line);color:var(--tx2);font-size:var(--fs-s);font-weight:500;transition:background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease)}   /* 已到／已飛的收成一顆琉璃膠囊 */
 @media (hover:hover){.fdone:hover{background:var(--pill-bg);color:var(--tx)}}
 .fdone .chv{width:16px;height:16px;transition:transform var(--t-mid) var(--ease)}.fdone.on .chv{transform:rotate(180deg)}
-.fr.hot .st b{color:var(--p)}
-.fr.bad .st b{color:var(--bad)}
+.fr.hot .st{color:var(--p)}
+.fr.warn .st{color:var(--warn)}
+.fr.bad .st{color:var(--bad)}
 .fr .reg.gch,.fr .m.gch{color:var(--warn);font-weight:500}
 .sf .c[data-c=" "],.sf .c[data-c=" "] b{background:var(--sf-empty,var(--s2))}     /* 空的格子淡一點，有字的才跳出來 */
 .fr .sf .c[data-c=" "],.fr .sf .c[data-c=" "] b{background:transparent}.fr .sf .c[data-c=" "]::after{display:none}   /* 看板的列：用不到的格子不畫出來 */
-.fr.done>:not(.ftag,.br){opacity:.5}                               /* 已到、已飛：淡一點，正要來的比較顯眼 */
-.board.past .fr.done>:not(.ftag,.br){opacity:1}                 /* 過去的時段整段都是已到：不用淡 */
+.fr.done>:not(.ftag,.fl2),.fr.done>.fl2>*{opacity:.5}                               /* 已到、已飛：淡一點，正要來的比較顯眼 */
+.board.past .fr.done>:not(.ftag,.fl2),.board.past .fr.done>.fl2>*{opacity:1}                 /* 過去的時段整段都是已到：不用淡 */
 .fhrs .fchip.past:not(.on){color:var(--tx3)}                      /* 今天已經過去的時段 */
 .ftag{justify-self:start;white-space:nowrap;font-size:var(--fs-xs);font-weight:500;border-radius:var(--r-pill);padding:0;opacity:0;transition:opacity var(--t-mid) var(--ease)}
 .ftag.on{opacity:1;padding:2px 8px;line-height:1.25;background:var(--pc);color:var(--on-pc)}
@@ -336,41 +338,53 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
   .tabsaway .fmini{opacity:1;transform:translate(-50%,0);pointer-events:auto}
   .fmini.prs{transform:translate(-50%,0) scale(.95)}
 }
-/* 手機：每一列分三行：時間、航班、狀態／從哪來／登機門、機型 */
+/* 手機：每一班兩行：時間、航班、狀態／從哪來、登機門、機型 */
 @media (max-width:899px){
+  /* 最上面一行：返回、機場（點了換機場）、當地時間、分享（不再另外一張大卡片） */
+  .fwrap:not(.solo){display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:8px;row-gap:14px}
+  .fwrap>*{grid-column:1/-1}
+  .fwrap:not(.solo)>.ftop{display:contents}
+  .fwrap:not(.solo) .ftop>.grow{display:none}
+  .ftop>.icbtn{grid-column:1;grid-row:1}
+  .ftop>.fap{grid-column:3;grid-row:1;width:44px;height:44px;padding:0;justify-content:center}   /* 跟返回鈕一樣大、上下對齊 */.ftop>.fap span{display:none}
+  .fwrap:not(.solo)>.fhead{grid-column:2;grid-row:1}
+  .fhead{min-height:44px;padding:0 4px;gap:8px;background:none;box-shadow:none;border-radius:var(--r-md)}
+  .fhead .sf.xl{font-size:var(--fs-l)}
+  .fname b{font-size:var(--fs-l2)}
+  .fname>.sub{display:none}
+  .fclock .sf.lg{font-size:var(--fs-s)}
   .board{display:flex;flex-direction:column;gap:0;padding:6px 8px}
   .frows{display:flex;flex-direction:column;gap:8px}
   .fdone{margin:0}
   .fh{display:none}
-  /* 三欄對齊：時間／出發地代碼／登機門同一條線，航班／地名／登機門同一條線，標籤／狀態／機型靠右 */
-  .fr{display:grid;min-height:0;grid-template-columns:4.6em minmax(0,1fr) auto;grid-template-areas:"t fn tag" "pc pl st" "reg reg m";align-items:center;gap:6px 10px;padding:12px 10px;font-size:var(--fs-m);background:none;border-radius:var(--r-md);box-shadow:inset 0 -1px 0 var(--div)}   /* 一班一列、中間細線（不是一班一張卡片） */
-  .fr.no3{grid-template-areas:"t fn tag" "pc pl st"}
-  .fr.no3 .reg,.fr.no3 .m{display:none}
+  /* 一班一列、中間細線（不是一班一張卡片）；第一行時間、航班、標籤、狀態靠右，第二行地名、登機門、機型靠右（放不下時地名先縮成「…」，不會擠成三行） */
+  .fr{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;min-height:0;gap:6px 10px;padding:12px 10px 12px calc(3em + 20px);font-size:var(--fs-m);background:none;border-radius:var(--r-md);box-shadow:inset 0 -1px 0 var(--div)}
   .fr.sel{background:var(--pc);box-shadow:none}
   .fr.empty{background:transparent;box-shadow:none}
   .fr:last-child{box-shadow:none}
-  .fr .br{display:none}
+  .fr .t{grid-area:1/1}.fr .fn{grid-area:1/2}.fr .ftag{grid-area:1/3;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}.fr .st{grid-area:1/4}
+  .board[data-tab="gnd"] .fr .fn{grid-column:1/3}                      /* 機坪沒有時間：航班頂到最左邊 */
+  .fl2{grid-area:2/1/3/-1;display:flex;align-items:center;gap:10px;min-width:0}
+  .fr .pl{flex:1 1 auto;min-width:4.6em}.fr .reg{order:1}.fr .m{order:2}
+  .fr:not(.nopl) .pc{display:none}                                     /* 地名、國旗就看得出是哪裡；三碼在點開的細節（查不到中文名才寫代碼） */
+  .fr .pc{font-size:var(--fs-s)}
+  .fr .fn .sf .c[data-c=" "]{display:none}.fr .fsh{display:none}   /* 航班號後面用不到的格子不佔位置，標籤才放得下；共掛班號點開才看（手機放不下） */
+  .fr .reg,.fr .m{font-size:var(--fs-s);color:var(--tx3);flex:0 1 auto;min-width:0}
   .board[data-tab="gnd"] .fr .t{display:none}
-  .fr{content-visibility:auto;contain-intrinsic-size:auto 96px}
+  .fr{content-visibility:auto;contain-intrinsic-size:auto 72px}
   .board.cvx .fr{content-visibility:visible}                         /* 換分頁時量高度：這一刻先全部排版，量到的才是真的高度 */       /* 手機：畫面外的列先不排版，換時段比較快 */
   .fr.bad{content-visibility:visible}                         /* 有閃框的列照常處理，捲出來時節拍才不會慢半拍 */
-  .fr .t{grid-area:t;flex-direction:column;align-items:flex-start;gap:2px}.fr .t,.fr .fn,.fr .ftag{align-self:start}.fr .fsh{display:none}   /* 原本的時間在下面：同一行的航班、標籤照樣對齊上緣；共掛班號點開才看（手機放不下） */.fr .fn{grid-area:fn}.fr .ftag{grid-area:tag;justify-self:end}
-  .fr .pc{grid-area:pc;font-size:var(--fs-s);margin-right:0}.fr .pl{grid-area:pl}.fr .st{grid-area:st;justify-self:end}
-  .fr .al{display:none}   /* 手機：航空公司看標誌就好，名字在點開的細節 */.fr .m{grid-area:m;justify-self:end;font-size:var(--fs-s);color:var(--tx3)}.fr .reg{grid-area:reg;font-size:var(--fs-s);color:var(--tx3)}
-  .fr{position:relative;padding-left:calc(3em + 20px)}            /* 標誌固定在每列最左邊，上下對齊 */
+  .fr .al{display:none}   /* 手機：航空公司看標誌就好，名字在點開的細節 */
+  .fr{position:relative}            /* 標誌固定在每列最左邊，上下對齊 */
   .fr .fal{position:absolute;left:10px;top:50%;transform:translateY(-50%);margin:0}
   .fr .fal .alg{width:3em;height:3em;border-radius:var(--r-md);font-size:var(--fs-s)}
-  .fr.nopc .pc{display:none}.fr.nopc .pl{grid-column:1 / 3}
+  .fr.nopc .pc{display:none}
   .fr.empty{padding-left:10px}.fr.empty .logo{display:none}
   .board[data-fids="1"]:is([data-tab="arr"],[data-tab="dep"]) .fr:not(.empty) .reg:not(:empty)::before{content:"登機門 ";color:var(--tx3)}
   .fr .bx{display:none}                                                /* 手機：轉盤／櫃台接在登機門後面 */
   .board[data-fids="1"]:is([data-tab="arr"],[data-tab="dep"]) .fr:not(.empty) .reg:not(:empty):not([data-bx=""])[data-bx]::before{content:none}   /* 有轉盤／櫃台時只寫「C2・轉盤 4」，放得下不會被切掉 */
   .fr:not(.empty) .reg:not([data-bx=""])[data-bx]::after{content:"・" attr(data-bx);color:var(--tx3);font-weight:400}.fr:not(.empty) .reg:empty:not([data-bx=""])[data-bx]::after{content:attr(data-bx)}
-  .fr.empty .b2,.fr.empty .pc,.fr.empty .pl,.fr.empty .al,.fr.empty .m,.fr.empty .reg,.fr.empty .ftag,.fr.empty .b1{display:none}
-  .fhead{padding:14px 16px;gap:12px}
-  .fhead .sf.xl{font-size:var(--fs-3xl)}
-  .fname b{font-size:var(--fs-xl)}
-  .fclock .sf.lg{font-size:var(--fs-l)}
+  .fr.empty .fl2,.fr.empty .ftag{display:none}
 }
 /* 點一架：詳細資料 */
 .fih{display:flex;align-items:center;gap:14px}

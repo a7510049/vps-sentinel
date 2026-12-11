@@ -1,0 +1,65 @@
+"""機場看板（2026-12-11 使用者同意）：翻牌只留時間和航班號、狀態是彩色字、手機每班兩行、手機最上面一行是機場名稱。"""
+import os
+import re
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def read(name):
+    with open(os.path.join(ROOT, "web", name), encoding="utf-8") as f:
+        return f.read()
+
+
+def phone_css(css):
+    """手機（max-width:899px）那一段的內容"""
+    i = css.index("@media (max-width:899px){\n  /* 最上面一行")
+    depth, j = 0, css.index("{", i)
+    for k in range(j, len(css)):
+        depth += {"{": 1, "}": -1}.get(css[k], 0)
+        if depth == 0:
+            return css[j + 1:k]
+    raise AssertionError("手機那段沒有收尾")
+
+
+class FlyBoard(unittest.TestCase):
+    def test_only_time_and_flight_flap(self):
+        js = read("fly.js")
+        self.assertRegex(js, r'const FLYF = \["t", "fn"\],')
+        self.assertRegex(js, r'const FLYW = \{t:5, fn:7\};')
+        for k in ("pc", "st"):
+            self.assertIn(f'"{k}"', re.search(r"FLYX = \[([^\]]*)\]", js).group(1), f"{k} 要是一般字")
+
+    def test_status_colors(self):
+        js, css = read("fly.js"), read("fly.css")
+        self.assertIn('/延誤|盤旋/.test(p.st) ? "warn"', js)
+        self.assertIn('r.classList.toggle("warn", v.cls === "warn")', js)
+        line = next(x for x in js.splitlines() if "cls: p.emg" in x).split("//")[0]
+        self.assertIn("late: gap >= 15 ? gap : 0, early: gap <= -10 ? -gap : 0", line)   # 晚到、早到不能被註解吃掉（時間變色、「晚 N 分」標籤靠它）
+        for cls, var in (("hot", "--p"), ("warn", "--warn"), ("bad", "--bad")):
+            self.assertIn(f".fr.{cls} .st{{color:var({var})}}", css)
+
+    def test_phone_two_lines(self):
+        js, css = read("fly.js"), read("fly.css")
+        self.assertIn('<span class="fl2">${FLYCOL.slice(2, -1).map(flyCol).join("")}</span>${flyCol("st")}', js)
+        self.assertIn(".fl2{display:contents}", css)                      # 電腦：照樣是看板的欄
+        ph = phone_css(css)
+        self.assertIn(".fl2{grid-area:2/1/3/-1;display:flex", ph)          # 手機：第二行
+        self.assertIn(".fr{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto", ph)
+        self.assertNotIn("grid-template-areas", ph)                          # 不再是三行
+        self.assertNotIn("flex-wrap:wrap", ph)                               # 放不下也不會擠成三行
+        # 已到的列淡一點：.fl2 在電腦上不佔位置，要淡它裡面的格子
+        self.assertIn(".fr.done>:not(.ftag,.fl2),.fr.done>.fl2>*{opacity:.5}", css)
+
+    def test_phone_title_line(self):
+        js, css = read("fly.js"), read("fly.css")
+        self.assertIn('<div class="fwrap${SHARE ? " solo" : ""}">', js)
+        self.assertIn('data-fshare aria-label="分享"', js)
+        ph = phone_css(css)
+        self.assertIn(".fwrap:not(.solo)>.ftop{display:contents}", ph)
+        self.assertIn(".fwrap:not(.solo)>.fhead{grid-column:2;grid-row:1}", ph)
+        self.assertIn("background:none;box-shadow:none", ph[ph.index(".fhead{"):])
+
+
+if __name__ == "__main__":
+    unittest.main()
