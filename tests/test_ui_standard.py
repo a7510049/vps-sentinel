@@ -33,8 +33,29 @@ class UiStandard(unittest.TestCase):
         # 電腦上浮起來的東西無邊線、發光：通知、視窗、選單、資訊欄都在同一條規則裡
         m = re.search(r":root :is\(([^)]*)\)\{border-color:transparent;box-shadow:var\(--sh-win\)\}", ALB_CSS)
         self.assertIsNotNone(m, "album.css 少了浮層發光那條共用規則")
-        for c in (".ov-box", ".inf", ".lbm", ".kmenu", ".sh", ".smc", ".upb", ".toast"):
+        for c in (".ov-box", ".inf", ".lbm", ".kmenu", ".sh", ".smc", ".upb", ".toast", ".selb", ".preph", ".lbmsg", ".vstat"):
             self.assertIn(c, m.group(1).split(","), f"{c} 要用發光、不畫邊線")
+
+    def test_floating_glow_one_source(self):
+        # 2026-12-11 盤點：邊緣光主頁、相簿各存一份，數值要一樣；浮層不能另外寫自己的陰影（一個元件一套）
+        dark_a = re.search(r":root\{--sh-win:([^}]+)\}", ALB_CSS)[1]
+        light_a = re.search(r':root:not\(\[data-mode="dark"\]\)\{--sh-win:([^}]+)\}', ALB_CSS)[1]
+        dark_m = re.search(r'\[data-mode="dark"\]\{--sh-win:([^}]+)\}', CSS)[1]
+        light_m = re.search(r'\[data-mode="light"\]\{--sh-win:([^}]+)\}', CSS)[1]
+        self.assertEqual(dark_a, dark_m, "深色邊緣光：相簿和主頁要一樣")
+        self.assertEqual(light_a, light_m, "淺色邊緣光：相簿和主頁要一樣")
+        self.assertIn(':root :is(.lmenu,.dialog,.frcard){box-shadow:var(--sh-win)}', CSS)
+        self.assertNotRegex(CSS, r"@media \(hover:hover\) and \(pointer:fine\)\{\s*\[data-mode=\"dark\"\]\{--sh-win", "手機電腦一樣，不能只給電腦")
+        for c in ("ov-box", "inf", "lbm", "kmenu", "sh", "smc", "upb", "toast", "selb", "preph"):
+            for m in re.finditer(r"(?:^|[}\n,>\s])\." + re.escape(c) + r"\{([^}]*)\}", ALB_CSS):
+                if "var(--sh-win)" not in m.group(1):   # 手機資訊欄往下延伸的實底要連邊緣光一起寫
+                    self.assertNotIn("box-shadow", m.group(1), f".{c} 不能另外寫陰影（共用規則會蓋掉，看不到又容易各做各的）")
+        for c in ("lmenu", "dialog"):
+            for m in re.finditer(r"(?:^|[}\n,>\s])\." + re.escape(c) + r"\{([^}]*)\}", CSS):
+                self.assertNotIn("box-shadow", m.group(1), f".{c} 不能另外寫陰影")
+        sb = re.search(r"--sh-btn:([^;]+);", ALB_CSS)[1].strip()
+        self.assertEqual(sb, re.search(r'\[data-mode="dark"\]\{--sh-btn:([^}]+)\}', CSS)[1].strip(), "照片上的按鈕陰影跟主頁深色一樣")
+        self.assertNotIn("box-shadow:0 8px 24px -10px", ALB_CSS, "按鈕陰影用 var(--sh-btn)，不要寫死")
 
     def test_glass_not_over_photo(self):
         # 看大圖上方的毛玻璃不能往下延伸去蓋照片（只到 × 下面 8px）

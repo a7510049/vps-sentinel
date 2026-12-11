@@ -928,7 +928,7 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .veil.closing{pointer-events:none}
 .dialog{position:relative;width:100%;max-width:380px;max-height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;isolation:isolate;
   transform:translate3d(0,0,0);will-change:transform,opacity;-webkit-backface-visibility:hidden;backface-visibility:hidden;
-  background:var(--s1);box-shadow:var(--sh-float);border-radius:var(--r-2xl);padding:24px;text-align:center;
+  background:var(--s1);border-radius:var(--r-2xl);padding:24px;text-align:center;
   --card:var(--s2);--chip:var(--s2);--cs:0 0 0 0 transparent;--cseg:none}
 /* 手機：只剩一顆鈕就撐滿整排；一般表單對話框稍微收緊邊距 */
 @media (max-width:599px){.dialog:not(.dlga):not(.tdlg){padding:20px 18px}.dialog .btns>.ubtn:only-child{flex:1}}
@@ -1175,7 +1175,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 /* ═════════ 選單 ═════════ */
 .lmenu{position:fixed;z-index:var(--z-menu);min-width:216px;max-width:290px;padding:4px 0;gap:0;border-radius:var(--r-lg);display:flex;flex-direction:column;
   transform:translate3d(0,0,0);will-change:transform,opacity;-webkit-backface-visibility:hidden;backface-visibility:hidden;
-  background:var(--glass-bg);-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop);box-shadow:var(--sh-float)}
+  background:var(--glass-bg);-webkit-backdrop-filter:var(--blur-pop);backdrop-filter:var(--blur-pop)}
 .hmenu button{position:relative;display:flex;align-items:center;gap:20px;min-height:36px;margin:2px 4px;padding:4px 12px 4px 12px;border-radius:var(--r-md);color:var(--tx);text-decoration:none;font-size:var(--fs-m);font-weight:500;text-align:left;overflow:hidden}
 @media (pointer:coarse){.hmenu button{min-height:44px}}
 @media (hover:hover){.hmenu button:hover{background:var(--hov)}}
@@ -1606,7 +1606,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 :root .rscroll .li .lab small{font-size:var(--fs-s)}
 :root .rscroll .li>.chev{display:none}
 /* 選單（ItemOptions）：圓角 28、每一項 48 高 16 字，圖示在左 */
-:root .lmenu{padding:8px 0;border-radius:var(--r-and);box-shadow:var(--sh-glass)}
+:root .lmenu{padding:8px 0;border-radius:var(--r-and)}
 :root .hmenu button{min-height:48px;margin:0;padding:0 18px;gap:20px;border-radius:0;font-size:var(--fs-l);font-weight:400}
 :root .hmenu button:active,:root .hmenu button.prs{transform:none}
 :root .hmenu button svg{width:24px;height:24px}
