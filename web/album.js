@@ -3329,7 +3329,7 @@ function openLb(i, from){
       <div class="lbm" role="menu"><button role="menuitem" data-ssi>${I("play")}<span>從這張開始播放</span></button><button role="menuitem" data-cmpb hidden>${I("cmp")}<span>跟同一疊的比較</span></button>${D.dl ? `<a role="menuitem" data-dl download>${I("dl")}<span>${D.dl > 1 ? "下載原圖" : "下載"}</span></a>` : ""}<button role="menuitem" class="bad" data-del hidden>${I("trash")}<span>刪掉</span></button></div></div>
     <button class="rb nav l" aria-label="上一張">${I("l")}</button><button class="rb nav r" aria-label="下一張">${I("r")}</button>
     <div class="lbb"><div class="vbar"><button class="vpp" data-vpp aria-label="播放">${I("play")}</button><span class="vt0 num">0:00</span><div class="vtr" data-vseek><i><b></b></i><u></u></div><span class="vt1 num"></span><button class="vpp" data-vmu aria-label="聲音">${I("snd")}</button></div>
-      <div class="lbr"><div class="cap"><b></b><span></span></div><div class="tbar">${D.private ? "" : `<button class="sb" data-shr aria-label="分享這張">${I("shr")}</button>`}${D.talk ? `<button class="sb" data-lk aria-label="愛心（按住選其他表情）">${I("heart")}<span class="num"></span></button><button class="sb rxb" data-rx aria-label="其他表情" hidden>${I("smile")}<span class="num"></span></button><button class="sb" data-cm aria-label="留言">${I("chat")}<span class="num"></span></button>` : ""}<button class="sb" data-inf aria-label="照片資訊">${I("info")}</button></div></div></div><div class="infs"><div class="inf"></div></div>${D.talk ? `<div class="inf cmp"></div>` : ""}${STRIP ? `<div class="lbs"><div class="lbsr"></div></div>` : ""}`;
+      <div class="lbr"><div class="cap"><b></b><span></span></div><div class="tbar"><i class="tbg" aria-hidden="true"></i>${D.private ? "" : `<button class="sb" data-shr aria-label="分享這張">${I("shr")}</button>`}${D.talk ? `<button class="sb" data-lk aria-label="愛心（按住選其他表情）">${I("heart")}<span class="num"></span></button><button class="sb rxb" data-rx aria-label="其他表情" hidden>${I("smile")}<span class="num"></span></button><button class="sb" data-cm aria-label="留言">${I("chat")}<span class="num"></span></button>` : ""}<button class="sb" data-inf aria-label="照片資訊">${I("info")}</button></div></div></div><div class="infs"><div class="inf"></div></div>${D.talk ? `<div class="inf cmp"></div>` : ""}${STRIP ? `<div class="lbs"><div class="lbsr"></div></div>` : ""}`;
   if (anim()) el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = 0; });   // 上下兩排按鈕先藏好再放上畫面（以前放上去後才藏，會先閃一下）
   document.body.appendChild(el);
   const iv = iosVeil("lb", el);
@@ -3586,14 +3586,17 @@ function openLb(i, from){
   }
   function tbarFlip(){                                        // 下面那條工具列：按鈕出現消失時平滑滑位（純 GPU translate，不觸發寬度重排）
     const tb = $(".tbar", el); if (!tb || !anim() || !tb.offsetWidth) return () => {};
-    const kids = [...tb.children], sig = () => kids.map(k => k.hidden ? "-" : k.textContent + (k.querySelector(".rxe") || {}).textContent).join("|");
-    const v0 = sig(), x0 = kids.map(k => k.hidden ? null : k.getBoundingClientRect().left);
+    const bg = tb.querySelector(".tbg"), kids = [...tb.children].filter(k => k !== bg), sig = () => kids.map(k => k.hidden ? "-" : k.textContent + (k.querySelector(".rxe") || {}).textContent).join("|");
+    const v0 = sig(), x0 = kids.map(k => k.hidden ? null : k.getBoundingClientRect().left), b0 = tb.getBoundingClientRect();
     return () => {
       if (sig() === v0) return;                                // 內容沒變（例如送出後主機回來再更新一次）就不重來
-      kids.forEach(k => k.getAnimations().forEach(a => a.id === "tf" && a.cancel()));
-      const x1 = kids.map(k => k.hidden ? null : k.getBoundingClientRect().left);
+      [...kids, bg].forEach(k => k && k.getAnimations().forEach(a => a.id === "tf" && a.cancel()));
+      const x1 = kids.map(k => k.hidden ? null : k.getBoundingClientRect().left), b1 = tb.getBoundingClientRect();
       const o = {duration:T.mid, easing:DEC, id:"tf"};
-      kids.forEach((k, i) => { if (x1[i] == null || x0[i] == null) return; const d = x0[i] - x1[i]; if (Math.abs(d) > .5) k.animate([{translate:`${d}px 0`}, {translate:"0 0"}], o); });
+      const mv = kids.map((k, i) => x1[i] == null || x0[i] == null || Math.abs(x0[i] - x1[i]) <= .5 ? null : [k, [{translate:`${x0[i] - x1[i]}px 0`}, {translate:"0 0"}]]);
+      /* 底色也從原本的位置、寬度滑過去（以前按鈕在滑、底色一下就變成新的寬度，按鈕跑到底色外面；使用者錄影） */
+      if (bg && b1.width && (Math.abs(b0.left - b1.left) > .5 || Math.abs(b0.width - b1.width) > .5)) mv.push([bg, [{transform:`translateX(${(b0.left - b1.left).toFixed(1)}px) scaleX(${(b0.width / b1.width).toFixed(4)})`}, {transform:"none"}]]);
+      mv.forEach(m => { if (m) m[0].animate(m[1], o); });
     };
   }
   function social(){
@@ -3657,7 +3660,7 @@ function openLb(i, from){
   }
   function heavy(p, dir, was){                               // 換張後比較重的：背景光、資訊欄、留言、色條
     if (!S.hold) amb(p);
-    if (S.info === "info") infSet(p, dir, was);
+    if (S.info === "info" && S.infP !== p) infSet(p, dir, was);   // 滑的時候已經先換好了就不再換一次
     if (S.info === "cm") cmSet(p, dir);                     // 同一張不重畫：安卓跳出鍵盤會改畫面大小，重畫會把正在打字的留言收掉
     if (!p.pal && !p.broken && !isVid(p)) palette(p);
     [-1, 1].forEach(k => tintWarm(PH[S.i + k]));
@@ -3871,6 +3874,7 @@ function openLb(i, from){
     stopAll();
     if (n < 0) return snap();
     clearTimeout(S.infT); sl.forEach(s => { s.style.visibility = ""; });
+    if (S.info === "info" && anim() && performance.now() - (S.mvT || -1e9) >= 220) infSet(PH[n], d, PH[S.i]);   // 資訊跟照片一起換（以前等照片滑完才換，慢了半拍；使用者錄影）；連續快速換張照舊停下來才補
     const span = W() + GAPX, from = curX(), to = -d * span;
     const rem = Math.min(1, Math.abs(to - from) / Math.max(1, span));
     const ms = anim() ? Math.round(Math.max(180, Math.min(340, rem * 320 / (1 + Math.abs(vx || 0) * .6)))) : 1;   // 依剩餘距離與甩動速度算時間，跟原生相簿一樣跟手
@@ -4001,10 +4005,12 @@ function openLb(i, from){
       const a = r0.get(k);
       if (!a) return void e.animate([{opacity:0}, {opacity:1}], {duration:T.fast, easing:DEC});
       const b = e.getBoundingClientRect(), dy = (a.top - b.top) - sy;
-      if (Math.abs(dy) > .5 && Math.abs(dy) <= 120) e.animate([{translate:`0 ${dy}px`}, {translate:"0 0"}], {duration:T.fast, easing:DEC});
+      /* 前一張多一塊、少一塊（變焦環、地圖、風格）時下面的格子差很多：以前超過 120px 就直接跳過去（使用者錄影：地圖一下跳上去），現在看得到的都滑過去，遠的多給一點時間 */
+      if (Math.abs(dy) > .5 && Math.abs(dy) <= innerHeight && b.top < innerHeight && b.bottom > 0) e.animate([{translate:`0 ${dy}px`}, {translate:"0 0"}], {duration:Math.abs(dy) > 120 ? T.mid : T.fast, easing:DEC});
     });
   }
   function infSet(p, dir, q){
+    S.infP = p;                                                 // 資訊現在是哪一張（滑的途中 S.i 還是上一張）
     const y = isc().scrollTop, om = inf.querySelector(".imap"), old = om && om._c ? {c:om._c, t:[...om.querySelectorAll(".tl.ok:not(.told)")]} : null;
     const kl = inf.querySelector(".kbar i"), k0 = kl ? kl.getBoundingClientRect().left - kl.parentNode.getBoundingClientRect().left : null, tx0 = dir ? leafText(inf) : null, zs0 = inf.querySelector(".izr .zs"), z0 = zs0 ? [zs0.dataset.r, -new DOMMatrixReadOnly(getComputedStyle(zs0).transform).m41] : null, c0 = coneDeg(inf.querySelector(".imap .cone"));   // 色溫三角形、變焦環記「現在畫面上」的位置：連續換張時上一段還沒轉完，從那裡接著走，不會先跳回終點再轉（看起來在抖）
     const oldPb = dir && !p.pal && !isVid(p) ? $("[data-pal]", inf) : null;
@@ -4018,7 +4024,7 @@ function openLb(i, from){
       isc().scrollTop = y;
     }, dir);   // 換張時停在原本看的地方
     nearInit(inf, oldNear, dir);
-    infoMap(old, !!dir, !!oldPal);
+    infoMap(old, !!dir, !!oldPal, p);
     const mv = dir && q && q !== p && anim() ? morph(q, p, k0, z0, c0) : null;
     if (tx0 && anim()) {                                         // 換張時只有變了的字淡入換上，其他不動（使用者說不要整塊抖一下）
       const tx1 = leafText(inf);
@@ -4061,7 +4067,7 @@ function openLb(i, from){
       bls.forEach((el, i) => { const q0 = P[i], n = P[(i + 1) % 6], dx = n[0] - q0[0], dy = n[1] - q0[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
         const ox = n[0] - 16, oy = n[1] - 16, bb = ox * ux + oy * uy, tt = -bb + Math.sqrt(Math.max(0, bb * bb - (ox * ox + oy * oy - R * R)));
         el.setAttribute("d", `M${q0[0].toFixed(1)} ${q0[1].toFixed(1)}L${(n[0] + ux * tt).toFixed(1)} ${(n[1] + uy * tt).toFixed(1)}`); });
-    }, v => `ƒ${v.toFixed(1)}`, 1);
+    }, v => `ƒ${+v.toFixed(1)}`, 1);
     const et = x => x.et ? x.et[0] / x.et[1] : null;
     add(G("et"), et(a), et(b), (sv, v) => {
       const k = Math.min(.996, Math.max(.04, lg(v, 1 / 8000, 30))), an = k * 2 * Math.PI - Math.PI / 2, big = k > .5 ? 1 : 0;
@@ -4082,7 +4088,7 @@ function openLb(i, from){
       const x = 16 + Math.max(-3, Math.min(3, v)) * 32 / 7, tri = sv.querySelector("path.gd"), bar = sv.querySelector("rect.gd");   // 跟 gEv 同一套刻度
       if (tri) tri.setAttribute("d", `M${x.toFixed(2)} 24.4l2.3 4.6h-4.6Z`);
       if (bar) { bar.setAttribute("x", Math.min(16, x).toFixed(2)); bar.setAttribute("width", Math.abs(x - 16).toFixed(2)); }
-    }, v => `${v > .04 ? "+" : v < -.04 ? "−" : ""}${Math.abs(v).toFixed(1)} EV`, 0);
+    }, v => `${v > .04 ? "+" : v < -.04 ? "−" : ""}${+Math.abs(v).toFixed(1)} EV`, 0);   // 跟最後的寫法一樣（+1 EV，不寫 +1.0 EV）
     const l0 = lvOf(q), l1 = lvOf(p), lc = inf.querySelector('.iset [data-gk="lv"]');   // 光線：直接改三角形路徑，不重建 SVG DOM
     if (lc && l0 != null && l1 != null && l0 !== l1) { const tri = lc.querySelector("svg path.gd"), sm = lc.querySelector("small"), fin = sm.textContent;
       sm.dataset.mv = 1;
@@ -4129,7 +4135,7 @@ function openLb(i, from){
     if (!jobs.length) return keep;
     const t0 = performance.now();
     const run = now => {
-      if (LB !== S || !inf.isConnected || PH[S.i] !== p) return;
+      if (LB !== S || !inf.isConnected || S.infP !== p) return;
       const t = Math.max(0, Math.min(1, (now - t0) / T.slow)), e = 1 - Math.pow(1 - t, 3), u = t < 1 ? e : 1;   // 畫面那格的時間可能比 t0 早一點：不能算出負的，不然會先往反方向偏一下
       jobs.forEach(j => j(u, t));                                // 扇形用等速的 t，其他用減速的 u
       if (t < 1) requestAnimationFrame(run);
@@ -4140,8 +4146,8 @@ function openLb(i, from){
     cmp.innerHTML = talkHTML(p); if (dir) panIn(cmp.querySelector(".italk") || cmp, dir);
     const l = cmp.querySelector(".cml"); if (l) l.scrollTop = l.scrollHeight;
   }
-  function infoMap(old, swap, hadPal){
-    const p = PH[S.i], pb = $("[data-pal]", inf);
+  function infoMap(old, swap, hadPal, p = PH[S.i]){
+    const pb = $("[data-pal]", inf);
     const palAnim = (sw) => {
       if (!pb || !anim()) return;
       const hd = pb.querySelector(".ihist .hdat");
@@ -4150,7 +4156,7 @@ function openLb(i, from){
     };
     pbSnap(inf);
     if (pb && p.pal && swap) palAnim(true);   // 換張時直方圖曲線與色域柔和過渡，外框與底線不閃，顏色條每一段從上一張滑過去
-    if (pb && !p.pal) palette(p).then(() => { if (pb.isConnected && PH[S.i] === p) { infFlip(() => { pb.innerHTML = palHTML(p); pbSnap(pb); }, 1); palAnim(hadPal); } });
+    if (pb && !p.pal) palette(p).then(() => { if (pb.isConnected && S.infP === p) { infFlip(() => { pb.innerHTML = palHTML(p); pbSnap(pb); }, 1); palAnim(hadPal); } });
     const m = $(".imap", inf); if (!m || !p.g) return;
     const z = 15, W2 = m.clientWidth, H2 = m.clientHeight, cx = lx(p.g[1], z), cy = ly(p.g[0], z);
     let oldT = null;

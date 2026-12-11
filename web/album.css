@@ -187,7 +187,7 @@ html.ios-dark,html.ios-dark body{background:#000}
 .lbm .bad.arm{background:rgba(255,80,80,.22)}
 @media (hover:hover) and (pointer:fine){.lbm>*:hover{background:var(--glass-sub)}}
 /* 下面一顆玻璃膠囊：分享、愛心、留言、資訊（大拇指按得到） */
-.tbar{display:flex;align-items:center;gap:2px;padding:3px;box-sizing:border-box;flex:none;border-radius:var(--r-pill)}
+.tbar{position:relative;isolation:isolate;display:flex;align-items:center;gap:2px;padding:3px;box-sizing:border-box;flex:none;border-radius:var(--r-pill)}
 .tbar>*{flex:none}
 .tbar .sb{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;min-width:44px;height:40px;justify-content:center;padding:0 10px}
 .tbar .sb[data-inf].on{background:var(--pill-bg);color:var(--tx)}
@@ -1720,12 +1720,14 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .kmenu button:disabled{opacity:.35;pointer-events:none}
 
 /* 大圖一律為全黑暗房，按鈕與膠囊在手機／電腦皆維持一致的列毛玻璃與四周等寬細框 */
-.lb .rb,.tbar,.vbar,.rxp{background:var(--btn-f);color:rgba(255,255,255,.92);
+.lb .rb,.tbar>.tbg,.vbar,.rxp{background:var(--btn-f);color:rgba(255,255,255,.92);
   -webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);
   border:1px solid transparent;box-shadow:var(--sh-btn)}
 .lb .rb.on,.tbar .sb[data-inf].on,.rxp button.on{background:var(--btn-fh);color:#fff}
 .lb .rb.arm{background:var(--bad);color:var(--on-bad)}
 @media (hover:hover) and (pointer:fine){.lb .rb:not(.arm):hover,.tbar .sb:hover{background:var(--btn-fh)}}
+.tbar{border:1px solid transparent}
+.tbar>.tbg{position:absolute;inset:-1px;z-index:-1;border-radius:inherit;pointer-events:none;transform-origin:0 50%}   /* 工具列的底色另外一層：按鈕多一顆少一顆時跟著按鈕滑、伸縮，不會一下變寬變窄 */
 
 /* ── 上鎖相簿密碼頁：無邊界多彩極光暈染背景＋無框藝廊取景窗入口（純 GPU 位移，不疊毛玻璃） ── */
 .gate{min-height:100svh;grid-template-columns:minmax(0,1fr);isolation:isolate}
