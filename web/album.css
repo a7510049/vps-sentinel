@@ -13,7 +13,7 @@
   --z-bar:5; --z-veil:50; --z-toast:60; --z-spl:70; --z-shy:80;
   --seed:#4a7dff; --gap:3px; --pad:16px; --rh:150px; --wmax:1600px;
   color-scheme:dark;
-  --bg:#08090c; --s1:#121318; --s2:#1a1b22; --s3:#24262e; --tx:#f1f2f6; --tx2:#b9bcc8; --tx3:#7f8392; --line:rgba(255,255,255,.08); --pv-line:rgba(255,255,255,.5);
+  --bg:#08090c; --s1:#121318; --s2:#1a1b22; --s3:#24262e; --tx:#f1f2f6; --tx2:#b9bcc8; --tx3:#8c90a0; --line:rgba(255,255,255,.08); --pv-line:rgba(255,255,255,.5);
   --p:color-mix(in oklab,var(--seed) 55%,#fff); --on-p:#06091a; --bad:#ffb4ab; --on-bad:#111;
   --glass:rgba(18,19,24,.62); --glass-solid:rgba(18,19,24,.94); --glass2:rgba(255,255,255,.1); --hl:inset 0 1px 0 rgba(255,255,255,.07);
   --sh-card:0 18px 48px -22px rgba(0,0,0,.85); --sh-pop:0 10px 30px -8px rgba(0,0,0,.5);
@@ -613,7 +613,7 @@ html,body{touch-action:pan-x pan-y}
   --bg:#0c0a0f; --s1:#16131b; --s2:#1f1b25; --s3:#2a2531; --on-p:#2b0613;
 }
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){
-  --bg:#fbf7f6; --s1:#fff; --s2:#f4eef0; --s3:#ebe2e6; --tx:#1a1418; --tx2:#4e4550; --tx3:#857a84; --line:rgba(60,20,40,.09);
+  --bg:#fbf7f6; --s1:#fff; --s2:#f4eef0; --s3:#ebe2e6; --tx:#1a1418; --tx2:#4e4550; --tx3:#6a606c; --line:rgba(60,20,40,.09);
   --p:color-mix(in oklab,var(--g2) 78%,#000); --on-p:#fff; --glow:0 8px 24px -8px color-mix(in oklab,var(--g2) 55%,transparent)}}
 
 /* 主要的鈕：漸層底 */
@@ -667,7 +667,7 @@ html,body{touch-action:pan-x pan-y}
 .dh b,.dh>span{grid-column:1}
 .dh>span{display:block}   /* 一般文字排法：地名長時圖示跟著第一行，不會自己佔一行 */
 .dh>span svg{display:inline;width:13px;height:13px;color:var(--g2);vertical-align:-2px;margin-right:4px}
-.dh>span .dc{font-style:normal;opacity:.74;font-weight:500;white-space:nowrap}
+.dh>span .dc{font-style:normal;font-weight:500;white-space:nowrap}   /* 不再另外調淡：已經是最淡那級灰字，再淡就不到 4.5 倍（WCAG AA） */
 .dh>span svg~.dc::before,.dh.oth>span .dc::before{content:"·";margin:0 6px;font-weight:700}   /* 地點和張數中間的點：以前又淡一次看不清楚（使用者回報） */
 
 /* 照片：圓角大一點、電腦上指著時微浮起來（純合成層，避免大量格子重繪陰影） */
@@ -1354,7 +1354,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .ipw:empty+.ngb{margin-top:-10px}   /* 沒有直方圖時第一列就是開關：上面一樣 16 */
 .ngb svg{width:18px;height:18px;flex:none;color:var(--tx2)}
 .ngb span{flex:1}
-.ngb .sw{position:relative;width:40px;height:24px;flex:none;border-radius:var(--r-pill);background:color-mix(in oklab,var(--tx) 18%,var(--s1));transition:background var(--t-mid) var(--ease)}
+.ngb .sw{position:relative;width:40px;height:24px;flex:none;border-radius:var(--r-pill);background:color-mix(in oklab,var(--tx) 50%,var(--s1));transition:background var(--t-mid) var(--ease)}
 .ngb .sw::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:var(--sh-1,0 1px 2px rgba(0,0,0,.2));transition:transform var(--sp-fast)}
 .ngb[aria-pressed="true"] .sw{background:var(--p)}
 .ngb[aria-pressed="true"] .sw::after{transform:translateX(16px)}
@@ -1549,11 +1549,15 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   }}
   @media (pointer:coarse){:root,:root:not([data-mode="dark"]){--blur-float:blur(10px);--blur-menu:blur(12px);--blur-modal:blur(12px)}}
 }
+/* 看大圖的資訊、留言視窗：後面是照片（亮的天空也可能），玻璃比一般視窗實一點，最淡灰字在最亮的照片上也有 4.5 倍（WCAG AA，2026-12-11 使用者同意） */
+.lb .inf{--glass-modal:color-mix(in oklab,var(--s1) 94%,transparent);--tx3:#9ea2b0}
+@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .lb .inf{--glass-modal:color-mix(in oklab,var(--s1) 94%,transparent);--tx3:#6a606c}}
 @media (prefers-reduced-transparency:reduce){
   :root,:root:not([data-mode="dark"]){
     --blur-float:none;--blur-menu:none;--blur-modal:none;
     --glass:var(--s1);--glass-header:var(--bg);--glass-modal:var(--s1);--glass-b:var(--line);
   }
+  .lb .inf,:root:not([data-mode="dark"]) .lb .inf{--glass-modal:var(--s1)}
 }
 
 .bar .chip.go{background:var(--tx);background-image:none;color:var(--bg);border:0;box-shadow:none}
@@ -1828,7 +1832,7 @@ html.splx #spl .spt{animation:none;opacity:0;transition:opacity var(--t-fast) va
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hero .cv{
   box-shadow:0 12px 26px -16px rgba(20,24,45,.26)}}
 .hero .cv::after{content:"";position:absolute;inset:-1px;z-index:1;pointer-events:none;
-  background:linear-gradient(to top,rgba(7,8,12,.78) 0%,rgba(7,8,12,.48) 26%,rgba(7,8,12,.16) 50%,transparent 72%)}
+  background:linear-gradient(to top,rgba(7,8,12,.84) 0%,rgba(7,8,12,.62) 30%,rgba(7,8,12,.24) 54%,transparent 76%)}   /* 下面的字（地點、張數）在亮的照片上也有 4.5 倍（WCAG AA，2026-12-11） */
 .hero .cv>img{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover}
 .hero .cv .lq{filter:blur(24px);transform:scale(1.15)}
 .hero .cv .hi{opacity:0;transform:scale(1.08) translate3d(var(--hx,0%),var(--hy,0%),0);will-change:opacity,transform}
@@ -1845,7 +1849,7 @@ html.hero-off .hero .cv .hi{transition:none}
 .hero .hcap{position:relative;z-index:2;min-width:0;display:grid;gap:18px;padding:clamp(88px,14svh,140px) clamp(20px,3.6vw,48px) clamp(22px,3.4vw,40px)}
 .hero .htxt{min-width:0;max-width:780px}
 .hero h1{margin:6px 0 0;color:#fff;font-size:clamp(30px,5.2vw,88px);font-weight:750;line-height:1.06;letter-spacing:-.022em;overflow-wrap:anywhere;text-shadow:0 2px 24px rgba(0,0,0,.38)}
-.hsub{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;color:rgba(255,255,255,.82);font-size:var(--fs-s);font-weight:550;letter-spacing:.01em;text-shadow:0 1px 10px rgba(0,0,0,.35)}
+.hsub{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;color:rgba(255,255,255,.94);font-size:var(--fs-s);font-weight:550;letter-spacing:.01em;text-shadow:0 1px 3px rgba(0,0,0,.45),0 1px 10px rgba(0,0,0,.35)}
 .hsub .hpl{display:inline-flex;min-width:0;align-items:flex-start;gap:5px;overflow-wrap:anywhere}
 .hsub .hpl svg{width:14px;height:14px;flex:none}
 .hsub .hpl>svg{margin-top:calc((1lh - 14px) / 2)}   /* 國旗、圖示跟第一行字對齊（地名換成好幾行時） */

@@ -595,7 +595,7 @@ button.li.prs,a.li.prs{background:var(--hov)}
 .tbx small.bad{color:var(--bad)}
 .tfoot{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;width:100%;margin-top:auto;padding-top:4px;min-height:18px}
 .tfoot .wv{width:100%;margin:0}
-.thint{flex:none;max-width:100%;font-size:var(--fs-xs);color:var(--tx3);opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* 放不下就整句換到下一行，不切成「最…」 */
+.thint{flex:none;max-width:100%;font-size:var(--fs-xs);color:var(--tx3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* 放不下就整句換到下一行，不切成「最…」 */
 .tbadge{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:var(--r-pill);background:var(--s2);color:var(--tx2);font-size:var(--fs-xs);font-weight:500;white-space:nowrap;flex:none}
 .tbadge:empty{display:none}
 .tbadge.ok{background:var(--okc);color:var(--on-okc)}
