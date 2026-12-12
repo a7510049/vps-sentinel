@@ -69,6 +69,12 @@ class UiStandard(unittest.TestCase):
         self.assertIsNotNone(m)
         self.assertNotIn("opacity", m.group(1), "淡裡面的字、按鈕和玻璃，不要淡整條（模糊會等淡完才出現）")
 
+    def test_mobile_info_toolbar_glass(self):
+        # 手機資訊和留言共用 .info，整排淡入會讓玻璃在末幀才恢復。
+        for rule in re.findall(r"\.lb\.info \.lbb\{([^}]*)\}", ALB_CSS):
+            self.assertNotIn("opacity", rule)
+        self.assertRegex(ALB_CSS, r"\.lb\.info \.lbb :is\([^)]*\.tbg[^)]*\.sb[^)]*\)\{opacity:0")
+
     def test_top_bar_glass_past_edges(self):
         # 貼頂的毛玻璃左右上伸出畫面（Safari 邊緣變黑落在畫面外）
         m = re.search(r"\.bar::before\{([^}]*)\}", ALB_CSS)

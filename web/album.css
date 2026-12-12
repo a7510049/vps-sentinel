@@ -268,8 +268,11 @@ html.ios-dark,html.ios-dark body{background:#000}
   .lbt::after{content:"";position:absolute;left:0;right:0;top:0;height:calc(env(safe-area-inset-top) + 60px);z-index:-1;pointer-events:none;background:var(--bg);border-bottom:var(--hair) solid var(--line);opacity:0;transition:opacity var(--t-mid) var(--ease)}
   .lbt .ttl b,.lbt .ttl small{transition:color var(--t-mid) var(--ease),text-shadow var(--t-mid) var(--ease)}
   .lb.up.info .lbt::after{opacity:1}
-  /* 資訊、留言打開時下面那排（地點、分享、資訊鈕）淡掉：以前只是被資訊蓋住，iPhone 快速滑動、回彈露出縫時會跑出來 */
-  .lb.info .lbb{opacity:0;pointer-events:none}
+  /* 資訊和留言共用退場。分開淡入玻璃、按鈕和說明，避免父層透明度回到 1 時模糊突變。 */
+  .lb.info .lbb{pointer-events:none}
+  .lbb::before,.lbb :is(.vbar,.cap,.tbg){transition:opacity var(--t-mid) var(--ease)}
+  .lbb .tbar .sb{transition:opacity var(--t-mid) var(--ease),transform var(--sp-fast),background var(--t-fast) var(--ease)}
+  .lb.info .lbb::before,.lb.info .lbb :is(.vbar,.cap,.tbg,.sb){opacity:0}
   .lb.up.info .lbt::before,.lb.up.info .lb-glass{opacity:0}
   .lb.up.info .lbt .ttl :is(b,small){text-shadow:none}
   .lb.up.info .lbt .ttl b{color:var(--tx)}
@@ -1011,10 +1014,12 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 .day.cov .dh .dwx{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.4)}
 .day.cov .dh .dwx small{color:rgba(255,255,255,.66)}   /* 高溫是主、低溫淡一點（使用者說看不出主次） */
 .day.cov .dh .dwx svg{color:#fff;filter:drop-shadow(0 1px 6px rgba(0,0,0,.35))}
-.smc .smw .dwx{margin:0;gap:10px;vertical-align:0;color:var(--tx)}   /* 天氣單獨一欄放右邊、放大（2026-12-11 使用者要求） */
-.smc .smw .dwx svg{width:32px;height:32px}
-.smc .smw .dwx .num{display:grid;justify-items:start;gap:3px;min-width:2.5em;font-size:var(--fs-m);line-height:1}   /* 固定寬度：一位數、兩位數換天時圖示不左右跑 */
-.smc .smw .dwx small{margin:0;font-size:var(--fs-m);font-weight:600}   /* 高低溫一樣大、靠左對齊，低溫只換淡色 */
+/* 同步足跡：天氣與文字區垂直置中，度數符號對齊卡片右內距。 */
+.smc .smw{align-self:stretch}
+.smc .smw .dwx{display:flex;height:100%;margin:0;gap:8px;color:var(--tx)}
+.smc .smw .dwx svg{width:3.5em;height:3.5em}
+.smc .smw .dwx .num{display:grid;justify-items:end;gap:.3em;font-size:var(--fs-xl);line-height:1.1}
+.smc .smw .dwx small{margin:0;font-size:inherit;font-weight:600}
 .wall[data-z="2"] .dwx,.wall[data-z="3"] .dwx{display:none}
 
 /* 連拍：一疊只放第一張，右上角寫幾張 */
@@ -1100,7 +1105,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .glr svg{width:20px;height:20px;stroke-width:2.4;color:var(--g2)}   /* 20 寬、線 2 像素整：不糊 */
 .glr>span:first-of-type{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .glr small{color:var(--tx3);font-weight:600;text-align:right}
-@media (hover:hover) and (pointer:fine){.glr:hover{background:var(--s2)}}
+@media (hover:hover) and (pointer:fine){.glr:hover{background-color:var(--card-f)}}
 .glr.on{background:color-mix(in oklab,var(--g2) 16%,transparent)}
 @media (max-width:560px){.glr{grid-template-columns:20px minmax(0,1fr) 28px}.glr .gbr{display:none}}
 .gcam{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:12px;row-gap:8px;align-items:center;padding:14px 16px;border-radius:var(--r-lg);background:var(--s1);box-shadow:var(--sh-card);text-align:left}
@@ -1954,12 +1959,23 @@ html.hero-off .hero .cv .hi{transition:none}
 .sqt button{border-radius:var(--r-md)}
 .sqn .sq0{color:var(--tx3)}
 
-/* 3. 照片牆角標：學「照片」App——不用黑色膠囊，白字配柔和陰影，底部加一層很淡的暗角讓字在亮照片上也看得清楚（用 text-shadow 避免每格開濾鏡圖層） */
+/* 3. 照片牆角標：白字配柔和陰影，避免每格開濾鏡圖層。 */
 .bdg>span{height:18px;padding:0;background:none;box-shadow:none;font:600 12px/1 var(--font);letter-spacing:.01em;text-shadow:0 1px 3px rgba(0,0,0,.62)}
 .bdg.lo::before{content:"";position:absolute;left:-1px;right:-1px;bottom:-1px;height:40%;max-height:60px;background:linear-gradient(transparent,rgba(0,0,0,.34))}
 .bdg .vt{right:8px;bottom:6px}
 .bdg .vt svg{width:10px;height:10px;fill:currentColor}
 .bdg .lkt{left:8px;bottom:6px}
+/* 桌面反應角標也會出現在封面右上角，用局部深底維持對比。 */
+@media (pointer:fine){
+  .bdg .lkt{--reaction-size:clamp(16px,1.1vw,19px);bottom:8px;height:calc(var(--reaction-size) + 12px);padding:0 10px 0 8px;gap:4px;
+    background:rgba(14,16,22,.76);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);
+    font-size:calc(var(--reaction-size) - 2px);font-weight:700;text-shadow:none}
+  .bdg .lkt svg{width:calc(var(--reaction-size) + 2px);height:calc(var(--reaction-size) + 2px)}
+  .bdg .lkt i.rxe{display:grid;place-content:center;width:1em;margin:0;font-size:var(--reaction-size)}
+  /* 彩色表情的字面比同列愛心偏低，放大後再補一個像素。 */
+  .bdg .lkt .rx-count{position:relative;top:-1px}
+  .bdg .lkt .rxe{position:relative;top:clamp(-2px,17px - var(--reaction-size),-1px)}
+}
 .bdg .lvt{left:7px;top:7px;width:auto}
 .bdg .lvt svg{width:17px;height:17px}
 .wall[data-z="2"] .bdg .vt{right:5px;bottom:4px;height:16px;padding:0;font-size:11px}

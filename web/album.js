@@ -2817,7 +2817,7 @@ function badge(i){ badgeEl(TILES[i], PH[i], i); }
 function rxBadge(p){                                        // 愛心＋其他表情：最多的兩個表情疊在一起，後面是總數
   const rx = Object.entries(p.rx || {}).filter(r => r[1] > 0).sort((a, b) => b[1] - a[1]), n = (p.lk || 0) + rx.reduce((a, r) => a + r[1], 0);
   if (!n) return "";
-  return `<span class="lkt num">${p.lk ? I("heart") : ""}${rx.slice(0, p.lk ? 1 : 2).map(r => `<i class="rxe">${esc(r[0])}</i>`).join("")}${n}</span>`;
+  return `<span class="lkt num">${p.lk ? I("heart") : ""}${rx.slice(0, p.lk ? 1 : 2).map(r => `<i class="rxe">${esc(r[0])}</i>`).join("")}<span class="rx-count">${n}</span></span>`;
 }
 let LW = 0;
 /* 一段照片分成幾排：整段一起算，每排都剛好排滿寬度、高度盡量接近 rh（學 Google 相簿、Flickr），最後一排不會剩一兩張留一大塊空白；
