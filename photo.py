@@ -1272,26 +1272,6 @@ def pic_uhdr(base, gm, g):
     return out if len(out) == prim + len(sec) else base
 
 
-def pic_uhdr_header(b):
-    """舊相簿快取的 MPF 在編碼表後面。只重新封裝本程式產生的雙圖 JPEG，不重新壓縮。"""
-    pos = None
-    for mk, s, e in pic_jpeg_segs(b):
-        if pos is None and mk in (0xDB, 0xC0, 0xC1, 0xC2, 0xC4):
-            pos = s - 4
-        if mk != 0xE2 or b[s:s + 4] != b"MPF\0":
-            continue
-        if pos is None or e - s != 86 or b[s + 4:s + 8] != b"MM\0*":
-            return b
-        imgs = pic_mpf_imgs(b)
-        if len(imgs) != 1 or sum(imgs[0]) != len(b):
-            return b
-        # 同 pic_uhdr 的固定雙圖目錄，只更新第二張相對 TIFF 起點的位移。
-        offset = struct.pack(">I", imgs[0][0] - (pos + 8))
-        out = b"".join((b[:pos], b[s - 4:e - 8], offset, b[e - 4:e], b[pos:s - 4], memoryview(b)[e:]))
-        return out if pic_mpf_imgs(out) == imgs else b
-    return b
-
-
 def pic_sdr(b):
     """Ultra HDR JPEG → 只留一般的底圖（拿掉增益圖和它的標記；安卓 Chrome 畫面上一有增益圖整頁就會重畫、閃一下）"""
     if not b or b[:2] != b"\xff\xd8":

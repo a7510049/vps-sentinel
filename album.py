@@ -2828,8 +2828,9 @@ def alb_cfile(ck, kind):
 
 
 def alb_cv(m):
-    # HDR 照片獨立升版，普通照片與影片沿用既有快取。
-    return "c5" if m.get("hdr") and not m.get("vid") else "c4"
+    # SDR 照片改用 WebP，HDR JPEG 和影片封面沿用既有快取。
+    return "c4" if m.get("vid") else "c5" if m.get("hdr") else "c6"
+
 
 
 def alb_cv_ok(ck, m):
@@ -2889,11 +2890,6 @@ def alb_vready_n(a, idx=None):
             tot += 1
             done += bool(lr or alb_vinfo(ck, "m"))
     return done, tot
-
-
-def alb_ready(a, idx=None):
-    done, total = alb_ready_n(a, idx)
-    return 1 if not total else round(done / total, 2)
 
 
 # ── 小圖、大圖：交給 ffmpeg（主機上的，沒有就借雲端硬碟容器裡的） ──
@@ -3113,19 +3109,21 @@ def alb_make(a, pid, m, edge=2048, force=False):
     pre = ["-ss", f"{alb_vpick(src, m.get('dur', 0), aid=aid) if not xl else min(1.0, m.get('dur', 0) / 3):.2f}"] if m.get("vid") else []   # 影片：前幾秒裡最清楚的一格當封面
     use_webp = alb_ff_enc("libwebp")
     hdr_big = bool(m.get("hdr") and not m.get("vid"))
-    big_webp = False
-    # HDR 沿用實機驗證的 4:2:0；一般照片仍保留完整色彩細節。
+    webp_big = use_webp and not m.get("hdr") and not m.get("vid")
+    # HDR 大圖用 4:2:0 JPEG，沒有 WebP 編碼器時一般照片用 4:4:4 JPEG。
     fmt, quality = ("yuvj420p", "2") if hdr_big else ("yuvj444p", "3")
     jout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", fmt, "-q:v", quality]
     jout_s = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "4"]
     jout_q = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "6"]
     wc = "2" if ALB_CPU <= 1 else "3"
-    wout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", wc, "-q:v", "88"]
-    wout_s = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", wc, "-q:v", "84"]
+    webp_args = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", wc, "-q:v"]
+    wout_s = [*webp_args, "84"]
     wout_q = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "libwebp", "-compression_level", "1", "-q:v", "68"]
-    out_b = ["-f", "webp", *wout_b] if big_webp else ["-f", "image2pipe", *jout_b]
+    big_args = [*webp_args, "95" if xl else "90"] if webp_big else jout_b
+    out_b = ["-f", "webp" if webp_big else "image2pipe", *big_args]
     out_s = ["-f", "webp", *wout_s] if use_webp else ["-f", "image2pipe", *jout_s]
     out_q = ["-f", "webp", *wout_q] if use_webp else ["-f", "image2pipe", *jout_q]
+    tiny_scale = "scale=24:'max(2,2*round(12*ih/iw))':flags=area"  # 超寬照片也至少要有兩列
     scale = f"scale='if(gt(iw,ih),min({edge},iw),-2)':'if(gt(iw,ih),-2,min({edge},ih))':flags=lanczos"
     vf, tf = rot + (alb_vfix(m) if m.get("vid") else "") + scale, None
     hv = H = rawb = None
@@ -3164,10 +3162,13 @@ def alb_make(a, pid, m, edge=2048, force=False):
         icc = alb_src_icc(src, ext, m)
     lin_vf = vf
     if ALB_CPU >= 4 and not hdr_tm and not hv and not m.get("vid") and alb_ff_has("zscale"):   # 4 核以上主機才啟用線性光縮放，避免 1～2 核 VPS 過載（全尺寸換成浮點數，2400 萬像素要快 300 MB）
-        # 照光線的比例混合：細的亮線、葉縫的天空縮小後不會變暗變髒。要先轉成浮點 RGB、最後轉回 8 位元 RGB 再交給編碼器，
-        # 以前的寫法 ffmpeg 6.1 一律報錯「no path between colorspaces」、每張都退回一般縮小；少了最後的 gbrp 紅色會偏（200,30,60 → 186,10,59）。HEIC 沒有樣本驗，先不用
-        lin_scale = (f"zscale=t=linear:tin=iec61966-2-1:pin=bt709:min=bt470bg:rin=full:p=bt709:m=bt709:r=full,format=gbrpf32le,{scale},"
-                     "zscale=t=iec61966-2-1:p=bt709:m=bt709:r=full,format=gbrp")
+        # 在浮點 RGB 中按光量縮小，避免細亮線與亮暗交界變暗。
+        # Adobe RGB 用接近 2.2 的曲線，縮放前後使用同一條曲線，保留原本的 ICC。
+        trc = "bt470m" if not hdr_big and m.get("cs") == "Adobe RGB" else "iec61966-2-1"
+        # 明確指定編碼器的矩陣與範圍，避免 FFmpeg 9 用 BT.709 矩陣轉出偏色的紅色。
+        target = "limited,format=yuv420p" if webp_big else "full,format=yuv444p"
+        lin_scale = (f"zscale=t=linear:tin={trc}:pin=bt709:min=bt470bg:rin=full:p=bt709:m=bt709:r=full,format=gbrpf32le,{scale},"
+                     f"zscale=t={trc}:p=bt709:m=bt470bg:r={target}")
         lin_vf = vf.replace(scale, lin_scale, 1)
     big = small = tiny = qa_px = None
     ff = alb_ff()
@@ -3196,7 +3197,7 @@ def alb_make(a, pid, m, edge=2048, force=False):
             alb_ff_give(tdir)
             try:
                 need_qa = not m.get("vid")
-                fl = os.path.join(tdir, "l.webp" if big_webp else "l.jpg")
+                fl = os.path.join(tdir, "l.webp" if webp_big else "l.jpg")
                 fs = os.path.join(tdir, "s.webp" if use_webp else "s.jpg")
                 fq = os.path.join(tdir, "q.webp" if use_webp else "q.jpg")
                 fa = os.path.join(tdir, "a.raw")
@@ -3204,10 +3205,10 @@ def alb_make(a, pid, m, edge=2048, force=False):
                     if aid and aid not in alb_all():
                         break
                     fc = (f"[0:v]{use_vf},split={4 if need_qa else 3}[b0][s0][q0]{'[a0]' if need_qa else ''};"
-                          f"[s0]scale=-2:'min(480,ih)':flags=lanczos[s];[q0]scale=24:-2:flags=area[q]"
+                          f"[s0]scale=-2:'min(480,ih)':flags=lanczos[s];[q0]{tiny_scale}[q]"
                           + (f";[a0]scale={ALB_QA_N}:{ALB_QA_N}:flags=area,format=gray[a]" if need_qa else ""))
                     margs = [*th, *(a_ if a_ != "{src}" else "fd:" for a_ in in_args), "-filter_complex", fc,
-                             "-map", "[b0]", *(wout_b if big_webp else jout_b), fl,
+                             "-map", "[b0]", *big_args, fl,
                              "-map", "[s]", *(wout_s if use_webp else jout_s), fs,
                              "-map", "[q]", *(wout_q if use_webp else jout_q), fq,
                              *(["-map", "[a]", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", fa] if need_qa else [])]
@@ -3256,16 +3257,17 @@ def alb_make(a, pid, m, edge=2048, force=False):
                 big = alb_hdr_put(big, src, ext, m, H, hv, rot, hdr_tm) or big
             except (OSError, ValueError, struct.error, IndexError, ZeroDivisionError, OverflowError):
                 pass
+            if not alb_has_gain(big):
+                return False  # 保留一般大圖，不要把沒有增益圖的版本快取成清晰版。
         os.makedirs(ALB_CACHE, mode=0o700, exist_ok=True)
         sec_write(alb_cfile(ck, "x"), big)
         return True
-    bfmt = "webp_pipe" if big[:4] == b"RIFF" and big[8:12] == b"WEBP" else "mjpeg"
     if not small:
-        small = alb_run_ff(["-f", bfmt, "-i", "pipe:0", "-vf", "scale=-2:'min(480,ih)':flags=lanczos", *out_s, "-"], data=big)
+        small = alb_run_ff(["-f", "webp_pipe" if webp_big else "mjpeg", "-i", "pipe:0", "-vf", "scale=-2:'min(480,ih)':flags=lanczos", *out_s, "-"], data=big)
     if not tiny:
         sraw = small or big
         sfmt = "webp_pipe" if sraw[:4] == b"RIFF" and sraw[8:12] == b"WEBP" else "mjpeg"
-        tiny = alb_run_ff(["-f", sfmt, "-i", "pipe:0", "-vf", "scale=24:-2:flags=area", *out_q, "-"], data=sraw)
+        tiny = alb_run_ff(["-f", sfmt, "-i", "pipe:0", "-vf", tiny_scale, *out_q, "-"], data=sraw)
     if not small:
         return False
     big, small = pic_icc_put(big, srgb), pic_icc_put(small, srgb)   # 色彩描述檔照原樣放回去（JPEG 與 WebP 皆支援，瀏覽器才知道該怎麼顯示）
@@ -3283,19 +3285,44 @@ def alb_make(a, pid, m, edge=2048, force=False):
     for kind, b in (("l", big), ("q", tiny or b""), ("s", small)):   # 小圖最後寫：有小圖就代表三個都好了
         if b:
             sec_write(alb_cfile(ck, kind), b)
-    alb_cv_mark(ck, m, force)
+    if hdr_big and not force and not alb_has_gain(big):
+        alb_cv_delay(ck)  # 新照片先顯示可用的 SDR，等下次補做 HDR。
+    else:
+        alb_cv_mark(ck, m, force)
     alb_qa_make(a, pid, m, sdr, px=qa_px)
     return True
+
+
+ALB_CV_RETRY = {}
+
+
+def alb_cv_delay(ck):
+    """更新失敗時保留舊圖。重試間隔逐步拉長，避免壞檔每次開相簿都觸發重做。"""
+    with ALB_LOCK:
+        count = ALB_CV_RETRY.get(ck, (0, 0))[0]
+        wait = (60, 300, 3600, 86400)[min(count, 3)]
+        ALB_CV_RETRY[ck] = (count + 1, time.monotonic() + wait)
+        _alb_cap_dict(ALB_CV_RETRY, 20000, 4000)
+
+
+def alb_cv_due(ck):
+    retry = ALB_CV_RETRY.get(ck)
+    return not retry or time.monotonic() >= retry[1]
 
 
 def alb_cv_mark(ck, m, redo=False):
     """記下這張是照現在的做法做的；重做的把大螢幕清晰版 x 拿掉（有人打開再照新做法做）"""
     try:
-        sec_write(alb_cfile(ck, alb_cv(m)), b"1")
         if redo:
-            os.remove(alb_cfile(ck, "x"))
+            try:
+                os.remove(alb_cfile(ck, "x"))
+            except FileNotFoundError:
+                pass
+        sec_write(alb_cfile(ck, alb_cv(m)), b"1")
+        with ALB_LOCK:
+            ALB_CV_RETRY.pop(ck, None)
     except OSError:
-        pass
+        alb_cv_delay(ck)
 
 
 ALB_FFHAS = {}
@@ -3972,7 +3999,7 @@ def alb_cv_redo(a, aid, idx):
             return
         m = idx["ph"][pid]
         ck = alb_ckey(a, pid, m)
-        if m.get("bad") or alb_cv_ok(ck, m) or not os.path.exists(alb_cfile(ck, "s")):
+        if m.get("bad") or not alb_cv_due(ck) or alb_cv_ok(ck, m) or not os.path.exists(alb_cfile(ck, "s")):
             continue
         with ALB_LOCK:
             if n >= 20 and len(ALB["q"]) > 1:
@@ -3982,11 +4009,14 @@ def alb_cv_redo(a, aid, idx):
             if not ALB["req"]:
                 break
             time.sleep(0.05)
-        with ALB_GEN:
-            ok = alb_make(a, pid, m, force=True)
+        try:
+            with ALB_GEN:
+                ok = alb_make(a, pid, m, force=True)
+        except OSError:
+            ok = False
         n += 1
         if not ok:
-            alb_cv_mark(ck, m)                            # 新做法做不出來：舊的留著用，不要每次都重試
+            alb_cv_delay(ck)
         time.sleep(0.3 if ALB_CPU <= 2 else 0.05)
 
 
@@ -5334,7 +5364,7 @@ def alb_manifest(a, th=""):
         m = ph[pid]
         ck = alb_ckey(a, pid, m, root, wm)
         it = {"i": pid, "w": m["w"], "h": m["h"], "n": m["n"], "sz": m["sz"], "x": m["x"], "v": alb_v(ck, m)}
-        if not m.get("bad") and it["v"] == ck[:8]:
+        if not m.get("bad") and it["v"] == ck[:8] and alb_cv_due(ck):
             cv_miss = True
         if a.get("private"):
             it["ready"] = os.path.isfile(alb_cfile(ck, "s"))

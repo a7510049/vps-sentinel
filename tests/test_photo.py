@@ -9,6 +9,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 import zlib
@@ -25,7 +26,8 @@ def load():
     G = {"struct": struct, "os": os, "re": re, "zlib": zlib}
     with open(os.path.join(ROOT, "album.py"), encoding="utf-8") as f:
         tree = ast.parse(f.read())
-    funcs = ("alb_make", "alb_get", "alb_hdr_put", "alb_boxes", "alb_has_gain", "alb_jpeg_wh",
+    G.update(ALB_LOCK=threading.RLock(), ALB_CV_RETRY={}, time=time)
+    funcs = ("alb_cv_delay", "alb_cv_due", "alb_cv_redo", "_alb_cap_dict", "alb_make", "alb_get", "alb_hdr_put", "alb_boxes", "alb_has_gain", "alb_jpeg_wh",
              "alb_cv", "alb_cv_ok", "alb_cv_mark", "alb_v", "alb_cfile")
     constants = ("TIFF_SZ",)
     for n in tree.body:
@@ -287,15 +289,50 @@ class PhotoUnit(unittest.TestCase):
             uhdr = 2 ** (lut[v] / 255 * st)                   # Ultra HDR：2 的（復原值 × 最大級數）次方
             self.assertLess(abs(uhdr / apple - 1), 0.02, v)
 
-    def test_only_hdr_photos_need_new_cache(self):
+    def test_preview_cache_versions(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.dict(P, ALB_CACHE=root):
             Path(root, "12345678-c4.jpg").touch()
             version = P["alb_v"]
-            self.assertEqual(version("12345678", {}), "12345678c4")
+            self.assertEqual(version("12345678", {}), "12345678")
             self.assertEqual(version("12345678", {"hdr": True, "vid": True}), "12345678c4")
             self.assertEqual(version("12345678", {"hdr": True}), "12345678")
+            adobe = {"cs": "Adobe RGB"}
+            self.assertEqual(version("12345678", adobe), "12345678")
+            Path(root, "12345678-c6.jpg").touch()
+            self.assertEqual(version("12345678", adobe), "12345678c6")
+            self.assertEqual(version("12345678", {"cs": "Display P3"}), "12345678c6")
             Path(root, "12345678-c5.jpg").touch()
             self.assertEqual(version("12345678", {"hdr": True}), "12345678c5")
+
+    def test_failed_upgrade_preserves_preview_and_backs_off(self):
+        clock = mock.Mock()
+        clock.monotonic.return_value = 100
+        make = mock.Mock(side_effect=[False, OSError("busy")])
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(
+            P, ALB_CACHE=root, ALB_GEN=threading.Lock(), ALB_CPU=4, ALB={"req": 0}, ALB_CV_RETRY={}, time=clock,
+            alb_all=lambda: {"a": {}}, alb_ckey=lambda *a: "test", alb_make=make, sec_write=lambda f, b: Path(f).write_bytes(b)
+        ):
+            for key in ("s", "l", "x", "c4"):
+                Path(root, "test-" + key + ".jpg").write_bytes(b"old")
+            args = ({}, "a", {"order": ["p"], "ph": {"p": {}}})
+            redo = P["alb_cv_redo"]
+            redo(*args)
+            redo(*args)
+            self.assertEqual(make.call_count, 1)
+            clock.monotonic.return_value = 161
+            redo(*args)
+            self.assertEqual(make.call_count, 2)
+            self.assertFalse(P["alb_cv_ok"]("test", {}))
+            self.assertEqual(Path(root, "test-x.jpg").read_bytes(), b"old")
+            self.assertEqual(Path(root, "test-l.jpg").read_bytes(), b"old")
+            clock.monotonic.return_value = 400
+            self.assertFalse(P["alb_cv_due"]("test"))
+            clock.monotonic.return_value = 462
+            self.assertTrue(P["alb_cv_due"]("test"))
+            P["alb_cv_mark"]("test", {}, True)
+            self.assertTrue(P["alb_cv_ok"]("test", {}))
+            self.assertFalse(Path(root, "test-x.jpg").exists())
+            self.assertNotIn("test", P["ALB_CV_RETRY"])
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "需要 ffmpeg")
     def test_jpeg420_hdr_preview(self):
@@ -305,9 +342,10 @@ class PhotoUnit(unittest.TestCase):
         def jpeg(size):
             return run(["-f", "lavfi", "-i", "testsrc2=s=" + size, "-frames:v", "1", "-c:v", "mjpeg", "-f", "image2pipe", "-"])
 
+        has_webp = b"libwebp " in subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True).stdout
         with tempfile.TemporaryDirectory() as root, mock.patch.dict(
             P, ALB_CACHE=root, ALB_CPU=2, ALB_ROT={}, ALB_HEIF=set(), PIC_RAW=set(), alb_path=lambda d: root, alb_ckey=lambda *a: "test",
-            alb_ff_enc=lambda n: False, alb_ff=lambda: None, alb_run_ff=run, alb_src_icc=lambda *a: None,
+            alb_ff_enc=lambda n: has_webp, alb_ff=lambda: None, alb_run_ff=run, alb_src_icc=lambda *a: None,
             alb_qa_make=mock.Mock(), alb_wm_bake=lambda a: False, alb_gen_do=lambda fn, quick: fn(), sec_read=lambda f: Path(f).read_bytes(),
             sec_write=lambda f, b: Path(f).write_bytes(b)
         ):
@@ -323,8 +361,26 @@ class PhotoUnit(unittest.TestCase):
             sof = b.index(b"\xff\xc0")
             self.assertEqual(b[sof + 11:sof + 18:3], bytes([34, 17, 17]))
             self.assertEqual(sorted(os.listdir(root)), ["sample.jpg", "test-c5.jpg", "test-l.jpg", "test-q.jpg", "test-s.jpg"])
+            self.assertEqual(Path(root, "test-s.jpg").read_bytes()[8:12] == b"WEBP", has_webp)
             with mock.patch.dict(P, alb_make=mock.Mock(side_effect=AssertionError)):
                 self.assertEqual(get(*args)[0], b)
+
+    def test_webp_preview_quality(self):
+        outputs = []
+        def encode(args, **kw):
+            outputs.append(args)
+            return b"RIFF" + bytes(4) + b"WEBP"
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(
+            P, ALB_CACHE=root, ALB_CPU=2, ALB_ROT={}, ALB_HEIF=set(), PIC_RAW=set(), alb_path=lambda d: root,
+            alb_ckey=lambda *a: "test", alb_ff_enc=lambda n: True, alb_ff=lambda: None, alb_run_ff=encode,
+            alb_src_icc=lambda *a: None, alb_qa_make=mock.Mock(), alb_wm_bake=lambda a: False, sec_write=mock.Mock()
+        ):
+            for edge in (2048, 3840):
+                outputs.clear()
+                self.assertTrue(P["alb_make"]({"dir": ""}, "p", {"n": "test.jpg"}, edge))
+                args = outputs[0]
+                self.assertIn("libwebp", args)
+                self.assertEqual(args[args.index("-q:v") + 1], "95" if edge == 3840 else "90")
 
     def test_uhdr_roundtrip(self):
         """Ultra HDR：XMP、ISO 21496-1、MPF 都對，讀得回同一組參數、增益圖位置正確"""
@@ -334,16 +390,6 @@ class PhotoUnit(unittest.TestCase):
         out = P["pic_uhdr"](base, gm, g)
         self.assertTrue(P["alb_has_gain"](out))
         self.assertLess(out.index(b"MPF\0"), out.index(b"\xff\xdb"))
-        self.assertIs(P["pic_uhdr_header"](out), out)
-        # 舊快取在 DQT 後才放 MPF，第二張的相對偏移也少了 DQT 的長度。
-        mp = out.index(b"MPF\0") - 4
-        table = out.index(b"\xff\xdb")
-        dqt = base[2:8]
-        old_mpf = bytearray(out[mp:table])
-        old_mpf[-8:-4] = struct.pack(">I", int.from_bytes(old_mpf[-8:-4], "big") - len(dqt))
-        old = out[:mp] + dqt + old_mpf + out[table + len(dqt):]
-        self.assertTrue(P["alb_has_gain"](old))
-        self.assertEqual(P["pic_uhdr_header"](old), out)
         self.assertFalse(P["alb_has_gain"](base))
         self.assertFalse(P["alb_has_gain"](out[:-10]))
         self.assertFalse(P["alb_has_gain"](P["pic_sdr"](out)))
@@ -846,8 +892,13 @@ class PhotoAlbum(Server):
     def setUpClass(cls):
         d = os.path.join(ROOT_DIR, "色彩")
         os.makedirs(d, exist_ok=True)
-        raw = patches_rgb()
-        jpg = ff("-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "768x96", "-i", "-", "-q:v", "1", "-f", "image2pipe", "-c:v", "mjpeg", "-", data=raw)
+        # 用固定的全範圍 JPEG 色塊，避免測試原圖先被不同版本的 FFmpeg RGB 轉換染色。
+        patches = []
+        for r, g, b in PATCH:
+            y = .299 * r + .587 * g + .114 * b
+            patches.append((round(y), round(128 + (b - y) / 1.772), round(128 + (r - y) / 1.402)))
+        planes = b"".join(b"".join(bytes([px[i]]) * 96 for px in patches) * 96 for i in range(3))
+        jpg = ff("-f", "rawvideo", "-pix_fmt", "yuvj444p", "-s", "768x96", "-i", "-", "-q:v", "1", "-f", "image2pipe", "-c:v", "mjpeg", "-", data=planes)
         with open(os.path.join(d, "p3.jpg"), "wb") as f:                     # 手機的 Display P3
             f.write(P["pic_icc_put"](jpg, P["pic_icc_make"]("p3")))
         t = (b"II*\0" + struct.pack("<I", 8) + struct.pack("<H", 1) + struct.pack("<HHII", 0x8769, 4, 1, 26) + b"\0\0\0\0"
@@ -868,6 +919,12 @@ class PhotoAlbum(Server):
         lines = b"".join(b"".join(((b"\xff\xff\xff" if x % 2 == 0 else b"\0\0\0") if x < lw // 2 else bytes((200, 30, 60))) for x in range(lw)) for _ in range(lh))
         with open(os.path.join(d, "lines.png"), "wb") as f:
             f.write(ff("-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{lw}x{lh}", "-i", "-", "-f", "image2pipe", "-c:v", "png", "-", data=lines))
+        # 暗部黑灰相間，縮小一半後 Adobe RGB 與 sRGB 的結果不同。
+        dark = bytes((0, 0, 0, 32, 32, 32)) * (4096 * 64 // 2)
+        png = ff("-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "4096x64", "-i", "-", "-f", "image2pipe", "-c:v", "png", "-", data=dark)
+        profile = b"iCCPAdobe RGB\0\0" + zlib.compress(P["pic_icc_make"]("adobe"))
+        chunk = struct.pack(">I", len(profile) - 4) + profile + struct.pack(">I", zlib.crc32(profile))
+        Path(d, "adobe-lines.png").write_bytes(png[:33] + chunk + png[33:])
         # HEIC：2×2 拼圖（左上紅、右上綠、左下藍、右下白），轉 90 度，Apple 的增益圖（一片灰 128）
         tiles = [hevc(c, "256x256") for c in ("red", "lime", "blue", "white")]
         gmv = hevc("gray", "256x256", gray=True)
@@ -892,10 +949,7 @@ class PhotoAlbum(Server):
         return next(x for x in json.loads(c.getresponse().read())["list"] if x["dir"] == folder)["code"]
 
     def test_color(self):
-        """色差：做出來的大圖照它自己的描述檔看，跟原檔幾乎一樣（ΔE < 2.0）；以前丟掉描述檔時差很多（> 3）
-        2026-12-09 大圖改成全彩 JPEG（4:4:4）後量到 0.57～0.58，收緊回 1.0（以前 WebP 約 1.8）。
-        2026-12-02 使用者同意從 1.5 放寬到 2.0：大圖改成 WebP 後，測試原圖（JPEG，本身約 0.6）加上 WebP 的色彩精度，合計約 1.8，
-        換三種轉換寫法都一樣，是格式本身的特性；人眼要到約 2.3 才看得出來，丟掉描述檔仍會 > 3，這項照樣抓得到"""
+        """WebP 沿用原有的 ΔE < 2 標準，4:4:4 JPEG 備援仍須 < 1，移除 ICC 的對照組應超過 3。"""
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
         code = self.album(c, "色彩")
         ps = shot(c, code, lambda ps: {"p3.jpg", "_DSC0001.jpg", "IMG_0001.HEIC", "P1000001.JPG", "P1000002.RW2"} <= set(ps) and all("qs" in p for p in ps.values()))
@@ -913,20 +967,23 @@ class PhotoAlbum(Server):
             worst = max(de(lab(x, space), lab(y, space)) for x, y in zip(a, b))
             strip = max(de(lab(x, space), lab(y, "srgb")) for x, y in zip(a, b))   # 以前：描述檔被丟掉，瀏覽器當 sRGB 看
             print(f"\n  {name}：色差 {worst:.2f}（以前丟掉描述檔 {strip:.1f}）", end="")
-            self.assertLess(worst, 1.0, f"{name} 色差 {worst:.2f}")
+            self.assertLess(worst, 2.0 if is_wp else 1.0, f"{name} 色差 {worst:.2f}")
             self.assertGreater(strip, 3)
 
-    def test_full_color_srgb(self):
-        """大圖是全彩 JPEG（三個顏色通道都不縮小，紅色邊緣不糊）；沒放描述檔的一般照片，大圖小圖也標 sRGB（Firefox、廣色域螢幕才不會太豔）"""
+    def test_sdr_webp_srgb(self):
+        """SDR 大小圖優先 WebP，沒放描述檔的一般照片也要標 sRGB。"""
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
         code = self.album(c, "色彩")
         ps = shot(c, code, lambda ps: "srgb.jpg" in ps and "qs" in ps["srgb.jpg"])
         st, big = get(c, f"/a/{code}/i/{ps['srgb.jpg']['i']}/l")
         self.assertEqual(st, 200)
-        self.assertEqual(big[:2], b"\xff\xd8")
-        smp = sof_sampling(big)
-        self.assertEqual(len(smp), 3)
-        self.assertEqual(len(set(smp)), 1, f"顏色通道被縮小了：{smp}")   # 三個通道取樣一樣＝全彩（ffmpeg 寫 0x12）
+        webp = b"libwebp " in subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True).stdout
+        self.assertEqual(big[8:12] == b"WEBP", webp)
+        st, xl = get(c, f"/a/{code}/i/{ps['srgb.jpg']['i']}/x")
+        self.assertEqual(st, 200)
+        self.assertEqual(xl[8:12] == b"WEBP", webp)
+        if not webp:
+            self.assertEqual(len(set(sof_sampling(big))), 1)
         for b in (big, get(c, f"/a/{code}/i/{ps['srgb.jpg']['i']}/s")[1]):
             is_wp = b[:4] == b"RIFF" and b[8:12] == b"WEBP"
             icc = P["pic_webp_icc"](b) if is_wp else P["pic_jpeg_icc"](b)
@@ -943,7 +1000,7 @@ class PhotoAlbum(Server):
         code = self.album(c, "色彩")
         ps = shot(c, code, lambda ps: "lines.png" in ps and "qs" in ps["lines.png"])
         _, big = get(c, f"/a/{code}/i/{ps['lines.png']['i']}/l")
-        out = ff("-f", "mjpeg", "-i", "-", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-", data=big)
+        out = ff("-f", "webp_pipe" if big[8:12] == b"WEBP" else "mjpeg", "-i", "-", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-", data=big)
         w = len(out) // 3 // 256
         self.assertEqual(w, 2048)
 
@@ -955,23 +1012,33 @@ class PhotoAlbum(Server):
         for v, want in zip(red, (200, 30, 60)):
             self.assertLessEqual(abs(v - want), 6, f"紅色變成 {list(red)}")
 
+        _, big = get(c, f"/a/{code}/i/{ps['adobe-lines.png']['i']}/l")
+        self.assertEqual(P["pic_icc_name"](P["pic_webp_icc" if big[8:12] == b"WEBP" else "pic_jpeg_icc"](big)), "Adobe RGB")
+        rgb = ff("-f", "webp_pipe" if big[8:12] == b"WEBP" else "mjpeg", "-i", "-", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-", data=big)
+        pos = (16 * 2048 + 1024) * 3
+        mid = rgb[pos:pos + 3]
+        expected = round(32 * 0.5 ** (256 / 563))
+        self.assertEqual(len(mid), 3)
+        for v in mid:
+            self.assertLessEqual(abs(v - expected), 1, list(mid))
+
     def test_redo_old(self):
-        """以前做法做的小圖大圖：網址版本沒有 c4，背景會重做、做好網址就換（舊的照常給人看）"""
+        """以前做法做的小圖大圖：網址版本沒有 c6，背景會重做、做好網址就換（舊的照常給人看）"""
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
         code = self.album(c, "色彩")
-        ps = shot(c, code, lambda ps: "srgb.jpg" in ps and "qs" in ps["srgb.jpg"] and ps["srgb.jpg"]["v"].endswith("c4"))
+        ps = shot(c, code, lambda ps: "srgb.jpg" in ps and "qs" in ps["srgb.jpg"] and ps["srgb.jpg"]["v"].endswith("c6"))
         cache = os.path.join(self.tmp.name, "data", "album-cache")
         for fn in os.listdir(cache):
-            if fn.endswith("-c4.jpg"):
+            if fn.endswith("-c6.jpg"):
                 os.remove(os.path.join(cache, fn))
         c.request("GET", f"/a/{code}/m")
         old = {p["n"]: p for p in json.loads(c.getresponse().read())["photos"]}["srgb.jpg"]
         st, _ = get(c, f"/a/{code}/i/{old['i']}/l")
         self.assertEqual(st, 200)                                         # 舊的照常給人看
-        if old["v"].endswith("c4"):
+        if old["v"].endswith("c6"):
             return                                                        # 背景已經重做好了（很快的機器）
-        ps = shot(c, code, lambda ps: ps["srgb.jpg"]["v"].endswith("c4"))
-        self.assertEqual(ps["srgb.jpg"]["v"], old["v"] + "c4")
+        ps = shot(c, code, lambda ps: ps["srgb.jpg"]["v"].endswith("c6"))
+        self.assertEqual(ps["srgb.jpg"]["v"], old["v"] + "c6")
 
     def test_heic_grid_hdr(self):
         """HEIC：拼圖拼對、轉向對、Display P3、Apple 增益圖換成 Ultra HDR（倍數跟原檔一樣）"""

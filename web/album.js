@@ -3587,6 +3587,20 @@ function openLb(i, from){
       };
       m.onerror = () => {
         if (S.closing || LB !== S || !m.isConnected) return;
+        // HDR 只重試當前這張。切到別張後等使用者滑回來才載，關閉時不再發請求。
+        if (m.classList.contains("hdr-photo") && tries === 0) {
+          tries++;
+          setTimeout(() => {
+            if (S.closing || LB !== S || !m.isConnected) return;
+            if (zw !== cur()) {
+              m.dataset.src = base;
+              advance();
+              return;
+            }
+            m.src = base + "&r=1";
+          }, 650);
+          return;
+        }
         advance();
         if (p.hdr && !SDRK.l) {
           // HDR 無法顯示時保留已經清晰的預覽，否則只補一張 SDR 大圖。
@@ -3629,29 +3643,38 @@ function openLb(i, from){
   /* 大螢幕（或放大看）：大圖 2048 不夠清楚時，停在這張一下才跟主機要長邊 3840 的清晰版，好了再換上（滑過去的那幾張不做） */
   function xlSoon(){ if (D.private) return; clearTimeout(S.xlT); S.xlT = setTimeout(xlGo, 450); }
   function xlGo(){
+    if (S.closing || LB !== S || D.private) return;
     const zw = cur(), p = PH[S.i];
     if (!zw || !p || zw.dataset.xl === String(S.i) || isVid(p) || p.gf || p.raw || p.broken || Math.max(p.w, p.h) < 2700) return;
     // iPhone 點一下收起工具列就會撐滿畫面，先按完整可用範圍選畫質。
     const f = fit(p), edge = IOS ? Math.max(p.w, p.h) * Math.min(W() / p.w, H() / p.h) : Math.max(f.w, f.h);
     const need = edge * Math.min(3, devicePixelRatio || 1) * (S.z ? S.z.s : 1);
     const big = zw.querySelector("img.s2.ok");
-    if (!big || (IOS && p.hdr) || need <= Math.max(big.naturalWidth, big.naturalHeight)) return;
-    zw.dataset.xl = S.i; const i0 = S.i, im = new Image(); im.decoding = "async";
+    if (!big || need <= Math.max(big.naturalWidth, big.naturalHeight)) return;
+    // iPhone 上只在主動放大時要求 HDR 清晰版，退回 SDR 的照片不再觸發同一輪 HDR 請求。
+    if (p.hdr && !SDRK.l && (!big.classList.contains("hdr-photo") || (IOS && !(S.z?.s > 1.02)))) return;
+    zw.dataset.xl = String(S.i); const i0 = S.i, im = new Image(); im.decoding = "async";
     (S.pendingXL ||= new Set()).add(im);
-    im.src = src(p, "x");                                     // 先在背景解碼好才換上，換的那一下不卡
-    const swap = () => {
-      S.pendingXL.delete(im);
-      if (!big.isConnected || S.closing || LB !== S || zw.dataset.i !== String(i0)) return;
-      if (im.naturalWidth <= big.naturalWidth) { delete zw.dataset.xl; return; }
-      if (!IOS) { big.src = im.src; return; }
-      // 直接接手已載好的節點，避免 no-store 圖片重新請求時覆蓋有效的大圖。
+    const swap = (ready = true) => {
+      if (!S.pendingXL.delete(im)) return;
       im.onload = im.onerror = null;
+      if (!big.isConnected || S.closing || LB !== S || zw.dataset.i !== String(i0)) return;
+      if (!ready || zw !== cur() || (IOS && p.hdr && !(S.z?.s > 1.02)) ||
+          im.naturalWidth <= big.naturalWidth || !im.naturalHeight) {
+        delete zw.dataset.xl;
+        return;
+      }
+      // 所有平台都直接換入已載好的節點，避免 no-store 圖片重新請求。
       im.className = big.className;
       im.alt = ""; im.draggable = false;
       big.replaceWith(im);
     };
-    if (!IOS && im.decode) im.decode().then(swap, swap);
-    else if (im.complete) swap(); else im.onload = im.onerror = swap;
+    im.onerror = () => swap(false);
+    im.onload = () => {
+      if (im.decode && !IOS) im.decode().then(() => swap(), () => swap(false));
+      else swap();
+    };
+    im.src = src(p, "x");
   }
   /* 畫面大小變了（開關資訊、轉向）：照片從原本在螢幕上的位置、大小直接縮放過去（只動 transform）；
      以前是改 left/top/width/height 慢慢變，但外框（stage）是一下子變大的，照片會先跳到上面再彈回來 */
