@@ -3403,6 +3403,80 @@ const SCRK = new Set([" ", "PageUp", "PageDown", "Home", "End", "ArrowUp", "Arro
 addEventListener("wheel", e => { if ((LB || SS || OV || SH || CMP) && !e.target.closest(".inf,.cml,.sh,.ov-sc")) e.preventDefault(); }, {passive:false, capture:true});
 addEventListener("keydown", e => { if ((LB || SS || OV || SH || CMP) && SCRK.has(e.key) && !e.target.closest("input,textarea,.inf,.cml,.sh,.ov-sc")) e.preventDefault(); }, true);
 const GAPX = 28;
+/* A、C、D 在獨立圖片層顯示。B 露出原本的大圖，四項使用同一個尺寸版本。 */
+function hdrLab(S, big, resume){
+  if (S.lab) return;
+  const url = new URL(big.currentSrc || big.src), xl = url.pathname.endsWith("/x");
+  const urls = {A:src(PH[S.i], xl ? "y" : "d"), C:url.href, D:url.href + "&lab=uhdr"};
+  const labels = {A:"標準 SDR", B:"相簿 HDR", C:"原生顯示", D:"官方編碼"};
+  const notes = {A:"移除增益圖的底圖", B:"目前相簿的全螢幕畫面", C:"相同 JPEG，單獨顯示", D:"Google libultrahdr 重新封裝"};
+  const panel = document.createElement("dialog");
+  panel.className = "hdr-lab";
+  panel.setAttribute("aria-label", "HDR 比較");
+  panel.innerHTML = `<header><strong>HDR 比較</strong><button type="button" aria-label="關閉比較" data-exit>${I("x")}</button></header>
+    <div class="hdr-view"></div><footer><div class="hdr-note" role="status"></div>
+    <div class="hdr-choices">${Object.entries(labels).map(([id, label]) => `<button type="button" data-mode-id="${id}"><b>${id}</b>${label}</button>`).join("")}</div></footer>`;
+  document.body.appendChild(panel);
+  const view = $(".hdr-view", panel), note = $(".hdr-note", panel), images = new Map();
+  const buttons = [...panel.querySelectorAll("[data-mode-id]")];
+  let current;
+  function align(){
+    const r = big.parentElement.getBoundingClientRect();
+    Object.assign(view.style, {left:r.left+"px", top:r.top+"px", width:r.width+"px", height:r.height+"px"});
+  }
+  const ro = new ResizeObserver(align);
+  ro.observe(big.parentElement);
+  function select(id){
+    current = id;
+    buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.modeId === id)));
+    panel.classList.toggle("original", id === "B");
+    view.replaceChildren();
+    const ready = im => {
+      if (current !== id || !panel.isConnected) return;
+      if (im.naturalWidth !== big.naturalWidth || im.naturalHeight !== big.naturalHeight) {
+        note.textContent = "尺寸不同，請稍後重試";
+        images.delete(id);
+        return;
+      }
+      if (id !== "B") view.appendChild(im);
+      note.textContent = `${notes[id]} · ${im.naturalWidth} × ${im.naturalHeight}`;
+    };
+    if (id === "B") return ready(big);
+    if (id === "D" && !D.hdrLab) { note.textContent = "主機尚未安裝 libultrahdr"; return; }
+    note.textContent = id === "D" ? "正在用 libultrahdr 封裝…" : "載入中…";
+    const cached = images.get(id);
+    if (cached) { if (cached.complete && cached.naturalWidth) ready(cached); return; }
+    const im = new Image();
+    images.set(id, im);
+    im.alt = labels[id]; im.draggable = false;
+    im.onload = () => ready(im);
+    im.onerror = () => {
+      images.delete(id);
+      if (current === id) note.textContent = id === "D" ? "無法取得官方編碼圖，請確認增益圖或重試" : "載入失敗，點選重試";
+    };
+    im.src = urls[id];
+  }
+  S.lab = {close(){
+    ro.disconnect();
+    images.forEach(im => { im.onload = im.onerror = null; im.removeAttribute("src"); });
+    panel.close(); panel.remove(); S.el.classList.remove("testing-hdr");
+    S.lab = null;
+    resume();
+  }};
+  const exit = () => { if (S.lab) lbBack(S.lab); };
+  panel.addEventListener("cancel", e => { e.preventDefault(); exit(); });
+  panel.addEventListener("click", e => {
+    if (e.target.closest("[data-exit]")) return exit();
+    const btn = e.target.closest("[data-mode-id]");
+    if (btn) select(btn.dataset.modeId);
+  });
+  panel.addEventListener("keydown", e => {
+    const key = e.key.toUpperCase();
+    if (Object.hasOwn(labels, key)) { e.preventDefault(); select(key); }
+  });
+  S.el.classList.add("testing-hdr");
+  panel.showModal(); align(); select("B"); histPush({hdrLab:1});
+}
 function openLb(i, from){
   if (LB) { if (LB.closing && LB.kill) LB.kill(); else return; }   // 上一張還在收：直接收完，這次點的照樣打開
   const el = document.createElement("div");
@@ -3413,7 +3487,7 @@ function openLb(i, from){
   el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "檢視照片");
   el.innerHTML = `<div class="bg"></div><div class="stage"><div class="track"></div></div>
     <div class="lbt"><button class="rb" data-x aria-label="關閉">${I("x")}</button><div class="ttl"><b></b><small class="num"></small></div><button class="rb lvb" data-lv aria-label="原況">${I("live")}</button><button class="rb" data-more aria-label="更多" aria-expanded="false">${I("more")}</button>
-      <div class="lbm" role="menu"><button role="menuitem" data-ssi>${I("play")}<span>從這張開始播放</span></button><button role="menuitem" data-cmpb hidden>${I("cmp")}<span>跟同一疊的比較</span></button>${D.dl ? `<a role="menuitem" data-dl download>${I("dl")}<span>${D.dl > 1 ? "下載原圖" : "下載"}</span></a>` : ""}<button role="menuitem" class="bad" data-del hidden>${I("trash")}<span>刪掉</span></button></div></div>
+      <div class="lbm" role="menu"><button role="menuitem" data-ssi>${I("play")}<span>從這張開始播放</span></button><button role="menuitem" data-hdrlab hidden>${I("cmp")}<span>HDR 比較</span></button><button role="menuitem" data-cmpb hidden>${I("cmp")}<span>跟同一疊的比較</span></button>${D.dl ? `<a role="menuitem" data-dl download>${I("dl")}<span>${D.dl > 1 ? "下載原圖" : "下載"}</span></a>` : ""}<button role="menuitem" class="bad" data-del hidden>${I("trash")}<span>刪掉</span></button></div></div>
     <button class="rb nav l" aria-label="上一張">${I("l")}</button><button class="rb nav r" aria-label="下一張">${I("r")}</button>
     <div class="lbb"><div class="vbar"><button class="vpp" data-vpp aria-label="播放">${I("play")}</button><span class="vt0 num">0:00</span><div class="vtr" data-vseek><i><b></b></i><u></u></div><span class="vt1 num"></span><button class="vpp" data-vmu aria-label="聲音">${I("snd")}</button></div>
       <div class="lbr"><div class="cap"><b></b><span></span></div><div class="tbar"><i class="tbg" aria-hidden="true"></i>${D.private ? "" : `<button class="sb" data-shr aria-label="分享這張">${I("shr")}</button>`}${D.talk ? `<button class="sb" data-lk aria-label="愛心（按住選其他表情）" aria-pressed="false">${I("heart")}</button><button class="sb" data-cm aria-label="留言">${I("chat")}</button>` : ""}<button class="sb" data-inf aria-label="照片資訊">${I("info")}</button></div></div></div><div class="infs"><div class="inf"></div></div>${D.talk ? `<div class="inf cmp"></div>` : ""}${STRIP ? `<div class="lbs"><div class="lbsr"></div></div>` : ""}`;
@@ -3613,6 +3687,7 @@ function openLb(i, from){
   /* 大螢幕（或放大看）：大圖 2048 不夠清楚時，停在這張一下才跟主機要長邊 3840 的清晰版，好了再換上（滑過去的那幾張不做） */
   function xlSoon(){ if (D.private) return; clearTimeout(S.xlT); S.xlT = setTimeout(xlGo, 450); }
   function xlGo(){
+    if (S.lab) return;
     const zw = cur(), p = PH[S.i];
     if (!zw || !p || zw.dataset.xl === String(S.i) || isVid(p) || p.gf || p.raw || p.broken || Math.max(p.w, p.h) < 2700) return;
     // iPhone 點一下收起工具列就會撐滿畫面，先按完整可用範圍選畫質。
@@ -3626,6 +3701,7 @@ function openLb(i, from){
     const swap = () => {
       S.pendingXL.delete(im);
       if (!big.isConnected || S.closing || LB !== S || zw.dataset.i !== String(i0)) return;
+      if (S.lab) { delete zw.dataset.xl; return; }
       if (im.naturalWidth <= big.naturalWidth) { delete zw.dataset.xl; return; }
       if (!IOS) { big.src = im.src; return; }
       // 直接接手已載好的節點，避免 no-store 圖片重新請求時覆蓋有效的大圖。
@@ -3758,6 +3834,7 @@ function openLb(i, from){
     slideRow($(".cap b", el), 1, loc, e => { e.textContent = loc; }, go, dir);   // 下面地點、風格、相機：各自有變才左右淡出淡入，沒變就不閃
     capSet(cs, capLine(p), cam, p.x, go, dir, !!p.o);
     const del = $("[data-del]", el); del.hidden = !p.um; if (moved) del.classList.remove("arm");
+    $("[data-hdrlab]", el).hidden = !p.hdr || isVid(p) || p.broken || !!D.demo || !!SDRK.l;
     { const c = STKOF.get(S.i), l = c != null && STK.get(c); $("[data-cmpb]", el).hidden = !(l && l.length > 1 && l.every(k => !isVid(PH[k]))); }   // 在一疊裡的才能比較
     const dl = $("[data-dl]", el); if (dl) dl.href = src(p, "o");
     $(".nav.l", el).disabled = nb(S.i, -1) < 0; $(".nav.r", el).disabled = nb(S.i, 1) < 0;
@@ -4017,6 +4094,7 @@ function openLb(i, from){
     if (from && anim()) track.animate([{transform:`translate3d(${from}px,0,0)`}, {transform:"none"}], {duration:Math.round(Math.max(180, Math.min(280, Math.abs(from) / Math.max(1, W()) * 320 + 160))), easing:DEC});
   }
   function close(flick){
+    if (S.lab) S.lab.close();
     if (S.closing) return; S.closing = 1; clearInterval(vAmbT); vAmbT = 0;
     if (iv) iv.solid(false);
     if (RXP) RXP.close();
@@ -4519,6 +4597,13 @@ function openLb(i, from){
     if (e.target.closest("[data-cmpb]")) { const l = STK.get(STKOF.get(S.i)); return cmpOpen(l, S.i, l.find(k => k !== S.i)); }
     if (e.target.closest("[data-lv]")) return live();
     if (e.target.closest("[data-ssi]")) return show(S.i);
+    if (e.target.closest("[data-hdrlab]")) {
+      const big = cur().querySelector(".s2.ok");
+      if (!big?.naturalWidth || S.busy || S.hold) return toast("大圖載入後再試一次");
+      if (S.info) setInfo(false);
+      if (S.z.s !== 1) setZoom(1, 0, 0);
+      return hdrLab(S, big, xlSoon);
+    }
     if (e.target.closest("[data-vpp]")) return vToggle();
     if (e.target.closest("[data-vmu]")) { const v = vid(); if (v) { v.muted = !v.muted; vSync(); } return; }
     if (e.target.closest("[data-vseek]")) return;              // 跳到哪一段在按下、拖的時候就做了（下面 vtr 的 pointerdown）
@@ -4662,6 +4747,7 @@ function openLb(i, from){
   };
 }
 addEventListener("keydown", e => {
+  if (LB?.lab) return;
   if (e.key === "Escape" && $(".kmenu")) return kmenuOff();
   if (CMP) return e.key === "Escape" && lbBack(CMP);
   if (SS) return SS.key(e);
@@ -4682,7 +4768,8 @@ function dropOverlays(mode){
 }
 addEventListener("popstate", () => {
   if (POPSKIP) { POPSKIP--; if (!POPSKIP && POPQ.length) { while (POPQ.length) history.pushState(POPQ.shift(), ""); } return; }
-  if (CMP) CMP.close(); else if (SS) SS.close(); else if (LB) { if (LB.sub && LB.sub()) histPush({lb:1}); else LB.close(); } else if (SH) SH.close(); else if (OV) OV.close(); else if (SEL.on) selOff(); });
+  if (LB?.lab) LB.lab.close();
+  else if (CMP) CMP.close(); else if (SS) SS.close(); else if (LB) { if (LB.sub && LB.sub()) histPush({lb:1}); else LB.close(); } else if (SH) SH.close(); else if (OV) OV.close(); else if (SEL.on) selOff(); });
 
 /* ── 愛心、留言 ── */
 async function talk(i, body){

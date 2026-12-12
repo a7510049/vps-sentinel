@@ -11,6 +11,7 @@ import tempfile
 import time
 import unittest
 import zlib
+from unittest import mock
 
 from test_smoke import TOKEN, Server
 
@@ -19,12 +20,12 @@ ROOT_DIR = tempfile.mkdtemp(prefix="vs-photo-")
 
 
 def load():
-    """把 photo.py（和它用到的 album.py 兩個小工具）載進一個字典"""
+    """把 photo.py 和相簿影像工具載進一個字典"""
     G = {"struct": struct, "os": os, "re": re, "zlib": zlib}
     with open(os.path.join(ROOT, "album.py"), encoding="utf-8") as f:
         tree = ast.parse(f.read())
     for n in tree.body:
-        if (isinstance(n, ast.FunctionDef) and n.name in ("alb_boxes", "alb_has_gain")) or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "TIFF_SZ" for t in n.targets)):
+        if (isinstance(n, ast.FunctionDef) and n.name in ("alb_boxes", "alb_has_gain", "alb_reference_hdr", "alb_jpeg_wh")) or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "TIFF_SZ" for t in n.targets)):
             exec(compile(ast.Module([n], []), "album.py", "exec"), G)   # noqa: S102
     with open(os.path.join(ROOT, "photo.py"), encoding="utf-8") as f:
         exec(compile(f.read(), "photo.py", "exec"), G)                 # noqa: S102
@@ -281,6 +282,29 @@ class PhotoUnit(unittest.TestCase):
             apple = 1 + (hr - 1) * g                          # Apple：線性倍數
             uhdr = 2 ** (lut[v] / 255 * st)                   # Ultra HDR：2 的（復原值 × 最大級數）次方
             self.assertLess(abs(uhdr / apple - 1), 0.02, v)
+
+    def test_reference_hdr(self):
+        base = b"\xff\xd8\xff\xc0\x00\x07\x08\x00\x10\x00\x20\xff\xda\x00\x02" + b"B" * 40 + b"\xff\xd9"
+        gm = base.replace(b"B", b"G")
+        hdr = P["pic_uhdr"](base, gm, dict(mn=0., mx=2., ga=1., os=0., oh=0., cn=0., cx=3.))
+
+        def encode(args, cwd, **kwargs):
+            with open(os.path.join(cwd, "meta.cfg")) as f:
+                cfg = f.read()
+            self.assertIn("--maxContentBoost 4.0 4.0 4.0", cfg)
+            self.assertIn("--hdrCapacityMax 8.0", cfg)
+            for name, expected in (("base.jpg", base), ("gain.jpg", gm)):
+                with open(os.path.join(cwd, name), "rb") as f:
+                    self.assertEqual(f.read(), expected)
+            with open(os.path.join(cwd, "out.jpg"), "wb") as f:
+                f.write(result)
+
+        with mock.patch.dict(P, HERE=ROOT, tempfile=tempfile, subprocess=subprocess), \
+                mock.patch.object(os, "access", return_value=True), mock.patch.object(subprocess, "run", encode):
+            result = hdr
+            self.assertEqual(P["alb_reference_hdr"](hdr), hdr)
+            result = base
+            self.assertIsNone(P["alb_reference_hdr"](hdr))
 
     def test_uhdr_roundtrip(self):
         """Ultra HDR：XMP、ISO 21496-1、MPF 都對，讀得回同一組參數、增益圖位置正確"""

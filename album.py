@@ -3535,6 +3535,35 @@ def alb_has_gain(b):
     return False
 
 
+def alb_reference_hdr(b):
+    """只用相簿已處理過的底圖、增益圖，交給官方編碼器做對照。"""
+    exe = os.path.join(HERE, "ultrahdr_app-2.0.2")
+    if not os.access(exe, os.X_OK) or not alb_has_gain(b):
+        return None
+    start, length = pic_mpf_imgs(b)[0]
+    gm = b[start:start + length]
+    g = pic_iso_meta(pic_jpeg_iso(gm))
+    if not g or any(abs(g[k]) > 32 for k in ("mn", "mx", "cn", "cx")):
+        return None
+    # 相簿記錄的是曝光級數，CLI 的 boost 和 capacity 接受線性倍數。
+    cfg = {"maxContentBoost": 2 ** g["mx"], "minContentBoost": 2 ** g["mn"],
+           "gamma": g["ga"], "offsetSdr": g["os"], "offsetHdr": g["oh"]}
+    lines = [f"--{k} {v} {v} {v}" for k, v in cfg.items()]
+    lines.extend([f"--hdrCapacityMin {2 ** g['cn']}", f"--hdrCapacityMax {2 ** g['cx']}", "--useBaseColorSpace 1"])
+    try:
+        with tempfile.TemporaryDirectory(prefix="alb-hdr-", dir="/dev/shm") as d:
+            for name, data in (("base.jpg", pic_sdr(b)), ("gain.jpg", pic_sdr(gm)), ("meta.cfg", ("\n".join(lines) + "\n").encode())):
+                with open(os.path.join(d, name), "wb") as f:
+                    f.write(data)
+            subprocess.run([exe, "-m", "0", "-i", "base.jpg", "-g", "gain.jpg", "-f", "meta.cfg", "-z", "out.jpg"],
+                           cwd=d, timeout=12, check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            with open(os.path.join(d, "out.jpg"), "rb") as f:
+                out = f.read(len(b) + 65536)
+            return out if alb_has_gain(out) and alb_jpeg_wh(out) == alb_jpeg_wh(b) else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def alb_get(a, pid, kind, meta=None, quick=False):
     """回傳 (bytes 或 None, 檔名)；照片還沒做好就現在做（quick：主機在忙就丟 AlbBusy，不排隊）"""
     m = meta if meta is not None else (alb_index(a, scan=False).get("ph") or {}).get(pid)
@@ -5420,6 +5449,7 @@ def alb_manifest(a, th=""):
     wmo = a.get("wm") if a.get("wm") and not wm_bake else ""
     res = {"ok": True, "name": a["name"], "photos": out, "dl": alb_dl(a), "loc": a["loc"], "exp": a["exp"], "es": a.get("es") or a.get("t0", 0), "wmo": wmo, "wx": wx, "intro": a.get("intro", ""), "gb": talk.get(ALB_GB, {}).get("cm", []) if a.get("talk", True) else [],
            "private": bool(a.get("private")), "access": a.get("access_rev", ""),
+           "hdrLab": os.access(os.path.join(HERE, "ultrahdr_app-2.0.2"), os.X_OK),
            "talk": a.get("talk", True), "shy": a.get("shy", True), "snap": bool(a.get("snap")), "mu": bool(idx.get("mu")), "up": alb_up(a),
            "places": [k for k, _ in sorted(places.items(), key=lambda x: -x[1])][:6], "mc": alb_map_cities([x["g"] for x in out if x.get("g")]) if a["loc"] else [], "ready": rdy}
     if tot_n and done_n < tot_n:
@@ -6299,6 +6329,15 @@ def alb_http(h, method):
                     b, gain = normal, True
             if gain and urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("hdr") == ["iso"]:
                 b = pic_uhdr_header(b)
+        if urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("lab") == ["uhdr"]:
+            if not gain:
+                return h.send(422, '{"error":"這個版本沒有 HDR 增益圖"}') or True
+            try:
+                b = alb_gen_do(lambda: alb_reference_hdr(b), quick=True)
+            except AlbBusy:
+                b = None
+            if not b:
+                return h.send(503, '{"error":"官方編碼器暫不可用"}') or True
         out_b = pic_sdr(b) if sdr else b
         return alb_img_out(h, a, out_b, alb_img_ct(out_b), own=own, gain=gain)
     if rest == "/zip":                                 # 全部打包（不壓縮，邊讀邊送；只給壓縮圖的打包大圖）
