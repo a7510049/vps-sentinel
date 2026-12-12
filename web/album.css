@@ -1391,7 +1391,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 /* 照顏色排 */
 .sqhue{display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;padding:10px 14px 10px 10px;border-radius:var(--r-md);background:var(--s2);text-align:left;cursor:pointer;transition:transform var(--sp-fast)}
 .sqhue:active{transform:scale(.98)}
-.sqhue .rbw{width:40px;height:40px;flex:none;border-radius:var(--r-sm);background:conic-gradient(from -90deg,#e5484d,#f08a3c,#f2c94c,#46a758,#30b5c4,#3e7bfa,#8e5cf7,#f076b8,#e5484d)}
+.sqhue .rbw{width:40px;height:40px;flex:none;border-radius:var(--r-sm);background:conic-gradient(from -90deg,#e5484d,#f08a3c,#f2c94c,#46a758,#30b5c4,#3e7bfa,#8e5cf7,#f076b8,#e5484d);background-size:100% 100%}
 .sqhue span{flex:1;min-width:0;display:grid;gap:1px}
 .sqhue b{font-size:var(--fs-m);font-weight:700}
 .sqhue small{font-size:var(--fs-xs);color:var(--tx3)}
@@ -1885,14 +1885,11 @@ html.splx #spl .spt{animation:none;opacity:0;transition:opacity var(--t-fast) va
 .hero .hamb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;will-change:opacity}
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hero .hamb{opacity:.34}}
 .hero .cv{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:flex-end;min-width:0;min-height:clamp(380px,56svh,520px);
-  border-radius:var(--r-xl);overflow:hidden;overflow:clip;background:#0b0c10;isolation:isolate;transform:translateZ(0);
-  box-shadow:0 12px 28px -16px rgba(0,0,0,.62)}
-@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .hero .cv{
-  box-shadow:0 12px 26px -16px rgba(20,24,45,.26)}}
+  border-radius:var(--r-xl);overflow:hidden;overflow:clip;isolation:isolate;transform:translateZ(0)}
 .hero .cv::after{content:"";position:absolute;inset:-1px;z-index:1;pointer-events:none;
   background:linear-gradient(to top,rgba(7,8,12,.84) 0%,rgba(7,8,12,.62) 30%,rgba(7,8,12,.24) 54%,transparent 76%)}   /* 下面的字（地點、張數）在亮的照片上也有 4.5 倍（WCAG AA，2026-12-11） */
-/* 移動中的照片先裁進內圈，避免亮部穿過外圈漸層的反鋸齒邊緣。 */
-.hero .cover-photos{position:absolute;inset:1px;border-radius:calc(var(--r-xl) - 1px);overflow:hidden;isolation:isolate}
+/* 照片貼齊外緣，共用封面圓角，避免推近時亮部從文字漸層的角落透出。 */
+.hero .cover-photos{position:absolute;inset:0;border-radius:inherit;overflow:hidden;isolation:isolate}
 .hero .cover-photos>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .hero .cv .lq{filter:blur(24px);transform:scale(1.15)}
 .hero .cv .hi{opacity:0;transform:scale(1.08) translate3d(var(--hx,0%),var(--hy,0%),0);will-change:opacity,transform}

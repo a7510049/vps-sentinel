@@ -86,8 +86,20 @@ const anim = () => !RM.matches;
 const isVid = p => !!p.vd;
 const dur = t => { t = Math.max(0, Math.round(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
 const ago = t => { const s = Date.now() / 1000 - t; return s < 60 ? "剛剛" : s < 3600 ? `${Math.floor(s / 60)} 分鐘前` : s < 86400 ? `${Math.floor(s / 3600)} 小時前` : s < 86400 * 30 ? `${Math.floor(s / 86400)} 天前` : new Date(t * 1000).toLocaleDateString("zh-TW"); };
-const store = {get:k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }, set:(k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }, del:k => { try { localStorage.removeItem(k); } catch (e) {} }};
-store.del("vsa-name");                                          // 舊版所有相簿共用一個名字：拿掉
+// 範例不讀寫正式相簿的偏好；名字、縮放及開關只活在本頁。
+const previewHeaders = PREVIEW ? {"X-Preview-Page":Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("")} : {};
+const diskStore = {get:k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }, set:(k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }, del:k => { try { localStorage.removeItem(k); } catch (e) {} }};
+const previewState = PREVIEW ? new Map() : null;
+const store = PREVIEW ? {
+  get:k => previewState.get(k) || "",
+  set:(k, v) => previewState.set(k, v),
+  del:k => previewState.delete(k)
+} : diskStore;
+if (PREVIEW) {
+  // 清掉舊版留下的預覽專用資料，不碰同一代碼的正式名字。
+  diskStore.del(NMK);
+  diskStore.del("vsa-di-" + ALBUM_KEY);
+} else diskStore.del("vsa-name");                                          // 舊版所有相簿共用一個名字：拿掉
 let D = null, PH = [], TILES = [], SS = null;
 let ALL = [], WHO = "";                                      // 全部照片；現在看的分頁（空字串＝主人的，不然是朋友的資料夾）
 const TM = new Map();                                        // 照片編號 → 格子（換分頁時重用）
@@ -519,12 +531,20 @@ document.addEventListener("visibilitychange", () => {
   checkAccess();
 });
 addEventListener("pagehide", () => { if (D) document.body.style.visibility = "hidden"; });
-addEventListener("pageshow", e => { if (e.persisted) checkAccess(); });
+if (PREVIEW) addEventListener("pagehide", () => {
+  previewState.clear();
+  if (D?.demo) fetch(BASE + "/reset", {method:"POST", headers:previewHeaders, keepalive:true}).catch(() => {});
+});
+addEventListener("pageshow", e => {
+  if (!e.persisted) return;
+  if (PREVIEW) location.reload();
+  else checkAccess();
+});
 async function boot(){
   if (!/^[A-Za-z0-9]{10}$/.test(CODE)) return gate("lnkx", "連結錯誤", "", "請確認網址是否正確");
   let r;
   SWOK = await swOn();                                       // 不能在背景解開的瀏覽器（例如 LINE 裡面的）跟主機說一聲，照舊給一般圖片
-  try { r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store"}); MTAG = r.headers.get("ETag") || ""; }
+  try { r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store", headers:previewHeaders}); MTAG = r.headers.get("ETag") || ""; }
   catch (e) {
     if (navigator.onLine === false) { addEventListener("online", () => location.reload(), {once:true}); return gate("wifix", "網路中斷", `<button type="button" class="btn" data-retry>再試一次</button>`, "連線恢復後會自動打開"); }
     return gate("plug", "無法連線", `<button type="button" class="btn" data-retry>再試一次</button>`); }   // 瀏覽器不會說為什麼連不上，所以不寫原因
@@ -718,7 +738,7 @@ function reqGate(st){
   const t0 = Date.now(), tick = async () => {
     if (!$(".gate") || Date.now() - t0 > 18e5) return;
     if (!document.hidden && navigator.onLine !== false) try {
-      const r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store"});
+      const r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store", headers:previewHeaders});
       const x = r.status === 403 ? await r.json().catch(() => ({})) : {};
       if (!x.full) return boot();                              // 放行了（或被擋、收回）：重新走一遍
       if (x.req === "no") return reqGate("no");
@@ -749,7 +769,7 @@ async function refresh(){                                  // 地名、首次轉
   if (document.hidden) { document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); }, {once:true}); return; }
   if (navigator.onLine === false) { addEventListener("online", refresh, {once:true}); return; }   // 沒網路：先不問，連上再問
   try {
-    const r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store", headers:MTAG ? {"If-None-Match":MTAG} : {}});
+    const r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store", headers:MTAG ? {...previewHeaders, "If-None-Match":MTAG} : previewHeaders});
     if ([401, 403, 404, 410].includes(r.status)) return closeAccess();
     if (r.status === 304) return refSched();               // 沒變：主機只回一句，不用重畫
     if (!r.ok) return;
@@ -1522,6 +1542,41 @@ function morphClose(panel, origin, scrim, inner, done, opts = {}){
   }
 }
 
+// 小面積漸層只畫一次，避免展開時才編譯。無法產生底圖時沿用 CSS。
+function gradientTile(w, h, make){
+  try {
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const ctx = c.getContext("2d", {willReadFrequently:true});
+    ctx.fillStyle = make(ctx);
+    ctx.fillRect(0, 0, w, h);
+    return 'url("' + c.toDataURL() + '")';
+  } catch { return ""; }
+}
+let hueTile;
+function warmHue(){
+  if (hueTile !== undefined) return;
+  hueTile = gradientTile(160, 160, ctx => {
+    const g = ctx.createConicGradient(-Math.PI, 80, 80);
+    const colors = ["#e5484d","#f08a3c","#f2c94c","#46a758","#30b5c4","#3e7bfa","#8e5cf7","#f076b8","#e5484d"];
+    colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color));
+    return g;
+  });
+}
+// 封面配色陣列由照片快取，輪播回同一張時沿用時間軸底圖。
+const trackTiles = new WeakMap();
+let coverColors;
+function trackTile(colors){
+  if (!colors) return "";
+  if (!trackTiles.has(colors)) {
+    trackTiles.set(colors, gradientTile(1024, 1, ctx => {
+      const g = ctx.createLinearGradient(0, 0, 1024, 0);
+      [0, .52, 1].forEach((at, i) => g.addColorStop(at, colors[i]));
+      return g;
+    }));
+  }
+  return trackTiles.get(colors);
+}
 function srchOpen(trigger){
   if (SH) { if (SH.closing && SH.kill) SH.kill(); else return; }
   const bg = document.createElement("div");
@@ -1529,6 +1584,8 @@ function srchOpen(trigger){
   bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><div class="sh srh" role="dialog" aria-modal="true" aria-label="搜尋照片"><label class="sqf">${I("find")}<input type="search" enterkeyhint="search" placeholder="地點、日期、黃金時刻、晴天、紅色…" aria-label="搜尋照片" value="${esc(SQ)}"><button class="sqc" type="button" aria-label="清掉"${SQ ? "" : " hidden"}>${I("x")}</button></label>
     <div class="sqr" hidden><div class="sqn num"></div><div class="sqt"></div></div><div class="sqs"><button class="sqhue${HUE ? " on" : ""}" data-hue><i class="rbw"></i><span><b>照顏色排</b><small>${HUE ? "正在照顏色排" : "紅、橘、黃…排成一條彩虹"}</small></span>${I(HUE ? "ck" : "r")}</button></div></div>`;
   const sh = bg.querySelector(".sh"), scrim = bg.querySelector(".sqshade"), inp = bg.querySelector("input"), sqs = bg.querySelector(".sqs"), sqr = bg.querySelector(".sqr"), clr = bg.querySelector(".sqc");
+  warmHue();
+  if (hueTile) $(".rbw", sh).style.backgroundImage = hueTile;
   let hits = [], shown = "", shHAn = null;
   const grpHtml = ([g, l]) => `<div class="sqg${g === "顏色" ? " col" : ""}" data-sg="${esc(g)}"><small>${g}</small><div>${l.map(([q, n]) => sqChip(q, n, g === "顏色")).join("")}</div></div>`;
   const sugg = onlyNew => {
@@ -2107,6 +2164,7 @@ function draw(){
   sections();
   layout();
   wallWatch();
+  if (FIND) afterSpl(warmHue);
   prepSync(); afterSpl(() => { gbook(); finMarq(); if (FIND) afterSpl(colorsAll); });   // 要往下捲才看得到的，開場跑完再畫；搜尋的「顏色」建議也先在閒下來時算好（只看內建的小縮圖，很快），打開搜尋時已經在，不會後來才塞進去讓框突然長高
   smapWatch();
   onScroll();
@@ -2280,7 +2338,7 @@ function openStage(kind, trigger){
       <div class="ov-hd">${naming ? "" : `<button type="button" class="ov-x" data-ovx aria-label="返回相簿">${I("x")}</button>`}<div class="ov-tl"><b${kind === "map" ? " data-mt" : ""}>${title}</b><span class="num"${kind === "map" ? " data-km" : ""}></span></div></div>
     </div>
     <div class="ov-sc"><div class="ov-in">${naming
-      ? `<form><p id="upload-hint">點選你的名字，就能看到你上傳的照片。</p><label class="sqf"><input id="upload-name" name="n" maxlength="20" autocomplete="nickname" aria-label="你的名字" aria-describedby="upload-hint" placeholder="輸入名字" required></label><button class="btn">選擇照片</button></form>`
+      ? `<form><p id="upload-hint">點選你的名字，就能看到你上傳的照片。</p><label class="sqf"><input id="upload-name" name="n" maxlength="20" autocomplete="${PREVIEW ? "off" : "nickname"}" aria-label="你的名字" aria-describedby="upload-hint" placeholder="輸入名字" required></label><button class="btn">選擇照片</button></form>`
       : kind === "map"
       ? `<section class="msec"><div class="map" data-map></div><div class="cities"></div></section>`
       : `<div class="stats"></div><section class="gear" hidden></section>`}</div></div></div>`;
@@ -2580,6 +2638,12 @@ function tint(p, srcIm = null, target = document.documentElement){
   const apply = cols => {
     if (tintIds.get(target) !== p.i || !target.isConnected || !cols) return;
     cols.forEach((color, i) => target.style.setProperty("--g" + (i + 1), color));
+    if (target === document.documentElement) {
+      coverColors = cols;
+      if (D.loc && !D.private && !trackTiles.has(cols)) afterSpl(() => {
+        if (coverColors === cols && $(".ec-map")) trackTile(cols);
+      });
+    }
   };
   if (p._tint) return apply(p._tint);
   if (srcIm && srcIm.complete && srcIm.naturalWidth) return apply(tintExtract(p, srcIm));
@@ -3381,6 +3445,9 @@ function tmac(el, pts, r, path, len){
     if (labWC.has(key)) { labW = labWC.get(key); return; }
     if (!labRaf) labRaf = requestAnimationFrame(() => { labRaf = 0; if (!lab.isConnected) return; labW = lab.offsetWidth; labWC.set(labKey, labW); seat(at); });
   }
+  // 每段沿用整條時間軸的底圖，進度仍由原本的裁切動畫控制。
+  const strip = trackTile(coverColors);
+  if (strip) trk.style.setProperty("--grad", strip);
   const fitW = () => { barW = bar.clientWidth; trkL = trk.offsetLeft; trkW = trk.clientWidth; labWC.clear(); labW = lab.offsetWidth; trk.style.setProperty("--bw", `${trkW}px`); };
   fitW(); if (window.ResizeObserver) (sec._tro = new ResizeObserver(() => { fitW(); seat(at); })).observe(bar);
   const bub = el.querySelector(".tmb"), ims = bub.querySelectorAll("img");
@@ -4889,7 +4956,7 @@ addEventListener("popstate", () => {
 async function talk(i, body){
   const p = PH[i]; if (!p) return false;
   try {
-    const r = await fetch(BASE + "/talk", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({i:p.i, ...body})});
+    const r = await fetch(BASE + "/talk", {method:"POST", credentials:"same-origin", headers:{...previewHeaders, "Content-Type":"application/json"}, body:JSON.stringify({i:p.i, ...body})});
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { toast(d.message || "送出失敗，請稍後再試"); return false; }
     Object.assign(p, {lk:d.lk, me:d.me, cm:d.cm, rx:d.rx || {}, mr:d.mr || "", lkn:d.lkn || []});
@@ -4959,7 +5026,7 @@ function gbook(){
   const r0 = new Map([...box.querySelectorAll(".gbc[data-id]")].map(c => [c.dataset.id, c.getBoundingClientRect()]));   // 換之前每張卡的位置（刪一張時其他的滑過去）
   box.innerHTML = `<div class="mh"><b>留言簿</b><span class="num">${cs.length ? `${cs.length} 則` : ""}</span></div>
     <div class="gbl">${cs.length ? cs.slice().reverse().map((c, k) => `<div class="gbc${GBSEEN.has(c.id) ? " old" : ""}" data-id="${esc(c.id)}" style="--i:${Math.min(k, 8)}"><p>${esc(c.s)}</p><div class="gbn"><i class="av">${esc([...c.n][0] || "?")}</i><b>${esc(c.n)}</b><span>${ago(c.t)}</span>${c.me ? `<button class="cx" data-gbdel="${esc(c.id)}" aria-label="刪掉">${I("x")}</button>` : ""}</div></div>`).join("") : ""}</div>
-    <form class="cform gbf">${nm ? "" : `<input class="cin nm" name="n" maxlength="20" placeholder="你的名字" autocomplete="nickname">`}<div class="crow"><input class="cin" name="s" maxlength="300" placeholder="${cs.length ? "寫一句話…" : `留一句話給${esc(D.name)}…`}" autocomplete="off"><button class="csend" aria-label="送出">${I("send")}</button></div></form>`;
+    <form class="cform gbf">${nm ? "" : `<input class="cin nm" name="n" maxlength="20" placeholder="你的名字" autocomplete="${PREVIEW ? "off" : "nickname"}">`}<div class="crow"><input class="cin" name="s" maxlength="300" placeholder="${cs.length ? "寫一句話…" : `留一句話給${esc(D.name)}…`}" autocomplete="off"><button class="csend" aria-label="送出">${I("send")}</button></div></form>`;
   cs.forEach(c => GBSEEN.add(c.id));
   if (!anim() || !r0.size) return;
   box.querySelectorAll(".gbc[data-id]").forEach(c => { const a = r0.get(c.dataset.id); if (!a) return; const b = c.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
@@ -4967,7 +5034,7 @@ function gbook(){
 }
 async function gbPost(body){
   try {
-    const r = await fetch(BASE + "/talk", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({i:GB, ...body})});
+    const r = await fetch(BASE + "/talk", {method:"POST", credentials:"same-origin", headers:{...previewHeaders, "Content-Type":"application/json"}, body:JSON.stringify({i:GB, ...body})});
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { toast(d.message || "送出失敗，請稍後再試"); return false; }
     D.gb = d.cm || []; return true;
@@ -5017,7 +5084,7 @@ function talkHTML(p){
   if (!D.talk) return "";
   const nm = store.get(NMK);
   return `<div class="italk"><div class="th">${talkHead(p)}</div><div class="cml">${talkList(p)}</div>
-    <form class="cform"><div class="cre" hidden><span></span><button type="button" data-crex aria-label="不回覆了">${I("x")}</button></div>${nm ? "" : `<input class="cin nm" name="n" maxlength="20" placeholder="你的名字" autocomplete="nickname">`}<div class="crow"><input class="cin" name="s" maxlength="300" placeholder="說點什麼…" autocomplete="off"><button class="csend" aria-label="送出">${I("send")}</button></div></form></div>`;
+    <form class="cform"><div class="cre" hidden><span></span><button type="button" data-crex aria-label="不回覆了">${I("x")}</button></div>${nm ? "" : `<input class="cin nm" name="n" maxlength="20" placeholder="你的名字" autocomplete="${PREVIEW ? "off" : "nickname"}">`}<div class="crow"><input class="cin" name="s" maxlength="300" placeholder="說點什麼…" autocomplete="off"><button class="csend" aria-label="送出">${I("send")}</button></div></form></div>`;
 }
 /* ═════════ 選幾張一起下載 ═════════ */
 const SEL = {on:false, s:new Set(), tm:0};
@@ -5302,7 +5369,7 @@ async function upDel(i){
 async function reload(){
   let d;
   try {
-    const r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store"});
+    const r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store", headers:previewHeaders});
     if ([401, 403, 404, 410].includes(r.status)) return closeAccess();
     if (!r.ok) return;
     d = await r.json();
@@ -5928,7 +5995,7 @@ function gSun(d, p){                     // 拍攝時間在天空弧線的位置
     + `<clipPath id="${id}c"><rect x="-10" y="-10" width="76" height="34.2"/></clipPath>`
     + `<mask id="${id}m" maskUnits="userSpaceOnUse" x="-10" y="-10" width="76" height="44"><rect x="-10" y="-10" width="76" height="44" fill="#fff"/><circle class="gmcut" cx="${s.sx}" cy="${s.sy}" r="4.9" fill="#000" style="opacity:${s.orbOp}"/></mask>`
     + `<linearGradient id="${id}d" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="currentColor" stop-opacity=".2"/><stop offset="72%" stop-color="currentColor" stop-opacity=".06"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient>`
-    + `<linearGradient id="${id}h" gradientUnits="userSpaceOnUse" x1="1" y1="24.2" x2="55" y2="24.2"><stop offset="0%" stop-color="currentColor" stop-opacity="0"/><stop offset="14%" stop-color="currentColor" stop-opacity=".46"/><stop offset="50%" stop-color="currentColor" stop-opacity=".62"/><stop offset="86%" stop-color="currentColor" stop-opacity=".46"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient>`
+    + `<linearGradient id="${id}h" gradientUnits="userSpaceOnUse" x1="1" y1="24.2" x2="28" y2="24.2" spreadMethod="reflect"><stop offset="0%" stop-color="currentColor" stop-opacity="0"/><stop offset="28%" stop-color="currentColor" stop-opacity=".46"/><stop offset="100%" stop-color="currentColor" stop-opacity=".62"/></linearGradient>`
     + `<radialGradient id="${id}b"><stop offset="0%" stop-color="currentColor" stop-opacity=".22"/><stop offset="65%" stop-color="currentColor" stop-opacity=".06"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></radialGradient>`
     + `<radialGradient id="${id}g"><stop offset="0%" stop-color="currentColor" stop-opacity=".56"/><stop offset="52%" stop-color="currentColor" stop-opacity=".2"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></radialGradient>`
     + `</defs><ellipse cx="28" cy="24.2" rx="22" ry="2.6" fill="url(#${id}b)"/><path d="M8 24.2A20 16.2 0 0 1 48 24.2Z" fill="url(#${id}d)"/>`

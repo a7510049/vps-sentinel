@@ -5946,6 +5946,8 @@ def alb_demo_manifest(a, th, d):
     for it in res["photos"]:
         if it.get("o"):                                # 其他圖片：愛心留言也換成假的
             it.update(alb_demo_talk_of(a, d, it["i"]))
+            for kk in ("u", "ub", "um"):
+                it.pop(kk, None)
     res.update(demo=True, talk=True, loc=True, dl=1 if a.get("private") else 2, up=max(ALB_UPS), wx=wx, gb=alb_demo_gb(a, d),
                places=[c for c, _ in sorted(places.items(), key=lambda x: -x[1])][:6], mc=alb_map_cities([it["g"] for it in ph]), intro=res.get("intro") or "範例預覽：資料都是假的，按了也不會存")
     res.pop("wmo", None)
@@ -6015,6 +6017,24 @@ def alb_http(h, method):
             return h.send(403, '{"ok":false,"demo":true}', cache=False, extra=[clear]) or True
         if rest == "/open":
             return h.send(404, '{"error":"找不到"}') or True
+        # 預覽權限由 cookie 驗證；每次載入另有獨立互動資料，不與同瀏覽器的其他分頁共用。
+        page = h.headers.get("X-Preview-Page")
+        if page is not None and rest in ("/m", "/talk", "/reset"):
+            if not re.fullmatch(r"[0-9a-f]{32}", page):
+                return h.send(400, '{"ok":false}', cache=False) or True
+            with ALB_LOCK:
+                pages = dm.setdefault("pages", {})
+                if rest == "/reset" and method == "POST":
+                    pages.pop(page, None)
+                elif rest == "/m" and method == "GET":
+                    pages.setdefault(page, {})
+                    _alb_cap_dict(pages, 16, 1)  # 瀏覽器被強制關閉時可能收不到清理請求
+                talk = pages.get(page)
+            if rest == "/reset" and method == "POST":
+                return h.send(200, '{"ok":true}', cache=False) or True
+            if talk is None:
+                return h.send(409, '{"ok":false,"message":"請重新載入範例預覽"}', cache=False) or True
+            dm = {**dm, "talk": talk}
         a["_demo"] = dm   # 只在這次請求的相簿副本保留預覽身分，過期不能退回正式寫入
         a = {**a, "dl": 1 if a.get("private") else 2, "talk": True, "up": max(ALB_UPS)}
     if rest == "/open" and method == "POST":

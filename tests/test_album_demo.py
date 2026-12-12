@@ -32,8 +32,10 @@ class H:
         self.out, self.extra = (code, json.loads(body) if isinstance(body, str) and body.startswith("{") else body), list(extra)
 
 
-def call(path, method="GET", cookie="", body=None, ctype="application/json"):
+def call(path, method="GET", cookie="", body=None, ctype="application/json", page=None):
     h = H(f"/a/{CODE}{path}", method, cookie, json.dumps(body or {}).encode(), ctype)
+    if page is not None:
+        h.headers["X-Preview-Page"] = page
     S.alb_http(h, method)
     cks = {v.split("=")[0]: v.split(";")[0] for k, v in h.extra if k == "Set-Cookie"}
     return h.out[0], h.out[1], cks, dict(h.extra)
@@ -41,7 +43,7 @@ def call(path, method="GET", cookie="", body=None, ctype="application/json"):
 
 def fake_manifest(a, th):
     ph = [{"i": f"{k:012x}", "w": 4, "h": 3, "x": {"mk": "真的"}, "g": [1, 2, None, None]} for k in range(10)]
-    ph.append({"i": "f" * 12, "w": 4, "h": 3, "x": {}, "o": 1})
+    ph.append({"i": "f" * 12, "w": 4, "h": 3, "x": {}, "o": 1, "u": "正式名字", "ub": "正式名字", "um": 1})
     return {"ok": True, "name": a["name"], "dl": a.get("dl", 0), "loc": a.get("loc"), "talk": a.get("talk"), "up": a.get("up", 0), "photos": ph, "intro": a.get("intro", "")}
 
 
@@ -157,6 +159,34 @@ class Demo(unittest.TestCase):
         self.assertEqual(code, 403); self.assertIn("刪除", out["message"])
         self.assertEqual(call("/preview/snap", "POST", ck, {})[1]["lock"], False)   # 截圖鎖不會鎖到主人
         self.assertEqual(self.a()["devs"], {})
+
+    def test_preview_interactions_are_per_page(self):
+        _, ck = self.open_demo()
+        first, second = "1" * 32, "2" * 32
+        def manifest(page):
+            return call("/preview/m", cookie=ck, page=page)[1]
+        def post(page, **q):
+            return call("/preview/talk", "POST", ck, q, page=page)[0]
+        base = manifest(first)
+        self.assertFalse({"u", "ub", "um"} & base["photos"][-1].keys())
+        pid = base["photos"][0]["i"]
+        self.assertEqual(post(first, i=pid, like=True), 200)
+        self.assertEqual(post(first, i=pid, rx=next(iter(S.ALB_RX))), 200)
+        for target in (pid, S.ALB_GB):
+            self.assertEqual(post(first, i=target, n="舊名字", s="測試留言"), 200)
+        current = manifest(first)
+        self.assertTrue(current["photos"][0]["me"] and current["photos"][0]["mr"])
+        self.assertEqual(current["gb"][-1]["n"], "舊名字")
+        self.assertEqual(current["photos"][0]["cm"][-1]["n"], "舊名字")
+        fresh = manifest(second)
+        self.assertEqual(fresh["gb"], base["gb"])
+        self.assertEqual(fresh["photos"][0], base["photos"][0])
+        self.assertEqual(post(second, i=S.ALB_GB, n="另一頁", s="保留"), 200)
+        self.assertEqual(call("/preview/reset", "POST", ck, page=first)[0], 200)
+        self.assertEqual(post(first, i=pid, like=True), 409)
+        self.assertEqual(manifest(second)["gb"][-1]["n"], "另一頁")
+        self.assertEqual(manifest(first)["gb"], base["gb"])
+        S.alb_talk_save.assert_not_called()
 
     def test_ended_preview_never_takes_a_slot(self):
         for pw in ("", "secret"):
