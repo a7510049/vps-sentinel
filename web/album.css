@@ -1967,15 +1967,15 @@ html.hero-off .hero .cv .hi{transition:none}
 .bdg .lkt{left:8px;bottom:6px}
 /* 桌面反應角標也會出現在封面右上角，用局部深底維持對比。 */
 @media (pointer:fine){
-  .bdg .lkt{--reaction-size:clamp(16px,1.1vw,19px);bottom:8px;height:calc(var(--reaction-size) + 12px);padding:0 10px 0 8px;gap:4px;
+  .bdg .lkt{--reaction-size:15px;bottom:8px;height:calc(var(--reaction-size) + 14px);padding:0 10px 0 7px;gap:4px;
     background:rgba(14,16,22,.76);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);
-    font-size:calc(var(--reaction-size) - 2px);font-weight:700;text-shadow:none}
-  .bdg .lkt svg{width:calc(var(--reaction-size) + 2px);height:calc(var(--reaction-size) + 2px)}
-  .bdg .lkt i.rxe{display:grid;place-content:center;width:1em;margin:0;font-size:var(--reaction-size)}
-  /* 彩色表情的字面比同列愛心偏低，放大後再補一個像素。 */
-  .bdg .lkt .rx-count{position:relative;top:-1px}
-  .bdg .lkt .rxe{position:relative;top:clamp(-2px,17px - var(--reaction-size),-1px)}
+    font-size:calc(var(--reaction-size) + 3px);font-weight:700;text-shadow:none}
+  /* 愛心只占 24 單位畫布的 16，按圖形本身的高度與表情對齊。 */
+  .bdg .lkt svg{width:calc(var(--reaction-size) * 1.5);height:calc(var(--reaction-size) * 1.5)}
+  .bdg .lkt i.rxe{display:grid;place-content:center;width:1em;margin:0;font:400 var(--reaction-size)/1 "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
+  .bdg .lkt .rx-count{text-box:trim-both cap alphabetic}
 }
+@media (pointer:fine) and (min-width:1600px){.bdg .lkt{--reaction-size:16px}}
 .bdg .lvt{left:7px;top:7px;width:auto}
 .bdg .lvt svg{width:17px;height:17px}
 .wall[data-z="2"] .bdg .vt{right:5px;bottom:4px;height:16px;padding:0;font-size:11px}
