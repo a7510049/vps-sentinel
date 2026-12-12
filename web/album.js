@@ -432,38 +432,6 @@ function mapLabels(el, cx, cy, z, W, H, avoid){
   if (out) el.insertAdjacentHTML("beforeend", out);
 }
 
-// 手機首次開啟：光從頂部中央順時針走一圈，跨過開場和照片牆，不攔住點按。
-let edgePlayed = false;
-function albumEdge(){
-  if (edgePlayed || !anim() || !matchMedia("(max-width:899px)").matches) return;
-  edgePlayed = true;
-  const edge = document.createElement("div");
-  edge.className = "album-edge";
-  edge.setAttribute("aria-hidden", "true");
-  edge.innerHTML = "<i><b></b></i>";
-  document.body.appendChild(edge);
-  if (!edge.clientWidth) return edge.remove();
-  // 先在正方形內轉動，再縮到螢幕比例，長邊才不會突然加速。載入清單時不靠 JS 逐幀繪製。
-  function fitEdge(){
-    const w = edge.clientWidth, h = edge.clientHeight, size = Math.max(w, h, 1);
-    edge.style.setProperty("--side", size + "px");
-    edge.style.setProperty("--sx", w / size);
-    edge.style.setProperty("--sy", h / size);
-  }
-  fitEdge();
-  const observer = new ResizeObserver(fitEdge);
-  observer.observe(edge);
-  function stop(){
-    observer.disconnect();
-    edge.remove();
-    removeEventListener("pagehide", stop);
-    clearTimeout(safe);
-  }
-  const safe = setTimeout(stop, 3400);
-  addEventListener("pagehide", stop, {once:true});
-  edge.addEventListener("animationend", e => { if (e.target === edge) stop(); });
-}
-
 /* ═════════ 開場動畫：一疊照片攤開（album.css 的 #spl），封面好了就像光圈打開一樣露出來 ═════════
    光圈是六片葉片（.iris i）邊轉邊往外移，只動位移、旋轉，交給顯示卡；以前裁切整頁（clip-path），每一格都要重畫整頁，手機會掉格 */
 let SPLQ = [], SPLN = 0;
@@ -586,8 +554,6 @@ async function boot(){
   document.title = D.name;
   if (!PH.length) return gate("phq", "這本相簿還沒有照片", D.up ? `<button type="button" class="btn" data-up>放照片</button>` : "");
   draw();
-  // 封面完成第一幀後再出發，避免解碼時跳過前半圈。切換朋友相簿不重播。
-  afterSpl(albumEdge);
   if (D.demo && !/^範例預覽/.test(D.intro || "")) toast("範例預覽：資料都是假的，按了也不會存");   // 主人從相簿設定打開的範例（朋友的連結不會有）；封面已經寫了就不再跳
   if (D.prep || D.vprep || (D.loc && !D.private && ALL.some(p => p.g && !p.p))) REFT = setTimeout(refresh, D.prep ? 4000 : 6000);
 }
@@ -633,23 +599,43 @@ function prepHint(){
   el.querySelector("span").textContent = `照片最佳化中 ${pr[0]}/${pr[1]}`;
   requestAnimationFrame(() => el.classList.remove("off"));
 }
+// 從封面頂部中央順時針量一圈，依實際周長計算，橫豎畫面共用同一個進度。
+let prepObserver;
 function prepSync(){
-  let el = $(".prepb");
-  const ph = D && D.prep, vp = D && D.vprep;                     // 照片做好了還要轉影片、原況照片會動的那段：一起算，主機還在忙就不要看起來跑完了
-  const pr = ph || vp ? [(ph ? ph[0] : 0) + (vp ? vp[0] : 0) + (ph ? 0 : ALL.length), (ph ? ph[1] : ALL.length) + (vp ? vp[1] : 0)] : null;
-  if (!pr || pr[0] >= pr[1]) {
-    if (el) { el.classList.add("off"); setTimeout(() => el.remove(), T.mid + 50); }
-    prepHint();
-    return;
-  }
-  if (!el) {
-    el = document.createElement("div"); el.className = "prepb off"; el.setAttribute("aria-hidden", "true");
-    el.innerHTML = `<b></b>`;
-    document.body.appendChild(el);
-    requestAnimationFrame(() => el.classList.remove("off"));
-  }
-  el.querySelector("b").style.transform = `scaleX(${Math.max(.04, Math.min(1, pr[0] / pr[1])).toFixed(3)})`;
   prepHint();
+  const cover = $(".hero .cv"), ph = D.prep, vp = D.vprep;
+  let ring = $(".prep-ring");
+  if (!ring || !cover || !(ph || vp)) {
+    prepObserver?.disconnect();
+    prepObserver = null;
+    if (ring) ring.remove();
+    if (!cover || !(ph || vp)) return;
+    cover.insertAdjacentHTML("beforeend", `<div class="prep-ring" role="progressbar" aria-label="相簿轉檔進度">
+      <svg aria-hidden="true" width="100%" height="100%">
+        <defs><linearGradient id="prep-light" x2="100%" y2="85%">
+          <stop stop-color="#a585ff"/><stop offset=".5" stop-color="#79eaff"/><stop offset="1" stop-color="#558aff"/>
+        </linearGradient></defs>
+        <path fill="none" stroke="url(#prep-light)" stroke-width="3" stroke-linecap="round" pathLength="1"/>
+      </svg></div>`);
+    ring = $(".prep-ring", cover);
+    const path = $("path", ring);
+    const fit = () => {
+      const w = ring.clientWidth, h = ring.clientHeight, p = 2;
+      const r = Math.min(parseFloat(getComputedStyle(cover).borderTopLeftRadius), w/2, h/2);
+      if (r <= p) return;
+      const arc = `A${r-p} ${r-p} 0 0 1`;
+      path.setAttribute("d", `M${w/2} ${p} H${w-r} ${arc} ${w-p} ${r} V${h-r} ${arc} ${w-r} ${h-p}
+        H${r} ${arc} ${p} ${h-r} V${r} ${arc} ${r} ${p} Z`);
+    };
+    prepObserver = new ResizeObserver(fit);
+    prepObserver.observe(cover);
+  }
+  // 舊主機只回傳尚未完成的階段。
+  const [done, total] = D.prepTotal || [(ph ? ph[0] : ALL.length) + (vp ? vp[0] : 0),
+    (ph ? ph[1] : ALL.length) + (vp ? vp[1] : 0)];
+  ring.setAttribute("aria-valuenow", done);
+  ring.setAttribute("aria-valuemax", total);
+  $("path", ring).style.strokeDashoffset = 1 - done / total;
 }
 /* 跟主機說這台是什麼設備（主人「看過的設備」看得到型號、系統、瀏覽器、螢幕）：
    瀏覽器的識別字串只寫得出「安卓手機」「iPhone」，安卓的 Chrome、Edge 另外問得到型號；iPhone 照螢幕大小猜是哪一型 */
@@ -749,6 +735,7 @@ async function refresh(){                                  // 地名、首次轉
     const wasPrep = !!D.prep;
     D.prep = d.prep || null;
     D.vprep = d.vprep || null;
+    D.prepTotal = d.prepTotal || null;
     prepSync();
     ALL.forEach(p => { const n = by[p.i]; if (!n) return;
       n._nor = p._nor; n._nol = p._nol; vnorm(n); p._vr0 = n._vr0; p._lv0 = n._lv0;

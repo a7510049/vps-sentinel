@@ -770,6 +770,11 @@ class AlbumThumbs(Server):
             c.request("GET", f"/a/{code}/m")
             m = json.loads(c.getresponse().read())
             vps.append(m.get("vprep"))
+            if m.get("prep") or m.get("vprep"):
+                photos, videos = m.get("prep", [2, 2]), m.get("vprep", [2, 2])
+                self.assertEqual(m["prepTotal"], [photos[0] + videos[0], 4])
+            else:
+                self.assertNotIn("prepTotal", m)
             if all(p.get("vr", 1) == 1 for p in m["photos"]) and any(p.get("lv") for p in m["photos"]):
                 break
             time.sleep(0.5)

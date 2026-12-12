@@ -5461,6 +5461,9 @@ def alb_manifest(a, th=""):
         res["prep"] = [done_n, tot_n]
     if vdone < vtot:
         res["vprep"] = [vdone, vtot]
+    if done_n < tot_n or vdone < vtot:
+        # 保留已完成階段的分母，影片先完成時封面進度才不會倒退。
+        res["prepTotal"] = [done_n + vdone, tot_n + vtot]
     return res
 
 
