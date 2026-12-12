@@ -6332,6 +6332,9 @@ def alb_http(h, method):
                     normal = None
                 if normal and alb_has_gain(normal):
                     b, gain = normal, True
+        # 僅全螢幕要求含增益圖的版本。避免把只有 SDR 底圖的快取當成 HDR 成功回傳。
+        if kind in ("l", "x") and not gain and urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("gain") == ["1"]:
+            return h.send(422, '{"error":"沒有 HDR 增益圖"}') or True
         out_b = pic_sdr(b) if sdr else b
         return alb_img_out(h, a, out_b, alb_img_ct(out_b), own=own)
     if rest == "/zip":                                 # 全部打包（不壓縮，邊讀邊送；只給壓縮圖的打包大圖）

@@ -1049,6 +1049,12 @@ class PhotoAlbum(Server):
         self.assertEqual(p["cs"], "Display P3")
         st = P["pic_apple_stops"](1.0255, 0.0016857)
         self.assertAlmostEqual(p["hdr"], round(st, 2))
+        for size in ("l", "x"):
+            status, hdr = get(c, f"/a/{code}/i/{p['i']}/{size}?gain=1")
+            self.assertEqual(status, 200)
+            self.assertTrue(P["alb_has_gain"](hdr))
+            status, _ = get(c, f"/a/{code}/i/{ps['srgb.jpg']['i']}/{size}?gain=1")
+            self.assertEqual(status, 422)
         _, big = get(c, f"/a/{code}/i/{p['i']}/l")
         out = ff("-f", "mjpeg", "-i", "-", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-", data=big)
         self.assertEqual(len(out), 512 * 512 * 3)

@@ -22,6 +22,16 @@ class OpenFromTile(unittest.TestCase):
         self.assertIn("nextSlide(sdr(PH[it.i]))", js)
         self.assertNotIn("data-hdrlab", js)
 
+    def test_hdr_tag_follows_decoded_image(self):
+        js = read("album.js")
+        self.assertIn('data-hdr-tag hidden', js)
+        self.assertIn('p.hdr && !SDRK.l && !isVid(p) ? "&gain=1"', js)
+        self.assertIn('S.infP === PH[S.i]', js)
+        self.assertIn('hdrScreen.matches', js)
+        self.assertIn('img?.dataset.hdrDecoded === "1"', js)
+        self.assertIn('zw.classList.contains("s2ok")', js)
+        self.assertIn('.tag.hdr[hidden]{display:none}', read("album.css"))
+
     def test_close_while_loading_keeps_visible_preview(self):
         js = read("album.js")
         close = js[js.index("  function close(flick){"):js.index("  S.close = close;")]
@@ -40,15 +50,24 @@ class OpenFromTile(unittest.TestCase):
         self.assertIn("if (moved) { stripAt(); xlSoon(); }", js)
         self.assertIn("delete zw.dataset.xl", js)
         self.assertIn('const big = zw.querySelector("img.s2.ok")', js)
-        self.assertIn("if (!big || need <=", js)
+        self.assertIn("if (need <= resolution) return", js)
+        self.assertIn("previous <= S.xlAt && s > S.xlAt", js)
+        self.assertIn("S.z?.s > 1.02 ? 0 : 450", js)
         xl = js[js.index("  function xlGo(){"):js.index("  S.fitAll =")]
         self.assertIn("IOS && !(S.z?.s > 1.02)", xl)
         self.assertIn("big.replaceWith(im)", xl)
+        self.assertIn("big.before(im)", xl)
+        self.assertIn('big.className = "xl-cover"', xl)
+        self.assertIn("runAn(big, [{opacity:1}, {opacity:0}]", xl)
+        self.assertIn("if (!anim()", xl)
+        self.assertIn("im.decode().then", xl)
+        self.assertNotIn("im.decode && !IOS", xl)
+        self.assertIn('track.querySelectorAll(".xl-cover")', js)
         self.assertNotIn("big.src =", xl)
-        self.assertLess(xl.index("im.onload = () =>"), xl.index('im.src = src(p, "x")'))
+        self.assertLess(xl.index("im.onload = () =>"), xl.index('im.src = fullPhoto(p, "x")'))
         self.assertIn('m.classList.contains("hdr-photo") && tries === 0', queue)
         self.assertLess(queue.index('m.src = base + "&r=1"'), queue.index('m.classList.remove("hdr-photo")'))
-        self.assertIn('im.src = src(p, "x")', js)
+        self.assertIn('im.src = fullPhoto(p, "x")', js)
         self.assertIn('if (p.hdr && !SDRK.l && !isVid(p))', js)
         self.assertIn(".zw .s2.hdr-photo{dynamic-range-limit:no-limit}", read("album.css"))
 

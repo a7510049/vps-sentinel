@@ -3397,7 +3397,7 @@ addEventListener("wheel", e => { if ((LB || SS || OV || SH || CMP) && !e.target.
 addEventListener("keydown", e => { if ((LB || SS || OV || SH || CMP) && SCRK.has(e.key) && !e.target.closest("input,textarea,.inf,.cml,.sh,.ov-sc")) e.preventDefault(); }, true);
 const GAPX = 28;
 // 只有單張檢視使用 HDR JPEG。
-const fullPhoto = p => src(p, "l");
+const fullPhoto = (p, size = "l") => src(p, size) + (p.hdr && !SDRK.l && !isVid(p) ? "&gain=1" : "");
 function openLb(i, from){
   if (LB) { if (LB.closing && LB.kill) LB.kill(); else return; }   // 上一張還在收：直接收完，這次點的照樣打開
   const el = document.createElement("div");
@@ -3407,7 +3407,9 @@ function openLb(i, from){
   if (IOS) el.classList.add("ios-photo");
   el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "檢視照片");
   el.innerHTML = `<div class="bg"></div><div class="stage"><div class="track"></div></div>
-    <div class="lbt"><button class="rb" data-x aria-label="關閉">${I("x")}</button><div class="ttl"><b></b><small class="num"></small></div><button class="rb lvb" data-lv aria-label="原況">${I("live")}</button><button class="rb" data-more aria-label="更多" aria-expanded="false">${I("more")}</button>
+    <div class="lbt">
+      <i aria-hidden="true" class="lb-glass"></i><i aria-hidden="true" class="lb-glass"></i><i aria-hidden="true" class="lb-glass"></i><i aria-hidden="true" class="lb-glass"></i>
+      <button class="rb" data-x aria-label="關閉">${I("x")}</button><div class="ttl"><b></b><small class="num"></small></div><button class="rb lvb" data-lv aria-label="原況">${I("live")}</button><button class="rb" data-more aria-label="更多" aria-expanded="false">${I("more")}</button>
       <div class="lbm" role="menu"><button role="menuitem" data-ssi>${I("play")}<span>從這張開始播放</span></button><button role="menuitem" data-cmpb hidden>${I("cmp")}<span>跟同一疊的比較</span></button>${D.dl ? `<a role="menuitem" data-dl download>${I("dl")}<span>${D.dl > 1 ? "下載原圖" : "下載"}</span></a>` : ""}<button role="menuitem" class="bad" data-del hidden>${I("trash")}<span>刪掉</span></button></div></div>
     <button class="rb nav l" aria-label="上一張">${I("l")}</button><button class="rb nav r" aria-label="下一張">${I("r")}</button>
     <div class="lbb"><div class="vbar"><button class="vpp" data-vpp aria-label="播放">${I("play")}</button><span class="vt0 num">0:00</span><div class="vtr" data-vseek><i><b></b></i><u></u></div><span class="vt1 num"></span><button class="vpp" data-vmu aria-label="聲音">${I("snd")}</button></div>
@@ -3519,6 +3521,18 @@ function openLb(i, from){
     requestAnimationFrame(tick);
   }
   /* 大圖 l 一張一張載：這張先、再左右兩張；在背景解碼好（decode）才淡入，iPhone 解 HDR 大圖時畫面不會卡住、照片不會突然跳出來 */
+  // 螢幕能力不代表這張照片已成功顯示，另核對目前的圖片節點及解碼結果。
+  const hdrScreen = matchMedia("(dynamic-range: high)");
+  function syncHdrTag(){
+    if (S.info !== "info" || S.closing || LB !== S) return;
+    const tag = inf.querySelector("[data-hdr-tag]");
+    if (!tag) return;
+    const zw = cur();
+    const img = zw.querySelector("img.s2.ok.hdr-photo");
+    tag.hidden = !(S.infP === PH[S.i] && zw.dataset.i === String(S.i) && hdrScreen.matches &&
+      zw.classList.contains("s2ok") && img?.dataset.hdrDecoded === "1" && img.complete && img.naturalWidth);
+  }
+  hdrScreen.addEventListener?.("change", syncHdrTag);
   function bigQ(){
     clearTimeout(S.bqT); const tk = S.bq = (S.bq || 0) + 1;
     if (S.hold || S.fast) return;                              // 快速連續換張：停下來才載大圖（chrome 的 fastT 會再叫一次）
@@ -3567,22 +3581,31 @@ function openLb(i, from){
               cover.classList.remove("hdr-cover");
               zw.classList.add("s2ok");
               fade.cancel();
+              syncHdrTag();
             };
           }
         }
         m.classList.add("ok");
         if (zw === cur()) xlSoon();
-        if (!zw.querySelector(".hdr-cover")) setTimeout(() => { if (!S.freeze && m.isConnected) zw.classList.add("s2ok"); }, anim() ? T.slow : 0);
+        if (!zw.querySelector(".hdr-cover")) setTimeout(() => {
+          if (S.freeze || !m.isConnected) return;
+          zw.classList.add("s2ok");
+          if (zw === cur()) syncHdrTag();
+        }, anim() ? T.slow : 0);
       };
       // 先掛好事件才設 src。若等 decode 拒絕後才監聽，可能早已錯過 error，永遠停在縮圖。
       m.onload = () => {
         m.onload = m.onerror = null;
         if (S.closing || LB !== S || !m.isConnected) return;
         // HDR 先解碼再開始漸亮，避免第一幀繪製就耗掉整段動畫。Safari 若沒有回報，仍可繼續顯示。
-        if (m.decode && m.classList.contains("hdr-photo") && anim()) {
+        if (m.decode && m.classList.contains("hdr-photo")) {
           const timer = setTimeout(show, 1200);
           const decoded = () => { clearTimeout(timer); if (!done) show(); };
-          m.decode().then(decoded, decoded);
+          m.decode().then(() => {
+            m.dataset.hdrDecoded = "1";
+            decoded();
+            if (m.isConnected && zw === cur()) syncHdrTag();
+          }, decoded);
         } else if (!IOS && m.decode) m.decode().then(show, show); else show();
       };
       m.onerror = () => {
@@ -3640,17 +3663,25 @@ function openLb(i, from){
     if (on) zbMake();
     else { const n = inf.querySelector("[data-zbn]"); if (n) n.textContent = ""; }   // 關掉：數字一起拿掉，換下一張也不寫
   }
-  /* 大螢幕（或放大看）：大圖 2048 不夠清楚時，停在這張一下才跟主機要長邊 3840 的清晰版，好了再換上（滑過去的那幾張不做） */
-  function xlSoon(){ if (D.private) return; clearTimeout(S.xlT); S.xlT = setTimeout(xlGo, 450); }
+  // 滑過時不急著取大圖，主動放大則在下一輪就開始，不等手勢結束。
+  function xlSoon(){
+    if (D.private || S.closing) return;
+    clearTimeout(S.xlT);
+    S.xlT = setTimeout(xlGo, S.z?.s > 1.02 ? 0 : 450);
+  }
   function xlGo(){
     if (S.closing || LB !== S || D.private) return;
     const zw = cur(), p = PH[S.i];
     if (!zw || !p || zw.dataset.xl === String(S.i) || isVid(p) || p.gf || p.raw || p.broken || Math.max(p.w, p.h) < 2700) return;
     // iPhone 點一下收起工具列就會撐滿畫面，先按完整可用範圍選畫質。
     const f = fit(p), edge = IOS ? Math.max(p.w, p.h) * Math.min(W() / p.w, H() / p.h) : Math.max(f.w, f.h);
-    const need = edge * Math.min(3, devicePixelRatio || 1) * (S.z ? S.z.s : 1);
+    const pixels = edge * Math.min(3, devicePixelRatio || 1);
+    const need = pixels * (S.z?.s || 1);
     const big = zw.querySelector("img.s2.ok");
-    if (!big || need <= Math.max(big.naturalWidth, big.naturalHeight)) return;
+    if (!big || !pixels) return;
+    const resolution = Math.max(big.naturalWidth, big.naturalHeight);
+    S.xlAt = resolution / pixels;
+    if (need <= resolution) return;
     // iPhone 上只在主動放大時要求 HDR 清晰版，退回 SDR 的照片不再觸發同一輪 HDR 請求。
     if (p.hdr && !SDRK.l && (!big.classList.contains("hdr-photo") || (IOS && !(S.z?.s > 1.02)))) return;
     zw.dataset.xl = String(S.i); const i0 = S.i, im = new Image(); im.decoding = "async";
@@ -3664,17 +3695,38 @@ function openLb(i, from){
         delete zw.dataset.xl;
         return;
       }
-      // 所有平台都直接換入已載好的節點，避免 no-store 圖片重新請求。
       im.className = big.className;
       im.alt = ""; im.draggable = false;
-      big.replaceWith(im);
+      if (!anim() || !zw.classList.contains("s2ok")) {
+        big.replaceWith(im);
+        if (!zw.querySelector(".hdr-cover")) zw.classList.add("s2ok");
+        syncHdrTag();
+        return;
+      }
+      // 新圖在原位保持完全不透明，只淡出舊圖，避免 HDR 重新提亮或透出背景。
+      big.before(im);
+      big.className = "xl-cover";
+      syncHdrTag();
+      afterFrames(2, () => {
+        if (!big.isConnected) return;
+        const fade = runAn(big, [{opacity:1}, {opacity:0}], {duration:T.fast, easing:FADE, fill:"forwards"});
+        fade.onfinish = fade.oncancel = () => big.remove();
+      });
     };
     im.onerror = () => swap(false);
     im.onload = () => {
-      if (im.decode && !IOS) im.decode().then(() => swap(), () => swap(false));
-      else swap();
+      if (!im.decode) return swap();
+      // Safari 的 decode 偶爾不回應，保留 onload 成功後的接手機會。
+      const timer = setTimeout(() => swap(), 1200);
+      im.decode().then(() => {
+        clearTimeout(timer);
+        if (big.classList.contains("hdr-photo")) im.dataset.hdrDecoded = "1";
+        swap();
+        if (im.isConnected) syncHdrTag();
+      }, () => { clearTimeout(timer); swap(IOS && im.complete); });
     };
-    im.src = src(p, "x");
+    if (S.z?.s > 1.02) im.fetchPriority = "high";
+    im.src = fullPhoto(p, "x");
   }
   /* 畫面大小變了（開關資訊、轉向）：照片從原本在螢幕上的位置、大小直接縮放過去（只動 transform）；
      以前是改 left/top/width/height 慢慢變，但外框（stage）是一下子變大的，照片會先跳到上面再彈回來 */
@@ -3693,7 +3745,13 @@ function openLb(i, from){
   const isc = () => PHONE() ? infs : inf;                    // 照片資訊真正在捲的是哪一個
   const REST = () => Math.max(0, inf.offsetTop - (el.clientHeight * .38 - infs.getBoundingClientRect().top + el.getBoundingClientRect().top));
   const ZMAX = 6;
-  function setZoom(s, x, y){ if (s > 1.2 && (!S.z || S.z.s <= 1.2)) xlSoon(); S.z = {s, x, y}; el.classList.toggle("zm", s > 1.02); cur().style.transform = s === 1 && !x && !y ? "" : `translate(${x}px,${y}px) scale(${s})`; }
+  function setZoom(s, x, y){
+    const previous = S.z?.s || 1;
+    S.z = {s, x, y};
+    if (s > 1.02 && (previous <= 1.02 || (previous <= S.xlAt && s > S.xlAt))) xlSoon();
+    el.classList.toggle("zm", s > 1.02);
+    cur().style.transform = s === 1 && !x && !y ? "" : `translate(${x}px,${y}px) scale(${s})`;
+  }
   const vid = () => cur().querySelector("video");
   function stopAll(){ el.querySelectorAll("video").forEach(v => { if (!v.paused) v.pause(); v.closest(".zw").classList.remove("playing", "moving", "von"); }); }
   function vSync(){                                          // 影片的播放鈕、進度條
@@ -3803,6 +3861,7 @@ function openLb(i, from){
     else if (!moved && S.info === "info" && !inf.firstChild) infSet(p, 0, null);
     goneSet();
     if (moved) { stripAt(); xlSoon(); }
+    syncHdrTag();
   }
   function heavy(p, dir, was){                               // 換張後比較重的：背景光、資訊欄、留言、色條
     if (!S.hold) amb(p);
@@ -4059,6 +4118,8 @@ function openLb(i, from){
     if (RXP) RXP.close();
     clearTimeout(S.bqT); clearTimeout(S.fastT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.palT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(S.vpT); clearTimeout(S.calmT); clearTimeout(tapT);
     if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; }
+    hdrScreen.removeEventListener?.("change", syncHdrTag);
+    track.querySelectorAll(".xl-cover").forEach(im => im.remove());
     const unopened = S.pre;
     const slideRect = finish();
     /* 縮回哪裡：若蓋在地點清單或旅程地圖上，縮回該層對應的縮圖／泡泡（絕不偷捲底下照片牆）；在主頁則回到那張的格子 */
@@ -4207,6 +4268,7 @@ function openLb(i, from){
     S.pb0 = dir ? [...inf.querySelectorAll(".pbar i")].map(i => [i.getBoundingClientRect().width, getComputedStyle(i).backgroundColor]) : null;
     infFlip(() => {
       inf.innerHTML = infoHTML(p);
+      syncHdrTag();
       if (oldPal) { const npb = $("[data-pal]", inf); if (npb) npb.innerHTML = oldPal; }
       pbSnap(inf);
       isc().scrollTop = y;
@@ -6189,7 +6251,7 @@ function infoHTML(p){
   const exN = hasCells.length, exTop = exN <= 4 ? exN : Math.ceil(exN / 2);   // 4 格以內一排；5 格分為上 3（光圈／快門／ISO 曝光三要素）下 2（焦距／曝光），破萬 ISO 與高速快門絕不截斷成「...」
   h += `<div class="ibox"><div class="icam"><div class="t">${cam && !isVid(p) ? `<button class="igear" data-gear="c:${esc(cam)}">${brandSvg(x)}<b>${esc(camRest(x, cam))}</b>${I("r")}</button>` : `<b>${esc(cam || (isVid(p) ? "影片" : "照片資訊"))}</b>`}${hd}</div>
       ${lens ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button></div>` : ""}${zh}
-      <div class="l2 num">${pw && ph ? `<i class="gar" style="aspect-ratio:${pw} / ${ph}"></i>` : ""}<span>${esc(dim)}</span><span class="tgs"><span class="tag">${esc(ext)}</span>${p.rw && p.rw !== ext ? `<span class="tag">+${esc(p.rw)}</span>` : ""}${p.cs ? `<span class="tag">${esc(p.cs.replace("Display ", ""))}</span>` : ""}${p.hdr && !isVid(p) ? `<span class="tag hdr">HDR</span>` : ""}${isVid(p) && x.vc ? `<span class="tag">${esc(x.vc)}</span>` : ""}${isVid(p) && (x.gm || p.hdr) ? `<span class="tag hdr">${esc(x.gm || (p.hdr === "pq" ? "HDR PQ" : "HLG"))}</span>` : ""}${lit ? `<span class="tag ${lit === "黃金時刻" ? "gold" : "blue"}">${lit}</span>` : ""}</span></div></div>
+      <div class="l2 num">${pw && ph ? `<i class="gar" style="aspect-ratio:${pw} / ${ph}"></i>` : ""}<span>${esc(dim)}</span><span class="tgs"><span class="tag">${esc(ext)}</span>${p.rw && p.rw !== ext ? `<span class="tag">+${esc(p.rw)}</span>` : ""}${p.cs ? `<span class="tag">${esc(p.cs.replace("Display ", ""))}</span>` : ""}${p.hdr && !isVid(p) ? `<span class="tag hdr" data-hdr-tag hidden>HDR</span>` : ""}${isVid(p) && x.vc ? `<span class="tag">${esc(x.vc)}</span>` : ""}${isVid(p) && (x.gm || p.hdr) ? `<span class="tag hdr">${esc(x.gm || (p.hdr === "pq" ? "HDR PQ" : "HLG"))}</span>` : ""}${lit ? `<span class="tag ${lit === "黃金時刻" ? "gold" : "blue"}">${lit}</span>` : ""}</span></div></div>
     ${exN ? `<div class="iex num">${hasCells.map(([k, v, g, gk], j) => `<div data-gk="${gk}" style="grid-column:span ${60 / (j < exTop ? exTop : exN - exTop)}"${j >= exTop ? " data-r2" : ""}>${g || SV(`<circle cx="16" cy="16" r="12" class="gt"/>`)}<b${String(v).length >= 9 ? ` class="sm"` : ""}>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>` : ""}\u0001one\u0001</div>`;
   h += hm;
   const ms = x.ms, msk = ms && Number.isFinite(Number(ms.k)) && Number(ms.k) > 0 ? Math.round(Number(ms.k)) : 0;

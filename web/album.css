@@ -159,6 +159,7 @@ html.ios-dark,html.ios-dark body{background:#000}
 .zw .s2:not(.hdr-photo){transition:opacity var(--t-mid) var(--dec)}
 .zw .s2.ok{opacity:1}
 .zw .s2.hdr-photo{dynamic-range-limit:no-limit}
+.zw .xl-cover{pointer-events:none;dynamic-range-limit:no-limit}
 /* iOS 停穩後讓大圖直接排在照片框裡，不沿用開場縮放時的合成層。 */
 .ios-photo .track,.ios-photo .zw{will-change:auto}
 /* HDR 保持不透明，讓絕對定位的 SDR 預覽在它上面淡出。 */
@@ -170,20 +171,34 @@ html.ios-dark,html.ios-dark body{background:#000}
 .lbt{top:0;padding-top:calc(env(safe-area-inset-top) + 8px);padding-bottom:22px}
 .lbb{bottom:0;padding-bottom:calc(env(safe-area-inset-bottom) + 8px);padding-top:22px}
 .lbt::before,.lbb::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(rgba(0,0,0,.36),transparent);transition:opacity var(--t-slow) var(--ease)}
-.lbt::before{bottom:14px;-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);-webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent)}   /* 上面一條往下變淡的毛玻璃（使用者要求），日期和按鈕坐在上面；只到 × 下面 8px（照片預留的起點，room()），照片排好後永遠不會碰到它（2026-12-11 使用者選：大螢幕照片上緣碰到淡出那段會破功）
+/* 截止在 room() 預留的照片上緣。從底部量淡出距離，瀏海只延長最上方的模糊。 */
+.lbt::before{bottom:14px;background:linear-gradient(to top,transparent,rgba(0,0,0,.05) 6px,rgba(0,0,0,.22) 19px,rgba(0,0,0,.31) 36px,rgba(0,0,0,.34))}
+.lb-glass{display:none}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) and ((mask-image:linear-gradient(black,transparent)) or (-webkit-mask-image:linear-gradient(black,transparent))){
+  .lbt>.lb-glass{display:block;position:absolute;inset:-40px -40px 14px;pointer-events:none;z-index:-2;
+    --ramp:linear-gradient(to top,transparent var(--end),rgba(0,0,0,.16) calc(var(--end) + 5px),rgba(0,0,0,.84) calc(var(--end) + 16px),#000 calc(var(--end) + 22px));
+    -webkit-mask-image:var(--ramp);mask-image:var(--ramp);
+    -webkit-backdrop-filter:blur(var(--radius));backdrop-filter:blur(var(--radius));transition:opacity var(--t-slow) var(--ease)}
+  .lb-glass:nth-child(1){--radius:3px;--end:0px}
+  .lb-glass:nth-child(2){--radius:7px;--end:10px}
+  .lb-glass:nth-child(3){--radius:12px;--end:21px}
+  .lb-glass:nth-child(4){--radius:18px;--end:33px}
+  @media (pointer:coarse),(max-width:760px){.lbt>.lb-glass:nth-child(4){display:none}}
+  @media (prefers-reduced-transparency:reduce){.lbt>.lb-glass{display:none}}
+}
 .lbt .rb{-webkit-backdrop-filter:none;backdrop-filter:none}   /* 後面已經有毛玻璃，按鈕不再自己模糊 */
 .lbb::before{background:linear-gradient(transparent,rgba(0,0,0,.44))}
-.lb.ng .lbt::before,.lb.ng .lbb::before{opacity:0}
+.lb.ng .lbt::before,.lb.ng .lbb::before,.lb.ng .lb-glass{opacity:0}
 .lb.bare .lbt,.lb.zm .lbt,.lb.calm .lbt{transform:translate3d(0,-10px,0);pointer-events:none}
-.lb:is(.bare,.zm,.calm) .lbt>:is(.rb,.ttl),.lb:is(.bare,.zm,.calm) .lbt::before{opacity:0}   /* 不淡整條：整條半透明時瀏覽器算不出後面的模糊，淡完才一下子模糊（使用者回報縮放時毛玻璃突然出現）；改成字、按鈕、玻璃各自淡 */
+.lb:is(.bare,.zm,.calm) .lbt>:is(.rb,.ttl,.lb-glass),.lb:is(.bare,.zm,.calm) .lbt::before{opacity:0}   /* 不淡整條：整條半透明時瀏覽器算不出後面的模糊，淡完才一下子模糊（使用者回報縮放時毛玻璃突然出現）；改成字、按鈕、玻璃各自淡 */
 .lbt>:is(.rb,.ttl){transition:opacity var(--t-fast) var(--ease),transform var(--sp-fast),background var(--t-fast) var(--ease)}
 .lb.up.info .lbt .rb{opacity:0;transform:scale(.8);pointer-events:none}
 .lb.bare .lbb,.lb.zm .lbb,.lb.calm .lbb{opacity:0;transform:translate3d(0,10px,0);pointer-events:none}
 /* 上面中間：日期、時間兩行（學 iOS／Google，取代張數） */
 .lbt .ttl{flex:1;min-width:0;display:grid;grid-template-rows:calc(var(--fs-m) * 1.25) calc(var(--fs-xs) * 1.25);align-content:center;justify-items:center;line-height:1.25;text-align:center}   /* 固定兩格：只有一行（其他圖片）也放在日期那格，換張不跳 */
-.lbt .ttl :is(b,small){text-shadow:0 1px 6px rgba(0,0,0,.48)}
+.lbt .ttl :is(b,small){text-shadow:0 1px 3px rgba(0,0,0,.52),0 1px 9px rgba(0,0,0,.26)}
 .lbt .ttl b{max-width:100%;font-size:var(--fs-m);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lbt .ttl small{max-width:100%;font-size:var(--fs-xs);color:rgba(255,255,255,.64);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lbt .ttl small{max-width:100%;font-size:var(--fs-xs);color:rgba(255,255,255,.84);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lbt .ttl small:empty{display:none}
 /* 右上角「⋯」的選單：不常用的放這裡 */
 .lbm{position:absolute;top:calc(100% - 16px);right:14px;min-width:210px;padding:6px;border-radius:var(--r-lg);background:var(--glass-modal);-webkit-backdrop-filter:var(--blur-menu);backdrop-filter:var(--blur-menu);
@@ -251,7 +266,7 @@ html.ios-dark,html.ios-dark body{background:#000}
   .lb.up.info .lbt::after{opacity:1}
   /* 資訊、留言打開時下面那排（地點、分享、資訊鈕）淡掉：以前只是被資訊蓋住，iPhone 快速滑動、回彈露出縫時會跑出來 */
   .lb.info .lbb{opacity:0;pointer-events:none}
-  .lb.up.info .lbt::before{opacity:0}
+  .lb.up.info .lbt::before,.lb.up.info .lb-glass{opacity:0}
   .lb.up.info .lbt .ttl :is(b,small){text-shadow:none}
   .lb.up.info .lbt .ttl b{color:var(--tx)}
   .lb.up.info .lbt .ttl small{color:var(--tx2)}
@@ -314,6 +329,7 @@ html.ios-dark,html.ios-dark body{background:#000}
 .icam .t b{font-weight:750;font-size:var(--fs-l);flex:1;min-width:0}
 .icam .tgs{display:flex;flex-wrap:wrap;gap:6px;flex:1 0 100%;margin-top:0}   /* 格式標籤固定自己一排（使用者選的：以前有 HDR 時會被擠到第二排、時有時無） */
 .tag{font-size:var(--fs-xs);font-weight:700;letter-spacing:.04em;padding:3px 8px;border-radius:var(--r-pill);background:color-mix(in oklab,var(--tx) 8%,transparent);color:var(--tx2)}
+.tag.hdr[hidden]{display:none}
 .tag.hdr{background:linear-gradient(120deg,#ffd76a,#ff8a5c);color:#3a1c00}
 .tag.gold{background:color-mix(in oklab,#ff8a3d 18%,transparent);color:#ffaa66}
 .tag.blue{background:color-mix(in oklab,#6f93ff 18%,transparent);color:#9cb8ff}
