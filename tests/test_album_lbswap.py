@@ -34,6 +34,17 @@ class LbSwap(unittest.TestCase):
         self.assertTrue(body.split("\n")[1].strip().startswith("S.infP = p;"))
         self.assertNotIn("PH[S.i] !== p) return;", js[js.index("function morph("):js.index("function infoMap(")])   # 數字轉動看資訊是哪一張，不看 S.i（滑的途中還是上一張）
 
+    def test_camera_rows_transition_from_visible_height(self):
+        js = read("album.js")
+        swap = js[js.index("  function swapCamera("):js.index("  function leafText(")]
+        self.assertIn("head?.getBoundingClientRect().height", swap)
+        self.assertIn('const timing = {duration:T.mid, easing:"linear"}', swap)
+        self.assertIn("if (key(prev) === key(next)) return", swap)
+        self.assertIn("prev.inert = true", swap)
+        self.assertIn("fade.onfinish = fade.oncancel = () => prev.remove()", swap)
+        self.assertIn("dir && anim()", swap)
+        self.assertIn('v.e.closest("[data-mv],[data-hdr-tag]")', swap)
+
     def test_toolbar_stays_icon_only(self):
         js, css = read("album.js"), read("album.css")
         self.assertIn('<div class="tbar"><i class="tbg" aria-hidden="true"></i>', js)

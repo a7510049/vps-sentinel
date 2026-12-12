@@ -3529,8 +3529,11 @@ function openLb(i, from){
     if (!tag) return;
     const zw = cur();
     const img = zw.querySelector("img.s2.ok.hdr-photo");
-    tag.hidden = !(S.infP === PH[S.i] && zw.dataset.i === String(S.i) && hdrScreen.matches &&
-      zw.classList.contains("s2ok") && img?.dataset.hdrDecoded === "1" && img.complete && img.naturalWidth);
+    const visible = S.infP === PH[S.i] && zw.dataset.i === String(S.i) && hdrScreen.matches &&
+      zw.classList.contains("s2ok") && img?.dataset.hdrDecoded === "1" && img.complete && img.naturalWidth > 0;
+    const entering = tag.hidden && visible;
+    tag.hidden = !visible;
+    if (entering && anim()) tag.animate([{opacity:0}, {opacity:1}], {duration:220, easing:"linear"});
   }
   hdrScreen.addEventListener?.("change", syncHdrTag);
   function bigQ(){
@@ -4258,16 +4261,38 @@ function openLb(i, from){
       if (Math.abs(dy) > .5 && Math.abs(dy) <= innerHeight && b.top < innerHeight && b.bottom > 0) e.animate([{translate:`0 ${dy}px`}, {translate:"0 0"}], {duration:Math.abs(dy) > 120 ? T.mid : T.fast, easing:DEC});
     });
   }
+  // 只交接設備列。先從畫面上的高度開始，讓下方規格和地圖隨刻度列一起移動。
+  function swapCamera(prev, h0){
+    const head = inf.querySelector(".cam-head"), next = head?.firstElementChild;
+    if (!prev || !next) return;
+    const h1 = head.getBoundingClientRect().height;
+    const timing = {duration:T.mid, easing:"linear"};
+    if (Math.abs(h0 - h1) > .5) {
+      head.animate([{height:h0+"px", overflow:"clip"}, {height:h1+"px", overflow:"clip"}], timing);
+    }
+    const key = node => [...node.querySelectorAll("[data-gear], .zs")].map(e => e.dataset.gear || e.dataset.r).join("|");
+    if (key(prev) === key(next)) return;
+    head.dataset.mv = "1";
+    prev.inert = true;
+    prev.classList.add("cam-out");
+    head.appendChild(prev);
+    const fade = prev.animate([{opacity:1}, {opacity:0, offset:.65}, {opacity:0}], {...timing, fill:"forwards"});
+    fade.onfinish = fade.oncancel = () => prev.remove();
+    next.animate([{opacity:0}, {opacity:0, offset:.25}, {opacity:1}], timing);
+  }
   function infSet(p, dir, q){
     S.infP = p;                                                 // 資訊現在是哪一張（滑的途中 S.i 還是上一張）
+    const head = dir && anim() ? inf.querySelector(".cam-head") : null;
+    const h0 = head?.getBoundingClientRect().height;
     const y = isc().scrollTop, om = inf.querySelector(".imap"), old = om && om._c ? {c:om._c, t:[...om.querySelectorAll(".tl.ok:not(.told)")]} : null;
-    const kl = inf.querySelector(".kbar i"), k0 = kl ? kl.getBoundingClientRect().left - kl.parentNode.getBoundingClientRect().left : null, tx0 = dir ? leafText(inf) : null, zs0 = inf.querySelector(".izr .zs"), z0 = zs0 ? [zs0.dataset.r, -new DOMMatrixReadOnly(getComputedStyle(zs0).transform).m41] : null, c0 = coneDeg(inf.querySelector(".imap .cone"));   // 色溫三角形、變焦環記「現在畫面上」的位置：連續換張時上一段還沒轉完，從那裡接著走，不會先跳回終點再轉（看起來在抖）
+    const kl = inf.querySelector(".kbar i"), k0 = kl ? kl.getBoundingClientRect().left - kl.parentNode.getBoundingClientRect().left : null, tx0 = dir ? leafText(inf) : null, zs0 = inf.querySelector(".cam-main:not(.cam-out) .izr .zs"), z0 = zs0 ? [zs0.dataset.r, -new DOMMatrixReadOnly(getComputedStyle(zs0).transform).m41] : null, c0 = coneDeg(inf.querySelector(".imap .cone"));   // 色溫三角形、變焦環記「現在畫面上」的位置：連續換張時上一段還沒轉完，從那裡接著走，不會先跳回終點再轉（看起來在抖）
     const oldPb = dir && !p.pal && !isVid(p) ? $("[data-pal]", inf) : null;
     const oldPal = oldPb && !oldPb.querySelector(".pbar.wait") ? oldPb.innerHTML : "";   // 未快取的色票先留上一張畫面，避免先縮成載入條再突然撐高跳動
     const oldNear = dir ? nearSnap(inf) : null;
     S.pb0 = dir ? [...inf.querySelectorAll(".pbar i")].map(i => [i.getBoundingClientRect().width, getComputedStyle(i).backgroundColor]) : null;
     infFlip(() => {
       inf.innerHTML = infoHTML(p);
+      if (head) swapCamera(head.firstElementChild, h0);
       syncHdrTag();
       if (oldPal) { const npb = $("[data-pal]", inf); if (npb) npb.innerHTML = oldPal; }
       pbSnap(inf);
@@ -4278,12 +4303,15 @@ function openLb(i, from){
     const mv = dir && q && q !== p && anim() ? morph(q, p, k0, z0, c0) : null;
     if (tx0 && anim()) {                                         // 換張時只有變了的字淡入換上，其他不動（使用者說不要整塊抖一下）
       const tx1 = leafText(inf);
-      tx1.forEach((v, k) => { if (v.t && (tx0.get(k) || {}).t !== v.t && !v.e.closest("[data-mv]")) v.e.animate([{opacity:.15}, {opacity:1}], {duration:T.mid, easing:DEC}); });
+      tx1.forEach((v, k) => {
+        if (!v.t || tx0.get(k)?.t === v.t || v.e.closest("[data-mv],[data-hdr-tag]")) return;
+        v.e.animate([{opacity:.15}, {opacity:1}], {duration:T.mid, easing:v.e.closest(".icam") ? "linear" : DEC});
+      });
     }
     clearTimeout(S.palT); S.palT = setTimeout(() => (window.requestIdleCallback || (f => setTimeout(f, 1)))(() => [-1, 1].forEach(d => { const nq = PH[S.i + d]; if (nq && !nq.broken) { tintWarm(nq); if (!nq.pal) palette(nq); } })), T.slow);   // 旁邊兩張先算好顏色與主色，換過去不用等
   }
   function leafText(P){                                     // 面板裡每個最底層的字：照位置記下來，換張時比對哪些變了
-    const m = new Map(), walk = (e, k) => { const c = [...e.children].filter(x => !(x instanceof SVGElement));
+    const m = new Map(), walk = (e, k) => { const c = [...e.children].filter(x => !(x instanceof SVGElement) && !x.classList.contains("cam-out"));
       if (!c.length || e.matches("b,small,span.tag,.idt,.itm")) m.set(k, {t:e.textContent + (e.querySelector("svg") ? "|" + e.querySelector("svg").innerHTML.length : ""), e}); else kids(c).forEach(([x, s]) => walk(x, k + "/" + s)); };
     /* 照「這格是什麼」記，不照第幾個：前一張多一塊（地圖、風格）或少一行時，後面沒變的格子才不會被當成變了 */
     const c1 = e => e ? (e.classList[0] || e.tagName) : "";  // 只看第一個 class（ok、on 這類狀態不算）
@@ -4353,7 +4381,7 @@ function openLb(i, from){
           if (rc) { rc.setAttribute("x", a2.toFixed(1)); rc.setAttribute("width", Math.max(.8, b2 - a2).toFixed(1)); }
           if (ln) ln.setAttribute("d", `M${c2.toFixed(1)} 3V21`); });
         keep.add(box(dc)); } }
-    const da = pd(a.dt), db = pd(b.dt), sn = inf.querySelector(".icam .gsun");
+    const da = pd(a.dt), db = pd(b.dt), sn = inf.querySelector(".cam-main:not(.cam-out) .gsun");
     if (da && db && da.h != null && db.h != null && sn && !a.dtf && !b.dtf) {
       const h0 = gSunHr(da, q), h1 = gSunHr(db, p);
       let dh = h1 - h0; if (dh > 12) dh -= 24; if (dh < -12) dh += 24;
@@ -4367,15 +4395,15 @@ function openLb(i, from){
       const dx = k0 - (kl.getBoundingClientRect().left - kl.parentNode.getBoundingClientRect().left);
       if (Math.abs(dx) > .5) kl.animate([{transform:`translate3d(${dx.toFixed(1)}px,0,0)`}, {transform:"none"}], {duration:T.slow, easing:DEC});
     }
-    const zs = inf.querySelector(".izr .zs");   // 變焦環：同一支鏡頭換張時數字轉到這張的焦距（指標不動，只動合成層）
+    const zs = inf.querySelector(".cam-main:not(.cam-out) .izr .zs");   // 變焦環：同一支鏡頭換張時數字轉到這張的焦距（指標不動，只動合成層）
     if (zs && z0 && z0[0] === zs.dataset.r && Math.abs(z0[1] - +zs.dataset.o) > .5) {
-      zs.animate([{transform:`translate3d(${(-z0[1]).toFixed(1)}px,0,0)`}, {transform:zs.style.transform}], {duration:T.slow, easing:DEC});
+      zs.animate([{transform:`translate3d(${(-z0[1]).toFixed(1)}px,0,0)`}, {transform:zs.style.transform}], {duration:T.mid, easing:"linear"});
       keep.add(box(zs));
     }
     const cn = inf.querySelector(".imap .cone"), c1 = coneDeg(cn);   // 拍攝方向：扇形從上一張的方向等速轉過去（走近的那一邊，不會繞一大圈）
     if (c1 != null && c0 != null) {
       const dd = ((c1 - c0) % 360 + 540) % 360 - 180;
-      if (Math.abs(dd) > .5) { cn.style.transform = `rotate(${c0}deg)`; jobs.push((u, t) => { cn.style.transform = `rotate(${t < 1 ? (c0 + dd * t).toFixed(2) : c1}deg)`; }); }
+      if (Math.abs(dd) > .5) { cn.style.transform = `rotate(${c0}deg)`; jobs.push(t => { cn.style.transform = `rotate(${t < 1 ? (c0 + dd * t).toFixed(2) : c1}deg)`; }); }
     }
     const ga = inf.querySelector(".gar"), gw = (w, h) => Math.min(28, 16 * w / h);   // 照片橫豎的小框：純合成層縮放
     if (ga && q.w && q.h && p.w && p.h) {
@@ -4386,8 +4414,8 @@ function openLb(i, from){
     const t0 = performance.now();
     const run = now => {
       if (LB !== S || !inf.isConnected || S.infP !== p) return;
-      const t = Math.max(0, Math.min(1, (now - t0) / T.slow)), e = 1 - Math.pow(1 - t, 3), u = t < 1 ? e : 1;   // 畫面那格的時間可能比 t0 早一點：不能算出負的，不然會先往反方向偏一下
-      jobs.forEach(j => j(u, t));                                // 扇形用等速的 t，其他用減速的 u
+      const t = Math.max(0, Math.min(1, (now - t0) / T.mid));   // 畫面那格的時間可能比 t0 早一點：不能算出負的，不然會先往反方向偏一下
+      jobs.forEach(j => j(t));
       if (t < 1) requestAnimationFrame(run);
     };
     run(t0); return keep;
@@ -6249,9 +6277,9 @@ function infoHTML(p){
   const vb = Number(x.vb), lit = !isVid(p) ? lightOf(p) : "";
   const dim = [isVid(p) ? (p.vd ? `影片 ${dur(p.vd)}` : "影片") : "", isVid(p) && x.fps ? `${+x.fps.toFixed(2)} fps` : "", isVid(p) && Number.isFinite(vb) && vb > 0 ? `${vb >= 10 ? Math.round(vb) : +vb.toFixed(1)} Mbps` : "", pw && ph ? `${Math.round(pw)} × ${Math.round(ph)}` : "", p.sz ? size(p.sz) : ""].filter(Boolean).join("・");
   const exN = hasCells.length, exTop = exN <= 4 ? exN : Math.ceil(exN / 2);   // 4 格以內一排；5 格分為上 3（光圈／快門／ISO 曝光三要素）下 2（焦距／曝光），破萬 ISO 與高速快門絕不截斷成「...」
-  h += `<div class="ibox"><div class="icam"><div class="t">${cam && !isVid(p) ? `<button class="igear" data-gear="c:${esc(cam)}">${brandSvg(x)}<b>${esc(camRest(x, cam))}</b>${I("r")}</button>` : `<b>${esc(cam || (isVid(p) ? "影片" : "照片資訊"))}</b>`}${hd}</div>
-      ${lens ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button></div>` : ""}${zh}
-      <div class="l2 num">${pw && ph ? `<i class="gar" style="aspect-ratio:${pw} / ${ph}"></i>` : ""}<span>${esc(dim)}</span><span class="tgs"><span class="tag">${esc(ext)}</span>${p.rw && p.rw !== ext ? `<span class="tag">+${esc(p.rw)}</span>` : ""}${p.cs ? `<span class="tag">${esc(p.cs.replace("Display ", ""))}</span>` : ""}${p.hdr && !isVid(p) ? `<span class="tag hdr" data-hdr-tag hidden>HDR</span>` : ""}${isVid(p) && x.vc ? `<span class="tag">${esc(x.vc)}</span>` : ""}${isVid(p) && (x.gm || p.hdr) ? `<span class="tag hdr">${esc(x.gm || (p.hdr === "pq" ? "HDR PQ" : "HLG"))}</span>` : ""}${lit ? `<span class="tag ${lit === "黃金時刻" ? "gold" : "blue"}">${lit}</span>` : ""}</span></div></div>
+  h += `<div class="ibox"><div class="icam"><div class="cam-head"><div class="cam-main"><div class="t">${cam && !isVid(p) ? `<button class="igear" data-gear="c:${esc(cam)}">${brandSvg(x)}<b>${esc(camRest(x, cam))}</b>${I("r")}</button>` : `<b>${esc(cam || (isVid(p) ? "影片" : "照片資訊"))}</b>`}${hd}</div>
+      ${lens ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button></div>` : ""}${zh}</div></div>
+      <div class="l2 num">${pw && ph ? `<i class="gar" style="aspect-ratio:${pw} / ${ph}"></i>` : ""}<span>${esc(dim)}</span><span class="tgs"><span class="tag">${esc(ext)}</span>${p.rw && p.rw !== ext ? `<span class="tag">+${esc(p.rw)}</span>` : ""}${p.cs ? `<span class="tag">${esc(p.cs.replace("Display ", ""))}</span>` : ""}${isVid(p) && x.vc ? `<span class="tag">${esc(x.vc)}</span>` : ""}${isVid(p) && (x.gm || p.hdr) ? `<span class="tag hdr">${esc(x.gm || (p.hdr === "pq" ? "HDR PQ" : "HLG"))}</span>` : ""}${lit ? `<span class="tag ${lit === "黃金時刻" ? "gold" : "blue"}">${lit}</span>` : ""}${p.hdr && !isVid(p) ? `<span class="tag hdr" data-hdr-tag hidden>HDR</span>` : ""}</span></div></div>
     ${exN ? `<div class="iex num">${hasCells.map(([k, v, g, gk], j) => `<div data-gk="${gk}" style="grid-column:span ${60 / (j < exTop ? exTop : exN - exTop)}"${j >= exTop ? " data-r2" : ""}>${g || SV(`<circle cx="16" cy="16" r="12" class="gt"/>`)}<b${String(v).length >= 9 ? ` class="sm"` : ""}>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>` : ""}\u0001one\u0001</div>`;
   h += hm;
   const ms = x.ms, msk = ms && Number.isFinite(Number(ms.k)) && Number(ms.k) > 0 ? Math.round(Number(ms.k)) : 0;

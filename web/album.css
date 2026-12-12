@@ -324,12 +324,14 @@ html.ios-dark,html.ios-dark body{background:#000}
 .imap .cone{position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:conic-gradient(from -25deg,color-mix(in oklab,var(--p) 45%,transparent) 0 50deg,transparent 0);opacity:.8}   /* 拍攝方向：50° 的扇形，半徑 60 在 156 高的地圖裡上下都留 18，轉到哪個方向都在框內（2026-12-09 使用者要求，以前是三角形、90 長會超出去被切掉） */
 @keyframes ring{0%{transform:scale(.4);opacity:.5}100%{transform:scale(1.6);opacity:0}}
 .icam{padding:14px 16px 15px}
+.cam-head{position:relative}
+.cam-main.cam-out{position:absolute;inset:0 0 auto;pointer-events:none}
 .icam .t{display:flex;align-items:center;gap:10px}
 .icam .t .gsun{margin-left:auto;width:68px;height:34px}
 .icam .t b{font-weight:750;font-size:var(--fs-l);flex:1;min-width:0}
 .icam .tgs{display:flex;flex-wrap:wrap;gap:6px;flex:1 0 100%;margin-top:0}   /* 格式標籤固定自己一排（使用者選的：以前有 HDR 時會被擠到第二排、時有時無） */
 .tag{font-size:var(--fs-xs);font-weight:700;letter-spacing:.04em;padding:3px 8px;border-radius:var(--r-pill);background:color-mix(in oklab,var(--tx) 8%,transparent);color:var(--tx2)}
-.tag.hdr[hidden]{display:none}
+.tag.hdr[hidden]{display:inline-block;visibility:hidden}
 .tag.hdr{background:linear-gradient(120deg,#ffd76a,#ff8a5c);color:#3a1c00}
 .tag.gold{background:color-mix(in oklab,#ff8a3d 18%,transparent);color:#ffaa66}
 .tag.blue{background:color-mix(in oklab,#6f93ff 18%,transparent);color:#9cb8ff}

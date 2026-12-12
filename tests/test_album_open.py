@@ -30,7 +30,8 @@ class OpenFromTile(unittest.TestCase):
         self.assertIn('hdrScreen.matches', js)
         self.assertIn('img?.dataset.hdrDecoded === "1"', js)
         self.assertIn('zw.classList.contains("s2ok")', js)
-        self.assertIn('.tag.hdr[hidden]{display:none}', read("album.css"))
+        self.assertIn('if (entering && anim()) tag.animate([{opacity:0}, {opacity:1}]', js)
+        self.assertIn('.tag.hdr[hidden]{display:inline-block;visibility:hidden}', read("album.css"))
 
     def test_close_while_loading_keeps_visible_preview(self):
         js = read("album.js")
