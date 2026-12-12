@@ -600,17 +600,40 @@ function prepHint(){
   requestAnimationFrame(() => el.classList.remove("off"));
 }
 // 從封面頂部中央順時針量一圈，依實際周長計算，橫豎畫面共用同一個進度。
-let prepObserver;
+let prepObserver, prepFade;
 function prepSync(){
   prepHint();
   const cover = $(".hero .cv"), ph = D.prep, vp = D.vprep;
   let ring = $(".prep-ring");
-  if (!ring || !cover || !(ph || vp)) {
+  // 最後一次回應會省略進度欄位。補完剩下的路徑，等整圈亮起後才淡出。
+  if (ring && cover && !D.demo && !ph && !vp) {
+    if (prepFade) return;
+    ring.setAttribute("aria-valuenow", ring.getAttribute("aria-valuemax"));
+    const path = $("path", ring);
+    path.style.strokeDashoffset = 0;
+    const finish = () => {
+      prepObserver?.disconnect();
+      prepObserver = prepFade = null;
+      ring.remove();
+    };
+    // 一般模式沿用進度線的 650ms 線性過渡，滿圈停留 250ms。減少動態時直接顯示滿圈。
+    const motion = anim();
+    const fade = prepFade = runAn(ring, [{opacity:1}, {opacity:0}], {
+      delay:(motion ? 650 : 0) + 250, duration:motion ? 450 : 0, easing:FADE, fill:"forwards"
+    });
+    fade.finished.then(() => { if (prepFade === fade) finish(); }, () => {});
+    return;
+  }
+  // 收尾中若有新一批轉檔，保留外框並取消上一次的移除。
+  prepFade?.cancel();
+  prepFade = null;
+  if (!ring || !cover) {
     prepObserver?.disconnect();
     prepObserver = null;
     if (ring) ring.remove();
-    if (!cover || !(ph || vp)) return;
-    cover.insertAdjacentHTML("beforeend", `<div class="prep-ring" role="progressbar" aria-label="相簿轉檔進度">
+    if (!cover || !(D.demo || ph || vp)) return;
+    const attrs = D.demo ? 'data-demo aria-hidden="true"' : 'role="progressbar" aria-label="相簿轉檔進度"';
+    cover.insertAdjacentHTML("beforeend", `<div class="prep-ring" ${attrs}>
       <svg aria-hidden="true" width="100%" height="100%">
         <defs><linearGradient id="prep-light" x2="100%" y2="85%">
           <stop stop-color="#a585ff"/><stop offset=".5" stop-color="#79eaff"/><stop offset="1" stop-color="#558aff"/>
@@ -630,6 +653,7 @@ function prepSync(){
     prepObserver = new ResizeObserver(fit);
     prepObserver.observe(cover);
   }
+  if (D.demo) return; // 範例只預覽外框樣式，清單更新時不重啟動畫。
   // 舊主機只回傳尚未完成的階段。
   const [done, total] = D.prepTotal || [(ph ? ph[0] : ALL.length) + (vp ? vp[0] : 0),
     (ph ? ph[1] : ALL.length) + (vp ? vp[1] : 0)];
@@ -2239,26 +2263,48 @@ function openStage(kind, trigger){
   if (OV) { if (OV.closing && OV.kill) OV.kill(); else if (OV.kind === kind) return; else { OV.kill(); OV = null; } }
   if (kind === "map" && !hasMapStage()) return;
   if (kind === "gear" && !hasGearStage()) return;
+  const naming = kind === "name";
+  const title = naming ? "你的名字" : kind === "map" ? "旅程地圖" : "器材與統計";
   const el = document.createElement("div");
   el.className = `ov ov-${kind}`;
   el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
-  el.setAttribute("aria-label", kind === "map" ? "旅程地圖" : "器材與統計");
+  el.setAttribute("aria-label", title);
   el.innerHTML = `<div class="ov-scrim" aria-hidden="true"></div><div class="ov-box">
-    <div class="ov-bar"><div class="ov-handle" aria-hidden="true"><i></i></div><div class="ov-hd"><button type="button" class="ov-x" data-ovx aria-label="返回相簿">${I("x")}</button><div class="ov-tl"><b${kind === "map" ? " data-mt" : ""}>${kind === "map" ? "旅程地圖" : "器材與統計"}</b><span class="num"${kind === "map" ? " data-km" : ""}></span></div></div></div>
-    <div class="ov-sc"><div class="ov-in">${kind === "map"
+    <div class="ov-bar">
+      ${naming ? "" : '<div class="ov-handle" aria-hidden="true"><i></i></div>'}
+      <div class="ov-hd">${naming ? "" : `<button type="button" class="ov-x" data-ovx aria-label="返回相簿">${I("x")}</button>`}<div class="ov-tl"><b${kind === "map" ? " data-mt" : ""}>${title}</b><span class="num"${kind === "map" ? " data-km" : ""}></span></div></div>
+    </div>
+    <div class="ov-sc"><div class="ov-in">${naming
+      ? `<form><p id="upload-hint">點選你的名字，就能看到你上傳的照片。</p><label class="sqf"><input id="upload-name" name="n" maxlength="20" autocomplete="nickname" aria-label="你的名字" aria-describedby="upload-hint" placeholder="輸入名字" required></label><button class="btn">選擇照片</button></form>`
+      : kind === "map"
       ? `<section class="msec"><div class="map" data-map></div><div class="cities"></div></section>`
       : `<div class="stats"></div><section class="gear" hidden></section>`}</div></div></div>`;
   document.body.appendChild(el);
-  const iv = IOS && innerWidth < 960 ? iosVeil("ov", el) : null;
+  const iv = !naming && IOS && innerWidth < 960 ? iosVeil("ov", el) : null;
   const scrim = $(".ov-scrim", el), box = $(".ov-box", el), sc = $(".ov-sc", el), bar = $(".ov-bar", el);
   const mob = innerWidth < 960;
-  const orig = mob ? null : (trigger && trigger.isConnected ? trigger : $(kind === "map" ? ".ec-map" : ".ec-gear"));
-  const fallback = mob ? null : () => kind === "map"
+  // 手機鍵盤只縮小可視區時，讓整個表單仍置中在鍵盤上方。
+  const viewport = naming && window.visualViewport;
+  const fitName = () => {
+    el.style.top = viewport.offsetTop + "px";
+    el.style.height = viewport.height + "px";
+  };
+  if (viewport) {
+    fitName();
+    viewport.addEventListener("resize", fitName);
+    viewport.addEventListener("scroll", fitName);
+  }
+  const orig = mob ? null : (trigger && trigger.isConnected ? trigger : naming ? null : $(kind === "map" ? ".ec-map" : ".ec-gear"));
+  const fallback = mob || naming ? null : () => kind === "map"
     ? ($(".ec-map") && visRect($(".ec-map")) ? $(".ec-map") : $(".smap:not([hidden])") && visRect($(".smap:not([hidden])")) ? $(".smap:not([hidden])") : $(".bar.on [data-ov='map']"))
     : ($(".ec-gear") && visRect($(".ec-gear")) ? $(".ec-gear") : $(".bar.on [data-ov='gear']"));
   let ivT = 0;
   const cleanup = () => {
     clearTimeout(ivT);
+    if (viewport) {
+      viewport.removeEventListener("resize", fitName);
+      viewport.removeEventListener("scroll", fitName);
+    }
     if (iv) iv.kill();
     if (STIO) { STIO.disconnect(); STIO = null; }
     const om = el.querySelector(".map"); if (om) { if (om._ro) om._ro.disconnect(); if (om._rio) om._rio.disconnect(); }
@@ -2272,22 +2318,36 @@ function openStage(kind, trigger){
     if (OV === S) { OV = null; dockSync(); }
     el.style.pointerEvents = "none";
     const mode = typeof arg === "string" ? arg : arg && arg.mode;
+    if (naming) $("input", el).blur();
     const from = arg && typeof arg === "object" ? arg.from : "";
     if (iv) iv.fade(parseFloat(getComputedStyle(iv.el).opacity) || 1, 0, 290, FADE);
     morphClose(box, orig, scrim, inner, () => {
       cleanup();
-    }, {dur:mob ? 220 : 290, minK:.62, hideOrigin:false, mode, from, fallback, noScale:mob || kind === "gear", dy:mob ? 20 : 10});
+      if (naming && !OV && trigger?.isConnected && mode !== "jump") trigger.focus({preventScroll:true});
+    }, {dur:mob ? 220 : 290, minK:.62, hideOrigin:false, mode, from, fallback, noScale:mob || kind !== "map", dy:mob ? 20 : 10});
   }};
   OV = S;
   dockSync();
-  if (kind === "map") bigMap();
+  if (naming) {
+    const input = $("input", el);
+    $("form", el).addEventListener("submit", e => {
+      e.preventDefault();
+      if (S.closing) return;
+      const name = input.value.trim();
+      if (!name) return input.focus();
+      store.set(NMK, name);
+      lbBack(S, "jump");
+      upPick(trigger);
+    });
+    setTimeout(() => { if (OV === S && !S.closing) input.focus(); }, T.fast);
+  } else if (kind === "map") bigMap();
   else {
     stats(); gear(); stFit();
     const tlb = $(".ov-tl b", el), tls = $(".ov-tl span", el), hasG = $(".gear", el) && !$(".gear", el).hidden;
     if (tlb) tlb.textContent = hasG ? "器材與統計" : "相簿統計";
     if (tls) tls.textContent = cntTxt();
   }
-  morphOpen(box, orig, scrim, inner, {dur:mob ? 280 : 360, minK:.62, hideOrigin:false, noScale:mob || kind === "gear", dy:mob ? 24 : 16});
+  morphOpen(box, orig, scrim, inner, {dur:mob ? 280 : 360, minK:.62, hideOrigin:false, noScale:mob || kind !== "map", dy:mob ? 24 : 16});
   if (iv) { iv.show(295, DEC); ivT = setTimeout(() => { if (OV === S && !S.closing) iv.solid(true); }, anim() ? 360 : 0); }
   histPush({ov:1});
   let downBg = false;
@@ -5084,35 +5144,6 @@ function placeSheet(ids, trigger){                            // 地圖上一顆
     openLb(+b.dataset.shi, b.querySelector("img") || b);
   });
 }
-function nameSheet(then, trigger){                           // 第一次放照片先問名字：從「放照片」按鈕展開與縮回
-  if (SH) { if (SH.closing && SH.kill) SH.kill(); else return; }
-  const bg = document.createElement("div");
-  bg.className = "shbg";
-  bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><form class="sh" role="dialog" aria-modal="true" aria-label="填寫名字"><div class="ic">${I("up")}</div><h3>你的名字</h3><p>照片上會寫是你放的</p><input class="field" name="n" maxlength="20" autocomplete="nickname" aria-label="你的名字" required><button class="btn">好</button></form>`;
-  document.body.appendChild(bg);
-  const f = bg.querySelector("form"), scrim = $(".sqshade", bg), inp = f.querySelector("input");
-  inp.value = store.get(NMK);
-  const S = {bg, kind:"name", closing:0, kill(){ bg.remove(); if (trigger) trigger.classList.remove("morph-src"); if (SH === S) { SH = null; dockSync(); } }, close(mode){
-    if (S.closing) return; S.closing = 1;
-    if (SH === S) { SH = null; dockSync(); }
-    bg.style.pointerEvents = "none";
-    inp.blur();
-    morphClose(f, trigger, scrim, null, () => { bg.remove(); if (trigger && trigger.isConnected && mode !== "jump") trigger.focus({preventScroll:true}); }, {dur:250, minK:.68, mode});
-  }};
-  morphOpen(f, trigger, scrim, null, {dur:300, minK:.68});
-  setTimeout(() => { if (bg.isConnected && !S.closing) inp.focus(); }, T.fast);
-  SH = S;
-  dockSync();
-  histPush({sh:1});
-  let downBg = false;
-  bg.addEventListener("pointerdown", e => { downBg = e.target === bg; });
-  bg.addEventListener("click", e => { if (e.target === bg && downBg) lbBack(S); });
-  f.addEventListener("submit", e => {
-    e.preventDefault();
-    const v = inp.value.trim(); if (!v) return inp.focus();
-    store.set(NMK, v); lbBack(S, "jump"); then();
-  });
-}
 /* 兩張並排比較（同一疊連拍、包圍曝光）：左右（手機上下）各一張，放大、拖曳兩張一起動；下面一排換要比的那張 */
 function cmpOpen(list, a, b){
   if (CMP || !list || b == null) return;
@@ -5205,7 +5236,7 @@ function cmpOpen(list, a, b){
 }
 function upPick(trigger){
   if (UPING) return toast("上一批檔案還在上傳中");
-  if (!store.get(NMK).trim()) return nameSheet(() => upPick(trigger), trigger);
+  if (!store.get(NMK).trim()) return openStage("name", trigger);
   const f = document.createElement("input");
   f.type = "file"; f.multiple = true; f.accept = "image/*,video/*"; f.hidden = true;
   f.addEventListener("change", () => { const fs = [...f.files]; f.remove(); if (fs.length) upGo(fs); }, {once:true});
@@ -5306,7 +5337,7 @@ async function reload(){
   const gone = [...old.values()].filter(t => was.has(t));
   if (gone.length && anim()) await Promise.all(gone.map(t => t.animate([{opacity:1, transform:"none"}, {opacity:0, transform:"scale(.9)"}], {duration:T.mid, easing:EXIT, fill:"forwards"}).finished.catch(() => {})));
   smapOn(); sections(); layout(true); deckSync(); gbook(); smapWatch();
-  if (OV) { if (OV.kind === "map") bigMap(); else { stats(); gear(); stFit(); } }
+  if (OV) { if (OV.kind === "map") bigMap(); else if (OV.kind === "gear") { stats(); gear(); stFit(); } }
   TILES.forEach((t, i) => { badge(i); const a = was.get(t); if (!a || !anim() || !t.isConnected) return;
     const r = t.getBoundingClientRect(); if (r.bottom < 0 || r.top > H) return;
     const dx = a.left - r.left, dy = a.top - r.top, sx = a.width / r.width, sy = a.height / r.height;
