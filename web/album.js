@@ -1739,16 +1739,32 @@ function kindBtn(){
   const b = $("[data-kind]"); if (!b) return;
   b.hidden = kindsHere().length < 2 && !KIND; b.classList.toggle("on", !!KIND);
 }
+// 滑動、捏合不一定產生 click。選單開著時就先聽操作起點，不攔截原本的手勢。
+function watchMenu(menu, trigger, close){
+  const ctl = new AbortController(), opts = {signal:ctl.signal, capture:true, passive:true};
+  const away = e => {
+    if (!menu.contains(e.target) && !trigger.contains(e.target)) close();
+  };
+  for (const type of ["pointerdown", "click", "focusin"]) document.addEventListener(type, away, opts);
+  document.addEventListener("wheel", e => { if (!menu.contains(e.target)) close(); }, opts);
+  addEventListener("resize", close, {signal:ctl.signal});
+  return ctl;
+}
+function showWallMenu(m, btn){
+  document.body.appendChild(m);
+  btn.setAttribute("aria-expanded", "true");
+  if (anim()) m.animate([{opacity:0, transform:"translate3d(0,-6px,0) scale(.92)"}, {opacity:1, transform:"none"}], {duration:210, easing:EASE});
+  const ctl = watchMenu(m, btn, kmenuOff);
+  kmenu.active = {m, btn, ctl};
+  addEventListener("scroll", kmenuOff, {passive:true, signal:ctl.signal});
+}
 function kmenu(btn){
   if (kmenuOff()) return;
   const ks = kindsHere(), all = ks.reduce((a, k) => a + k[3], 0), m = document.createElement("div"), r = btn.getBoundingClientRect();
   m.className = "kmenu"; m.setAttribute("role", "menu");
   m.innerHTML = [["", "全部", "stk", all], ...ks].map(([k, n, ic, c]) => `<button role="menuitemradio" aria-checked="${KIND === k}" data-kpick="${k}">${I(ic)}<span>${n}</span><small class="num">${c}</small>${KIND === k ? I("ck") : "<i></i>"}</button>`).join("");
   m.style.top = `${Math.round(r.bottom + 8)}px`; m.style.right = `${Math.round(innerWidth - r.right)}px`;
-  document.body.appendChild(m);
-  if (anim()) m.animate([{opacity:0, transform:"translate3d(0,-6px,0) scale(.92)"}, {opacity:1, transform:"none"}], {duration:210, easing:EASE});
-  kmenu.t = setTimeout(() => addEventListener("pointerdown", kmenu.out = e => { if (!e.target.closest(".kmenu,[data-kind],[data-bmore]")) kmenuOff(); }), 0);
-  addEventListener("scroll", kmenuOff, {passive:true, once:true});
+  showWallMenu(m, btn);
 }
 function bmenu(btn){                                          // 手機頂部列「⋯」：收起不常用操作與舞台入口，保留寬敞標題與日期
   if (kmenuOff()) return;
@@ -1770,17 +1786,14 @@ function bmenu(btn){                                          // 手機頂部列
   if (ks.length >= 2 || KIND) rows.push(`<hr>`, ...[["", "全部種類", "stk", all], ...ks].map(([k, n, ic, c]) => `<button role="menuitemradio" aria-checked="${KIND === k}" data-kpick="${k}">${I(ic)}<span>${n}</span><small class="num">${c}</small>${KIND === k ? I("ck") : "<i></i>"}</button>`));
   m.innerHTML = rows.join("");
   m.style.top = `${Math.round(r.bottom + 8)}px`; m.style.right = `${Math.round(innerWidth - r.right)}px`;
-  document.body.appendChild(m);
-  btn.setAttribute("aria-expanded", "true");
-  if (anim()) m.animate([{opacity:0, transform:"translate3d(0,-6px,0) scale(.92)"}, {opacity:1, transform:"none"}], {duration:210, easing:EASE});
-  kmenu.t = setTimeout(() => addEventListener("pointerdown", kmenu.out = e => { if (!e.target.closest(".kmenu,[data-kind],[data-bmore]")) kmenuOff(); }), 0);
-  addEventListener("scroll", kmenuOff, {passive:true, once:true});
+  showWallMenu(m, btn);
 }
 function kmenuOff(){
-  clearTimeout(kmenu.t);
-  const bm = $("[data-bmore]"); if (bm) bm.setAttribute("aria-expanded", "false");
-  const m = $(".kmenu"); if (!m || m.dataset.bye) return false;
-  m.dataset.bye = 1; removeEventListener("pointerdown", kmenu.out); removeEventListener("scroll", kmenuOff);
+  if (!kmenu.active) return false;
+  const {m, btn, ctl} = kmenu.active;
+  kmenu.active = null; ctl.abort();
+  btn.setAttribute("aria-expanded", "false");
+  m.inert = true; m.style.pointerEvents = "none";
   if (!anim()) { m.remove(); return true; }
   m.animate([{opacity:1, transform:"none"}, {opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}], {duration:160, easing:FADE, fill:"forwards"}).finished.then(() => m.remove(), () => m.remove());
   return true;
@@ -2920,7 +2933,7 @@ function onScroll(){
     BARACC = dy && (dy > 0) === (BARACC > 0) ? BARACC + dy : dy;
     const maxY = Math.max(0, document.documentElement.scrollHeight - innerHeight);
     const end = y >= maxY - 40, longPg = maxY - H > innerHeight * 2;   // 封面後不到兩個畫面高（朋友分頁照片少）：一往下捲就到底，到底不算「捲完了」（以前一往下捲就冒出來，2026-12-11 使用者回報）
-    if ((end && longPg) || BARHOVER || $(".kmenu")) BARDOWN = false;
+    if ((end && longPg) || BARHOVER || kmenu.active) BARDOWN = false;
     else if (end && y > H - 90) { if (dy > 0) BARDOWN = true; else if (dy < 0 && y < maxY - 2 && BARACC < -10) BARDOWN = false; }   // 短的頁面到底：iPhone 回彈（捲過頭再彈回 maxY）不算往上捲，真的往上捲才出來
     else if (y <= H - 90) { if (dy > 0) BARDOWN = true; else if (dy < 0) BARDOWN = false; }   // 封面這段記住往哪個方向捲：往下捲過封面不先冒出來再收（以前在這段一律歸零，慢慢捲（iPhone 手指拖著）一跨過封面就冒出來，加速又收回去，2026-12-11 使用者回報）
     else if (BARACC > 14) BARDOWN = true;
@@ -3033,7 +3046,7 @@ function scrubLabel(y){                                      // 那個位置的�
     wt = performance.now(); zoomWall(ZL + (e.deltaY > 0 ? 1 : -1), e.clientX, e.clientY);
   }, {passive:false});
   addEventListener("keydown", e => { if (LB || SS || SH || OV || CMP || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest("input,textarea,[contenteditable]"))) return;
-    if (e.key === "+" || e.key === "=") zoomWall(ZL - 1, innerWidth / 2, innerHeight / 2); else if (e.key === "-") zoomWall(ZL + 1, innerWidth / 2, innerHeight / 2); });
+    if (["+", "=", "-"].includes(e.key)) { kmenuOff(); zoomWall(ZL + (e.key === "-" ? 1 : -1), innerWidth / 2, innerHeight / 2); } });
 })();
 addEventListener("contextmenu", e => { if (!(e.target.closest && e.target.closest("input,textarea,[contenteditable]"))) e.preventDefault(); });   // 整頁都不跳長按選單（精選、城市卡片、回憶…的照片都算）
 /* 離開畫面（切到別的程式、截圖工具）或按下截圖快速鍵時，照片先糊掉；回來馬上清楚（手機按鍵截圖網頁不會知道，擋不了） */
@@ -3974,10 +3987,20 @@ function openLb(i, from){
   }
   function lbMenu(on){                                       // 右上角「⋯」：不常用的放這裡（從這張播放、比較、下載、刪掉）
     if (el.classList.contains("mo") === on) return;
-    el.classList.toggle("mo", on); $("[data-more]", el).setAttribute("aria-expanded", on);
-    if (on) calmWake(false); else calmArm();
-    const m = $(".lbm", el);
-    if (anim()) m.animate(on ? [{opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}, {opacity:1, transform:"none"}] : [{opacity:1, transform:"none"}, {opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}], {duration:on ? T.fast : 110, easing:on ? DEC : EXIT});
+    const m = $(".lbm", el), btn = $("[data-more]", el);
+    el.classList.toggle("mo", on); btn.setAttribute("aria-expanded", on);
+    if (on) {
+      clearTimeout(tapT); lastTap = 0;
+      RXP?.close();
+      S.menuWatch = watchMenu(m, btn, () => lbMenu(false));
+      calmWake(false);
+    } else {
+      S.menuWatch.abort();
+      clearTimeout(S.dT); $("[data-del]", el).classList.remove("arm");
+      calmArm();
+    }
+    S.menuAnim?.cancel();
+    if (anim()) S.menuAnim = m.animate(on ? [{opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}, {opacity:1, transform:"none"}] : [{opacity:1, transform:"none"}, {opacity:0, transform:"translate3d(0,-4px,0) scale(.94)"}], {duration:on ? T.fast : 110, easing:on ? DEC : EXIT});
   }
   function chrome(){
     const p = PH[S.i], d = pd(p.x.dt), moved = S.at !== S.i, dir = S.at == null ? 0 : Math.sign(S.i - S.at), was = PH[S.at];
@@ -4097,10 +4120,14 @@ function openLb(i, from){
     const box = r.parentNode, x = b.offsetLeft + b.offsetWidth / 2 - box.clientWidth / 2;
     box.scrollTo({left:x, behavior:S.at0 && anim() ? "smooth" : "auto"}); S.at0 = 1;
   }
+  function dismissMenus(){
+    lbMenu(false);
+    RXP?.close();
+  }
   function jump(n){                                          // 點小圖直接跳過去：淡一下換好
     if (n === S.i || n < 0 || n >= PH.length) return;
     if (notReady(TM.get(PH[n].i))) return toast("照片處理中，請稍候");
-    if (RXP) RXP.close();
+    dismissMenus();
     finish(); stopAll(); setZoom(1, 0, 0);
     S.i = n; setAll();
     if (anim()) sl[1].animate([{opacity:0, transform:"scale(.97)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC});
@@ -4227,11 +4254,11 @@ function openLb(i, from){
   histPush({lb:1});   // 上一張的返回還沒處理完：等它處理完再記
 
   function go(d, vx){
+    dismissMenus();
     finish();                                                  // 上一張還在滑：先收好再算下一張（不然連按會白按一次）
     const n = nb(S.i, d);
     stopAll();
     if (n < 0) return snap();
-    if (RXP) RXP.close();
     clearTimeout(S.infT); sl.forEach(s => { s.style.visibility = ""; });
     if (S.info === "info" && anim() && performance.now() - (S.mvT || -1e9) >= 220) infSet(PH[n], d, PH[S.i]);   // 資訊跟照片一起換（以前等照片滑完才換，慢了半拍；使用者錄影）；連續快速換張照舊停下來才補
     const span = W() + GAPX, from = curX(), to = -d * span;
@@ -4263,7 +4290,7 @@ function openLb(i, from){
   function close(flick){
     if (S.closing) return; S.closing = 1; clearInterval(vAmbT); vAmbT = 0;
     if (iv) iv.solid(false);
-    if (RXP) RXP.close();
+    dismissMenus();
     clearTimeout(S.bqT); clearTimeout(S.fastT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.palT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(S.vpT); clearTimeout(S.calmT); clearTimeout(tapT);
     if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; }
     hdrScreen.removeEventListener?.("change", syncHdrTag);
@@ -4371,9 +4398,10 @@ function openLb(i, from){
     if (iv) iv.fade(bgOp, 0, cd, EXIT);
   }
   S.close = close;
-  S.sub = () => { if (el.classList.contains("mo")) { lbMenu(false); return true; } if (S.info) { setInfo(false); return true; } return false; };   // 返回鍵：開著選單、資訊、留言先收那一層（跟 Esc 一樣），照片留著
+  S.sub = () => { if (RXP) { RXP.close(); return true; } if (el.classList.contains("mo")) { lbMenu(false); return true; } if (S.info) { setInfo(false); return true; } return false; };   // 返回鍵：先收最上層，照片留著
   /* 旁邊的面板：照片資訊（info）或留言（cm），同時只開一個 */
   function setInfo(on, kind){
+    dismissMenus();
     kind = on ? kind || "info" : "";
     const was = S.info;
     if (was === kind) return;
@@ -4784,11 +4812,11 @@ function openLb(i, from){
   }
   el.addEventListener("click", e => {
     if (e.target.closest("[data-more]")) return lbMenu(!el.classList.contains("mo"));
-    if (el.classList.contains("mo") && !(e.target.closest("[data-del]") && !$("[data-del]", el).classList.contains("arm"))) lbMenu(false);   // 點選單外面或選了一項：選單收起來（刪掉要按兩下，第一下不收）
-    if (e.target.closest("[data-x]")) return lbBack(S);
     { const b = e.target.closest("[data-del]");                // 自己放的才能刪：按兩下才刪
       if (b) { clearTimeout(S.dT); if (!b.classList.contains("arm")) { b.classList.add("arm"); toast("再按一次即可刪除"); S.dT = setTimeout(() => b.classList.remove("arm"), 3000); return; }
-        b.classList.remove("arm"); return upDel(S.i); } }
+        lbMenu(false); return upDel(S.i); } }
+    lbMenu(false);
+    if (e.target.closest("[data-x]")) return lbBack(S);
     if (e.target.closest("[data-inf]")) return setInfo(S.info !== "info");
     if (e.target.closest("[data-ng]")) return ngSet(!NG);
     if (e.target.closest("[data-af]")) return afSet(!AFON);
@@ -4927,6 +4955,8 @@ function openLb(i, from){
   });
   S.key = e => {
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest("input,textarea,[contenteditable]"))) return;
+    if (e.key === " " && e.target.closest(".lbm,.rxp")) return;
+    if ([" ", "g", "f", "z", "c"].includes(e.key.toLowerCase())) dismissMenus();
     if (e.key === " " && isVid(PH[S.i])) { e.preventDefault(); return vToggle(); }
     if (e.key === "g" || e.key === "G") return ngSet(!NG);
     if ((e.key === "f" || e.key === "F") && PH[S.i] && (PH[S.i].x.afp || PH[S.i].x.fcs)) return afSet(!AFON);
@@ -4934,12 +4964,12 @@ function openLb(i, from){
     if ((e.key === "c" || e.key === "C") && !$("[data-cmpb]", el).hidden) return $("[data-cmpb]", el).click();
     if (e.key === "ArrowRight") go(1);
     else if (e.key === "ArrowLeft") go(-1);
-    else if (e.key === "Escape") RXP ? RXP.close() : el.classList.contains("mo") ? lbMenu(false) : S.info ? setInfo(false) : lbBack(S);
+    else if (e.key === "Escape" && !S.sub()) lbBack(S);
     else if (e.key === "i" || e.key === "I") setInfo(S.info !== "info");
   };
 }
 addEventListener("keydown", e => {
-  if (e.key === "Escape" && $(".kmenu")) return kmenuOff();
+  if (e.key === "Escape" && kmenuOff()) return;
   if (CMP) return e.key === "Escape" && lbBack(CMP);
   if (SS) return SS.key(e);
   if (LB) return LB.key(e);
@@ -4999,13 +5029,12 @@ function rxPick(i, btn, after){
   box.style.left = Math.max(8, Math.min(innerWidth - bw - 8, r.left + r.width / 2 - bw / 2)) + "px";
   box.style.top = Math.max(8, r.top - box.offsetHeight - 10) + "px";
   if (anim()) box.animate([{opacity:0, transform:"translateY(8px) scale(.9)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:DEC});
-  let at = 0;
-  const away = e => { if (!box.contains(e.target)) close(); };
-  const close = () => { if (RXP !== o) return; RXP = null; clearTimeout(at); document.removeEventListener("pointerdown", away, true);
+  const close = () => { if (RXP !== o) return; RXP = null; ctl.abort();
+    box.inert = true; box.style.pointerEvents = "none";
     if (!anim()) return box.remove();
     box.animate([{opacity:1}, {opacity:0, transform:"translateY(6px) scale(.94)"}], {duration:T.fast, easing:EXIT, fill:"forwards"}).finished.then(() => box.remove(), () => box.remove()); };
   const o = RXP = {close, box};
-  at = setTimeout(() => { if (RXP === o) document.addEventListener("pointerdown", away, true); });
+  const ctl = watchMenu(box, btn, close);
   box.addEventListener("click", e => {
     const b = e.target.closest("[data-rxe]"); if (!b) return;
     const em = b.dataset.rxe, was = {rx:{...(p.rx || {})}, mr:p.mr || ""};

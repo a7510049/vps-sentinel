@@ -605,7 +605,16 @@ async function albumFlow(br, engine, phone, url){
     const {t} = await box(6);
     await go(t); await p.waitForTimeout(120); await p.keyboard.press("Escape"); await p.waitForTimeout(1300);
     ok("L01", "長大到一半就關：收乾淨", clean(await left()), JSON.stringify(await left()));
-    await go(t); await p.waitForTimeout(1300); await p.keyboard.press("ArrowRight"); await p.waitForTimeout(900);
+    await go(t); await p.waitForTimeout(1300);
+    const more = p.locator(".lb [data-more]");
+    await go(more);
+    ok("L01", "更多選單已展開", await more.getAttribute("aria-expanded") === "true");
+    await p.keyboard.press("i"); await p.waitForTimeout(500);
+    ok("L01", "直接開資訊會收起更多選單", await p.locator(".lb.info:not(.mo)").count() === 1 && !await p.locator(".lbm").isVisible());
+    await p.keyboard.press("Escape"); await p.waitForTimeout(500);
+    await go(more);
+    await p.keyboard.press("ArrowRight"); await p.waitForTimeout(900);
+    ok("L01", "換張後選單收起", await more.getAttribute("aria-expanded") === "false" && !await p.locator(".lbm").isVisible());
     const r7 = await p.locator(".wall .ph").nth(7).evaluate(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; });
     await rec(); await p.keyboard.press("Escape"); await p.waitForTimeout(1300);
     const F = await got(), s = await left();
