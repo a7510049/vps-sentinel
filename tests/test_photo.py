@@ -25,8 +25,10 @@ def load():
     G = {"struct": struct, "os": os, "re": re, "zlib": zlib}
     with open(os.path.join(ROOT, "album.py"), encoding="utf-8") as f:
         tree = ast.parse(f.read())
+    funcs = ("alb_boxes", "alb_has_gain", "alb_pq_size", "alb_pq_avif", "alb_jpeg_wh")
+    constants = ("TIFF_SZ", "ALB_PQ_EDGE", "ALB_PQ_CRF")
     for n in tree.body:
-        if (isinstance(n, ast.FunctionDef) and n.name in ("alb_boxes", "alb_has_gain", "alb_reference_hdr", "alb_ios_hdr", "alb_pq_avif", "alb_jpeg_wh")) or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "TIFF_SZ" for t in n.targets)):
+        if (isinstance(n, ast.FunctionDef) and n.name in funcs) or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") in constants for t in n.targets)):
             exec(compile(ast.Module([n], []), "album.py", "exec"), G)   # noqa: S102
     with open(os.path.join(ROOT, "photo.py"), encoding="utf-8") as f:
         exec(compile(f.read(), "photo.py", "exec"), G)                 # noqa: S102
@@ -284,63 +286,29 @@ class PhotoUnit(unittest.TestCase):
             uhdr = 2 ** (lut[v] / 255 * st)                   # Ultra HDR：2 的（復原值 × 最大級數）次方
             self.assertLess(abs(uhdr / apple - 1), 0.02, v)
 
+    def test_pq_preview_size(self):
+        size = P["alb_pq_size"]
+        self.assertEqual(size(1536, 2048), (1200, 1600))
+        self.assertEqual(size(3840, 2160), (1600, 900))
+        self.assertEqual(size(2048, 2048), (1600, 1600))
+        self.assertEqual(size(2048, 1365), (1600, 1066))
+        self.assertEqual(size(801, 601), (801, 601))
+
     def test_pq_cache_requires_matching_source_and_container(self):
         b = b"\xff\xd8\xff\xc0\x00\x08\x08\x00\x10\x00\x20\x03\xff\xd9"
         avif = b"\x00\x00\x00 ftypavif"
-        digest = hashlib.sha256(b).digest()
+        digest = hashlib.sha256(b"pq:32x16:28:" + b).digest()
         read = mock.Mock(return_value=digest + avif)
         with mock.patch.dict(P, HERE=ROOT, ALB_XL=3840, ALB_CACHE=ROOT_DIR, hashlib=hashlib,
                              sec_read=read, alb_ff=lambda: None):
             self.assertEqual(P["alb_pq_avif"](b, "test", "l"), avif)
             read.assert_called_once_with(os.path.join(ROOT_DIR, "test-l.avif"))
+            with mock.patch.dict(P, ALB_PQ_CRF=30):
+                self.assertIsNone(P["alb_pq_avif"](b, "test", "l"))
             self.assertIsNone(P["alb_pq_avif"](b + b"changed", "test", "l"))
             read.return_value = digest + b"invalid"
             self.assertIsNone(P["alb_pq_avif"](b, "test", "x"))
             self.assertIsNone(P["alb_pq_avif"](b, "test", "d"))
-
-    def test_ios_hdr(self):
-        base = b"\xff\xd8\xff\xc0\x00\x08\x08\x00\x10\x00\x20\x03\xff\xda\x00\x02" + b"B" * 40 + b"\xff\xd9"
-        gm = base.replace(b"B", b"G")
-        gray = gm.replace(b"\x03", b"\x01")
-        g = dict(mn=0., mx=2., ga=1., os=0., oh=0., cn=0., cx=3.)
-        hdr = P["pic_uhdr"](base, gm, g)
-        with mock.patch.dict(P, shutil=shutil, subprocess=subprocess), mock.patch.object(shutil, "which", return_value="jpegtran"), \
-                mock.patch.object(subprocess, "run") as run:
-            run.return_value.stdout = gray
-            out = P["alb_ios_hdr"](hdr)
-            self.assertTrue(P["alb_has_gain"](out))
-            self.assertNotIn(b"hdrgm", out)
-            self.assertEqual(P["pic_sdr"](out), base)
-            start, length = P["pic_mpf_imgs"](out)[0]
-            self.assertEqual(start + length, len(out))
-            self.assertEqual(P["pic_sdr"](out[start:]), gray)
-            self.assertEqual(P["pic_iso_meta"](P["pic_jpeg_iso"](out[start:])), g)
-            run.side_effect = OSError()
-            self.assertTrue(P["alb_has_gain"](P["alb_ios_hdr"](hdr)))
-            self.assertIs(P["alb_ios_hdr"](base), base)
-
-    def test_reference_hdr(self):
-        base = b"\xff\xd8\xff\xc0\x00\x07\x08\x00\x10\x00\x20\xff\xda\x00\x02" + b"B" * 40 + b"\xff\xd9"
-        gm = base.replace(b"B", b"G")
-        hdr = P["pic_uhdr"](base, gm, dict(mn=0., mx=2., ga=1., os=0., oh=0., cn=0., cx=3.))
-
-        def encode(args, cwd, **kwargs):
-            with open(os.path.join(cwd, "meta.cfg")) as f:
-                cfg = f.read()
-            self.assertIn("--maxContentBoost 4.0 4.0 4.0", cfg)
-            self.assertIn("--hdrCapacityMax 8.0", cfg)
-            for name, expected in (("base.jpg", base), ("gain.jpg", gm)):
-                with open(os.path.join(cwd, name), "rb") as f:
-                    self.assertEqual(f.read(), expected)
-            with open(os.path.join(cwd, "out.jpg"), "wb") as f:
-                f.write(result)
-
-        with mock.patch.dict(P, HERE=ROOT, tempfile=tempfile, subprocess=subprocess), \
-                mock.patch.object(os, "access", return_value=True), mock.patch.object(subprocess, "run", encode):
-            result = hdr
-            self.assertEqual(P["alb_reference_hdr"](hdr), hdr)
-            result = base
-            self.assertIsNone(P["alb_reference_hdr"](hdr))
 
     def test_uhdr_roundtrip(self):
         """Ultra HDR：XMP、ISO 21496-1、MPF 都對，讀得回同一組參數、增益圖位置正確"""

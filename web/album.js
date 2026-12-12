@@ -58,8 +58,8 @@ const P = {
 const I = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
 /* 安卓完全不用 HDR（使用者決定）：HDR 照片一律拿不帶增益圖的大圖（d／y）。Chrome 畫面上一出現增益圖，整頁就重畫、閃一下 */
 const SDRK = /Android/i.test(navigator.userAgent) ? {l:"d", x:"y"} : {};
-const src = (p, k) => `${BASE}/i/${encodeURIComponent(p.i)}/${p.hdr && SDRK[k] || k}?v=${encodeURIComponent(p.v ?? "")}&access=${encodeURIComponent(D?.access || "1")}${p.hdr && (k === "l" || k === "x") && IOS ? "&hdr=iso" : ""}`;
-const sdr = p => src(p, p.hdr ? "d" : "l");   // 同一版本、權限和畫質共用網址，點開大圖才進 HDR
+const src = (p, k) => `${BASE}/i/${encodeURIComponent(p.i)}/${p.hdr && SDRK[k] || k}?v=${encodeURIComponent(p.v ?? "")}&access=${encodeURIComponent(D?.access || "1")}`;
+const sdr = (p, xl = false) => src(p, xl ? (p.hdr ? "y" : "x") : (p.hdr ? "d" : "l"));   // 同一版本、權限和畫質共用網址，點開大圖才進 HDR
 // 封面與回憶各只預載下一張，播放時直接接手原本的圖片。
 function nextImage(){
   let pending;
@@ -954,19 +954,6 @@ function wallRects(m = 60){                                   // 現在畫面上
 const ZDUR = 440;
 const zEase = t => 1 - Math.pow(1 - t, 3.2);                  // 跟手指放開一樣的減速
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-const imageGain = new Map(), imageStatus = new Map();
-if (IOS) navigator.serviceWorker?.addEventListener("message", ({data}) => {
-  if (data?.type === "album-image-status") {
-    if (imageStatus.size >= 64) imageStatus.delete(imageStatus.keys().next().value);
-    imageStatus.set(data.url, {code:data.status, jpeg:data.jpeg});
-    LB?.lab?.status(data.url);
-    return;
-  }
-  if (data?.type !== "album-gain" || typeof data.gain !== "boolean") return;
-  if (imageGain.size >= 64) imageGain.delete(imageGain.keys().next().value);
-  imageGain.set(data.url, data.gain);
-  LB?.imageSize?.();
-});
 const TCH = matchMedia("(pointer:coarse)").matches;   // 觸控螢幕：兩指捏是整頁放大，照片牆大小用 ＋－ 鈕
 const ANDR = /Android/i.test(navigator.userAgent);
 function zbSync(){ document.querySelectorAll("[data-zb]").forEach(b => { b.disabled = ZL + +b.dataset.zb < 0 || ZL + +b.dataset.zb > 3; }); }
@@ -3409,126 +3396,8 @@ const SCRK = new Set([" ", "PageUp", "PageDown", "Home", "End", "ArrowUp", "Arro
 addEventListener("wheel", e => { if ((LB || SS || OV || SH || CMP) && !e.target.closest(".inf,.cml,.sh,.ov-sc")) e.preventDefault(); }, {passive:false, capture:true});
 addEventListener("keydown", e => { if ((LB || SS || OV || SH || CMP) && SCRK.has(e.key) && !e.target.closest("input,textarea,.inf,.cml,.sh,.ov-sc")) e.preventDefault(); }, true);
 const GAPX = 28;
-/* A、C、D 在獨立圖片層顯示。B 露出原本的大圖，四項使用同一個尺寸版本。 */
-// 只移除 iOS 專用的封裝參數，保留大圖尺寸、版本和權限。仍然取含增益圖的 l/x。
-function standardHdr(url){ return url.replace(/&hdr=(iso|pq)\b/, ""); }
-function pqHdr(url){ return standardHdr(url) + "&hdr=pq"; }
-function isPq(url){ return url.includes("&hdr=pq"); }
-function hdrLab(S, big, resume){
-  if (S.lab) return;
-  const url = new URL(big.currentSrc || big.src || src(PH[S.i], "l"), location.href), xl = url.pathname.endsWith("/x");
-  const urls = {A:src(PH[S.i], xl ? "y" : "d"), C:isPq(url.href) ? standardHdr(url.href) : url.href, D:standardHdr(url.href) + "&lab=uhdr"};
-  const labels = {A:"標準 SDR", B:"相簿 HDR", C:"原生顯示", D:"官方編碼"};
-  const notes = {A:"移除增益圖的底圖", B:"目前相簿的全螢幕畫面", C:"相同 JPEG，單獨顯示", D:"Google libultrahdr 重新封裝"};
-  const panel = document.createElement("dialog");
-  panel.className = "hdr-lab";
-  panel.setAttribute("aria-label", "HDR 比較");
-  panel.innerHTML = `<header><strong>HDR 比較</strong><button type="button" aria-label="關閉比較" data-exit>${I("x")}</button></header>
-    <div class="hdr-view"></div><footer><div class="hdr-note" role="status"></div>
-    <div class="hdr-choices">${Object.entries(labels).map(([id, label]) => `<button type="button" data-mode-id="${id}"><b>${id}</b>${label}</button>`).join("")}</div></footer>`;
-  document.body.appendChild(panel);
-  const view = $(".hdr-view", panel), note = $(".hdr-note", panel), images = new Map();
-  const buttons = [...panel.querySelectorAll("[data-mode-id]")];
-  let current, failure;
-  function status(u){
-    if (!failure || failure.url !== u || current !== failure.id) return;
-    const info = imageStatus.get(u);
-    const code = info?.code ?? performance.getEntriesByName(u).at(-1)?.responseStatus;
-    const reason = {401:"請重新開啟相簿",403:"無法存取照片",404:"找不到照片",415:"主機無法轉換 HDR AVIF",422:"照片沒有 HDR 增益圖",503:"主機暫時無法提供圖片"};
-    const detail = {type:"圖片類型異常", header:"JPEG 檔頭異常", tail:"JPEG 缺少結尾", jpeg:"JPEG 有頭尾標記，解碼失敗"};
-    const msg = code === 200 ? (detail[info?.jpeg] || "已收到資料，瀏覽器無法顯示") : code ? (reason[code] || "載入失敗") + " (" + code + ")" : "未取得圖片回應";
-    note.textContent = (isPq(u) ? "HDR AVIF · " : "") + msg + "，點 " + current + " 重試";
-  }
-  function align(){
-    const r = big.parentElement.getBoundingClientRect();
-    Object.assign(view.style, {left:r.left+"px", top:r.top+"px", width:r.width+"px", height:r.height+"px"});
-  }
-  const ro = new ResizeObserver(align);
-  ro.observe(big.parentElement);
-  function select(id, manual = false){
-    current = id;
-    failure = null;
-    buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.modeId === id)));
-    panel.classList.toggle("original", id === "B");
-    view.replaceChildren();
-    const ready = im => {
-      if (current !== id || !panel.isConnected) return;
-      if (big.complete && big.naturalWidth && (im.naturalWidth !== big.naturalWidth || im.naturalHeight !== big.naturalHeight)) {
-        note.textContent = "尺寸不同，請稍後重試";
-        images.delete(id);
-        return;
-      }
-      if (id !== "B") view.appendChild(im);
-      const desc = isPq(im.src) ? "10 位元 HDR AVIF（PQ）" :
-        id === "C" && (isPq(big.src) || im.src !== urls.C) ? "標準封裝 JPEG，單獨顯示" : notes[id];
-      note.textContent = `${desc} · ${im.naturalWidth} × ${im.naturalHeight}`;
-    };
-    if (id === "B") {
-      if (big.complete && big.naturalWidth) return ready(big);
-      note.textContent = "正在載入相簿大圖…";
-      if (big.complete && big.hasAttribute("src")) {
-        if (manual) big.src = (IOS ? pqHdr(url.href) : standardHdr(url.href)) + "&retry=" + Date.now();
-        else failed();
-      }
-      return;
-    }
-    if (id === "D" && !D.hdrLab) { note.textContent = "主機尚未安裝 libultrahdr"; return; }
-    note.textContent = id === "D" ? "正在用 libultrahdr 封裝…" : "載入中…";
-    const cached = images.get(id);
-    if (cached) { if (cached.complete && cached.naturalWidth) ready(cached); return; }
-    const im = new Image();
-    images.set(id, im);
-    im.alt = labels[id]; im.draggable = false;
-    im.onload = () => ready(im);
-    im.onerror = () => {
-      if (id === "C" && standardHdr(im.src) !== im.src) {
-        im.src = standardHdr(im.src);
-        return;
-      }
-      images.delete(id);
-      if (current === id) { failure = {id, url:im.src}; status(im.src); }
-    };
-    im.src = urls[id];
-  }
-  function failed(){
-    if (current === "B" && big.complete && !big.naturalWidth) {
-      failure = {id:"B", url:big.src};
-      status(big.src);
-    }
-  }
-  function loaded(){
-    if (!big.naturalWidth) return;
-    big.classList.add("ok");
-    urls.C = isPq(big.src) ? standardHdr(big.src) : big.currentSrc || big.src;
-    const im = view.firstChild;
-    if (current === "B" || (im && (im.naturalWidth !== big.naturalWidth || im.naturalHeight !== big.naturalHeight))) select(current);
-  }
-  big.addEventListener("load", loaded);
-  big.addEventListener("error", failed);
-  if (big.complete && big.naturalWidth) big.classList.add("ok");
-  S.lab = {status, close(){
-    big.removeEventListener("load", loaded);
-    big.removeEventListener("error", failed);
-    ro.disconnect();
-    images.forEach(im => { im.onload = im.onerror = null; im.removeAttribute("src"); });
-    panel.close(); panel.remove(); S.el.classList.remove("testing-hdr");
-    S.lab = null;
-    resume();
-  }};
-  const exit = () => { if (S.lab) lbBack(S.lab); };
-  panel.addEventListener("cancel", e => { e.preventDefault(); exit(); });
-  panel.addEventListener("click", e => {
-    if (e.target.closest("[data-exit]")) return exit();
-    const btn = e.target.closest("[data-mode-id]");
-    if (btn) select(btn.dataset.modeId, true);
-  });
-  panel.addEventListener("keydown", e => {
-    const key = e.key.toUpperCase();
-    if (Object.hasOwn(labels, key)) { e.preventDefault(); select(key, true); }
-  });
-  S.el.classList.add("testing-hdr");
-  panel.showModal(); align(); select("B"); histPush({hdrLab:1});
-}
+// 只有單張檢視使用 HDR。iOS 直接取 10 位元 AVIF，電腦沿用 JPEG。
+const fullPhoto = p => src(p, "l") + (IOS && p.hdr && !isVid(p) ? "&hdr=pq" : "");
 function openLb(i, from){
   if (LB) { if (LB.closing && LB.kill) LB.kill(); else return; }   // 上一張還在收：直接收完，這次點的照樣打開
   const el = document.createElement("div");
@@ -3539,7 +3408,7 @@ function openLb(i, from){
   el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "檢視照片");
   el.innerHTML = `<div class="bg"></div><div class="stage"><div class="track"></div></div>
     <div class="lbt"><button class="rb" data-x aria-label="關閉">${I("x")}</button><div class="ttl"><b></b><small class="num"></small></div><button class="rb lvb" data-lv aria-label="原況">${I("live")}</button><button class="rb" data-more aria-label="更多" aria-expanded="false">${I("more")}</button>
-      <div class="lbm" role="menu"><button role="menuitem" data-ssi>${I("play")}<span>從這張開始播放</span></button><button role="menuitem" data-hdrlab hidden>${I("cmp")}<span>HDR 比較</span></button><button role="menuitem" data-cmpb hidden>${I("cmp")}<span>跟同一疊的比較</span></button>${D.dl ? `<a role="menuitem" data-dl download>${I("dl")}<span>${D.dl > 1 ? "下載原圖" : "下載"}</span></a>` : ""}<button role="menuitem" class="bad" data-del hidden>${I("trash")}<span>刪掉</span></button></div></div>
+      <div class="lbm" role="menu"><button role="menuitem" data-ssi>${I("play")}<span>從這張開始播放</span></button><button role="menuitem" data-cmpb hidden>${I("cmp")}<span>跟同一疊的比較</span></button>${D.dl ? `<a role="menuitem" data-dl download>${I("dl")}<span>${D.dl > 1 ? "下載原圖" : "下載"}</span></a>` : ""}<button role="menuitem" class="bad" data-del hidden>${I("trash")}<span>刪掉</span></button></div></div>
     <button class="rb nav l" aria-label="上一張">${I("l")}</button><button class="rb nav r" aria-label="下一張">${I("r")}</button>
     <div class="lbb"><div class="vbar"><button class="vpp" data-vpp aria-label="播放">${I("play")}</button><span class="vt0 num">0:00</span><div class="vtr" data-vseek><i><b></b></i><u></u></div><span class="vt1 num"></span><button class="vpp" data-vmu aria-label="聲音">${I("snd")}</button></div>
       <div class="lbr"><div class="cap"><b></b><span></span></div><div class="tbar"><i class="tbg" aria-hidden="true"></i>${D.private ? "" : `<button class="sb" data-shr aria-label="分享這張">${I("shr")}</button>`}${D.talk ? `<button class="sb" data-lk aria-label="愛心（按住選其他表情）" aria-pressed="false">${I("heart")}</button><button class="sb" data-cm aria-label="留言">${I("chat")}</button>` : ""}<button class="sb" data-inf aria-label="照片資訊">${I("info")}</button></div></div></div><div class="infs"><div class="inf"></div></div>${D.talk ? `<div class="inf cmp"></div>` : ""}${STRIP ? `<div class="lbs"><div class="lbsr"></div></div>` : ""}`;
@@ -3609,7 +3478,7 @@ function openLb(i, from){
     // 精選與照片牆已顯示同一份大圖時，開場和鄰張都不必再請求縮圖。
     const tile = idx === S.fi && S.from ? S.from : TM.get(p.i);
     const image = tile && (tile.tagName === "IMG" ? tile : tile.querySelector("img.hi"));
-    const large = src(p, "l");
+    const large = fullPhoto(p);
     const preview = image && image.complete && image.naturalWidth && image.currentSrc === new URL(sdr(p), location.href).href ? sdr(p) : src(p, "s");
     zw.innerHTML = `<img class="s1" alt="" draggable="false" src="${p.q ? qurl(p.q) : preview}"><img class="s1 s1b" alt="" draggable="false" src="${preview}"><img class="s2" alt="" draggable="false" decoding="async" data-src="${large}">`
       + (p.x.afp && !isVid(p) && !afFace(p) ? `<i class="afb${p.fm ? " miss" : ""}" style="left:${(p.x.afp[0] * 100).toFixed(2)}%;top:${(p.x.afp[1] * 100).toFixed(2)}%;width:${(p.x.afp[2] * Math.min(p.w, p.h) / p.w * 100).toFixed(2)}%;height:${(p.x.afp[2] * Math.min(p.w, p.h) / p.h * 100).toFixed(2)}%"></i>` : "")
@@ -3619,7 +3488,7 @@ function openLb(i, from){
     const s1b = zw.querySelector(".s1b");
     if (s1b) {
       let s1t = 0;
-      const s1ok = () => { if (S.freeze) return; s1b.classList.add("ok"); imageSize(); setTimeout(() => { if (!S.freeze && s1b.isConnected) zw.classList.add("s1ok"); }, anim() ? T.fast : 0); };
+      const s1ok = () => { if (S.freeze) return; s1b.classList.add("ok"); setTimeout(() => { if (!S.freeze && s1b.isConnected) zw.classList.add("s1ok"); }, anim() ? T.fast : 0); };
       if (s1b.complete && s1b.naturalWidth) s1ok();
       else {
         s1b.addEventListener("load", s1ok, {once:true});
@@ -3639,46 +3508,8 @@ function openLb(i, from){
     }
   }
   function place(){ sl.forEach((s, k) => { s.classList.toggle("cur", k === 1); s.style.transform = IOS && k === 1 ? "" : `translateX(${(k - 1) * (W() + GAPX)}px)`; }); }
-  function imageSize(){
-    if (!IOS || S.info !== "info") return;
-    const label = inf.querySelector("[data-image-size] b");
-    const z = sl.find(s => PH[+s.dataset.i] === S.infP)?.firstChild;
-    if (!label || !z) return;
-    const big = z.querySelector(".s2.ok"), img = big || z.querySelector(".s1b.ok");
-    let name = big ? "大圖" : img?.dataset.sdr ? "SDR 大圖" : "預覽";
-    if (big && isPq(big.src)) name = "10 位元 HDR AVIF（PQ）";
-    else if (big && S.infP.hdr) {
-      let gain = imageGain.get(big.currentSrc);
-      if (gain == null) {
-        const metric = performance.getEntriesByName(big.currentSrc).at(-1)?.serverTiming?.find(t => /^alb_(gain|sdr)$/.test(t.name));
-        if (metric) gain = metric.name === "alb_gain";
-      }
-      if (gain != null) name = gain ? "含 HDR 增益圖" : "SDR 大圖";
-    }
-    label.textContent = img?.naturalWidth ? `${name} · ${img.naturalWidth} × ${img.naturalHeight}` : "載入中";
-  }
-  S.imageSize = imageSize;
   const nb = (k, d) => { for (k += d; k >= 0 && k < PH.length; k += d) if (!notReady(TM.get(PH[k].i))) return k; return -1; };   // 往 d 方向下一張準備好的（還在做縮圖的跳過），沒有就 -1
   function setAll(){ fill(sl[0], nb(S.i, -1)); fill(sl[1], S.i); fill(sl[2], nb(S.i, 1)); place(); chrome(); xlSoon(); if (ZEB) zbMake(); bigQ(); }
-  // 只升級預覽層，HDR 的重試、比較和增益圖狀態仍由 s2 負責。
-  function loadSdrPreview(zw, m){
-    const preview = zw.querySelector(".s1b"), p = PH[+zw.dataset.i];
-    if (!IOS || !p?.hdr || !preview || preview.dataset.fallback) return;
-    const url = new URL(sdr(p), location.href).href;
-    preview.dataset.fallback = "1";
-    if (preview.src === url && (!preview.complete || preview.naturalWidth)) { preview.dataset.sdr = "1"; imageSize(); return; }
-    const im = new Image();
-    im.alt = ""; im.draggable = false;
-    im.onload = () => {
-      if (S.closing || LB !== S || !preview.isConnected || m.classList.contains("ok")) return;
-      im.className = "s1 s1b ok";
-      im.dataset.sdr = im.dataset.fallback = "1";
-      preview.replaceWith(im);
-      zw.classList.add("s1ok");
-      imageSize();
-    };
-    im.src = url;
-  }
   /* 大圖 l 一張一張載：這張先、再左右兩張；在背景解碼好（decode）才淡入，iPhone 解 HDR 大圖時畫面不會卡住、照片不會突然跳出來 */
   function bigQ(){
     clearTimeout(S.bqT); const tk = S.bq = (S.bq || 0) + 1;
@@ -3688,10 +3519,8 @@ function openLb(i, from){
       if (tk !== S.bq || S.closing || LB !== S) return;
       const zw = order.shift(); if (!zw) return;
       const m = zw.querySelector("img.s2[data-src]"); if (!m) return next();
-      if (isPq(m.dataset.src)) {
-        if (zw !== cur()) return next();
-        loadSdrPreview(zw, m);
-      }
+      const p = PH[+zw.dataset.i];
+      if (p.hdr && !SDRK.l && zw !== cur()) return next();
       const base = m.dataset.src; m.removeAttribute("data-src");
       let done = 0, tries = 0, gl = null, glT = 0;
       const glSweep = () => {
@@ -3726,28 +3555,22 @@ function openLb(i, from){
         if (S.closing || LB !== S || !m.isConnected) return;
         // Safari 已經觸發 load，讓原生圖片直接顯示，不讓額外的 decode 等待卡住整個佇列。
         if (!IOS && m.decode) m.decode().then(show, show); else show();
-        if (IOS) imageSize();
       };
       m.onerror = () => {
         if (S.closing || LB !== S || !m.isConnected) return;
-        if (m.src.includes("&hdr=iso")) {
-          m.src = standardHdr(m.src);
-          return;
-        }
         advance();
-        if (isPq(m.src)) return;
-        if (base.includes("&hdr=iso") && !tries && zw === cur()) loadSdrPreview(zw, m);
-        const code = imageStatus.get(m.src)?.code ?? performance.getEntriesByName(m.src).at(-1)?.responseStatus;
-        if (base.includes("&hdr=iso") && (!code || code === 200)) {
-          if (zw === cur()) m.src = pqHdr(base);
-          else m.dataset.src = pqHdr(base);
+        if (p.hdr && !SDRK.l) {
+          // HDR 無法顯示時保留已經清晰的預覽，否則只補一張 SDR 大圖。
+          const preview = zw.querySelector(".s1b.ok");
+          const fallback = new URL(sdr(p), location.href).href;
+          if (m.src !== fallback && preview?.currentSrc !== fallback) m.src = fallback;
           return;
         }
         const wait = [1500, 3000, 5000][tries++];
         if (!wait) return;
         setTimeout(() => {
           if (!m.isConnected || !m.complete || m.classList.contains("ok") || S.closing || LB !== S) return;
-          m.src = standardHdr(base) + `&r=${tries}`;
+          m.src = base + `&r=${tries}`;
         }, wait);
       };
       m.src = base;
@@ -3776,27 +3599,19 @@ function openLb(i, from){
   /* 大螢幕（或放大看）：大圖 2048 不夠清楚時，停在這張一下才跟主機要長邊 3840 的清晰版，好了再換上（滑過去的那幾張不做） */
   function xlSoon(){ if (D.private) return; clearTimeout(S.xlT); S.xlT = setTimeout(xlGo, 450); }
   function xlGo(){
-    if (S.lab) return;
     const zw = cur(), p = PH[S.i];
     if (!zw || !p || zw.dataset.xl === String(S.i) || isVid(p) || p.gf || p.raw || p.broken || Math.max(p.w, p.h) < 2700) return;
     // iPhone 點一下收起工具列就會撐滿畫面，先按完整可用範圍選畫質。
     const f = fit(p), edge = IOS ? Math.max(p.w, p.h) * Math.min(W() / p.w, H() / p.h) : Math.max(f.w, f.h);
     const need = edge * Math.min(3, devicePixelRatio || 1) * (S.z ? S.z.s : 1);
     const big = zw.querySelector("img.s2.ok");
-    if (!big || need <= Math.max(big.naturalWidth, big.naturalHeight)) return;
+    if (!big || (IOS && p.hdr) || need <= Math.max(big.naturalWidth, big.naturalHeight)) return;
     zw.dataset.xl = S.i; const i0 = S.i, im = new Image(); im.decoding = "async";
     (S.pendingXL ||= new Set()).add(im);
-    if (isPq(big.src)) im.src = pqHdr(src(p, "x"));
-    else im.src = src(p, "x");                                // 先在背景解碼好才換上，換的那一下不卡
+    im.src = src(p, "x");                                     // 先在背景解碼好才換上，換的那一下不卡
     const swap = () => {
-      if (!im.naturalWidth && im.src.includes("&hdr=iso") && big.isConnected && !S.closing && LB === S && !S.lab) {
-        im.onload = im.onerror = swap;
-        im.src = standardHdr(im.src);
-        return;
-      }
       S.pendingXL.delete(im);
       if (!big.isConnected || S.closing || LB !== S || zw.dataset.i !== String(i0)) return;
-      if (S.lab) { delete zw.dataset.xl; return; }
       if (im.naturalWidth <= big.naturalWidth) { delete zw.dataset.xl; return; }
       if (!IOS) { big.src = im.src; return; }
       // 直接接手已載好的節點，避免 no-store 圖片重新請求時覆蓋有效的大圖。
@@ -3804,7 +3619,6 @@ function openLb(i, from){
       im.className = big.className;
       im.alt = ""; im.draggable = false;
       big.replaceWith(im);
-      imageSize();
     };
     if (!IOS && im.decode) im.decode().then(swap, swap);
     else if (im.complete) swap(); else im.onload = im.onerror = swap;
@@ -3929,7 +3743,6 @@ function openLb(i, from){
     slideRow($(".cap b", el), 1, loc, e => { e.textContent = loc; }, go, dir);   // 下面地點、風格、相機：各自有變才左右淡出淡入，沒變就不閃
     capSet(cs, capLine(p), cam, p.x, go, dir, !!p.o);
     const del = $("[data-del]", el); del.hidden = !p.um; if (moved) del.classList.remove("arm");
-    $("[data-hdrlab]", el).hidden = !p.hdr || isVid(p) || p.broken || !!D.demo || !!SDRK.l;
     { const c = STKOF.get(S.i), l = c != null && STK.get(c); $("[data-cmpb]", el).hidden = !(l && l.length > 1 && l.every(k => !isVid(PH[k]))); }   // 在一疊裡的才能比較
     const dl = $("[data-dl]", el); if (dl) dl.href = src(p, "o");
     $(".nav.l", el).disabled = nb(S.i, -1) < 0; $(".nav.r", el).disabled = nb(S.i, 1) < 0;
@@ -4123,7 +3936,7 @@ function openLb(i, from){
     const z = cur(), a0 = toTile(g0, f0, track.getBoundingClientRect());
     z.style.transform = a0.t; if (a0.crop) z.style.clipPath = a0.c; bg.style.opacity = 0;
     el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = 0; });
-    const ti = t0 && (t0.tagName === "IMG" ? t0 : t0.querySelector("img.hi,img")), lu = new URL(src(PH[i], "l"), location.href).href;
+    const ti = t0 && (t0.tagName === "IMG" ? t0 : t0.querySelector("img.hi,img")), lu = new URL(fullPhoto(PH[i]), location.href).href;
     const big = z.querySelector("img.s2[data-src]"), sm = z.querySelectorAll("img.s1")[1], wait = [];
     /* 格子上已經是清楚的圖（照片牆放大過的格子、精選、封面）：直接用同一張開始長大。
        以前先換成模糊預覽和小圖、再重抓一次大圖（網址多了 access 對不上），第一次點開會「清楚→糊→清楚」閃一下 */
@@ -4189,7 +4002,6 @@ function openLb(i, from){
     if (from && anim()) track.animate([{transform:`translate3d(${from}px,0,0)`}, {transform:"none"}], {duration:Math.round(Math.max(180, Math.min(280, Math.abs(from) / Math.max(1, W()) * 320 + 160))), easing:DEC});
   }
   function close(flick){
-    if (S.lab) S.lab.close();
     if (S.closing) return; S.closing = 1; clearInterval(vAmbT); vAmbT = 0;
     if (iv) iv.solid(false);
     if (RXP) RXP.close();
@@ -4228,7 +4040,7 @@ function openLb(i, from){
     const clip = getComputedStyle(zw).clipPath;
     // Android 上大圖和格子可能同為 SDR，縮回去時不必先淡回低解析度的小圖。
     const bi = box && box.querySelector("img.hi");
-    const toHd = bi && bi.currentSrc === new URL(src(p, "l"), location.href).href;
+    const toHd = bi && bi.currentSrc === new URL(fullPhoto(p), location.href).href;
     const hb = p.hdr && !toHd && zw.querySelector(".s2.ok"), sm = zw.querySelectorAll("img.s1")[1];
     const hdOpacity = hb && getComputedStyle(hb).opacity;
     /* 批次寫入 */
@@ -4337,7 +4149,6 @@ function openLb(i, from){
     S.pb0 = dir ? [...inf.querySelectorAll(".pbar i")].map(i => [i.getBoundingClientRect().width, getComputedStyle(i).backgroundColor]) : null;
     infFlip(() => {
       inf.innerHTML = infoHTML(p);
-      imageSize();
       if (oldPal) { const npb = $("[data-pal]", inf); if (npb) npb.innerHTML = oldPal; }
       pbSnap(inf);
       isc().scrollTop = y;
@@ -4692,14 +4503,6 @@ function openLb(i, from){
     if (e.target.closest("[data-cmpb]")) { const l = STK.get(STKOF.get(S.i)); return cmpOpen(l, S.i, l.find(k => k !== S.i)); }
     if (e.target.closest("[data-lv]")) return live();
     if (e.target.closest("[data-ssi]")) return show(S.i);
-    if (e.target.closest("[data-hdrlab]")) {
-      finish();
-      const big = cur().querySelector("img.s2");
-      if (!big || !PH[S.i].hdr || isVid(PH[S.i])) return;
-      if (S.info) setInfo(false);
-      if (S.z.s !== 1) setZoom(1, 0, 0);
-      return hdrLab(S, big, xlSoon);
-    }
     if (e.target.closest("[data-vpp]")) return vToggle();
     if (e.target.closest("[data-vmu]")) { const v = vid(); if (v) { v.muted = !v.muted; vSync(); } return; }
     if (e.target.closest("[data-vseek]")) return;              // 跳到哪一段在按下、拖的時候就做了（下面 vtr 的 pointerdown）
@@ -4843,7 +4646,6 @@ function openLb(i, from){
   };
 }
 addEventListener("keydown", e => {
-  if (LB?.lab) return;
   if (e.key === "Escape" && $(".kmenu")) return kmenuOff();
   if (CMP) return e.key === "Escape" && lbBack(CMP);
   if (SS) return SS.key(e);
@@ -4864,8 +4666,7 @@ function dropOverlays(mode){
 }
 addEventListener("popstate", () => {
   if (POPSKIP) { POPSKIP--; if (!POPSKIP && POPQ.length) { while (POPQ.length) history.pushState(POPQ.shift(), ""); } return; }
-  if (LB?.lab) LB.lab.close();
-  else if (CMP) CMP.close(); else if (SS) SS.close(); else if (LB) { if (LB.sub && LB.sub()) histPush({lb:1}); else LB.close(); } else if (SH) SH.close(); else if (OV) OV.close(); else if (SEL.on) selOff(); });
+  if (CMP) CMP.close(); else if (SS) SS.close(); else if (LB) { if (LB.sub && LB.sub()) histPush({lb:1}); else LB.close(); } else if (SH) SH.close(); else if (OV) OV.close(); else if (SEL.on) selOff(); });
 
 /* ── 愛心、留言 ── */
 async function talk(i, body){
@@ -5162,7 +4963,7 @@ function cmpOpen(list, a, b){
   document.body.appendChild(bg);
   const panes = [...bg.querySelectorAll(".cp")], wrap = bg.querySelector(".cmpp"), seq = [0, 0];
   const put = j => { const k = sel[j], p = PH[k], im = panes[j].querySelector("img"), my = ++seq[j];
-    const hi = z.s > 1.5 && Math.max(p.w, p.h) >= 2700, u = src(p, hi ? "x" : "l");
+    const hi = z.s > 1.5 && Math.max(p.w, p.h) >= 2700, u = sdr(p, hi);
     panes[j].dataset.hi = hi ? String(p.i) : "";
     panes[j].querySelector(".cpl").innerHTML = lab(k); mark();
     const swap = () => { if (seq[j] !== my || !im.isConnected) return; im.src = u;
@@ -5178,7 +4979,7 @@ function cmpOpen(list, a, b){
     z.x = Math.max(-mx, Math.min(mx, z.x)); z.y = Math.max(-my, Math.min(my, z.y));
     const tf = z.s === 1 ? "" : `translate3d(${z.x.toFixed(1)}px,${z.y.toFixed(1)}px,0) scale(${z.s.toFixed(4)})`;
     czs.forEach(c => { c.style.transform = tf; });
-    if (z.s > 1.5) [0, 1].forEach(j => { const p = PH[sel[j]]; if (p && Math.max(p.w, p.h) >= 2700 && panes[j].dataset.hi !== String(p.i)) { panes[j].dataset.hi = String(p.i); const u = src(p, "x"), pre = new Image(); pre.decoding = "async"; pre.src = u; (pre.decode ? pre.decode() : new Promise(r => { pre.onload = r; })).then(() => { if (bg.isConnected && sel[j] === PH.indexOf(p)) panes[j].querySelector("img").src = u; }).catch(() => {}); } }); };
+    if (z.s > 1.5) [0, 1].forEach(j => { const p = PH[sel[j]]; if (p && Math.max(p.w, p.h) >= 2700 && panes[j].dataset.hi !== String(p.i)) { panes[j].dataset.hi = String(p.i); const u = sdr(p, true), pre = new Image(); pre.decoding = "async"; pre.src = u; (pre.decode ? pre.decode() : new Promise(r => { pre.onload = r; })).then(() => { if (bg.isConnected && sel[j] === PH.indexOf(p)) panes[j].querySelector("img").src = u; }).catch(() => {}); } }); };
   const zoomAt = (s1, cx, cy, smooth) => {                      // 照指著的那一點放大（兩張同一個位置）
     if (!prects) syncRects();
     const r = prects.find(q => cx >= q.left && cx <= q.right && cy >= q.top && cy <= q.bottom) || prects[0];
@@ -5412,7 +5213,7 @@ function show(start, day){
     L.innerHTML = `<img class="sbg" alt="" src="${bg}"><div class="sfg${fill ? " cv" : ""}">${isVid(p) ? `<video muted playsinline preload="auto" src="${src(p, p.vk || "v")}"></video>`
       : `<img class="sl" alt="" src="${src(p, "s")}">`}</div>${where || when ? `<div class="scap"><b>${esc(where || when)}</b>${where && when ? `<span class="num">${esc(when)}</span>` : ""}</div>` : ""}`;
     if (!isVid(p)) {
-      const hi = nextSlide(src(p, "l"), true);
+      const hi = nextSlide(sdr(p), true);
       hi.className = "hi2"; hi.alt = "";
       L.querySelector(".sfg").appendChild(hi);
     }
@@ -5420,7 +5221,7 @@ function show(start, day){
   }
   function preload(k){
     const it = seq[k] && seq[k].ch ? seq[k + 1] : seq[k];
-    if (it && !isVid(PH[it.i])) nextSlide(src(PH[it.i], "l"));
+    if (it && !isVid(PH[it.i])) nextSlide(sdr(PH[it.i]));
   }
   function kb(L, ms){                                        // 慢慢推近，方向每張不同
     const f = L.querySelector(".sfg"); if (!anim()) return;
@@ -6341,7 +6142,6 @@ function infoHTML(p){
   }
   if (!isVid(p)) h += `<div class="ibox ipal"><div class="ipw" data-pal aria-label="直方圖和主要顏色">${palHTML(p)}</div><button class="ngb" data-ng aria-pressed="${!!NG}">${I("ng")}<span>中性灰背景</span><i class="sw"></i></button><button class="ngb" data-zb aria-pressed="${!!ZEB}">${I("zeb")}<span>過曝／死黑</span><small class="num" data-zbn>${ZEB ? zbTxt(p) : ""}</small><i class="sw"></i></button></div>`;
   const kv = [];
-  if (IOS && !isVid(p) && !p.broken) kv.push(["目前載入", "載入中", "", " data-image-size"]);
   if (x.ln && !isPhone(x)) {
     const ls = lensStd(x.ln), lnFull = x.lmk && !ls.startsWith(x.lmk) ? `${x.lmk} ${ls}` : ls;
     if (lnFull !== lens) kv.push(["鏡頭", lnFull]);
@@ -6385,7 +6185,7 @@ function infoHTML(p){
     const n = st.length, top = n <= 4 ? n : Math.ceil(n / 2);
     h += `<div class="ibox iset">${st.map(([g, v, k, at], j) => `<div${at || ""} style="grid-column:span ${60 / (j < top ? top : n - top)}"${j >= top ? " data-r2" : ""}>${g}<b${v.length > 8 ? ` class="sm"` : ""}>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>`;   // 長的字（景深範圍）縮小一號、不換行：每格一樣高，換張時下面不會跳
   }
-  if (kv.some(r => r[1])) h += `<div class="ibox ikv num">${kv.filter(r => r[1]).map(([k, v, g, at]) => `<div${at || ""}><span>${k}</span><b>${g || ""}${esc(v)}</b></div>`).join("")}</div>`;
+  if (kv.some(r => r[1])) h += `<div class="ibox ikv num">${kv.filter(r => r[1]).map(([k, v, g]) => `<div><span>${k}</span><b>${g || ""}${esc(v)}</b></div>`).join("")}</div>`;
   if (D.dl) h += `<div class="idl"><a class="pr" href="${src(p, "o")}" download>${I("dl")}${D.dl > 1 ? (isVid(p) ? "下載影片" : "下載原圖") : "下載"}</a></div>`;
   return h;
 }

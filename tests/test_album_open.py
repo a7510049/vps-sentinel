@@ -11,21 +11,16 @@ def read(n):
 
 
 class OpenFromTile(unittest.TestCase):
-    def test_ios_hdr_failure_keeps_sdr_separate(self):
+    def test_hdr_only_for_current_fullscreen_photo(self):
         js = read("album.js")
-        lab = js[js.index("function hdrLab("):js.index("function openLb(")]
         queue = js[js.index("  function bigQ(){"):js.index("  function zbMake(){")]
-        error = queue[queue.index("m.onerror = () =>"):]
-        self.assertLess(error.index("m.src = standardHdr(m.src)"), error.index("loadSdrPreview(zw, m)"))
-        self.assertLess(error.index("if (isPq(m.src)) return"), error.index("m.src = pqHdr(base)"))
-        self.assertIn("if (zw !== cur()) return next()", queue)
-        self.assertIn("preview.replaceWith(im)", js)
-        self.assertIn('img?.dataset.sdr ? "SDR 大圖"', js)
-        self.assertIn('D:standardHdr(url.href) + "&lab=uhdr"', lab)
-        self.assertIn("im.src = standardHdr(im.src)", lab)
-        self.assertIn("im.src = standardHdr(im.src)", js[js.index("  function xlGo(){"):])
-        self.assertIn('type:"album-image-status"', read("album-sw.js"))
-        self.assertIn('data?.type === "album-image-status"', js)
+        self.assertIn('const large = fullPhoto(p)', js)
+        self.assertIn('IOS && p.hdr && !isVid(p) ? "&hdr=pq"', js)
+        self.assertLess(queue.index("zw !== cur()"), queue.index("m.src = base;"))
+        self.assertIn("preview?.currentSrc !== fallback", queue)
+        self.assertIn("nextSlide(sdr(p), true)", js)
+        self.assertIn("nextSlide(sdr(PH[it.i]))", js)
+        self.assertNotIn("data-hdrlab", js)
 
     def test_close_while_loading_keeps_visible_preview(self):
         js = read("album.js")
@@ -45,6 +40,7 @@ class OpenFromTile(unittest.TestCase):
         self.assertIn("if (moved) { stripAt(); xlSoon(); }", js)
         self.assertIn("delete zw.dataset.xl", js)
         self.assertIn('const big = zw.querySelector("img.s2.ok")', js)
+        self.assertIn("if (!big || (IOS && p.hdr) || need <=", js)
         self.assertIn('im.src = src(p, "x")', js)
         self.assertIn('if (IOS && p.hdr && !isVid(p))', js)
         self.assertIn(".zw .s2.hdr-photo{dynamic-range-limit:no-limit}", read("album.css"))

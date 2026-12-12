@@ -614,7 +614,7 @@ def _alb_sec_headers(h, csp="frame-ancestors 'none'"):
         h.send_header("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
 
 
-def alb_img_out(h, a, b, ct, own=False, gain=None):
+def alb_img_out(h, a, b, ct, own=False):
     """看的照片一律加密送出（album-sw.js 在看的人的瀏覽器裡解開）；直接抓網址、用下載工具拿到的是亂碼"""
     extra = []
     if a.get("private") and not own and not (ALB_E and _seal_lib()):
@@ -628,8 +628,6 @@ def alb_img_out(h, a, b, ct, own=False, gain=None):
             b = iv + _gcm(False, alb_ekey(a, th, ep), iv, b, aad)
             extra = [("X-Alb-E", alb_kid(th, ep)), ("X-Alb-T", ct)]
             ct = "application/octet-stream"
-    if gain is not None:
-        extra.append(("Server-Timing", "alb_gain" if gain else "alb_sdr"))
     h.send_response(200)
     h.send_header("Content-Type", ct)
     h.send_header("Content-Length", str(len(b)))
@@ -3535,37 +3533,17 @@ def alb_has_gain(b):
     return False
 
 
-ALB_IOS_GATE = threading.BoundedSemaphore(min(2, ALB_JOBS))
-
-
-def alb_ios_hdr(b):
-    """只處理相簿自己產生的雙圖 JPEG。舊快取裡灰階增益圖由 ffmpeg 存成 YCbCr。"""
-    imgs = pic_mpf_imgs(b)
-    if len(imgs) != 1 or sum(imgs[0]) != len(b):
-        return b
-    gm = b[imgs[0][0]:]
-    g = pic_iso_meta(pic_jpeg_iso(gm) or b"")
-    if not g:
-        return b
-
-    def channels(jpg):
-        return next((jpg[s + 5] for mk, s, e in pic_jpeg_segs(jpg)
-                     if mk in (0xC0, 0xC1, 0xC2) and e - s >= 6), 0)
-
-    if channels(gm) == 3 and shutil.which("jpegtran"):
-        # 直接保留 JPEG 亮度係數，不解碼重壓底圖，也不更動磁碟快取。
-        try:
-            gray = subprocess.run(["jpegtran", "-copy", "none", "-grayscale"], input=gm,
-                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=5).stdout
-            if channels(gray) == 1 and alb_jpeg_wh(gray) == alb_jpeg_wh(gm):
-                gm = gray
-        except (OSError, subprocess.SubprocessError):
-            pass
-    out = pic_uhdr(pic_sdr(b), gm, g, iso_only=True)
-    return out if alb_has_gain(out) and alb_jpeg_wh(out) == alb_jpeg_wh(b) else b
-
-
 ALB_PQ_GATE = threading.BoundedSemaphore(1)
+ALB_PQ_EDGE = 1600
+ALB_PQ_CRF = 28
+
+
+def alb_pq_size(w, h):
+    """預覽保留原比例，縮小時將短邊取到最接近的偶數。"""
+    if max(w, h) <= ALB_PQ_EDGE:
+        return w, h
+    short = max(2, round(min(w, h) * ALB_PQ_EDGE / max(w, h) / 2) * 2)
+    return (ALB_PQ_EDGE, short) if w >= h else (short, ALB_PQ_EDGE)
 
 
 def alb_pq_avif(b, ck, size):
@@ -3575,7 +3553,10 @@ def alb_pq_avif(b, ck, size):
     if not (0 < w <= ALB_XL and 0 < h <= ALB_XL) or size not in ("l", "x"):
         return None
     fn = os.path.join(ALB_CACHE, f"{ck}-{size}.avif")
-    digest = hashlib.sha256(b).digest()
+    pw, ph = alb_pq_size(w, h)
+    key = hashlib.sha256(f"pq:{pw}x{ph}:{ALB_PQ_CRF}:".encode())
+    key.update(b)
+    digest = key.digest()
 
     def cached():
         try:
@@ -3610,11 +3591,11 @@ def alb_pq_avif(b, ck, size):
             fd = output.fileno()
             if os.geteuid() == 0:
                 os.fchown(fd, ALB_FF_UID, ALB_FF_UID)
-            vf = (f"format=gbrp10le,zscale=pin={prim}:tin=smpte2084:min=gbr:rin=full:"
-                  "p=bt2020:t=smpte2084:m=bt2020nc:r=limited,format=yuv420p10le")
+            vf = (f"format=gbrp10le,zscale=w={pw}:h={ph}:filter=bicubic:pin={prim}:tin=smpte2084:min=gbr:rin=full:"
+                  "p=bt2020:t=smpte2084:m=bt2020nc:r=limited,format=yuv420p10le,setsar=1")
             cmd = [*ff[0], "-v", "error", "-y", "-filter_threads", "1", "-f", "rawvideo", "-pix_fmt", "x2bgr10le",
                    "-s", f"{w}x{h}", "-i", "pipe:0", "-vf", vf, "-frames:v", "1", "-c:v", "libaom-av1",
-                   "-still-picture", "1", "-cpu-used", "8", "-threads", "2", "-crf", "20", "-color_primaries", "bt2020",
+                   "-still-picture", "1", "-cpu-used", "8", "-threads", "2", "-crf", str(ALB_PQ_CRF), "-color_primaries", "bt2020",
                    "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-f", "avif", f"/proc/self/fd/{fd}"]
             with open(os.path.join(d, "pq.raw"), "rb") as raw:
                 if os.fstat(raw.fileno()).st_size != w * h * 4:
@@ -3634,35 +3615,6 @@ def alb_pq_avif(b, ck, size):
         return None
     finally:
         ALB_PQ_GATE.release()
-
-
-def alb_reference_hdr(b):
-    """只用相簿已處理過的底圖、增益圖，交給官方編碼器做對照。"""
-    exe = os.path.join(HERE, "ultrahdr_app-2.0.2")
-    if not os.access(exe, os.X_OK) or not alb_has_gain(b):
-        return None
-    start, length = pic_mpf_imgs(b)[0]
-    gm = b[start:start + length]
-    g = pic_iso_meta(pic_jpeg_iso(gm))
-    if not g or any(abs(g[k]) > 32 for k in ("mn", "mx", "cn", "cx")):
-        return None
-    # 相簿記錄的是曝光級數，CLI 的 boost 和 capacity 接受線性倍數。
-    cfg = {"maxContentBoost": 2 ** g["mx"], "minContentBoost": 2 ** g["mn"],
-           "gamma": g["ga"], "offsetSdr": g["os"], "offsetHdr": g["oh"]}
-    lines = [f"--{k} {v} {v} {v}" for k, v in cfg.items()]
-    lines.extend([f"--hdrCapacityMin {2 ** g['cn']}", f"--hdrCapacityMax {2 ** g['cx']}", "--useBaseColorSpace 1"])
-    try:
-        with tempfile.TemporaryDirectory(prefix="alb-hdr-", dir="/dev/shm") as d:
-            for name, data in (("base.jpg", pic_sdr(b)), ("gain.jpg", pic_sdr(gm)), ("meta.cfg", ("\n".join(lines) + "\n").encode())):
-                with open(os.path.join(d, name), "wb") as f:
-                    f.write(data)
-            subprocess.run([exe, "-m", "0", "-i", "base.jpg", "-g", "gain.jpg", "-f", "meta.cfg", "-z", "out.jpg"],
-                           cwd=d, timeout=12, check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            with open(os.path.join(d, "out.jpg"), "rb") as f:
-                out = f.read(len(b) + 65536)
-            return out if alb_has_gain(out) and alb_jpeg_wh(out) == alb_jpeg_wh(b) else None
-    except (OSError, subprocess.SubprocessError):
-        return None
 
 
 def alb_get(a, pid, kind, meta=None, quick=False):
@@ -5550,7 +5502,6 @@ def alb_manifest(a, th=""):
     wmo = a.get("wm") if a.get("wm") and not wm_bake else ""
     res = {"ok": True, "name": a["name"], "photos": out, "dl": alb_dl(a), "loc": a["loc"], "exp": a["exp"], "es": a.get("es") or a.get("t0", 0), "wmo": wmo, "wx": wx, "intro": a.get("intro", ""), "gb": talk.get(ALB_GB, {}).get("cm", []) if a.get("talk", True) else [],
            "private": bool(a.get("private")), "access": a.get("access_rev", ""),
-           "hdrLab": os.access(os.path.join(HERE, "ultrahdr_app-2.0.2"), os.X_OK),
            "talk": a.get("talk", True), "shy": a.get("shy", True), "snap": bool(a.get("snap")), "mu": bool(idx.get("mu")), "up": alb_up(a),
            "places": [k for k, _ in sorted(places.items(), key=lambda x: -x[1])][:6], "mc": alb_map_cities([x["g"] for x in out if x.get("g")]) if a["loc"] else [], "ready": rdy}
     if tot_n and done_n < tot_n:
@@ -6409,7 +6360,9 @@ def alb_http(h, method):
             return True
         sdr = kind in ("d", "y")                       # d／y：大圖 l／清晰版 x 不帶增益圖（安卓沒開 HDR 時用）
         size = {"d": "l", "y": "x"}.get(kind, kind)
-        if size == "x" and a.get("private") and not own:
+        hdr_mode = urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("hdr")
+        # 舊版頁面仍可能請求 x，AVIF 預覽只需一般大圖，避免生成 3840 和重複快取。
+        if size == "x" and ((a.get("private") and not own) or (kind == "x" and hdr_mode == ["pq"])):
             size = "l"
         try:
             b, _ = alb_get(a, pid, size, meta=meta, quick=True)
@@ -6428,35 +6381,18 @@ def alb_http(h, method):
                     normal = None
                 if normal and alb_has_gain(normal):
                     b, gain = normal, True
-            if gain and urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("hdr") == ["iso"]:
-                if ALB_IOS_GATE.acquire(timeout=0.25):
-                    try:
-                        b = alb_ios_hdr(b)
-                    finally:
-                        ALB_IOS_GATE.release()
-                else:
-                    b = pic_uhdr_header(b)
-        if kind in ("l", "x") and urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("hdr") == ["pq"]:
+        if kind in ("l", "x") and hdr_mode == ["pq"]:
             if not gain:
                 return h.send(422, '{"error":"沒有 HDR 增益圖"}') or True
             try:
-                avif = alb_pq_avif(b, alb_ckey(a, pid, meta), size)
+                avif = alb_pq_avif(pic_uhdr_header(b), alb_ckey(a, pid, meta), size)
             except AlbBusy:
                 return h.send(503, '{"error":"正在轉換 HDR"}') or True
             if not avif:
                 return h.send(415, '{"error":"無法轉換 HDR AVIF"}') or True
             return alb_img_out(h, a, avif, "image/avif", own=own)
-        if urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("lab") == ["uhdr"]:
-            if not gain:
-                return h.send(422, '{"error":"這個版本沒有 HDR 增益圖"}') or True
-            try:
-                b = alb_gen_do(lambda: alb_reference_hdr(b), quick=True)
-            except AlbBusy:
-                b = None
-            if not b:
-                return h.send(503, '{"error":"官方編碼器暫不可用"}') or True
         out_b = pic_sdr(b) if sdr else b
-        return alb_img_out(h, a, out_b, alb_img_ct(out_b), own=own, gain=gain)
+        return alb_img_out(h, a, out_b, alb_img_ct(out_b), own=own)
     if rest == "/zip":                                 # 全部打包（不壓縮，邊讀邊送；只給壓縮圖的打包大圖）
         dlm = alb_dl(a)
         if not dlm:

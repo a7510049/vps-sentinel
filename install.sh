@@ -306,14 +306,11 @@ step "安裝主程式"
 rm -rf "$DIR.prev"
 [ -f "$DIR/sentinel.py" ] && cp -a "$DIR" "$DIR.prev"   # 留一份舊版：新版啟動失敗就換回來
 install -d "$DIR"
-if ! command -v jpegtran >/dev/null; then
-  DEBIAN_FRONTEND=noninteractive spin "準備 iOS HDR 單通道增益圖工具" apt-get install -y -qq --no-install-recommends libjpeg-turbo-progs || warn "無法安裝 jpegtran，iOS HDR 將沿用原增益圖"
-fi
-if [ ! -x "$DIR/ultrahdr_app-2.0.2" ] && [ -f "$HERE/tools/build-album-uhdr.sh" ] && [ "${SENTINEL_HDR_LAB:-1}" = 1 ]; then
+if [ ! -x "$DIR/ultrahdr_app-2.0.2" ] && [ -f "$HERE/tools/build-album-uhdr.sh" ] && [ "${SENTINEL_HDR_AVIF:-1}" = 1 ]; then
   if ! command -v cmake >/dev/null || ! command -v g++ >/dev/null || ! command -v make >/dev/null || [ ! -f /usr/include/jpeglib.h ]; then
-    DEBIAN_FRONTEND=noninteractive spin "準備 HDR 比較工具" apt-get install -y -qq --no-install-recommends cmake g++ make libjpeg-dev || warn "HDR 編譯工具未裝齊"
+    DEBIAN_FRONTEND=noninteractive spin "準備 HDR AVIF 預覽工具" apt-get install -y -qq --no-install-recommends cmake g++ make libjpeg-dev || warn "HDR 編譯工具未裝齊"
   fi
-  spin "建置相簿 HDR 比較用 libultrahdr" timeout 420 bash "$HERE/tools/build-album-uhdr.sh" "$DIR" || warn "官方編碼器未安裝，HDR 比較的 D 項暫不可用"
+  spin "建置相簿 HDR AVIF 預覽用 libultrahdr" timeout 420 bash "$HERE/tools/build-album-uhdr.sh" "$DIR" || warn "HDR 解碼器未安裝，iOS 將使用 SDR 預覽"
 fi
 install -m 755 "$HERE/sentinel.py" "$DIR/sentinel.py"
 if [ -n "$REV" ]; then printf '%s\n' "$REV" > "$DIR/.rev"; else rm -f "$DIR/.rev"; fi   # 網頁寫「同步到幾月幾號幾點」

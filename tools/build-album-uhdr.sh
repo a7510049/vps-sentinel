@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 相簿 HDR 對照用 Google libultrahdr v2.0.2。編譯產物只供本服務使用。
+# 相簿 HDR AVIF 預覽解碼用 Google libultrahdr v2.0.2。編譯產物只供本服務使用。
 set -euo pipefail
 dest=${1:?missing output directory}
 rev=e5f5a022fe96fc4dc2ee35c19f733a50df807abe

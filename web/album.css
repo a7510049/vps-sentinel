@@ -190,22 +190,6 @@ html.ios-dark,html.ios-dark body{background:#000}
 .lb.mo .lbm{opacity:1;visibility:visible;pointer-events:auto;transition:none}
 .lbm>*{display:grid;grid-template-columns:20px 1fr;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 12px;border-radius:var(--r-md);color:var(--tx);font-size:var(--fs-m);text-align:left;text-decoration:none}
 .lbm>[hidden]{display:none}
-.lb.testing-hdr>:not(.stage,.bg){visibility:hidden;pointer-events:none}
-.hdr-lab{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;background:#000;color:white;touch-action:manipulation}
-.hdr-lab::backdrop,.hdr-lab.original{background:transparent}
-.hdr-lab.original .hdr-view{display:none}
-.hdr-view{position:absolute;container-type:size}
-.hdr-view img{display:block;width:100%;height:100%;object-fit:contain;dynamic-range-limit:no-limit}
-.hdr-lab header,.hdr-lab footer{position:absolute;left:0;right:0;z-index:1;padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right))}
-.hdr-lab header{top:0;padding-top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between;text-shadow:0 1px 5px #000}
-.hdr-lab [data-exit]{width:44px;height:44px;display:grid;place-items:center;background:#232327;border-radius:50%}
-.hdr-lab [data-exit] svg{width:20px;height:20px}
-.hdr-lab footer{bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom));text-align:center}
-.hdr-note{font-size:var(--fs-xs);color:#dedee4;text-shadow:0 1px 4px #000;margin-bottom:8px}
-.hdr-choices{display:grid;grid-template-columns:repeat(4,1fr);max-width:520px;margin:auto;padding:4px;gap:3px;background:#222226;border-radius:var(--r-md)}
-.hdr-choices button{display:grid;justify-items:center;align-content:center;gap:3px;min-height:54px;border-radius:var(--r-sm);color:#cdced6;font-size:12px}
-.hdr-choices b{font-size:16px;line-height:1.1}
-.hdr-choices [aria-pressed=true]{background:#fff;color:#151517}
 .lbm svg{width:20px;height:20px}
 .lbm .bad{color:var(--bad)}
 .lbm .bad.arm{background:rgba(255,80,80,.22)}
@@ -405,7 +389,7 @@ html.ios-dark,html.ios-dark body{background:#000}
 
 /* 照片不能長按另存；主機印不了浮水印時，畫面上蓋一層字 */
 img,video,.ph img,.zw img,.mk img,.hero img{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
-.wmo .ph::after,.wmo .zw::after,.wmo .hdr-view::after{content:var(--wm);position:absolute;right:4%;bottom:4%;color:rgba(255,255,255,.62);font-weight:700;letter-spacing:.06em;
+.wmo .ph::after,.wmo .zw::after{content:var(--wm);position:absolute;right:4%;bottom:4%;color:rgba(255,255,255,.62);font-weight:700;letter-spacing:.06em;
   text-shadow:0 1px 3px rgba(0,0,0,.45);pointer-events:none;font-size:clamp(10px,3.4cqmin,28px)}
 .wmo .ph,.zw{container-type:size}
 

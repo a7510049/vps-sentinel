@@ -33,24 +33,16 @@ function keyOf(scope, kid, fresh, gen){
 const MEM = new Map(), MEMMAX = 96 * 1024 * 1024;
 const MEM_TTL = 10000;                                        // 資料留在記憶體最多用十秒，之後重新向主機確認權限
 let memSz = 0;
-function memPut(u, buf, type, gain){
+function memPut(u, buf, type){
   if (buf.byteLength > 12 * 1024 * 1024) return;
   if (MEM.has(u)) { memSz -= MEM.get(u).buf.byteLength; MEM.delete(u); }
-  MEM.set(u, {buf, type, gain, until:performance.now() + MEM_TTL}); memSz += buf.byteLength;
+  MEM.set(u, {buf, type, until:performance.now() + MEM_TTL}); memSz += buf.byteLength;
   for (const [k, v] of MEM) { if (memSz <= MEMMAX) break; MEM.delete(k); memSz -= v.buf.byteLength; }
 }
 function imageResponse(r){
   const headers = {"Cache-Control":"no-store", "Content-Length":String(r.buf.byteLength)};
   if (r.type) headers["Content-Type"] = r.type;
-  const body = r.gain === "alb_gain" ? new Blob([r.buf], {type:r.type}) : r.buf;
-  return new Response(body, {status:r.status ?? 200, headers});
-}
-function jpegState(r){
-  if (!r || r.status && r.status !== 200) return "";
-  const b = new Uint8Array(r.buf), n = b.length;
-  if (r.type !== "image/jpeg") return r.gain === "alb_gain" ? "type" : "";
-  if (n < 4 || b[0] !== 255 || b[1] !== 216) return "header";
-  return b[n - 2] === 255 && b[n - 1] === 217 ? "jpeg" : "tail";
+  return new Response(r.buf, {status:r.status ?? 200, headers});
 }
 const INFLIGHT = new Map();
 
@@ -58,11 +50,10 @@ const MIME_OK = /^image\/(jpeg|png|webp|gif|avif)$/;
 async function fetchDec(req, scope, ck, gen, again){
   const r = await fetch(new Request(req, {cache:"no-store"}));
   const kid = r.headers.get("X-Alb-E");
-  const gain = r.headers.get("Server-Timing");
   if (!kid || !r.ok) {
     const type = r.ok ? (r.headers.get("Content-Type") || "") : "";
     const buf = r.ok ? await r.arrayBuffer() : new ArrayBuffer(0);
-    return {raw:{status:r.status, type, buf, gain}};
+    return {raw:{status:r.status, type, buf}};
   }
   const b = await r.arrayBuffer();
   if (b.byteLength < 28) return {raw:{status:502, type:"", buf:new ArrayBuffer(0)}};
@@ -76,8 +67,8 @@ async function fetchDec(req, scope, ck, gen, again){
       const p = await crypto.subtle.decrypt({name:"AES-GCM", iv, additionalData:aad}, k, ct);
       if (genOf(scope) !== gen) return {raw:{status:403, type:"", buf:new ArrayBuffer(0)}};
       const t = r.headers.get("X-Alb-T") || "";
-      const h = {buf:p, type:MIME_OK.test(t) ? t : "image/jpeg", gain};
-      memPut(ck, p, h.type, gain);
+      const h = {buf:p, type:MIME_OK.test(t) ? t : "image/jpeg"};
+      memPut(ck, p, h.type);
       return {h};
     } catch (e) {}
   }
@@ -87,9 +78,8 @@ async function fetchDec(req, scope, ck, gen, again){
 
 async function open(req, scope, ck, clientId){
   const base = "/a/" + albumPath(scope);
-  let cl;
   if (clientId) {
-    cl = await self.clients.get(clientId);
+    const cl = await self.clients.get(clientId);
     if (cl && cl.url) {
       const cu = new URL(cl.url);
       if (cu.origin !== self.location.origin || cu.pathname !== base) {
@@ -97,19 +87,10 @@ async function open(req, scope, ck, clientId){
       }
     }
   }
-  const report = (r, status = 200) => {
-    const gain = r?.gain;
-    if (cl && /\/[lx]$/.test(new URL(req.url).pathname)) {
-      try { cl.postMessage({type:"album-image-status", url:req.url, status, jpeg:jpegState(r)}); } catch (_) {}
-    }
-    if (cl && (gain === "alb_gain" || gain === "alb_sdr")) {
-      try { cl.postMessage({type:"album-gain", url:req.url, gain:gain === "alb_gain"}); } catch (_) {}
-    }
-  };
   const hit = MEM.get(ck);
   if (hit) {
     MEM.delete(ck);
-    if (hit.until > performance.now()) { MEM.set(ck, hit); report(hit); return imageResponse(hit); }
+    if (hit.until > performance.now()) { MEM.set(ck, hit); return imageResponse(hit); }
     memSz -= hit.buf.byteLength;
   }
   const gen = genOf(scope);
@@ -118,11 +99,8 @@ async function open(req, scope, ck, clientId){
     p = fetchDec(req, scope, ck, gen, false).finally(() => { if (INFLIGHT.get(ck) === p) INFLIGHT.delete(ck); });
     INFLIGHT.set(ck, p);
   }
-  let out;
-  try { out = await p; }
-  catch (err) { report(null, 0); throw err; }
+  const out = await p;
   if (genOf(scope) !== gen) return new Response("", {status:403});
-  report(out.h || out.raw, out.raw?.status);
   return imageResponse(out.h || out.raw);
 }
 
