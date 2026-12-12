@@ -3535,6 +3535,36 @@ def alb_has_gain(b):
     return False
 
 
+ALB_IOS_GATE = threading.BoundedSemaphore(min(2, ALB_JOBS))
+
+
+def alb_ios_hdr(b):
+    """只處理相簿自己產生的雙圖 JPEG。舊快取裡灰階增益圖由 ffmpeg 存成 YCbCr。"""
+    imgs = pic_mpf_imgs(b)
+    if len(imgs) != 1 or sum(imgs[0]) != len(b):
+        return b
+    gm = b[imgs[0][0]:]
+    g = pic_iso_meta(pic_jpeg_iso(gm) or b"")
+    if not g:
+        return b
+
+    def channels(jpg):
+        return next((jpg[s + 5] for mk, s, e in pic_jpeg_segs(jpg)
+                     if mk in (0xC0, 0xC1, 0xC2) and e - s >= 6), 0)
+
+    if channels(gm) == 3 and shutil.which("jpegtran"):
+        # 直接保留 JPEG 亮度係數，不解碼重壓底圖，也不更動磁碟快取。
+        try:
+            gray = subprocess.run(["jpegtran", "-copy", "none", "-grayscale"], input=gm,
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=5).stdout
+            if channels(gray) == 1 and alb_jpeg_wh(gray) == alb_jpeg_wh(gm):
+                gm = gray
+        except (OSError, subprocess.SubprocessError):
+            pass
+    out = pic_uhdr(pic_sdr(b), gm, g, iso_only=True)
+    return out if alb_has_gain(out) and alb_jpeg_wh(out) == alb_jpeg_wh(b) else b
+
+
 def alb_reference_hdr(b):
     """只用相簿已處理過的底圖、增益圖，交給官方編碼器做對照。"""
     exe = os.path.join(HERE, "ultrahdr_app-2.0.2")
@@ -6328,7 +6358,13 @@ def alb_http(h, method):
                 if normal and alb_has_gain(normal):
                     b, gain = normal, True
             if gain and urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("hdr") == ["iso"]:
-                b = pic_uhdr_header(b)
+                if ALB_IOS_GATE.acquire(timeout=0.25):
+                    try:
+                        b = alb_ios_hdr(b)
+                    finally:
+                        ALB_IOS_GATE.release()
+                else:
+                    b = pic_uhdr_header(b)
         if urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("lab") == ["uhdr"]:
             if not gain:
                 return h.send(422, '{"error":"這個版本沒有 HDR 增益圖"}') or True

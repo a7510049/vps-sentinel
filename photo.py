@@ -1222,7 +1222,7 @@ def _app(mk, data):
     return bytes([0xFF, mk]) + struct.pack(">H", len(data) + 2) + data
 
 
-def pic_uhdr(base, gm, g):
+def pic_uhdr(base, gm, g, *, iso_only=False):
     """底圖＋增益圖 → Ultra HDR JPEG（Chrome、Android、新的 iPhone 都看得到 HDR；看不了的就是底圖）"""
     if not (base and gm and base[:2] == b"\xff\xd8" and gm[:2] == b"\xff\xd8"):
         return base
@@ -1232,7 +1232,7 @@ def pic_uhdr(base, gm, g):
           f' hdrgm:GainMapMin="{g["mn"]:.6f}" hdrgm:GainMapMax="{g["mx"]:.6f}" hdrgm:Gamma="{g["ga"]:.6f}"'
           f' hdrgm:OffsetSDR="{g["os"]:.6f}" hdrgm:OffsetHDR="{g["oh"]:.6f}" hdrgm:HDRCapacityMin="{g["cn"]:.6f}"'
           f' hdrgm:HDRCapacityMax="{g["cx"]:.6f}" hdrgm:BaseRenditionIsHDR="False"/></rdf:RDF></x:xmpmeta>').encode()
-    sec_parts, gm_sos = [b"\xff\xd8", _app(0xE1, ns + gx), _app(0xE2, PIC_ISO + pic_iso_bytes(g))], False
+    sec_parts, gm_sos = [b"\xff\xd8", b"" if iso_only else _app(0xE1, ns + gx), _app(0xE2, PIC_ISO + pic_iso_bytes(g))], False
     for mk, s, e in pic_jpeg_segs(gm):            # 增益圖原本的 APP 段都拿掉
         if 0xE0 <= mk <= 0xEF:
             continue
@@ -1257,7 +1257,7 @@ def pic_uhdr(base, gm, g):
     icc = b"".join(base[s - 4:e] for mk, s, e in pic_jpeg_segs(base) if mk == 0xE2 and base[s:s + 12] == b"ICC_PROFILE\0")
     other = b"".join(base[s - 4:e] for mk, s, e in pic_jpeg_segs(base) if not (0xE0 <= mk <= 0xEF) and mk != 0xDA)
     # MPF 和 ISO 都放在 JPEG 編碼表、影像框架之前，讓只掃描檔頭的解碼器也能找到第二張。
-    pre = b"\xff\xd8" + jfif + _app(0xE1, ns + px) + icc + _app(0xE2, PIC_ISO + b"\0\0\0\0")
+    pre = b"\xff\xd8" + jfif + (b"" if iso_only else _app(0xE1, ns + px)) + icc + _app(0xE2, PIC_ISO + b"\0\0\0\0")
     mpf_len = 2 + 4 + 4 + 4 + 2 + 3 * 12 + 4 + 2 * 16       # APP2 長度欄位＋「MPF\0」＋內容
     prim = len(pre) + 2 + mpf_len + len(other) + (len(base) - sos)
     tiff_at = len(pre) + 2 + 2 + 4                 # MPF 的 TIFF 開頭（偏移從這裡算）

@@ -39,8 +39,19 @@ function memPut(u, buf, type, gain){
   MEM.set(u, {buf, type, gain, until:performance.now() + MEM_TTL}); memSz += buf.byteLength;
   for (const [k, v] of MEM) { if (memSz <= MEMMAX) break; MEM.delete(k); memSz -= v.buf.byteLength; }
 }
-const memRes = h => new Response(h.buf, {status:200, headers:{"Content-Type":h.type, "Cache-Control":"no-store"}});
-const rawRes = r => new Response(r.buf, {status:r.status, headers:r.type ? {"Content-Type":r.type, "Cache-Control":"no-store"} : {"Cache-Control":"no-store"}});
+function imageResponse(r){
+  const headers = {"Cache-Control":"no-store", "Content-Length":String(r.buf.byteLength)};
+  if (r.type) headers["Content-Type"] = r.type;
+  const body = r.gain === "alb_gain" ? new Blob([r.buf], {type:r.type}) : r.buf;
+  return new Response(body, {status:r.status ?? 200, headers});
+}
+function jpegState(r){
+  if (!r || r.status && r.status !== 200) return "";
+  const b = new Uint8Array(r.buf), n = b.length;
+  if (r.type !== "image/jpeg") return r.gain === "alb_gain" ? "type" : "";
+  if (n < 4 || b[0] !== 255 || b[1] !== 216) return "header";
+  return b[n - 2] === 255 && b[n - 1] === 217 ? "jpeg" : "tail";
+}
 const INFLIGHT = new Map();
 
 const MIME_OK = /^image\/(jpeg|png|webp|gif|avif)$/;
@@ -86,9 +97,10 @@ async function open(req, scope, ck, clientId){
       }
     }
   }
-  const report = (gain, status = 200) => {
+  const report = (r, status = 200) => {
+    const gain = r?.gain;
     if (cl && /\/[lx]$/.test(new URL(req.url).pathname)) {
-      try { cl.postMessage({type:"album-image-status", url:req.url, status}); } catch (_) {}
+      try { cl.postMessage({type:"album-image-status", url:req.url, status, jpeg:jpegState(r)}); } catch (_) {}
     }
     if (cl && (gain === "alb_gain" || gain === "alb_sdr")) {
       try { cl.postMessage({type:"album-gain", url:req.url, gain:gain === "alb_gain"}); } catch (_) {}
@@ -97,7 +109,7 @@ async function open(req, scope, ck, clientId){
   const hit = MEM.get(ck);
   if (hit) {
     MEM.delete(ck);
-    if (hit.until > performance.now()) { MEM.set(ck, hit); report(hit.gain); return memRes(hit); }
+    if (hit.until > performance.now()) { MEM.set(ck, hit); report(hit); return imageResponse(hit); }
     memSz -= hit.buf.byteLength;
   }
   const gen = genOf(scope);
@@ -110,8 +122,8 @@ async function open(req, scope, ck, clientId){
   try { out = await p; }
   catch (err) { report(null, 0); throw err; }
   if (genOf(scope) !== gen) return new Response("", {status:403});
-  report((out.h || out.raw).gain, out.raw?.status);
-  return out.h ? memRes(out.h) : rawRes(out.raw);
+  report(out.h || out.raw, out.raw?.status);
+  return imageResponse(out.h || out.raw);
 }
 
 self.addEventListener("message", e => {

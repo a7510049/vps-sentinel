@@ -958,7 +958,7 @@ const imageGain = new Map(), imageStatus = new Map();
 if (IOS) navigator.serviceWorker?.addEventListener("message", ({data}) => {
   if (data?.type === "album-image-status") {
     if (imageStatus.size >= 64) imageStatus.delete(imageStatus.keys().next().value);
-    imageStatus.set(data.url, data.status);
+    imageStatus.set(data.url, {code:data.status, jpeg:data.jpeg});
     LB?.lab?.status(data.url);
     return;
   }
@@ -3430,9 +3430,11 @@ function hdrLab(S, big, resume){
   let current, failure;
   function status(u){
     if (!failure || failure.url !== u || current !== failure.id) return;
-    const code = imageStatus.get(u) ?? performance.getEntriesByName(u).at(-1)?.responseStatus;
+    const info = imageStatus.get(u);
+    const code = info?.code ?? performance.getEntriesByName(u).at(-1)?.responseStatus;
     const reason = {401:"請重新開啟相簿",403:"無法存取照片",404:"找不到照片",422:"照片沒有 HDR 增益圖",503:"主機暫時無法提供圖片"};
-    const msg = code === 200 ? "已收到資料，瀏覽器無法顯示" : code ? (reason[code] || "載入失敗") + " (" + code + ")" : "未取得圖片回應";
+    const detail = {type:"圖片類型異常", header:"JPEG 檔頭異常", tail:"JPEG 缺少結尾", jpeg:"JPEG 有頭尾標記，解碼失敗"};
+    const msg = code === 200 ? (detail[info?.jpeg] || "已收到資料，瀏覽器無法顯示") : code ? (reason[code] || "載入失敗") + " (" + code + ")" : "未取得圖片回應";
     note.textContent = msg + "，點 " + current + " 重試";
   }
   function align(){

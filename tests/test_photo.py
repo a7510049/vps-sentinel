@@ -25,7 +25,7 @@ def load():
     with open(os.path.join(ROOT, "album.py"), encoding="utf-8") as f:
         tree = ast.parse(f.read())
     for n in tree.body:
-        if (isinstance(n, ast.FunctionDef) and n.name in ("alb_boxes", "alb_has_gain", "alb_reference_hdr", "alb_jpeg_wh")) or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "TIFF_SZ" for t in n.targets)):
+        if (isinstance(n, ast.FunctionDef) and n.name in ("alb_boxes", "alb_has_gain", "alb_reference_hdr", "alb_ios_hdr", "alb_jpeg_wh")) or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "TIFF_SZ" for t in n.targets)):
             exec(compile(ast.Module([n], []), "album.py", "exec"), G)   # noqa: S102
     with open(os.path.join(ROOT, "photo.py"), encoding="utf-8") as f:
         exec(compile(f.read(), "photo.py", "exec"), G)                 # noqa: S102
@@ -282,6 +282,27 @@ class PhotoUnit(unittest.TestCase):
             apple = 1 + (hr - 1) * g                          # Apple：線性倍數
             uhdr = 2 ** (lut[v] / 255 * st)                   # Ultra HDR：2 的（復原值 × 最大級數）次方
             self.assertLess(abs(uhdr / apple - 1), 0.02, v)
+
+    def test_ios_hdr(self):
+        base = b"\xff\xd8\xff\xc0\x00\x08\x08\x00\x10\x00\x20\x03\xff\xda\x00\x02" + b"B" * 40 + b"\xff\xd9"
+        gm = base.replace(b"B", b"G")
+        gray = gm.replace(b"\x03", b"\x01")
+        g = dict(mn=0., mx=2., ga=1., os=0., oh=0., cn=0., cx=3.)
+        hdr = P["pic_uhdr"](base, gm, g)
+        with mock.patch.dict(P, shutil=shutil, subprocess=subprocess), mock.patch.object(shutil, "which", return_value="jpegtran"), \
+                mock.patch.object(subprocess, "run") as run:
+            run.return_value.stdout = gray
+            out = P["alb_ios_hdr"](hdr)
+            self.assertTrue(P["alb_has_gain"](out))
+            self.assertNotIn(b"hdrgm", out)
+            self.assertEqual(P["pic_sdr"](out), base)
+            start, length = P["pic_mpf_imgs"](out)[0]
+            self.assertEqual(start + length, len(out))
+            self.assertEqual(P["pic_sdr"](out[start:]), gray)
+            self.assertEqual(P["pic_iso_meta"](P["pic_jpeg_iso"](out[start:])), g)
+            run.side_effect = OSError()
+            self.assertTrue(P["alb_has_gain"](P["alb_ios_hdr"](hdr)))
+            self.assertIs(P["alb_ios_hdr"](base), base)
 
     def test_reference_hdr(self):
         base = b"\xff\xd8\xff\xc0\x00\x07\x08\x00\x10\x00\x20\xff\xda\x00\x02" + b"B" * 40 + b"\xff\xd9"

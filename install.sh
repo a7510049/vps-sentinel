@@ -306,6 +306,9 @@ step "安裝主程式"
 rm -rf "$DIR.prev"
 [ -f "$DIR/sentinel.py" ] && cp -a "$DIR" "$DIR.prev"   # 留一份舊版：新版啟動失敗就換回來
 install -d "$DIR"
+if ! command -v jpegtran >/dev/null; then
+  DEBIAN_FRONTEND=noninteractive spin "準備 iOS HDR 單通道增益圖工具" apt-get install -y -qq --no-install-recommends libjpeg-turbo-progs || warn "無法安裝 jpegtran，iOS HDR 將沿用原增益圖"
+fi
 if [ ! -x "$DIR/ultrahdr_app-2.0.2" ] && [ -f "$HERE/tools/build-album-uhdr.sh" ] && [ "${SENTINEL_HDR_LAB:-1}" = 1 ]; then
   if ! command -v cmake >/dev/null || ! command -v g++ >/dev/null || ! command -v make >/dev/null || [ ! -f /usr/include/jpeglib.h ]; then
     DEBIAN_FRONTEND=noninteractive spin "準備 HDR 比較工具" apt-get install -y -qq --no-install-recommends cmake g++ make libjpeg-dev || warn "HDR 編譯工具未裝齊"
