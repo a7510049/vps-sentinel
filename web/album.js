@@ -3411,11 +3411,13 @@ addEventListener("keydown", e => { if ((LB || SS || OV || SH || CMP) && SCRK.has
 const GAPX = 28;
 /* A、C、D 在獨立圖片層顯示。B 露出原本的大圖，四項使用同一個尺寸版本。 */
 // 只移除 iOS 專用的封裝參數，保留大圖尺寸、版本和權限。仍然取含增益圖的 l/x。
-function standardHdr(url){ return url.replace("&hdr=iso", ""); }
+function standardHdr(url){ return url.replace(/&hdr=(iso|pq)\b/, ""); }
+function pqHdr(url){ return standardHdr(url) + "&hdr=pq"; }
+function isPq(url){ return url.includes("&hdr=pq"); }
 function hdrLab(S, big, resume){
   if (S.lab) return;
   const url = new URL(big.currentSrc || big.src || src(PH[S.i], "l"), location.href), xl = url.pathname.endsWith("/x");
-  const urls = {A:src(PH[S.i], xl ? "y" : "d"), C:url.href, D:standardHdr(url.href) + "&lab=uhdr"};
+  const urls = {A:src(PH[S.i], xl ? "y" : "d"), C:isPq(url.href) ? standardHdr(url.href) : url.href, D:standardHdr(url.href) + "&lab=uhdr"};
   const labels = {A:"標準 SDR", B:"相簿 HDR", C:"原生顯示", D:"官方編碼"};
   const notes = {A:"移除增益圖的底圖", B:"目前相簿的全螢幕畫面", C:"相同 JPEG，單獨顯示", D:"Google libultrahdr 重新封裝"};
   const panel = document.createElement("dialog");
@@ -3432,10 +3434,10 @@ function hdrLab(S, big, resume){
     if (!failure || failure.url !== u || current !== failure.id) return;
     const info = imageStatus.get(u);
     const code = info?.code ?? performance.getEntriesByName(u).at(-1)?.responseStatus;
-    const reason = {401:"請重新開啟相簿",403:"無法存取照片",404:"找不到照片",422:"照片沒有 HDR 增益圖",503:"主機暫時無法提供圖片"};
+    const reason = {401:"請重新開啟相簿",403:"無法存取照片",404:"找不到照片",415:"主機無法轉換 HDR AVIF",422:"照片沒有 HDR 增益圖",503:"主機暫時無法提供圖片"};
     const detail = {type:"圖片類型異常", header:"JPEG 檔頭異常", tail:"JPEG 缺少結尾", jpeg:"JPEG 有頭尾標記，解碼失敗"};
     const msg = code === 200 ? (detail[info?.jpeg] || "已收到資料，瀏覽器無法顯示") : code ? (reason[code] || "載入失敗") + " (" + code + ")" : "未取得圖片回應";
-    note.textContent = msg + "，點 " + current + " 重試";
+    note.textContent = (isPq(u) ? "HDR AVIF · " : "") + msg + "，點 " + current + " 重試";
   }
   function align(){
     const r = big.parentElement.getBoundingClientRect();
@@ -3457,14 +3459,15 @@ function hdrLab(S, big, resume){
         return;
       }
       if (id !== "B") view.appendChild(im);
-      const desc = id === "C" && im.src !== urls.C ? "標準封裝 JPEG，單獨顯示" : notes[id];
+      const desc = isPq(im.src) ? "10 位元 HDR AVIF（PQ）" :
+        id === "C" && (isPq(big.src) || im.src !== urls.C) ? "標準封裝 JPEG，單獨顯示" : notes[id];
       note.textContent = `${desc} · ${im.naturalWidth} × ${im.naturalHeight}`;
     };
     if (id === "B") {
       if (big.complete && big.naturalWidth) return ready(big);
       note.textContent = "正在載入相簿大圖…";
       if (big.complete && big.hasAttribute("src")) {
-        if (manual) big.src = standardHdr(url.href) + "&retry=" + Date.now();
+        if (manual) big.src = (IOS ? pqHdr(url.href) : standardHdr(url.href)) + "&retry=" + Date.now();
         else failed();
       }
       return;
@@ -3496,7 +3499,7 @@ function hdrLab(S, big, resume){
   function loaded(){
     if (!big.naturalWidth) return;
     big.classList.add("ok");
-    urls.C = big.currentSrc || big.src;
+    urls.C = isPq(big.src) ? standardHdr(big.src) : big.currentSrc || big.src;
     const im = view.firstChild;
     if (current === "B" || (im && (im.naturalWidth !== big.naturalWidth || im.naturalHeight !== big.naturalHeight))) select(current);
   }
@@ -3643,7 +3646,8 @@ function openLb(i, from){
     if (!label || !z) return;
     const big = z.querySelector(".s2.ok"), img = big || z.querySelector(".s1b.ok");
     let name = big ? "大圖" : img?.dataset.sdr ? "SDR 大圖" : "預覽";
-    if (big && S.infP.hdr) {
+    if (big && isPq(big.src)) name = "10 位元 HDR AVIF（PQ）";
+    else if (big && S.infP.hdr) {
       let gain = imageGain.get(big.currentSrc);
       if (gain == null) {
         const metric = performance.getEntriesByName(big.currentSrc).at(-1)?.serverTiming?.find(t => /^alb_(gain|sdr)$/.test(t.name));
@@ -3684,6 +3688,10 @@ function openLb(i, from){
       if (tk !== S.bq || S.closing || LB !== S) return;
       const zw = order.shift(); if (!zw) return;
       const m = zw.querySelector("img.s2[data-src]"); if (!m) return next();
+      if (isPq(m.dataset.src)) {
+        if (zw !== cur()) return next();
+        loadSdrPreview(zw, m);
+      }
       const base = m.dataset.src; m.removeAttribute("data-src");
       let done = 0, tries = 0, gl = null, glT = 0;
       const glSweep = () => {
@@ -3722,12 +3730,19 @@ function openLb(i, from){
       };
       m.onerror = () => {
         if (S.closing || LB !== S || !m.isConnected) return;
-        if (standardHdr(m.src) !== m.src) {
+        if (m.src.includes("&hdr=iso")) {
           m.src = standardHdr(m.src);
           return;
         }
         advance();
-        if (zw === cur() && base.includes("&hdr=iso")) loadSdrPreview(zw, m);
+        if (isPq(m.src)) return;
+        if (base.includes("&hdr=iso") && !tries && zw === cur()) loadSdrPreview(zw, m);
+        const code = imageStatus.get(m.src)?.code ?? performance.getEntriesByName(m.src).at(-1)?.responseStatus;
+        if (base.includes("&hdr=iso") && (!code || code === 200)) {
+          if (zw === cur()) m.src = pqHdr(base);
+          else m.dataset.src = pqHdr(base);
+          return;
+        }
         const wait = [1500, 3000, 5000][tries++];
         if (!wait) return;
         setTimeout(() => {
@@ -3771,9 +3786,10 @@ function openLb(i, from){
     if (!big || need <= Math.max(big.naturalWidth, big.naturalHeight)) return;
     zw.dataset.xl = S.i; const i0 = S.i, im = new Image(); im.decoding = "async";
     (S.pendingXL ||= new Set()).add(im);
-    im.src = src(p, "x");                                     // 先在背景解碼好才換上，換的那一下不卡
+    if (isPq(big.src)) im.src = pqHdr(src(p, "x"));
+    else im.src = src(p, "x");                                // 先在背景解碼好才換上，換的那一下不卡
     const swap = () => {
-      if (!im.naturalWidth && standardHdr(im.src) !== im.src && big.isConnected && !S.closing && LB === S && !S.lab) {
+      if (!im.naturalWidth && im.src.includes("&hdr=iso") && big.isConnected && !S.closing && LB === S && !S.lab) {
         im.onload = im.onerror = swap;
         im.src = standardHdr(im.src);
         return;

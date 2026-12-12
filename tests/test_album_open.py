@@ -15,7 +15,10 @@ class OpenFromTile(unittest.TestCase):
         js = read("album.js")
         lab = js[js.index("function hdrLab("):js.index("function openLb(")]
         queue = js[js.index("  function bigQ(){"):js.index("  function zbMake(){")]
-        self.assertLess(queue.index("m.src = standardHdr(m.src)"), queue.index("loadSdrPreview(zw, m)"))
+        error = queue[queue.index("m.onerror = () =>"):]
+        self.assertLess(error.index("m.src = standardHdr(m.src)"), error.index("loadSdrPreview(zw, m)"))
+        self.assertLess(error.index("if (isPq(m.src)) return"), error.index("m.src = pqHdr(base)"))
+        self.assertIn("if (zw !== cur()) return next()", queue)
         self.assertIn("preview.replaceWith(im)", js)
         self.assertIn('img?.dataset.sdr ? "SDR 大圖"', js)
         self.assertIn('D:standardHdr(url.href) + "&lab=uhdr"', lab)

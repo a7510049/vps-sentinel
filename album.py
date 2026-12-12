@@ -3565,6 +3565,77 @@ def alb_ios_hdr(b):
     return out if alb_has_gain(out) and alb_jpeg_wh(out) == alb_jpeg_wh(b) else b
 
 
+ALB_PQ_GATE = threading.BoundedSemaphore(1)
+
+
+def alb_pq_avif(b, ck, size):
+    """用相簿成品還原 HDR，輸出單張 PQ 圖片。快取保留原有浮水印和權限邊界。"""
+    exe = os.path.join(HERE, "ultrahdr_app-2.0.2")
+    w, h = alb_jpeg_wh(b)
+    if not (0 < w <= ALB_XL and 0 < h <= ALB_XL) or size not in ("l", "x"):
+        return None
+    fn = os.path.join(ALB_CACHE, f"{ck}-{size}.avif")
+    digest = hashlib.sha256(b).digest()
+
+    def cached():
+        try:
+            data = sec_read(fn)
+            if data.startswith(digest) and data[36:44] == b"ftypavif":
+                return data[32:]
+        except (ValueError, OSError):
+            pass
+        return None
+
+    hit = cached()
+    if hit:
+        return hit
+    ff = alb_ff()
+    if not ff or ff[1] or not os.access(exe, os.X_OK) or not alb_ff_enc("libaom-av1") or not alb_ff_has("zscale"):
+        return None
+    if not ALB_PQ_GATE.acquire(timeout=2):
+        raise AlbBusy
+    try:
+        hit = cached()
+        if hit:
+            return hit
+        prim = {"":"bt709", "Display P3":"smpte432", "Rec. 2020":"bt2020"}.get(pic_icc_name(pic_jpeg_icc(b)))
+        if not prim:
+            return None
+        with tempfile.TemporaryDirectory(prefix="alb-pq-", dir="/dev/shm") as d, tempfile.TemporaryFile(dir="/dev/shm") as output:
+            with open(os.path.join(d, "src.jpg"), "wb") as f:
+                f.write(b)
+            subprocess.run([exe, "-m", "1", "-j", "src.jpg", "-o", "2", "-O", "5", "-z", "pq.raw"],
+                           cwd=d, timeout=15, check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # libultrahdr 的 RGBA1010102 低位是 R。ffmpeg 只讀原始像素，輸出到匿名檔案。
+            fd = output.fileno()
+            if os.geteuid() == 0:
+                os.fchown(fd, ALB_FF_UID, ALB_FF_UID)
+            vf = (f"format=gbrp10le,zscale=pin={prim}:tin=smpte2084:min=gbr:rin=full:"
+                  "p=bt2020:t=smpte2084:m=bt2020nc:r=limited,format=yuv420p10le")
+            cmd = [*ff[0], "-v", "error", "-y", "-filter_threads", "1", "-f", "rawvideo", "-pix_fmt", "x2bgr10le",
+                   "-s", f"{w}x{h}", "-i", "pipe:0", "-vf", vf, "-frames:v", "1", "-c:v", "libaom-av1",
+                   "-still-picture", "1", "-cpu-used", "8", "-threads", "2", "-crf", "20", "-color_primaries", "bt2020",
+                   "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-f", "avif", f"/proc/self/fd/{fd}"]
+            with open(os.path.join(d, "pq.raw"), "rb") as raw:
+                if os.fstat(raw.fileno()).st_size != w * h * 4:
+                    return None
+                subprocess.run(alb_ff_wrap(cmd), stdin=raw, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               pass_fds=(fd,), check=True, timeout=30, **alb_ff_popen_kw())
+            output.seek(0)
+            out = output.read()
+        if out[4:12] != b"ftypavif":
+            return None
+        try:
+            sec_write(fn, digest + out)
+        except OSError:
+            pass
+        return out
+    except (OSError, subprocess.SubprocessError):
+        return None
+    finally:
+        ALB_PQ_GATE.release()
+
+
 def alb_reference_hdr(b):
     """只用相簿已處理過的底圖、增益圖，交給官方編碼器做對照。"""
     exe = os.path.join(HERE, "ultrahdr_app-2.0.2")
@@ -4090,7 +4161,7 @@ def alb_gc():
         try:
             for fn in os.listdir(ALB_CACHE):
                 fp = os.path.join(ALB_CACHE, fn)
-                m = re.fullmatch(r"\.?([0-9a-f]{24})-(?:[slqx]\.jpg|c\d+\.jpg|a\.json|[vmrn](?:-\d+\.bin|\.json|\.mp4))", fn)
+                m = re.fullmatch(r"\.?([0-9a-f]{24})-(?:[slqx]\.jpg|[lx]\.avif|c\d+\.jpg|a\.json|[vmrn](?:-\d+\.bin|\.json|\.mp4))", fn)
                 if m and m[1] not in keep:
                     try:
                         if now - os.stat(fp).st_mtime >= 600:   # 十分鐘內新產出的快取先不刪，避免與正在建索引的請求互搶
@@ -6365,6 +6436,16 @@ def alb_http(h, method):
                         ALB_IOS_GATE.release()
                 else:
                     b = pic_uhdr_header(b)
+        if kind in ("l", "x") and urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("hdr") == ["pq"]:
+            if not gain:
+                return h.send(422, '{"error":"沒有 HDR 增益圖"}') or True
+            try:
+                avif = alb_pq_avif(b, alb_ckey(a, pid, meta), size)
+            except AlbBusy:
+                return h.send(503, '{"error":"正在轉換 HDR"}') or True
+            if not avif:
+                return h.send(415, '{"error":"無法轉換 HDR AVIF"}') or True
+            return alb_img_out(h, a, avif, "image/avif", own=own)
         if urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("lab") == ["uhdr"]:
             if not gain:
                 return h.send(422, '{"error":"這個版本沒有 HDR 增益圖"}') or True

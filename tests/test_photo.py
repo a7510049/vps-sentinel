@@ -1,5 +1,6 @@
 """相簿的色彩、HEIC、HDR、相機原始檔（photo.py）：顏色不能偏、亮部倍數跟原檔一樣"""
 import ast
+import hashlib
 import http.client
 import json
 import os
@@ -25,7 +26,7 @@ def load():
     with open(os.path.join(ROOT, "album.py"), encoding="utf-8") as f:
         tree = ast.parse(f.read())
     for n in tree.body:
-        if (isinstance(n, ast.FunctionDef) and n.name in ("alb_boxes", "alb_has_gain", "alb_reference_hdr", "alb_ios_hdr", "alb_jpeg_wh")) or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "TIFF_SZ" for t in n.targets)):
+        if (isinstance(n, ast.FunctionDef) and n.name in ("alb_boxes", "alb_has_gain", "alb_reference_hdr", "alb_ios_hdr", "alb_pq_avif", "alb_jpeg_wh")) or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "TIFF_SZ" for t in n.targets)):
             exec(compile(ast.Module([n], []), "album.py", "exec"), G)   # noqa: S102
     with open(os.path.join(ROOT, "photo.py"), encoding="utf-8") as f:
         exec(compile(f.read(), "photo.py", "exec"), G)                 # noqa: S102
@@ -282,6 +283,20 @@ class PhotoUnit(unittest.TestCase):
             apple = 1 + (hr - 1) * g                          # Apple：線性倍數
             uhdr = 2 ** (lut[v] / 255 * st)                   # Ultra HDR：2 的（復原值 × 最大級數）次方
             self.assertLess(abs(uhdr / apple - 1), 0.02, v)
+
+    def test_pq_cache_requires_matching_source_and_container(self):
+        b = b"\xff\xd8\xff\xc0\x00\x08\x08\x00\x10\x00\x20\x03\xff\xd9"
+        avif = b"\x00\x00\x00 ftypavif"
+        digest = hashlib.sha256(b).digest()
+        read = mock.Mock(return_value=digest + avif)
+        with mock.patch.dict(P, HERE=ROOT, ALB_XL=3840, ALB_CACHE=ROOT_DIR, hashlib=hashlib,
+                             sec_read=read, alb_ff=lambda: None):
+            self.assertEqual(P["alb_pq_avif"](b, "test", "l"), avif)
+            read.assert_called_once_with(os.path.join(ROOT_DIR, "test-l.avif"))
+            self.assertIsNone(P["alb_pq_avif"](b + b"changed", "test", "l"))
+            read.return_value = digest + b"invalid"
+            self.assertIsNone(P["alb_pq_avif"](b, "test", "x"))
+            self.assertIsNone(P["alb_pq_avif"](b, "test", "d"))
 
     def test_ios_hdr(self):
         base = b"\xff\xd8\xff\xc0\x00\x08\x08\x00\x10\x00\x20\x03\xff\xda\x00\x02" + b"B" * 40 + b"\xff\xd9"
