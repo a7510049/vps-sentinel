@@ -1766,13 +1766,14 @@ function kmenu(btn){
   m.style.top = `${Math.round(r.bottom + 8)}px`; m.style.right = `${Math.round(innerWidth - r.right)}px`;
   showWallMenu(m, btn);
 }
+const STAGE_TITLE = {map:"旅程地圖", gear:"拍攝統計"};
 function bmenu(btn){                                          // 手機頂部列「⋯」：收起不常用操作與舞台入口，保留寬敞標題與日期
   if (kmenuOff()) return;
   const ks = kindsHere(), all = ks.reduce((a, k) => a + k[3], 0), m = document.createElement("div"), r = btn.getBoundingClientRect();
   m.className = "kmenu bmenu"; m.setAttribute("role", "menu");
   const navs = [
-    hasMapStage() ? `<button role="menuitem" data-ov="map">${I("pin")}<span>旅程地圖</span><small></small><i></i></button>` : "",
-    hasGearStage() ? `<button role="menuitem" data-ov="gear">${I("cam")}<span>器材與統計</span><small></small><i></i></button>` : "",
+    hasMapStage() ? `<button role="menuitem" data-ov="map">${I("pin")}<span>${STAGE_TITLE.map}</span><small></small><i></i></button>` : "",
+    hasGearStage() ? `<button role="menuitem" data-ov="gear">${I("cam")}<span>${STAGE_TITLE.gear}</span><small></small><i></i></button>` : "",
     !WHO && D.talk ? `<button role="menuitem" data-gbgo>${I("chat")}<span>留言簿</span><small></small><i></i></button>` : ""
   ].filter(Boolean);
   const rows = [
@@ -2122,7 +2123,7 @@ function draw(){
     <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv"><div class="cover-photos">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" data-i="${esc(cover.i)}" src="${sdr(cover)}"></div>${D.private ? `<i class="pvframe" aria-hidden="true"></i>` : ""}
       <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
         <div class="hmeta"><button class="chip go" data-ss aria-label="播放回憶">${I("play")}<span>回憶</span></button>${FIND ? `<button class="chip ic" data-find aria-label="搜尋" title="搜尋">${I("find")}<span>搜尋</span></button>` : ""}${D.dl ? `<button class="chip ic" data-sel aria-label="下載" title="下載">${I("dl")}<span>下載</span></button>` : ""}${D.up ? `<button class="chip ic" data-up aria-label="放照片" title="放照片">${I("up")}<span>放照片</span></button>` : ""}</div></div></div></header>
-    <div class="bar${D.private ? " pv" : ""}"><div class="btl">${D.private ? `<span class="pvi" aria-label="私人相簿">${I("prv")}</span>` : ""}<b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${TCH ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-ov="map" aria-label="旅程地圖" title="旅程地圖（整趟總覽）" hidden>${I("pin")}</button><button class="chip bact" data-ov="gear" aria-label="器材與統計" title="器材與統計" hidden>${I("cam")}</button><button class="chip bact" data-smapon aria-label="同步足跡側欄" title="同步足跡側欄（隨捲動跟隨當日）" aria-pressed="false" hidden>${I("loc")}</button><button class="chip bact" data-kind aria-label="種類" title="篩選種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋" title="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片" title="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載" title="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放" title="播放幻燈片">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
+    <div class="bar${D.private ? " pv" : ""}"><div class="btl">${D.private ? `<span class="pvi" aria-label="私人相簿">${I("prv")}</span>` : ""}<b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${TCH ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-ov="map" aria-label="${STAGE_TITLE.map}" title="${STAGE_TITLE.map}" hidden>${I("pin")}</button><button class="chip bact" data-ov="gear" aria-label="${STAGE_TITLE.gear}" title="${STAGE_TITLE.gear}" hidden>${I("cam")}</button><button class="chip bact" data-smapon aria-label="同步足跡側欄" title="同步足跡側欄（隨捲動跟隨當日）" aria-pressed="false" hidden>${I("loc")}</button><button class="chip bact" data-kind aria-label="種類" title="篩選種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋" title="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片" title="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載" title="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放" title="播放幻燈片">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
     <div class="deck-slot"><section class="deck" aria-label="相簿摘要" hidden></section></div>
     <nav class="who" hidden></nav>
     <section class="hl" hidden></section>
@@ -2184,9 +2185,10 @@ function draw(){
   onScroll();
   deepLink();
 }
-/* ── 雜誌摘要列（旅程地圖／器材與統計）與全螢幕原點展開舞台 ── */
+/* ── 雜誌摘要列（旅程地圖／拍攝統計）與全螢幕原點展開舞台 ── */
 let OV = null, CMP = null;
 function dockSync(){
+  if (LB || SS || SH || OV || CMP) BARHOVER = false;
   document.documentElement.classList.toggle("dock-off", !!(LB || SS || SH || OV || CMP || $(".upb.on")));
   document.documentElement.classList.toggle("hero-off", !!(LB || SS));   // 全螢幕時停推近；浮窗只暫停換圖，不跳回原本的縮放。
 }
@@ -2259,7 +2261,7 @@ function deckSync(){
       trip && mv >= 1 ? `約 ${mv >= 10 ? Math.round(mv) : +mv.toFixed(1)} 公里` : "",
       `${gps.length} 張定位`
     ].filter(Boolean).slice(0, 2).join("・");
-    cards.push(`<button type="button" class="ecard ec-map" data-ov="map"><div class="ec-txt"><span class="ec-k">${I("pin")}<span>${trip ? "旅程地圖" : cs.length > 1 ? "去過的城市" : "拍攝地圖"}</span>${arr}</span><div class="ec-v">${flHtml}<span>${esc(title)}</span></div><span class="ec-s num">${esc(sub)}</span></div><div class="ec-vis" aria-hidden="true">${miniRouteSvg(gps)}</div></button>`);
+    cards.push(`<button type="button" class="ecard ec-map" data-ov="map"><div class="ec-txt"><span class="ec-k">${I("pin")}<span>${STAGE_TITLE.map}</span>${arr}</span><div class="ec-v">${flHtml}<span>${esc(title)}</span></div><span class="ec-s num">${esc(sub)}</span></div><div class="ec-vis" aria-hidden="true">${miniRouteSvg(gps)}</div></button>`);
   }
   if (gOn) {
     const g = gearSummary(), top = g.cs[0];
@@ -2282,7 +2284,7 @@ function deckSync(){
     else vals = [3, 6, 9, 5, 7];
     const mx = Math.max(1, ...vals);
     const barsHtml = `<div class="ec-bars">${vals.map(v => `<i${v === mx && v > 0 ? ' class="hi"' : ""} style="height:${v ? Math.round(6 + v / mx * 26) : 3}px"></i>`).join("")}</div>`;
-    cards.push(`<button type="button" class="ecard ec-gear" data-ov="gear"><div class="ec-txt"><span class="ec-k">${I("cam")}<span>${g.hasGear ? "器材與統計" : "相簿統計"}</span>${arr}</span><div class="ec-v">${bs ? bs : ""}<span>${esc(camLbl)}</span></div><span class="ec-s num">${esc(sub)}</span></div><div class="ec-vis" aria-hidden="true">${barsHtml}</div></button>`);
+    cards.push(`<button type="button" class="ecard ec-gear" data-ov="gear"><div class="ec-txt"><span class="ec-k">${I("cam")}<span>${STAGE_TITLE.gear}</span>${arr}</span><div class="ec-v">${bs ? bs : ""}<span>${esc(camLbl)}</span></div><span class="ec-s num">${esc(sub)}</span></div><div class="ec-vis" aria-hidden="true">${barsHtml}</div></button>`);
   }
   deck.hidden = !cards.length;
   deck.dataset.n = cards.length;
@@ -2341,7 +2343,7 @@ function openStage(kind, trigger){
   if (kind === "map" && !hasMapStage()) return;
   if (kind === "gear" && !hasGearStage()) return;
   const naming = kind === "name";
-  const title = naming ? "你的名字" : kind === "map" ? "旅程地圖" : "器材與統計";
+  const title = naming ? "你的名字" : STAGE_TITLE[kind];
   const el = document.createElement("div");
   el.className = `ov ov-${kind}`;
   el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
@@ -2349,7 +2351,7 @@ function openStage(kind, trigger){
   el.innerHTML = `<div class="ov-scrim" aria-hidden="true"></div><div class="ov-box">
     <div class="ov-bar">
       ${naming ? "" : '<div class="ov-handle" aria-hidden="true"><i></i></div>'}
-      <div class="ov-hd">${naming ? "" : `<button type="button" class="ov-x" data-ovx aria-label="返回相簿">${I("x")}</button>`}<div class="ov-tl"><b${kind === "map" ? " data-mt" : ""}>${title}</b><span class="num"${kind === "map" ? " data-km" : ""}></span></div></div>
+      <div class="ov-hd">${naming ? "" : `<button type="button" class="ov-x" data-ovx aria-label="返回相簿">${I("x")}</button>`}<div class="ov-tl"><b>${title}</b><span class="num"${kind === "map" ? " data-km" : ""}></span></div></div>
     </div>
     <div class="ov-sc"><div class="ov-in">${naming
       ? `<form><p id="upload-hint">點選你的名字，就能看到你上傳的照片。</p><label class="sqf"><input id="upload-name" name="n" maxlength="20" autocomplete="${PREVIEW ? "off" : "nickname"}" aria-label="你的名字" aria-describedby="upload-hint" placeholder="輸入名字" required></label><button class="btn">選擇照片</button></form>`
@@ -2428,8 +2430,7 @@ function openStage(kind, trigger){
   } else if (kind === "map") bigMap();
   else {
     stats(); gear(); stFit();
-    const tlb = $(".ov-tl b", el), tls = $(".ov-tl span", el), hasG = $(".gear", el) && !$(".gear", el).hidden;
-    if (tlb) tlb.textContent = hasG ? "器材與統計" : "相簿統計";
+    const tls = $(".ov-tl span", el);
     if (tls) tls.textContent = cntTxt();
   }
   morphOpen(box, orig, scrim, inner, {dur:mob ? 280 : 360, minK:.62, hideOrigin:false, noScale:mob || kind !== "map", dy:mob ? 24 : 16});
@@ -2918,7 +2919,7 @@ let SCQ = 0;
 let HEROH = 0, BARON = null, LASTY = 0, BARDOWN = false, BARHOVER = false, BARACC = 0;   // BARACC：同一個方向連續捲了多遠（慢慢拖每一格都很小，要累計）
 addEventListener("resize", () => { HEROH = 0; SCR.rgc = null; SCR.rows = null; SCR.th = 0; });
 addEventListener("pointermove", e => {
-  if (e.pointerType !== "mouse") return;
+  if (e.pointerType !== "mouse" || LB || SS || SH || OV || CMP) return;
   const want = e.clientY < (BARHOVER ? 64 : 28);
   if (want !== BARHOVER) { BARHOVER = want; if (want && scrollY > (HEROH || 300) - 90) { BARDOWN = false; onScroll(); } }
 }, {passive:true});
@@ -3249,8 +3250,8 @@ function gear(){
   const n0 = cs[0][1];
   box.innerHTML = `<div class="mh"><b>器材</b><span class="num">${cs.length} 台相機${ls.length ? `・${lens.size} 顆鏡頭` : ""}</span></div>
     <div class="gcams">${cs.slice(0, 6).map(([c, n]) => { const lz = [...(cl.get(c) || [])].sort((a, b) => b[1] - a[1]).slice(0, 6), x0 = camX.get(c) || {}, bs = brandSvg(x0), wide = bs && brandWide(x0), isPh = isPhone(x0);
-      const mk = x0.mk ? (ownGet(MKS, x0.mk.toLowerCase()) || x0.mk.split(" ")[0]) : "";
-      const cLbl = bs && (wide || mk === "Apple") && mk && c.toLowerCase().startsWith(mk.toLowerCase() + " ") ? c.slice(mk.length + 1) : c;
+      // 手機有品牌圖示時只寫型號；通用手機圖示仍保留廠牌。篩選沿用完整名稱 c。
+      const cLbl = wide || isPh ? camRest(x0, c) : c;
       return `<div class="gbox"><button class="gcam${GEAR === "c:" + c ? " on" : ""}" data-gear="c:${esc(c)}"><i class="gic${bs && !wide ? " brd" : ""}">${bs && !wide ? bs : I(isPh ? "phone" : "cam")}</i><span class="gt2"><b${wide ? ' class="hasb"' : ""}>${wide ? bs : ""}<span>${esc(cLbl)}</span></b><small class="num">${n} 張</small></span><span class="gbr"><i style="width:${(n / n0 * 100).toFixed(1)}%"></i></span></button>${lz.length ? `<div class="glz">${lz.map(([l, m]) => `<button class="glr${GEAR === "l:" + l ? " on" : ""}" data-gear="l:${esc(l)}">${I("lens")}<span>${esc(l)}</span><span class="gbr"><i style="width:${(m / n * 100).toFixed(1)}%"></i></span><small class="num">${m}</small></button>`).join("")}</div>` : ""}</div>`; }).join("")}</div>
     ${gstat(nf >= 3 ? {k:"f", n:"焦段", l:FOCB.map(b => b[2]), c:fb, t:top ? `${top[0]} mm` : ""} : null, hb)}`;
   box.classList.toggle("one", cs.length < 2);                 // 只有一台相機：相機一條橫的，拍攝習慣在下面撐滿（大螢幕不會右邊一小塊、左邊空一大片）
@@ -3282,7 +3283,6 @@ function bigMap(){
   const all = citiesOf(), trip = isTrip(), byCity = !trip && all.length > 1;
   cityCards(all);
   const cs = byCity && MAPF ? all.filter(c => MAPF.includes(c.k)) : all;   // 點了合在一起的泡泡：地圖只看那幾個城市
-  const mt = $("[data-mt]"); if (mt) mt.textContent = trip ? "旅程地圖" : cs.length > 1 ? "去過的城市" : "拍攝地圖";
   const pts = byCity ? cs.map(c => [{g:[c.la, c.lo]}, ALL.indexOf(c.ps[0]), c]) : PH.map((p, i) => [p, i]).filter(([p]) => p.g && !p.broken);
   const W = el.clientWidth, H = el.clientHeight;
   if (!el._ro && "ResizeObserver" in window) { el._ro = new ResizeObserver(() => {
@@ -3620,7 +3620,23 @@ function openLb(i, from){
     const r = !S.info && !isVid(p) && !el.classList.contains("bare") && room();
     if (r && (t < r.t || t + fh > h - r.b) && h - r.t - r.b > h * .55) { const k2 = Math.min(w / p.w, (h - r.t - r.b) / p.h); fw = p.w * k2; fh = p.h * k2; t = r.t + (h - r.t - r.b - fh) / 2; }
     return {l:(w - fw) / 2, t, w:fw, h:fh}; }
-  const box0 = () => { const z = cur(); return {l:z.offsetLeft, t:z.offsetTop, w:z.offsetWidth, h:z.offsetHeight}; };   // 這張現在真正的位置（手勢、關掉用這個，不重算）
+  const box0 = () => { const z = cur(); return z._base?.rect || {l:z.offsetLeft, t:z.offsetTop, w:z.offsetWidth, h:z.offsetHeight}; };
+  // 桌面縮放停穩後用實際尺寸繪製，避免把分塊的合成層持續以小數倍率拉伸。
+  // 手勢與退場前還原同一個畫面位置，沿用原有的 transform 動畫。
+  function settleZoom(zw, zoom){
+    if (S.closing || LB !== S || cur() !== zw || S.z !== zoom || zoom.s <= 1.02 ||
+        zw._base || IOS || TCH || isVid(PH[S.i]) || PH[S.i].gf) return;
+    const {left, top, width, height, transform} = zw.style;
+    zw._base = {rect:box0(), style:{left, top, width, height, transform}};
+    const px = n => Math.round(n * devicePixelRatio) / devicePixelRatio + "px";
+    Object.assign(zw.style, {transform:"", left:px(parseFloat(left) + zoom.x), top:px(parseFloat(top) + zoom.y),
+      width:px(parseFloat(width) * zoom.s), height:px(parseFloat(height) * zoom.s)});
+  }
+  function restoreZoom(zw){
+    if (!zw._base) return;
+    Object.assign(zw.style, zw._base.style);
+    delete zw._base;
+  }
   const freeVids = root => root.querySelectorAll("video").forEach(v => { v.pause(); v.removeAttribute("src"); v.load(); });
   function fill(s, idx){
     s.dataset.i = idx;
@@ -3929,6 +3945,7 @@ function openLb(i, from){
   const REST = () => Math.max(0, inf.offsetTop - (el.clientHeight * .38 - infs.getBoundingClientRect().top + el.getBoundingClientRect().top));
   const ZMAX = 6;
   function setZoom(s, x, y){
+    restoreZoom(cur());
     const previous = S.z?.s || 1;
     S.z = {s, x, y};
     if (s <= 1.02 && previous > 1.02) {
@@ -4315,6 +4332,7 @@ function openLb(i, from){
   }
   function close(flick){
     if (S.closing) return; S.closing = 1; clearInterval(vAmbT); vAmbT = 0;
+    restoreZoom(cur());
     if (iv) iv.solid(false);
     dismissMenus();
     clearTimeout(S.bqT); clearTimeout(S.fastT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.palT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(S.vpT); clearTimeout(S.calmT); clearTimeout(tapT);
@@ -4758,9 +4776,14 @@ function openLb(i, from){
   stage.addEventListener("pointerup", up);
   stage.addEventListener("pointercancel", up);
   function zoomTo(s, x, y, ease = EASE){
-    const zw = cur(), from = zw.style.transform || "none";
+    const zw = cur();
+    restoreZoom(zw);
+    const from = zw.style.transform || "none";
     setZoom(s, x, y);
-    if (anim()) zw.animate([{transform:from}, {transform:zw.style.transform || "none"}], {duration:T.mid, easing:ease});
+    const zoom = S.z, to = zw.style.transform || "none";
+    if (anim() && from !== to) {
+      zw.animate([{transform:from}, {transform:to}], {duration:T.mid, easing:ease}).onfinish = () => settleZoom(zw, zoom);
+    } else settleZoom(zw, zoom);
   }
   /* 這個大小時照片該在的位置：比畫面小就以原本的中心為準（直的照片原本讓出上下的字，不在整個畫面正中間；以前照畫面置中，縮回原本大小最後一下會跳），比畫面大就不露出旁邊的空白 */
   const zClip = (s, x, y, f0, sw0, sh0) => {

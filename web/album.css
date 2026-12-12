@@ -149,6 +149,8 @@ html.ios-dark,html.ios-dark body{background:#000}
 .lb .bg{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
 .stage{position:absolute;inset:0}
 .track{position:absolute;inset:0;will-change:transform}
+/* 桌面靜止時不把三張相片長期合成一張寬紋理。拖動、換張仍走 transform。 */
+@media (pointer:fine){.track{will-change:auto}}
 .slide{position:absolute;inset:0}
 .zw{position:absolute;left:0;top:0;transform-origin:0 0;overflow:clip;will-change:transform}
 .zw img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;-webkit-user-drag:none}
@@ -183,6 +185,8 @@ html.ios-dark,html.ios-dark body{background:#000}
   .lb-glass:nth-child(2){--radius:7px;--end:10px}
   .lb-glass:nth-child(3){--radius:12px;--end:21px}
   .lb-glass:nth-child(4){--radius:18px;--end:33px}
+  /* 桌面瀏覽器頂端緊鄰書籤列，限制毛玻璃的取樣範圍，不延伸到視窗外。 */
+  @media (pointer:fine){.lbt>.lb-glass{inset:0 0 14px}}
   @media (pointer:coarse),(max-width:760px){.lbt>.lb-glass:nth-child(4){display:none}}
   @media (prefers-reduced-transparency:reduce){.lbt>.lb-glass{display:none}}
 }

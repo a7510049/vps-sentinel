@@ -95,6 +95,16 @@ class CamName(unittest.TestCase):
         om = {"mk": "OM Digital Solutions", "md": "OM-1"}
         self.assertEqual(self.ev(f"(x => [camName(x), camRest(x, camName(x))])({json.dumps(om)})"), ["OM System OM-1", "OM-1"])
 
+    def test_phone_logo_labels(self):
+        """有品牌圖示時只顯示型號，缺少品牌圖示或型號時不能把名稱清空。"""
+        phones = [("Google", "Google Pixel 9 Pro"), ("Apple", "iPhone 16 Pro"), ("Xiaomi", "2211133G"),
+                  ("HUAWEI", "VOG-L29"), ("OnePlus", "12"), ("motorola", "moto g54 5G"),
+                  ("LGE", "V60"), ("Meizu", "21"), ("Fairphone", "5"), ("Google", "")]
+        xs = [{"mk": mk, "md": md} for mk, md in phones]
+        self.assertEqual(self.ev(f"{json.dumps(xs)}.map(x => camRest(x, camName(x)))"),
+                         ["Pixel 9 Pro", "iPhone 16 Pro", "13", "P30 Pro", "12", "moto g54 5G",
+                          "V60", "21", "Fairphone 5", "Google"])
+
     def test_drone_brand(self):
         """DJI 空拍機的相機寫 Hasselblad：標誌用 DJI、名稱前面的 DJI 拿掉（標誌已經寫了）"""
         x = {"mk": "Hasselblad", "md": "L2D-20c"}
