@@ -1647,6 +1647,17 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .ec-bars{display:flex;align-items:flex-end;gap:4px;height:34px;padding:0 2px}
 .ec-bars i{width:4px;min-height:4px;border-radius:var(--r-pill);background:color-mix(in oklab,var(--tx) 24%,transparent)}
 .ec-bars i.hi{background:var(--p)}
+/* 封面換色只在實際使用顏色的元件過渡，不在根節點逐幀動畫。 */
+@media (prefers-reduced-motion:no-preference){
+  .ecard::before{transition:--g2 1.3s var(--ease),--g3 1.3s var(--ease)}
+  .ec-k svg:first-child,.hlh svg{transition:color 1.3s var(--ease)}
+  .ec-route :is(path,circle){transition:stroke 1.3s var(--ease),fill 1.3s var(--ease)}
+  .ec-bars i.hi,.who .av,.smap::after{transition:background-color 1.3s var(--ease)}
+  .who .chip.on::before{
+    background:linear-gradient(120deg,var(--g1),var(--g2) 52%,var(--g3));
+    transition:opacity var(--t-mid) var(--ease),transform var(--sp-fast),box-shadow 1.3s var(--ease),
+      --g1 1.3s var(--ease),--g2 1.3s var(--ease),--g3 1.3s var(--ease)}
+}
 .deck[data-n="1"] .ec-vis{display:flex}
 .deck[data-n="1"] .ec-arr{margin-left:1px}
 @media (min-width:640px){
@@ -2048,13 +2059,21 @@ html.hero-off .hero .cv .hi{transition:none}
 .gsb small{font-size:min(var(--fs-2xs),28cqi);color:var(--tx3);font-weight:600}
 @media (hover:hover) and (pointer:fine){.gsb>button:not(:disabled):hover{background:color-mix(in oklab,var(--tx) 6%,transparent)}.gsb>button:not(:disabled):hover span{box-shadow:none}}
 
-/* ── 隨照片微染色底面（看大圖維持純黑不染色） ── */
-:root{
+/* 大圖的資訊面板跟著當前照片變色，背景維持純黑。 */
+.lb .inf{
+  --seed:var(--g2);--p:color-mix(in oklab,var(--seed) 55%,#fff);
+  --grad:linear-gradient(120deg,var(--g1),var(--g2) 52%,var(--g3));
+}
+@media (prefers-color-scheme:light){:root:not([data-mode="dark"]) .lb .inf{--p:color-mix(in oklab,var(--g2) 78%,#000)}}
+@media (prefers-reduced-motion:no-preference){
+  .lb.info:not(.cmo) .infs{transition:--g1 650ms var(--ease),--g2 650ms var(--ease),--g3 650ms var(--ease)}
+}
+:root,.lb .inf{
   --bg:color-mix(in oklab,var(--g2) 3.5%,#08090c);
   --s1:color-mix(in oklab,var(--g2) 5%,#121318);
   --s2:color-mix(in oklab,var(--g2) 6.5%,#1a1b22);
 }
-@media (prefers-color-scheme:light){:root:not([data-mode="dark"]){
+@media (prefers-color-scheme:light){:root:not([data-mode="dark"]),:root:not([data-mode="dark"]) .lb .inf{
   --bg:color-mix(in oklab,var(--g2) 3%,#f6f6f8);
   --s1:color-mix(in oklab,var(--g2) 1.5%,#fff);
   --s2:color-mix(in oklab,var(--g2) 4.5%,#eeeff3);

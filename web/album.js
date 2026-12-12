@@ -1987,10 +1987,11 @@ function heroReel(cover){
   cv.insertBefore(dots, cap);
   const DIRS = [[1.3, -.5], [-1.3, .5], [1.1, .6], [-1.1, -.6], [0, -.7], [0, .7]];
   let idx = 0, seq = 0, timer = 0, inView = true, dead = false;
+  const obscured = () => LB || SS || OV || SH || CMP || document.hidden || !inView;
   const arm = () => {
     clearTimeout(timer);
     if (dead || !inView || document.hidden || !anim()) return;
-    timer = setTimeout(() => { if (LB || SS) return arm(); step((idx + 1) % picks.length); }, 5800);
+    timer = setTimeout(() => { if (obscured()) return arm(); step((idx + 1) % picks.length); }, 5800);
   };
   const nextCover = nextImage();
   const pre = k => nextCover(sdr(picks[k]));
@@ -2002,15 +2003,19 @@ function heroReel(cover){
     im.style.setProperty("--hx", hx + "%"); im.style.setProperty("--hy", hy + "%");
     const put = () => {
       if (dead || my !== seq || !cv.isConnected) return;
-      if (LB || SS) return arm();
+      if (obscured()) return arm();
       idx = next;
       dots.querySelectorAll("button").forEach((b, k) => b.classList.toggle("on", k === idx));
       const olds = [...photos.querySelectorAll("img.hi")];
       photos.appendChild(im);
       void im.offsetWidth;
       im.classList.add("ok");
-      tint(p, 1300, im); heroAmb(p);
-      setTimeout(() => { olds.forEach(o => o.remove()); pre((idx + 1) % picks.length); }, 1450);
+      // 主題只寫入一次，封面附近的元件各自漸變，避免整面照片牆逐幀重算。
+      tint(p, im); heroAmb(p);
+      setTimeout(() => {
+        olds.forEach(o => o.remove());
+        if (!dead && my === seq && cv.isConnected) pre((idx + 1) % picks.length);
+      }, 1450);
       arm();
     };
     const ready = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(put);
@@ -2111,7 +2116,7 @@ function draw(){
 let OV = null, CMP = null;
 function dockSync(){
   document.documentElement.classList.toggle("dock-off", !!(LB || SS || SH || OV || CMP || $(".upb.on")));
-  document.documentElement.classList.toggle("hero-off", !!(LB || SS));   // 封面慢慢推近只在整個畫面被蓋住時停；搜尋、統計還看得到封面就繼續輪播
+  document.documentElement.classList.toggle("hero-off", !!(LB || SS));   // 全螢幕時停推近；浮窗只暫停換圖，不跳回原本的縮放。
 }
 function hasMapStage(){
   return !WHO && !!D && !!D.loc && !D.private && ALL.some(p => p.g && !p.u && !p.broken);   // 私人分享不連外面的地圖（2026-12-10 使用者要求）
@@ -2546,7 +2551,7 @@ function covShade(sec, p){
   };
   im.src = qurl(p.q);
 }
-let TINT = "", TINT_AN = null, TINT_SET = 0;
+const tintIds = new WeakMap();
 function tintExtract(p, im){
   try {
     const c = document.createElement("canvas"); c.width = 24; c.height = Math.max(1, Math.round(24 * im.naturalHeight / im.naturalWidth));
@@ -2568,37 +2573,20 @@ function tintWarm(p){
   im.onerror = () => { p._tintP = 0; };
   im.src = p.q ? qurl(p.q) : src(p, "s");
 }
-function tint(p, dur = 0, srcIm = null){
-  if (!p || p.broken || TINT === p.i) return;
-  TINT = p.i;
+// 大圖與首頁各自記住配色。切換大圖不改動背後的照片牆，舊請求也不能覆蓋新照片。
+function tint(p, srcIm = null, target = document.documentElement){
+  if (!p || p.broken || tintIds.get(target) === p.i) return;
+  tintIds.set(target, p.i);
   const apply = cols => {
-    if (TINT !== p.i || !cols) return;
-    const [g1, g2, g3] = cols, root = document.documentElement, st = root.style;
-    const ms = TINT_SET && dur > 0 && anim() ? dur : 0;
-    const cs = ms ? getComputedStyle(root) : null;
-    const prev = cs ? [cs.getPropertyValue("--g1").trim(), cs.getPropertyValue("--g2").trim(), cs.getPropertyValue("--g3").trim()] : null;
-    TINT_SET = 1;
-    if (ms && prev && prev.every(Boolean) && (prev[0] !== g1 || prev[1] !== g2 || prev[2] !== g3)) {
-      // 先把行內色鎖在當前實際色，再取消舊動畫並用 fill:"forwards" 過渡，避免第 0 幀先閃新色再跳回舊色
-      st.setProperty("--g1", prev[0]); st.setProperty("--g2", prev[1]); st.setProperty("--g3", prev[2]);
-      if (TINT_AN) { TINT_AN.cancel(); TINT_AN = null; }
-      const an = runAn(root, [{"--g1":prev[0], "--g2":prev[1], "--g3":prev[2]}, {"--g1":g1, "--g2":g2, "--g3":g3}], {duration:ms, easing:EASE, fill:"forwards"});
-      TINT_AN = an;
-      an.finished.then(() => {
-        if (TINT_AN !== an) return;
-        st.setProperty("--g1", g1); st.setProperty("--g2", g2); st.setProperty("--g3", g3);
-        an.cancel(); TINT_AN = null;
-      }, () => { if (TINT_AN === an) TINT_AN = null; });
-    } else {
-      if (TINT_AN) { TINT_AN.cancel(); TINT_AN = null; }
-      st.setProperty("--g1", g1); st.setProperty("--g2", g2); st.setProperty("--g3", g3);
-    }
+    if (tintIds.get(target) !== p.i || !target.isConnected || !cols) return;
+    cols.forEach((color, i) => target.style.setProperty("--g" + (i + 1), color));
   };
   if (p._tint) return apply(p._tint);
-  const fromIm = im => { const cols = tintExtract(p, im); if (cols) apply(cols); };
-  if (srcIm && srcIm.complete && srcIm.naturalWidth) return fromIm(srcIm);
+  if (srcIm && srcIm.complete && srcIm.naturalWidth) return apply(tintExtract(p, srcIm));
   const im = new Image();
-  im.onload = () => { if (TINT === p.i) fromIm(im); };
+  im.onload = () => {
+    if (target.isConnected && tintIds.get(target) === p.i) apply(tintExtract(p, im));
+  };
   im.src = p.q ? qurl(p.q) : src(p, "s");
 }
 /* 封面的地點膠囊：去過幾個地區就疊幾面旗子（最多 3 面），沒有才放圖釘 */
@@ -3966,7 +3954,7 @@ function openLb(i, from){
   function amb(p){                                           // 後面透出這張的顏色：電視 LED 背光燈條效果，換張與播影片都即時同步
     if (p.broken) return;
     const loaded = !p.q && loadedTileImage(p);
-    tint(p, 650, loaded);
+    tint(p, loaded, el);
     clearInterval(vAmbT); vAmbT = 0;
     const A = .52, raw = p.q ? qurl(p.q) : src(p, "s");
     const show = (url, dur) => {
