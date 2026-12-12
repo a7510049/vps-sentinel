@@ -86,7 +86,10 @@ async function open(req, scope, ck, clientId){
       }
     }
   }
-  const report = gain => {
+  const report = (gain, status = 200) => {
+    if (cl && /\/[lx]$/.test(new URL(req.url).pathname)) {
+      try { cl.postMessage({type:"album-image-status", url:req.url, status}); } catch (_) {}
+    }
     if (cl && (gain === "alb_gain" || gain === "alb_sdr")) {
       try { cl.postMessage({type:"album-gain", url:req.url, gain:gain === "alb_gain"}); } catch (_) {}
     }
@@ -103,9 +106,11 @@ async function open(req, scope, ck, clientId){
     p = fetchDec(req, scope, ck, gen, false).finally(() => { if (INFLIGHT.get(ck) === p) INFLIGHT.delete(ck); });
     INFLIGHT.set(ck, p);
   }
-  const out = await p;
+  let out;
+  try { out = await p; }
+  catch (err) { report(null, 0); throw err; }
   if (genOf(scope) !== gen) return new Response("", {status:403});
-  report((out.h || out.raw).gain);
+  report((out.h || out.raw).gain, out.raw?.status);
   return out.h ? memRes(out.h) : rawRes(out.raw);
 }
 

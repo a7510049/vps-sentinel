@@ -954,8 +954,14 @@ function wallRects(m = 60){                                   // 現在畫面上
 const ZDUR = 440;
 const zEase = t => 1 - Math.pow(1 - t, 3.2);                  // 跟手指放開一樣的減速
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-const imageGain = new Map();
+const imageGain = new Map(), imageStatus = new Map();
 if (IOS) navigator.serviceWorker?.addEventListener("message", ({data}) => {
+  if (data?.type === "album-image-status") {
+    if (imageStatus.size >= 64) imageStatus.delete(imageStatus.keys().next().value);
+    imageStatus.set(data.url, data.status);
+    LB?.lab?.status(data.url);
+    return;
+  }
   if (data?.type !== "album-gain" || typeof data.gain !== "boolean") return;
   if (imageGain.size >= 64) imageGain.delete(imageGain.keys().next().value);
   imageGain.set(data.url, data.gain);
@@ -3404,10 +3410,12 @@ addEventListener("wheel", e => { if ((LB || SS || OV || SH || CMP) && !e.target.
 addEventListener("keydown", e => { if ((LB || SS || OV || SH || CMP) && SCRK.has(e.key) && !e.target.closest("input,textarea,.inf,.cml,.sh,.ov-sc")) e.preventDefault(); }, true);
 const GAPX = 28;
 /* A、C、D 在獨立圖片層顯示。B 露出原本的大圖，四項使用同一個尺寸版本。 */
+// 只移除 iOS 專用的封裝參數，保留大圖尺寸、版本和權限。仍然取含增益圖的 l/x。
+function standardHdr(url){ return url.replace("&hdr=iso", ""); }
 function hdrLab(S, big, resume){
   if (S.lab) return;
   const url = new URL(big.currentSrc || big.src || src(PH[S.i], "l"), location.href), xl = url.pathname.endsWith("/x");
-  const urls = {A:src(PH[S.i], xl ? "y" : "d"), C:url.href, D:url.href + "&lab=uhdr"};
+  const urls = {A:src(PH[S.i], xl ? "y" : "d"), C:url.href, D:standardHdr(url.href) + "&lab=uhdr"};
   const labels = {A:"標準 SDR", B:"相簿 HDR", C:"原生顯示", D:"官方編碼"};
   const notes = {A:"移除增益圖的底圖", B:"目前相簿的全螢幕畫面", C:"相同 JPEG，單獨顯示", D:"Google libultrahdr 重新封裝"};
   const panel = document.createElement("dialog");
@@ -3419,7 +3427,14 @@ function hdrLab(S, big, resume){
   document.body.appendChild(panel);
   const view = $(".hdr-view", panel), note = $(".hdr-note", panel), images = new Map();
   const buttons = [...panel.querySelectorAll("[data-mode-id]")];
-  let current;
+  let current, failure;
+  function status(u){
+    if (!failure || failure.url !== u || current !== failure.id) return;
+    const code = imageStatus.get(u) ?? performance.getEntriesByName(u).at(-1)?.responseStatus;
+    const reason = {401:"請重新開啟相簿",403:"無法存取照片",404:"找不到照片",422:"照片沒有 HDR 增益圖",503:"主機暫時無法提供圖片"};
+    const msg = code === 200 ? "已收到資料，瀏覽器無法顯示" : code ? (reason[code] || "載入失敗") + " (" + code + ")" : "未取得圖片回應";
+    note.textContent = msg + "，點 " + current + " 重試";
+  }
   function align(){
     const r = big.parentElement.getBoundingClientRect();
     Object.assign(view.style, {left:r.left+"px", top:r.top+"px", width:r.width+"px", height:r.height+"px"});
@@ -3428,6 +3443,7 @@ function hdrLab(S, big, resume){
   ro.observe(big.parentElement);
   function select(id, manual = false){
     current = id;
+    failure = null;
     buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.modeId === id)));
     panel.classList.toggle("original", id === "B");
     view.replaceChildren();
@@ -3439,13 +3455,14 @@ function hdrLab(S, big, resume){
         return;
       }
       if (id !== "B") view.appendChild(im);
-      note.textContent = `${notes[id]} · ${im.naturalWidth} × ${im.naturalHeight}`;
+      const desc = id === "C" && im.src !== urls.C ? "標準封裝 JPEG，單獨顯示" : notes[id];
+      note.textContent = `${desc} · ${im.naturalWidth} × ${im.naturalHeight}`;
     };
     if (id === "B") {
       if (big.complete && big.naturalWidth) return ready(big);
       note.textContent = "正在載入相簿大圖…";
       if (big.complete && big.hasAttribute("src")) {
-        if (manual) big.src = src(PH[S.i], "l") + "&r=" + Date.now();
+        if (manual) big.src = standardHdr(url.href) + "&retry=" + Date.now();
         else failed();
       }
       return;
@@ -3459,26 +3476,32 @@ function hdrLab(S, big, resume){
     im.alt = labels[id]; im.draggable = false;
     im.onload = () => ready(im);
     im.onerror = () => {
+      if (id === "C" && standardHdr(im.src) !== im.src) {
+        im.src = standardHdr(im.src);
+        return;
+      }
       images.delete(id);
-      if (current === id) note.textContent = id === "D" ? "無法取得官方編碼圖，請確認增益圖或重試" : "載入失敗，點選重試";
+      if (current === id) { failure = {id, url:im.src}; status(im.src); }
     };
     im.src = urls[id];
   }
   function failed(){
-    if (current === "B") note.textContent = "大圖載入失敗，點 B 重試，或選其他模式";
+    if (current === "B" && big.complete && !big.naturalWidth) {
+      failure = {id:"B", url:big.src};
+      status(big.src);
+    }
   }
   function loaded(){
     if (!big.naturalWidth) return;
     big.classList.add("ok");
     urls.C = big.currentSrc || big.src;
-    urls.D = urls.C + "&lab=uhdr";
     const im = view.firstChild;
     if (current === "B" || (im && (im.naturalWidth !== big.naturalWidth || im.naturalHeight !== big.naturalHeight))) select(current);
   }
   big.addEventListener("load", loaded);
   big.addEventListener("error", failed);
   if (big.complete && big.naturalWidth) big.classList.add("ok");
-  S.lab = {close(){
+  S.lab = {status, close(){
     big.removeEventListener("load", loaded);
     big.removeEventListener("error", failed);
     ro.disconnect();
@@ -3617,7 +3640,7 @@ function openLb(i, from){
     const z = sl.find(s => PH[+s.dataset.i] === S.infP)?.firstChild;
     if (!label || !z) return;
     const big = z.querySelector(".s2.ok"), img = big || z.querySelector(".s1b.ok");
-    let name = big ? "大圖" : "預覽";
+    let name = big ? "大圖" : img?.dataset.sdr ? "SDR 大圖" : "預覽";
     if (big && S.infP.hdr) {
       let gain = imageGain.get(big.currentSrc);
       if (gain == null) {
@@ -3631,6 +3654,25 @@ function openLb(i, from){
   S.imageSize = imageSize;
   const nb = (k, d) => { for (k += d; k >= 0 && k < PH.length; k += d) if (!notReady(TM.get(PH[k].i))) return k; return -1; };   // 往 d 方向下一張準備好的（還在做縮圖的跳過），沒有就 -1
   function setAll(){ fill(sl[0], nb(S.i, -1)); fill(sl[1], S.i); fill(sl[2], nb(S.i, 1)); place(); chrome(); xlSoon(); if (ZEB) zbMake(); bigQ(); }
+  // 只升級預覽層，HDR 的重試、比較和增益圖狀態仍由 s2 負責。
+  function loadSdrPreview(zw, m){
+    const preview = zw.querySelector(".s1b"), p = PH[+zw.dataset.i];
+    if (!IOS || !p?.hdr || !preview || preview.dataset.fallback) return;
+    const url = new URL(sdr(p), location.href).href;
+    preview.dataset.fallback = "1";
+    if (preview.src === url && (!preview.complete || preview.naturalWidth)) { preview.dataset.sdr = "1"; imageSize(); return; }
+    const im = new Image();
+    im.alt = ""; im.draggable = false;
+    im.onload = () => {
+      if (S.closing || LB !== S || !preview.isConnected || m.classList.contains("ok")) return;
+      im.className = "s1 s1b ok";
+      im.dataset.sdr = im.dataset.fallback = "1";
+      preview.replaceWith(im);
+      zw.classList.add("s1ok");
+      imageSize();
+    };
+    im.src = url;
+  }
   /* 大圖 l 一張一張載：這張先、再左右兩張；在背景解碼好（decode）才淡入，iPhone 解 HDR 大圖時畫面不會卡住、照片不會突然跳出來 */
   function bigQ(){
     clearTimeout(S.bqT); const tk = S.bq = (S.bq || 0) + 1;
@@ -3677,12 +3719,18 @@ function openLb(i, from){
         if (IOS) imageSize();
       };
       m.onerror = () => {
+        if (S.closing || LB !== S || !m.isConnected) return;
+        if (standardHdr(m.src) !== m.src) {
+          m.src = standardHdr(m.src);
+          return;
+        }
         advance();
+        if (zw === cur() && base.includes("&hdr=iso")) loadSdrPreview(zw, m);
         const wait = [1500, 3000, 5000][tries++];
         if (!wait) return;
         setTimeout(() => {
           if (!m.isConnected || !m.complete || m.classList.contains("ok") || S.closing || LB !== S) return;
-          m.src = base + `&r=${tries}`;
+          m.src = standardHdr(base) + `&r=${tries}`;
         }, wait);
       };
       m.src = base;
@@ -3723,6 +3771,11 @@ function openLb(i, from){
     (S.pendingXL ||= new Set()).add(im);
     im.src = src(p, "x");                                     // 先在背景解碼好才換上，換的那一下不卡
     const swap = () => {
+      if (!im.naturalWidth && standardHdr(im.src) !== im.src && big.isConnected && !S.closing && LB === S && !S.lab) {
+        im.onload = im.onerror = swap;
+        im.src = standardHdr(im.src);
+        return;
+      }
       S.pendingXL.delete(im);
       if (!big.isConnected || S.closing || LB !== S || zw.dataset.i !== String(i0)) return;
       if (S.lab) { delete zw.dataset.xl; return; }

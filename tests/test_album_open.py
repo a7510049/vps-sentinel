@@ -11,6 +11,19 @@ def read(n):
 
 
 class OpenFromTile(unittest.TestCase):
+    def test_ios_hdr_failure_keeps_sdr_separate(self):
+        js = read("album.js")
+        lab = js[js.index("function hdrLab("):js.index("function openLb(")]
+        queue = js[js.index("  function bigQ(){"):js.index("  function zbMake(){")]
+        self.assertLess(queue.index("m.src = standardHdr(m.src)"), queue.index("loadSdrPreview(zw, m)"))
+        self.assertIn("preview.replaceWith(im)", js)
+        self.assertIn('img?.dataset.sdr ? "SDR 大圖"', js)
+        self.assertIn('D:standardHdr(url.href) + "&lab=uhdr"', lab)
+        self.assertIn("im.src = standardHdr(im.src)", lab)
+        self.assertIn("im.src = standardHdr(im.src)", js[js.index("  function xlGo(){"):])
+        self.assertIn('type:"album-image-status"', read("album-sw.js"))
+        self.assertIn('data?.type === "album-image-status"', js)
+
     def test_close_while_loading_keeps_visible_preview(self):
         js = read("album.js")
         close = js[js.index("  function close(flick){"):js.index("  S.close = close;")]
