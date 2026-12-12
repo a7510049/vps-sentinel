@@ -227,6 +227,29 @@ def mk_exif(make, note):
 class PhotoUnit(unittest.TestCase):
     """不用 ffmpeg 的部分：描述檔、增益圖的換算、Ultra HDR 的結構"""
 
+    def test_xl_busy_or_failed_never_returns_normal(self):
+        class Busy(Exception):
+            pass
+
+        gen = mock.Mock(side_effect=Busy)
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(
+            P, ALB_CACHE=root, ALB_XL=3840, AlbBusy=Busy, alb_ckey=lambda *a: "test",
+            alb_gen_do=gen, sec_read=lambda f: Path(f).read_bytes()
+        ):
+            args = ({}, "pid", "x", {"n": "photo.jpg", "w": 4032, "h": 3024})
+            with self.assertRaises(Busy):
+                P["alb_get"](*args, quick=True)
+            gen.assert_not_called()
+            Path(root, "test-l.jpg").write_bytes(b"normal")
+            with self.assertRaises(Busy):
+                P["alb_get"](*args, quick=True)
+            gen.assert_called_once()
+            gen.side_effect = None
+            gen.return_value = False
+            self.assertIsNone(P["alb_get"](*args, quick=True)[0])
+            Path(root, "test-x.jpg").write_bytes(b"sharp")
+            self.assertEqual(P["alb_get"](*args, quick=True)[0], b"sharp")
+
     def test_icc_p3_matches_apple(self):
         """自己算的 Display P3 跟 Apple 內建的描述檔一樣（小數點後四位）"""
         m = P["pic_rgb2xyz50"]("p3")

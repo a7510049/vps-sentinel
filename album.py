@@ -3576,13 +3576,11 @@ def alb_get(a, pid, kind, meta=None, quick=False):
         kind = "l"                                     # 原本就不大：給一般的大圖
     fn = alb_cfile(ck, kind)
     if kind == "x" and not os.path.exists(fn):
-        if not os.path.exists(alb_cfile(ck, "s")):
-            return alb_get(a, pid, "l", meta=m, quick=quick)
-        try:
-            if not alb_gen_do(lambda: os.path.exists(fn) or alb_make(a, pid, m, ALB_XL), quick):
-                fn = alb_cfile(ck, "l")
-        except AlbBusy:                                # 在忙：先給一般的大圖
-            fn = alb_cfile(ck, "l")
+        # 清晰版失敗不能用同一網址回傳一般大圖，否則瀏覽器會把低解析度結果留在清晰版快取。
+        if quick and not os.path.exists(alb_cfile(ck, "s")) and not os.path.exists(alb_cfile(ck, "l")):
+            raise AlbBusy
+        if not alb_gen_do(lambda: os.path.exists(fn) or alb_make(a, pid, m, ALB_XL), quick):
+            return None, m["n"]
     elif not os.path.exists(fn) and not m.get("bad"):
         if not alb_gen_do(lambda: os.path.exists(fn) or alb_make(a, pid, m), quick):
             alb_mark_bad(a, pid)
@@ -6347,14 +6345,6 @@ def alb_http(h, method):
         gain = None
         if kind in ("l", "x") and meta.get("hdr") and not meta.get("vid"):
             gain = alb_has_gain(b)
-            # 清晰版可能只轉好底圖。保留有增益圖的大圖，不讓放大後反而失去 HDR。
-            if kind == "x" and size == "x" and not gain:
-                try:
-                    normal, _ = alb_get(a, pid, "l", meta=meta, quick=True)
-                except AlbBusy:
-                    normal = None
-                if normal and alb_has_gain(normal):
-                    b, gain = normal, True
         # 僅全螢幕要求含增益圖的版本。避免把只有 SDR 底圖的快取當成 HDR 成功回傳。
         if kind in ("l", "x") and not gain and urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("gain") == ["1"]:
             return h.send(422, '{"error":"沒有 HDR 增益圖"}') or True

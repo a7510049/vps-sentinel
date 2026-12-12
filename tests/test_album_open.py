@@ -51,7 +51,7 @@ class OpenFromTile(unittest.TestCase):
         self.assertIn("if (moved) { stripAt(); xlSoon(); }", js)
         self.assertIn("delete zw.dataset.xl", js)
         self.assertIn('const big = zw.querySelector("img.s2.ok")', js)
-        self.assertIn("if (need <= resolution) return", js)
+        self.assertIn("if (need <= resolution && zoom < 1.5) return", js)
         self.assertIn("previous <= S.xlAt && s > S.xlAt", js)
         self.assertIn("S.z?.s > 1.02 ? 0 : 450", js)
         xl = js[js.index("  function xlGo(){"):js.index("  S.fitAll =")]
@@ -65,10 +65,10 @@ class OpenFromTile(unittest.TestCase):
         self.assertNotIn("im.decode && !IOS", xl)
         self.assertIn('track.querySelectorAll(".xl-cover")', js)
         self.assertNotIn("big.src =", xl)
-        self.assertLess(xl.index("im.onload = () =>"), xl.index('im.src = fullPhoto(p, "x")'))
+        self.assertLess(xl.index("im.onload = () =>"), xl.index('im.src = big._xlRetry'))
         self.assertIn('m.classList.contains("hdr-photo") && tries === 0', queue)
         self.assertLess(queue.index('m.src = base + "&r=1"'), queue.index('m.classList.remove("hdr-photo")'))
-        self.assertIn('im.src = fullPhoto(p, "x")', js)
+        self.assertIn('sdrOnly ? sdr(p, true) : fullPhoto(p, "x")', js)
         self.assertIn('if (p.hdr && !SDRK.l && !isVid(p))', js)
         self.assertIn(".zw .s2.hdr-photo{dynamic-range-limit:no-limit}", read("album.css"))
 
