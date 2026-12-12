@@ -3406,7 +3406,7 @@ const GAPX = 28;
 /* A、C、D 在獨立圖片層顯示。B 露出原本的大圖，四項使用同一個尺寸版本。 */
 function hdrLab(S, big, resume){
   if (S.lab) return;
-  const url = new URL(big.currentSrc || big.src), xl = url.pathname.endsWith("/x");
+  const url = new URL(big.currentSrc || big.src || src(PH[S.i], "l"), location.href), xl = url.pathname.endsWith("/x");
   const urls = {A:src(PH[S.i], xl ? "y" : "d"), C:url.href, D:url.href + "&lab=uhdr"};
   const labels = {A:"標準 SDR", B:"相簿 HDR", C:"原生顯示", D:"官方編碼"};
   const notes = {A:"移除增益圖的底圖", B:"目前相簿的全螢幕畫面", C:"相同 JPEG，單獨顯示", D:"Google libultrahdr 重新封裝"};
@@ -3426,14 +3426,14 @@ function hdrLab(S, big, resume){
   }
   const ro = new ResizeObserver(align);
   ro.observe(big.parentElement);
-  function select(id){
+  function select(id, manual = false){
     current = id;
     buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.modeId === id)));
     panel.classList.toggle("original", id === "B");
     view.replaceChildren();
     const ready = im => {
       if (current !== id || !panel.isConnected) return;
-      if (im.naturalWidth !== big.naturalWidth || im.naturalHeight !== big.naturalHeight) {
+      if (big.complete && big.naturalWidth && (im.naturalWidth !== big.naturalWidth || im.naturalHeight !== big.naturalHeight)) {
         note.textContent = "尺寸不同，請稍後重試";
         images.delete(id);
         return;
@@ -3441,7 +3441,15 @@ function hdrLab(S, big, resume){
       if (id !== "B") view.appendChild(im);
       note.textContent = `${notes[id]} · ${im.naturalWidth} × ${im.naturalHeight}`;
     };
-    if (id === "B") return ready(big);
+    if (id === "B") {
+      if (big.complete && big.naturalWidth) return ready(big);
+      note.textContent = "正在載入相簿大圖…";
+      if (big.complete && big.hasAttribute("src")) {
+        if (manual) big.src = src(PH[S.i], "l") + "&r=" + Date.now();
+        else failed();
+      }
+      return;
+    }
     if (id === "D" && !D.hdrLab) { note.textContent = "主機尚未安裝 libultrahdr"; return; }
     note.textContent = id === "D" ? "正在用 libultrahdr 封裝…" : "載入中…";
     const cached = images.get(id);
@@ -3456,7 +3464,23 @@ function hdrLab(S, big, resume){
     };
     im.src = urls[id];
   }
+  function failed(){
+    if (current === "B") note.textContent = "大圖載入失敗，點 B 重試，或選其他模式";
+  }
+  function loaded(){
+    if (!big.naturalWidth) return;
+    big.classList.add("ok");
+    urls.C = big.currentSrc || big.src;
+    urls.D = urls.C + "&lab=uhdr";
+    const im = view.firstChild;
+    if (current === "B" || (im && (im.naturalWidth !== big.naturalWidth || im.naturalHeight !== big.naturalHeight))) select(current);
+  }
+  big.addEventListener("load", loaded);
+  big.addEventListener("error", failed);
+  if (big.complete && big.naturalWidth) big.classList.add("ok");
   S.lab = {close(){
+    big.removeEventListener("load", loaded);
+    big.removeEventListener("error", failed);
     ro.disconnect();
     images.forEach(im => { im.onload = im.onerror = null; im.removeAttribute("src"); });
     panel.close(); panel.remove(); S.el.classList.remove("testing-hdr");
@@ -3468,11 +3492,11 @@ function hdrLab(S, big, resume){
   panel.addEventListener("click", e => {
     if (e.target.closest("[data-exit]")) return exit();
     const btn = e.target.closest("[data-mode-id]");
-    if (btn) select(btn.dataset.modeId);
+    if (btn) select(btn.dataset.modeId, true);
   });
   panel.addEventListener("keydown", e => {
     const key = e.key.toUpperCase();
-    if (Object.hasOwn(labels, key)) { e.preventDefault(); select(key); }
+    if (Object.hasOwn(labels, key)) { e.preventDefault(); select(key, true); }
   });
   S.el.classList.add("testing-hdr");
   panel.showModal(); align(); select("B"); histPush({hdrLab:1});
@@ -3657,7 +3681,7 @@ function openLb(i, from){
         const wait = [1500, 3000, 5000][tries++];
         if (!wait) return;
         setTimeout(() => {
-          if (!m.isConnected || m.classList.contains("ok") || S.closing || LB !== S) return;
+          if (!m.isConnected || !m.complete || m.classList.contains("ok") || S.closing || LB !== S) return;
           m.src = base + `&r=${tries}`;
         }, wait);
       };
@@ -4598,8 +4622,9 @@ function openLb(i, from){
     if (e.target.closest("[data-lv]")) return live();
     if (e.target.closest("[data-ssi]")) return show(S.i);
     if (e.target.closest("[data-hdrlab]")) {
-      const big = cur().querySelector(".s2.ok");
-      if (!big?.naturalWidth || S.busy || S.hold) return toast("大圖載入後再試一次");
+      finish();
+      const big = cur().querySelector("img.s2");
+      if (!big || !PH[S.i].hdr || isVid(PH[S.i])) return;
       if (S.info) setInfo(false);
       if (S.z.s !== 1) setZoom(1, 0, 0);
       return hdrLab(S, big, xlSoon);
