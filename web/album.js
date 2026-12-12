@@ -2122,7 +2122,7 @@ function draw(){
   $("#app").innerHTML = `
     <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv"><div class="cover-photos">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" data-i="${esc(cover.i)}" src="${sdr(cover)}"></div>${D.private ? `<i class="pvframe" aria-hidden="true"></i>` : ""}
       <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
-        <div class="hmeta"><button class="chip go" data-ss aria-label="播放回憶">${I("play")}<span>回憶</span></button>${FIND ? `<button class="chip ic" data-find aria-label="搜尋" title="搜尋">${I("find")}<span>搜尋</span></button>` : ""}${D.dl ? `<button class="chip ic" data-sel aria-label="下載" title="下載">${I("dl")}<span>下載</span></button>` : ""}${D.up ? `<button class="chip ic" data-up aria-label="放照片" title="放照片">${I("up")}<span>放照片</span></button>` : ""}</div></div></div></header>
+        <div class="hmeta"><button class="chip go" data-ss aria-label="播放回憶" title="播放回憶">${I("play")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋" title="搜尋">${I("find")}</button>` : ""}${D.dl ? `<button class="chip" data-sel aria-label="下載" title="下載">${I("dl")}</button>` : ""}${D.up ? `<button class="chip" data-up aria-label="放照片" title="放照片">${I("up")}</button>` : ""}</div></div></div></header>
     <div class="bar${D.private ? " pv" : ""}"><div class="btl">${D.private ? `<span class="pvi" aria-label="私人相簿">${I("prv")}</span>` : ""}<b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${TCH ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-ov="map" aria-label="${STAGE_TITLE.map}" title="${STAGE_TITLE.map}" hidden>${I("pin")}</button><button class="chip bact" data-ov="gear" aria-label="${STAGE_TITLE.gear}" title="${STAGE_TITLE.gear}" hidden>${I("cam")}</button><button class="chip bact" data-smapon aria-label="同步足跡側欄" title="同步足跡側欄（隨捲動跟隨當日）" aria-pressed="false" hidden>${I("loc")}</button><button class="chip bact" data-kind aria-label="種類" title="篩選種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋" title="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片" title="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載" title="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放" title="播放幻燈片">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
     <div class="deck-slot"><section class="deck" aria-label="相簿摘要" hidden></section></div>
     <nav class="who" hidden></nav>
@@ -3621,21 +3621,29 @@ function openLb(i, from){
     if (r && (t < r.t || t + fh > h - r.b) && h - r.t - r.b > h * .55) { const k2 = Math.min(w / p.w, (h - r.t - r.b) / p.h); fw = p.w * k2; fh = p.h * k2; t = r.t + (h - r.t - r.b - fh) / 2; }
     return {l:(w - fw) / 2, t, w:fw, h:fh}; }
   const box0 = () => { const z = cur(); return z._base?.rect || {l:z.offsetLeft, t:z.offsetTop, w:z.offsetWidth, h:z.offsetHeight}; };
-  // 桌面縮放停穩後用實際尺寸繪製，避免把分塊的合成層持續以小數倍率拉伸。
-  // 手勢與退場前還原同一個畫面位置，沿用原有的 transform 動畫。
-  function settleZoom(zw, zoom){
-    if (S.closing || LB !== S || cur() !== zw || S.z !== zoom || zoom.s <= 1.02 ||
-        zw._base || IOS || TCH || isVid(PH[S.i]) || PH[S.i].gf) return;
-    const {left, top, width, height, transform} = zw.style;
-    zw._base = {rect:box0(), style:{left, top, width, height, transform}};
+  // 桌面靜態照片連縮放途中都用實際尺寸，避免小數倍率拉伸合成層時閃出分塊接縫。
+  const sizeZoom = () => !IOS && !TCH && !isVid(PH[S.i]) && !PH[S.i].gf;
+  const zoomBox = ({left, top, width, height}) => ({left, top, width, height});
+  const zoomTransform = ({s, x, y}) => s === 1 && !x && !y ? "" : `translate(${x}px,${y}px) scale(${s})`;
+  function drawZoom(zw, zoom){
+    if (!zw._base) zw._base = {rect:box0(), style:zoomBox(zw.style)};
+    const {left, top, width, height} = zw._base.style;
     const px = n => Math.round(n * devicePixelRatio) / devicePixelRatio + "px";
     Object.assign(zw.style, {transform:"", left:px(parseFloat(left) + zoom.x), top:px(parseFloat(top) + zoom.y),
       width:px(parseFloat(width) * zoom.s), height:px(parseFloat(height) * zoom.s)});
   }
   function restoreZoom(zw){
     if (!zw._base) return;
-    Object.assign(zw.style, zw._base.style);
+    Object.assign(zw.style, zw._base.style, {transform:zoomTransform(S.z)});
     delete zw._base;
+  }
+  // 雙擊或慣性動畫尚未結束就接手時，從畫面當前倍率繼續。
+  function interruptSizeZoom(){
+    const a = S.sizeAnim;
+    if (!a || a.playState !== "running") return;
+    const k = a.effect.getComputedTiming().progress ?? 0;
+    const at = key => a.startZoom[key] + (S.z[key] - a.startZoom[key]) * k;
+    setZoom(at("s"), at("x"), at("y"));
   }
   const freeVids = root => root.querySelectorAll("video").forEach(v => { v.pause(); v.removeAttribute("src"); v.load(); });
   function fill(s, idx){
@@ -3945,7 +3953,8 @@ function openLb(i, from){
   const REST = () => Math.max(0, inf.offsetTop - (el.clientHeight * .38 - infs.getBoundingClientRect().top + el.getBoundingClientRect().top));
   const ZMAX = 6;
   function setZoom(s, x, y){
-    restoreZoom(cur());
+    S.sizeAnim?.cancel();
+    S.sizeAnim = null;
     const previous = S.z?.s || 1;
     S.z = {s, x, y};
     if (s <= 1.02 && previous > 1.02) {
@@ -3954,7 +3963,10 @@ function openLb(i, from){
     }
     if (s > 1.02 && (previous <= 1.02 || (previous <= S.xlAt && s > S.xlAt) || (previous < 1.5 && s >= 1.5))) xlSoon();
     el.classList.toggle("zm", s > 1.02);
-    cur().style.transform = s === 1 && !x && !y ? "" : `translate(${x}px,${y}px) scale(${s})`;
+    const zw = cur();
+    if ((s !== 1 || x || y) && sizeZoom()) return drawZoom(zw, S.z);
+    restoreZoom(zw);
+    zw.style.transform = zoomTransform(S.z);
   }
   const vid = () => cur().querySelector("video");
   function stopAll(){ el.querySelectorAll("video").forEach(v => { if (!v.paused) v.pause(); v.closest(".zw").classList.remove("playing", "moving", "von"); }); }
@@ -4332,6 +4344,7 @@ function openLb(i, from){
   }
   function close(flick){
     if (S.closing) return; S.closing = 1; clearInterval(vAmbT); vAmbT = 0;
+    interruptSizeZoom();
     restoreZoom(cur());
     if (iv) iv.solid(false);
     dismissMenus();
@@ -4666,12 +4679,13 @@ function openLb(i, from){
     if (oldT) m.prepend(...oldT);
   }
 
-  /* 手勢：左右滑換照片、兩指／點兩下放大、往下滑關掉、往上滑看資訊（手勢起點快取尺寸，移動全程零重排） */
+  /* 手勢：左右滑換照片、兩指／點兩下放大、往下滑關掉、往上滑看資訊（手勢起點快取尺寸） */
   const ptr = new Map();
   let g = null, lastTap = 0, tapT = 0;
   const L = box0;
   stage.addEventListener("pointerdown", e => {
     if (S.closing) return;
+    interruptSizeZoom();
     try { stage.setPointerCapture(e.pointerId); } catch (er) {}
     ptr.set(e.pointerId, {x:e.clientX, y:e.clientY});
     clearTimeout(S.lvT);
@@ -4777,13 +4791,20 @@ function openLb(i, from){
   stage.addEventListener("pointercancel", up);
   function zoomTo(s, x, y, ease = EASE){
     const zw = cur();
-    restoreZoom(zw);
+    if (sizeZoom()) {
+      const from = zoomBox(zw.style), startZoom = S.z;
+      setZoom(s, x, y);
+      const to = zoomBox(zw.style);
+      if (anim() && Object.keys(from).some(k => from[k] !== to[k])) {
+        S.sizeAnim = zw.animate([from, to], {duration:T.mid, easing:ease});
+        S.sizeAnim.startZoom = startZoom;
+      }
+      return;
+    }
     const from = zw.style.transform || "none";
     setZoom(s, x, y);
-    const zoom = S.z, to = zw.style.transform || "none";
-    if (anim() && from !== to) {
-      zw.animate([{transform:from}, {transform:to}], {duration:T.mid, easing:ease}).onfinish = () => settleZoom(zw, zoom);
-    } else settleZoom(zw, zoom);
+    const to = zw.style.transform || "none";
+    if (anim() && from !== to) zw.animate([{transform:from}, {transform:to}], {duration:T.mid, easing:ease});
   }
   /* 這個大小時照片該在的位置：比畫面小就以原本的中心為準（直的照片原本讓出上下的字，不在整個畫面正中間；以前照畫面置中，縮回原本大小最後一下會跳），比畫面大就不露出旁邊的空白 */
   const zClip = (s, x, y, f0, sw0, sh0) => {
@@ -4829,6 +4850,7 @@ function openLb(i, from){
       if (now - wxT > 420) { wxT = now; go(e.deltaX > 0 ? 1 : -1); }
       return;
     }
+    interruptSizeZoom();
     const sr = stage.getBoundingClientRect(), f = L(), px = e.deltaMode === 1 ? 40 : 1, dy = e.deltaY * px;
     cur().getAnimations().forEach(a => a.cancel()); clearTimeout(S.wt);
     wz.cx = e.clientX - sr.left - f.l; wz.cy = e.clientY - sr.top - f.t;
@@ -5901,8 +5923,9 @@ function smapToggle(open, trigger){
   let tgt = trigger && visRect(trigger) ? trigger : (visRect($(".bar.on [data-smapon]")) ? $(".bar.on [data-smapon]") : null), rect = null;
   if (!tgt && bar && sb && !sb.hidden && scrollY > (HEROH || 300) - 90) {
     BARDOWN = false; BARON = true; bar.classList.add("on"); document.documentElement.classList.add("bar-on");
-    const sr = sb.getBoundingClientRect(), br = bar.getBoundingClientRect();
-    if (sr.width >= 2 && sr.height >= 2) rect = {l:sr.left, t:sr.top - br.top, w:sr.width, h:sr.height, rad:sr.height / 2};
+    const sr = sb.getBoundingClientRect();
+    // 桌面按鈕本身正在滑入，用排版完成後的位置當收合終點。
+    if (sr.width >= 2 && sr.height >= 2) rect = {l:sr.left, t:sb.offsetTop, w:sr.width, h:sr.height, rad:sr.height / 2};
   }
   if (!tgt && !rect) tgt = $(".ec-map");
   if (!anim() || !r1.width || !r1.height) { wr.classList.remove("side"); a.hidden = true; layout(true); return; }

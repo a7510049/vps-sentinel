@@ -701,11 +701,10 @@ html,body{touch-action:manipulation}   /* 可以兩指放大整頁（WCAG），�
 .dh>span .dc{font-style:normal;font-weight:500;white-space:nowrap}   /* 不再另外調淡：已經是最淡那級灰字，再淡就不到 4.5 倍（WCAG AA） */
 .dh>span svg~.dc::before,.dh.oth>span .dc::before{content:"·";margin:0 6px;font-weight:700}   /* 地點和張數中間的點：以前又淡一次看不清楚（使用者回報） */
 
-/* 照片：圓角大一點、電腦上指著時微浮起來（純合成層，避免大量格子重繪陰影） */
+/* 照片格固定，hover 只放大內層圖片。移動按鈕會讓底邊的游標反覆進出。 */
 .ph{border-radius:var(--r-sm)}
 @media (min-width:700px){.ph{border-radius:var(--r-md)}}
 .wall[data-z="2"] .ph,.wall[data-z="3"] .ph{border-radius:var(--r-xs)}
-@media (hover:hover) and (pointer:fine){.ph.in:hover,.hlc.in:hover{transform:translate3d(0,-2px,0)}}
 
 /* 結尾：精選膠捲跑馬燈（無縫循環，捲進視窗才動；固定卡寬避免 WebKit max-content 撐爆，兩側漸層偽元素取代 mask-image 避免合成層掉圖） */
 .fmarq{--fmh:clamp(88px,12vw,136px);--fmg:10px;position:relative;isolation:isolate;width:100%;max-width:min(1180px,100%);margin:0 auto 22px;overflow:hidden;overflow:clip;padding:6px 0;opacity:0;transition:opacity var(--t-slow) var(--ease)}
@@ -913,7 +912,6 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .day.cov .row.feat .ph:not(.wt) .covs{display:block;position:absolute;inset:-1px;z-index:1;pointer-events:none;--a:calc(.44 + var(--cs,.5) * .28);
   background:linear-gradient(180deg,transparent 14%,rgba(0,0,0,calc(var(--a) * .48)) 52%,rgba(0,0,0,var(--a)) 100%),linear-gradient(90deg,rgba(0,0,0,calc(var(--a) * .38)),transparent 70%)}
 @media (hover:hover) and (pointer:fine){
-  .day.cov .row.feat .ph.in:hover{transform:none}
   .day.cov .row.feat .ph img{top:-12%;bottom:auto;height:124%;border-radius:0}
   @supports (animation-timeline:view()){
     .day.cov .row.feat .ph img{animation:fpar linear both;animation-timeline:view()}
@@ -1918,31 +1916,24 @@ html.hero-off .hero .cv .hi{transition:none}
 .hsub .hfl img{width:17px;height:12px;border-radius:2.5px}
 .hintro{margin:10px 0 0;max-width:56ch;color:rgba(255,255,255,.86);font-size:clamp(14px,1.5vw,20px);line-height:1.68;letter-spacing:.02em;text-wrap:pretty;text-shadow:0 1px 12px rgba(0,0,0,.36)}
 .hmeta{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.hero .chip{height:44px;padding:0 17px 0 14px;justify-content:center;line-height:1;background:var(--btn-f);color:#fff;border:1px solid transparent;box-shadow:var(--sh-btn);
+.hero .chip{--size:44px;width:var(--size);height:var(--size);padding:0;border-radius:50%;justify-content:center;line-height:1;background:var(--btn-f);color:#fff;border:1px solid transparent;box-shadow:var(--sh-btn);
   -webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float)}
 .hero .chip svg{width:17px;height:17px;flex:none;color:currentColor}
-.hero .chip span{line-height:1;overflow:visible}
-.hero .chip.go{padding:0 20px 0 16px;background:#fff;color:#111;border:0;box-shadow:var(--sh-btn);-webkit-backdrop-filter:none;backdrop-filter:none}
+.hero .chip.go{background:#fff;color:#111;border:0;box-shadow:var(--sh-btn);-webkit-backdrop-filter:none;backdrop-filter:none}
 .hero .chip.go svg{color:#111}
 @media (min-width:1600px){
   .dh b,.mh b{font-size:clamp(24px,2vw,32px)}
-  .hero .chip{height:48px;padding:0 20px 0 16px;font-size:var(--fs-s)}
-  .hero .chip.go{padding:0 24px 0 19px}
+  .hero .chip{--size:48px}
   .hero .chip svg{width:19px;height:19px}
   .bdg>span{font-size:var(--fs-xs)}
 }
 @media (min-width:2200px){
   .dh b,.mh b{font-size:clamp(28px,1.8vw,38px)}
-  .hero .chip{height:52px;padding:0 24px 0 20px;font-size:var(--fs-m)}
-  .hero .chip.go{padding:0 28px 0 23px}
+  .hero .chip{--size:52px}
   .hero .chip svg{width:20px;height:20px}
   .fin{font-size:var(--fs-2xl)}
 }
 #photos{scroll-margin-top:calc(env(safe-area-inset-top) + 76px)}
-@media (max-width:699px){
-  .hero .chip.ic{width:44px;padding:0;justify-content:center}
-  .hero .chip.ic span{display:none}
-}
 @media (min-width:900px){
   .hero{padding:calc(env(safe-area-inset-top) + clamp(18px,2vw,28px)) max(var(--pad),env(safe-area-inset-right)) 0 max(var(--pad),env(safe-area-inset-left))}
   .hero .cv{min-height:clamp(430px,62svh,610px)}
@@ -2011,6 +2002,20 @@ html.hero-off .hero .cv .hi{transition:none}
   .bar{top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 8px) max(var(--pad),env(safe-area-inset-right)) 8px max(var(--pad),env(safe-area-inset-left));min-height:calc(env(safe-area-inset-top) + 52px);transform:translate3d(0,calc(-105% - 32px),0)}
   .bar .btl b{font-size:var(--fs-l)}
   .bar .btl small{font-size:var(--fs-s)}
+}
+/* 桌面讓模糊層固定在視窗內，只滑動標題和按鈕。觸控版保留 Safari 的邊緣延伸。 */
+@media (pointer:fine){
+  .bar,.bar.on{transform:none;will-change:auto;backface-visibility:visible}
+  .bar{visibility:hidden;pointer-events:none;transition:visibility 0s var(--t-mid)}
+  .bar.on{visibility:visible;pointer-events:auto;transition-delay:0s}
+  .bar::before{inset:0 0 -30px;opacity:0;transition:opacity var(--t-mid) var(--ease);
+    --bar-fade:linear-gradient(#000 40%,rgba(0,0,0,.82) 55%,rgba(0,0,0,.55) 68%,rgba(0,0,0,.28) 80%,rgba(0,0,0,.08) 92%,transparent);
+    -webkit-mask-image:var(--bar-fade);mask-image:var(--bar-fade)}
+  .bar.on::before{opacity:1}
+  .bar>.btl,.bar>.chip{translate:0 calc(-64px - env(safe-area-inset-top))}
+  .bar>.btl,.bar>.chip:not(.go),.bar>.chip.go{
+    transition:translate var(--t-mid) var(--ease),background var(--t-fast) var(--dec),transform var(--sp-fast),filter var(--t-fast) var(--ease)}
+  .bar.on>*{translate:none}
 }
 .map{background:var(--map-bg)}
 

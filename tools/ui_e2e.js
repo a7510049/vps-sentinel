@@ -606,6 +606,24 @@ async function albumFlow(br, engine, phone, url){
     await go(t); await p.waitForTimeout(120); await p.keyboard.press("Escape"); await p.waitForTimeout(1300);
     ok("L01", "長大到一半就關：收乾淨", clean(await left()), JSON.stringify(await left()));
     await go(t); await p.waitForTimeout(1300);
+    if (!phone) {
+      const zoom = await p.evaluate(async () => {
+        const stage = document.querySelector(".lb .stage"), z = stage.querySelector(".cur .zw");
+        const width = z.offsetWidth;
+        let grew = false, scaled = false;
+        for (const deltaY of [-200, 240]) {
+          stage.dispatchEvent(new WheelEvent("wheel", {clientX:720, clientY:450, deltaY}));
+          const start = performance.now();
+          do {
+            await new Promise(requestAnimationFrame);
+            grew ||= z.offsetWidth > width;
+            scaled ||= getComputedStyle(z).transform !== "none";
+          } while (performance.now() - start < 700);
+        }
+        return {grew, scaled, reset:z.offsetWidth === width};
+      });
+      ok("L01", "滾輪縮放全程調整實際尺寸並回到原寬", zoom.grew && !zoom.scaled && zoom.reset, JSON.stringify(zoom));
+    }
     const more = p.locator(".lb [data-more]");
     await go(more);
     ok("L01", "更多選單已展開", await more.getAttribute("aria-expanded") === "true");
