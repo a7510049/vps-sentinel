@@ -3484,7 +3484,7 @@ function openLb(i, from){
       + (p.x.afp && !isVid(p) && !afFace(p) ? `<i class="afb${p.fm ? " miss" : ""}" style="left:${(p.x.afp[0] * 100).toFixed(2)}%;top:${(p.x.afp[1] * 100).toFixed(2)}%;width:${(p.x.afp[2] * Math.min(p.w, p.h) / p.w * 100).toFixed(2)}%;height:${(p.x.afp[2] * Math.min(p.w, p.h) / p.h * 100).toFixed(2)}%"></i>` : "")
       + (p.x.fcs && !isVid(p) ? p.x.fcs.map((f, k) => `<i class="fcb${afFace(p) === k + 1 ? ` af${p.fm ? " miss" : ""}` : ""}" style="left:${(f[0] * 100).toFixed(2)}%;top:${(f[1] * 100).toFixed(2)}%;width:${(f[2] * 100).toFixed(2)}%;height:${(f[3] * 100).toFixed(2)}%"></i>`).join("") : "")
       + (isVid(p) ? `<video class="vv" playsinline preload="none" disablepictureinpicture></video><i class="spin vbuf"></i><span class="vbig">${p.vr === 1 ? I("play") : p.vr === 0 ? I("x") : `<i class="spin"></i>`}</span>${p.vr === -1 ? `<span class="vstat">影片轉檔中，完成後即可播放</span>` : ""}` : p.gf === 2 ? `<img class="awp" alt="" draggable="false" src="${src(p, "a")}">` : p.lv ? `<video class="lvv" muted playsinline preload="none"${p.gf ? " loop" : ""}></video>` : "");
-    if (IOS && p.hdr && !isVid(p)) zw.querySelector(".s2").classList.add("hdr-photo");
+    if (p.hdr && !SDRK.l && !isVid(p)) zw.querySelector(".s2").classList.add("hdr-photo");
     const s1b = zw.querySelector(".s1b");
     if (s1b) {
       let s1t = 0;
@@ -3510,6 +3510,14 @@ function openLb(i, from){
   function place(){ sl.forEach((s, k) => { s.classList.toggle("cur", k === 1); s.style.transform = IOS && k === 1 ? "" : `translateX(${(k - 1) * (W() + GAPX)}px)`; }); }
   const nb = (k, d) => { for (k += d; k >= 0 && k < PH.length; k += d) if (!notReady(TM.get(PH[k].i))) return k; return -1; };   // 往 d 方向下一張準備好的（還在做縮圖的跳過），沒有就 -1
   function setAll(){ fill(sl[0], nb(S.i, -1)); fill(sl[1], S.i); fill(sl[2], nb(S.i, 1)); place(); chrome(); xlSoon(); if (ZEB) zbMake(); bigQ(); }
+  function afterFrames(count, ready){
+    const tick = () => {
+      if (LB !== S || S.closing) return;
+      if (--count > 0) requestAnimationFrame(tick);
+      else ready();
+    };
+    requestAnimationFrame(tick);
+  }
   /* 大圖 l 一張一張載：這張先、再左右兩張；在背景解碼好（decode）才淡入，iPhone 解 HDR 大圖時畫面不會卡住、照片不會突然跳出來 */
   function bigQ(){
     clearTimeout(S.bqT); const tk = S.bq = (S.bq || 0) + 1;
@@ -3545,16 +3553,37 @@ function openLb(i, from){
       const show = () => {
         advance();
         if (!m.isConnected || !m.naturalWidth || S.closing || LB !== S) return;
+        // HDR 不加濾鏡、不改透明度。沿用畫面上的 SDR 圖，淡完才讓瀏覽器隱藏它。
+        if (m.classList.contains("hdr-photo") && anim() && zw === cur()) {
+          const cover = zw.querySelector(".s1b.ok") || zw.querySelector(".s1");
+          if (cover?.naturalWidth) {
+            cover.classList.add("hdr-cover");
+            // 留極少量透光，先讓底層 HDR 參與合成，第一幀切換色域的時間不算進漸亮。
+            const fade = runAn(cover, [{opacity:.995}, {opacity:0}], {duration:T.slow, easing:"linear", fill:"both", id:"hdr-in"});
+            fade.pause();
+            afterFrames(4, () => { if (cover.isConnected && fade.playState !== "idle") fade.play(); });
+            fade.onfinish = () => {
+              if (S.closing || !cover.isConnected) return;
+              cover.classList.remove("hdr-cover");
+              zw.classList.add("s2ok");
+              fade.cancel();
+            };
+          }
+        }
         m.classList.add("ok");
         if (zw === cur()) xlSoon();
-        setTimeout(() => { if (!S.freeze && m.isConnected) zw.classList.add("s2ok"); }, anim() ? T.slow : 0);
+        if (!zw.querySelector(".hdr-cover")) setTimeout(() => { if (!S.freeze && m.isConnected) zw.classList.add("s2ok"); }, anim() ? T.slow : 0);
       };
       // 先掛好事件才設 src。若等 decode 拒絕後才監聽，可能早已錯過 error，永遠停在縮圖。
       m.onload = () => {
         m.onload = m.onerror = null;
         if (S.closing || LB !== S || !m.isConnected) return;
-        // Safari 已經觸發 load，讓原生圖片直接顯示，不讓額外的 decode 等待卡住整個佇列。
-        if (!IOS && m.decode) m.decode().then(show, show); else show();
+        // HDR 先解碼再開始漸亮，避免第一幀繪製就耗掉整段動畫。Safari 若沒有回報，仍可繼續顯示。
+        if (m.decode && m.classList.contains("hdr-photo") && anim()) {
+          const timer = setTimeout(show, 1200);
+          const decoded = () => { clearTimeout(timer); if (!done) show(); };
+          m.decode().then(decoded, decoded);
+        } else if (!IOS && m.decode) m.decode().then(show, show); else show();
       };
       m.onerror = () => {
         if (S.closing || LB !== S || !m.isConnected) return;
@@ -3563,6 +3592,7 @@ function openLb(i, from){
           // HDR 無法顯示時保留已經清晰的預覽，否則只補一張 SDR 大圖。
           const preview = zw.querySelector(".s1b.ok");
           const fallback = new URL(sdr(p), location.href).href;
+          m.classList.remove("hdr-photo");
           if (m.src !== fallback && preview?.currentSrc !== fallback) m.src = fallback;
           return;
         }
@@ -3951,8 +3981,7 @@ function openLb(i, from){
     if (sm && sm.decode) wait.push(sm.decode().catch(() => {}));
     let started = 0;
     const start = () => { if (started++ || LB !== S || S.closing) return; reveal();
-      requestAnimationFrame(() => requestAnimationFrame(() => {   // 露出來那一格畫好了才開始動
-        if (LB !== S || S.closing) return;
+      afterFrames(2, () => {   // 露出來那一格畫好了才開始動
         z.style.transform = ""; z.style.clipPath = ""; if (big) big.style.transition = "";
         z.animate(a0.crop ? [{transform:a0.t, clipPath:a0.c}, {transform:"translate(0px,0px) scale(1)", clipPath:NOCLIP}] : [{transform:a0.t}, {transform:"translate(0px,0px) scale(1)"}], {duration:360, easing:EASE}).ready.then(() => { if (LB === S && !S.closing) goneSet(); }, () => {});
         /* 格子等放大真的開始動（動畫 ready）才空出來：以前同一格就藏，iPhone 第一次畫大圖慢一兩格，中間那格兩邊都沒畫，格子變成黑洞閃一下（使用者錄影）；
@@ -3961,7 +3990,7 @@ function openLb(i, from){
         if (iv) iv.show(280, DEC);
         el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; if (!x.disabled) x.animate([{opacity:0}, {opacity:x.classList.contains("lbs") ? .62 : 1}], {duration:200, delay:100, easing:DEC, fill:"backwards"}); });
         setTimeout(() => { if (LB !== S || S.closing) return; S.hold = 0; bigQ(); amb(PH[S.i]); if (iv) iv.solid(true); calmArm(); }, 380);
-      }));
+      });
     };
     Promise.all(wait).then(start); setTimeout(start, 350);      // 解碼太久也不等超過 0.35 秒
   } else { S.hold = 0; reveal(); goneSet(); bigQ(); amb(PH[S.i]); bg.style.opacity = 1; el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = ""; }); if (iv) { iv.show(0); iv.solid(true); } calmArm(); }
@@ -4042,7 +4071,9 @@ function openLb(i, from){
     const bi = box && box.querySelector("img.hi");
     const toHd = bi && bi.currentSrc === new URL(fullPhoto(p), location.href).href;
     const hb = p.hdr && !toHd && zw.querySelector(".s2.ok"), sm = zw.querySelectorAll("img.s1")[1];
-    const hdOpacity = hb && getComputedStyle(hb).opacity;
+    const cover = hb && hb.classList.contains("hdr-photo") && (zw.querySelector(".hdr-cover") || sm);
+    const coverOpacity = cover && getComputedStyle(cover).visibility === "visible" ? getComputedStyle(cover).opacity : "0";
+    const hdOpacity = hb && !cover && getComputedStyle(hb).opacity;
     /* 批次寫入 */
     if (S.freeze) {
       // 返回照片牆時沿用當下已顯示的圖，收合途中不再解碼大圖或播放載入光效。
@@ -4091,8 +4122,12 @@ function openLb(i, from){
     stage.style.translate = "";                                // 手機資訊往上捲時照片被推上去的那段：起點是剛剛在畫面上的位置（A），不跳
     const n0 = `translate(0px,${sty.toFixed(1)}px) ` + (now === "none" ? "translate(0px,0px) scale(1)" : now);
     bg.querySelectorAll(".amb").forEach(x => { x.style.animationPlayState = "paused"; });
-    /* HDR 照片：縮回去的同時大圖（HDR）慢慢淡掉、露出底下的一般小圖，亮度慢慢降下來，不會回到照片牆才突然變暗 */
-    if (hb && sm && sm.complete && sm.naturalWidth) {
+    /* 提亮中返回時，從預覽當下的透明度接著淡回一般亮度。 */
+    if (cover && cover.naturalWidth) {
+      cover.getAnimations().forEach(a => { if (a.id === "hdr-in") a.cancel(); });
+      cover.style.visibility = "visible";
+      runAn(cover, [{opacity:coverOpacity}, {opacity:1}], {duration:cd, easing:DEC, fill:"forwards"});
+    } else if (hb && sm && sm.complete && sm.naturalWidth) {
       sm.style.visibility = "visible";
       hb.animate([{opacity:hdOpacity}, {opacity:0}], {duration:cd, easing:DEC, fill:"forwards"});
     }

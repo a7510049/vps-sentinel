@@ -185,6 +185,8 @@ def _alb_scan_lock(aid):
 def alb_kill(aid):
     """收回相簿時立刻中止正在為這本轉檔的 ffmpeg 行程，並移出待辦佇列"""
     with ALB_LOCK:
+        ALB_PQ_QUEUE.pop(aid, None)
+        ALB_PQ_LAST.pop(aid, None)
         ALB["again"].discard(aid)
         if len(ALB["q"]) > 1:
             ALB["q"][1:] = [x for x in ALB["q"][1:] if x != aid]
@@ -1487,6 +1489,8 @@ def alb_edit(d):
             pass
     if a["loc"] or regen:
         alb_kick(a["id"])
+    elif d.keys() & {"hide", "okup", "up"}:
+        alb_pq_kick(a["id"])
     return True, "改好了"
 
 
@@ -3534,8 +3538,80 @@ def alb_has_gain(b):
 
 
 ALB_PQ_GATE = threading.BoundedSemaphore(1)
-ALB_PQ_EDGE = 1600
-ALB_PQ_CRF = 28
+ALB_PQ_EDGE = 2048
+ALB_PQ_CRF = 23
+ALB_PQ_QUEUE = {}
+ALB_PQ_LAST = {}
+ALB_PQ_CHECKED = {}
+ALB_PQ_RUNNING = False
+
+
+def alb_pq_kick(aid, *, backfill=False):
+    """縮圖就緒後排入背景轉檔。清單輪詢只補排舊相簿，不重複掃描。"""
+    global ALB_PQ_RUNNING
+    with ALB_LOCK:
+        now = time.monotonic()
+        if backfill and now - ALB_PQ_LAST.get(aid, -3600) < 3600:
+            return
+        ALB_PQ_LAST[aid] = now
+        _alb_cap_dict(ALB_PQ_LAST, 500, 100)
+        ALB_PQ_QUEUE[aid] = None
+        if ALB_PQ_RUNNING:
+            return
+        ALB_PQ_RUNNING = True
+    threading.Thread(target=alb_pq_worker, daemon=True).start()
+
+
+def alb_pq_worker():
+    """單一背景工作只排相簿代號，大圖輪到才讀，避免佔住整本的記憶體。"""
+    global ALB_PQ_RUNNING
+    while True:
+        with ALB_LOCK:
+            if not ALB_PQ_QUEUE:
+                ALB_PQ_RUNNING = False
+                return
+            aid = next(iter(ALB_PQ_QUEUE))
+            del ALB_PQ_QUEUE[aid]
+        try:
+            a = alb_all().get(aid)
+            if a and os.access(os.path.join(HERE, "ultrahdr_app-2.0.2"), os.X_OK):
+                alb_pq_warm(a, alb_index(a, scan=False))
+        except Exception as e:  # noqa: BLE001  選用的 HDR 預覽不能阻斷其他相簿
+            log(f"相簿 HDR 預覽暫時無法建立（{str(e)[:120]}）")
+
+
+def alb_pq_warm(a, idx):
+    aid, hidden = a["id"], alb_hid(a)
+    for pid in idx.get("order", []):
+        m = idx["ph"][pid]
+        if pid in hidden or not m.get("hdr") or m.get("vid") or m.get("bad"):
+            continue
+        ck = alb_ckey(a, pid, m)
+        src = alb_cfile(ck, "l")
+        try:
+            stamp = os.stat(src).st_mtime_ns
+        except OSError:
+            continue
+        # 同一本補傳或重排時，不必再解密、讀回每張已確認的 HDR 大圖。
+        if ALB_PQ_CHECKED.get(ck) == stamp and os.path.isfile(os.path.join(ALB_CACHE, f"{ck}-l.avif")):
+            continue
+        # 前景請求優先，並與一般照片共用主機的轉檔上限。
+        while ALB["req"]:
+            if aid not in alb_all():
+                return
+            time.sleep(0.1)
+        with ALB_GEN:
+            if aid not in alb_all():
+                return
+            try:
+                b = sec_read(src)
+                if alb_has_gain(b) and alb_pq_avif(pic_uhdr_header(b), ck, "l", aid=aid):
+                    ALB_PQ_CHECKED[ck] = stamp
+                    _alb_cap_dict(ALB_PQ_CHECKED, 20000, 4000)
+            except (OSError, ValueError, AlbBusy):
+                continue  # 保留一般預覽，之後可再補做
+        if ALB_CPU <= 2:
+            time.sleep(0.08)
 
 
 def alb_pq_size(w, h):
@@ -3546,7 +3622,7 @@ def alb_pq_size(w, h):
     return (ALB_PQ_EDGE, short) if w >= h else (short, ALB_PQ_EDGE)
 
 
-def alb_pq_avif(b, ck, size):
+def alb_pq_avif(b, ck, size, aid=None):
     """用相簿成品還原 HDR，輸出單張 PQ 圖片。快取保留原有浮水印和權限邊界。"""
     exe = os.path.join(HERE, "ultrahdr_app-2.0.2")
     w, h = alb_jpeg_wh(b)
@@ -3585,8 +3661,10 @@ def alb_pq_avif(b, ck, size):
         with tempfile.TemporaryDirectory(prefix="alb-pq-", dir="/dev/shm") as d, tempfile.TemporaryFile(dir="/dev/shm") as output:
             with open(os.path.join(d, "src.jpg"), "wb") as f:
                 f.write(b)
-            subprocess.run([exe, "-m", "1", "-j", "src.jpg", "-o", "2", "-O", "5", "-z", "pq.raw"],
-                           cwd=d, timeout=15, check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            rc, _, _ = alb_run_proc(["nice", "-n", "17", exe, "-m", "1", "-j", "src.jpg", "-o", "2", "-O", "5", "-z", "pq.raw"],
+                                    aid=aid, timeout=15, popen_kw={"cwd": d})
+            if rc:
+                return None
             # libultrahdr 的 RGBA1010102 低位是 R。ffmpeg 只讀原始像素，輸出到匿名檔案。
             fd = output.fileno()
             if os.geteuid() == 0:
@@ -3600,8 +3678,10 @@ def alb_pq_avif(b, ck, size):
             with open(os.path.join(d, "pq.raw"), "rb") as raw:
                 if os.fstat(raw.fileno()).st_size != w * h * 4:
                     return None
-                subprocess.run(alb_ff_wrap(cmd), stdin=raw, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                               pass_fds=(fd,), check=True, timeout=30, **alb_ff_popen_kw())
+                rc, _, _ = alb_run_proc(alb_ff_wrap(cmd), aid=aid, stdin=raw, timeout=30,
+                                        popen_kw={"pass_fds": (fd,), **alb_ff_popen_kw()})
+                if rc:
+                    return None
             output.seek(0)
             out = output.read()
         if out[4:12] != b"ftypavif":
@@ -3970,6 +4050,8 @@ def alb_worker():
                 one()
                 for t in ths:
                     t.join()
+                if any(m.get("hdr") and not m.get("vid") for m in ph.values()):
+                    alb_pq_kick(aid)
                 for pid in idx.get("order", []):        # 以前做好的小圖：補算分數、指紋
                     if aid not in alb_all():
                         break
@@ -4044,7 +4126,7 @@ def alb_worker():
 def alb_cv_redo(a, aid, idx):
     """以前做法做的小圖大圖在背景一張一張重做（舊的照常給人看，做好才換）；朋友在等就先讓；有別本相簿在排隊時每做 20 張換人，下次輪到再接著做
     （不能一張都不做就讓：幾本相簿同時排隊會互相讓來讓去，永遠沒進度）"""
-    n = 0
+    n, hdr_changed = 0, False
     for pid in idx.get("order", []):
         if aid not in alb_all():
             return
@@ -4055,7 +4137,7 @@ def alb_cv_redo(a, aid, idx):
         with ALB_LOCK:
             if n >= 20 and len(ALB["q"]) > 1:
                 ALB["again"].add(aid)
-                return
+                break
         for _ in range(40):
             if not ALB["req"]:
                 break
@@ -4065,7 +4147,11 @@ def alb_cv_redo(a, aid, idx):
         n += 1
         if not ok:
             alb_cv_mark(ck)                            # 新做法做不出來：舊的留著用，不要每次都重試
+        elif m.get("hdr") and not m.get("vid"):
+            hdr_changed = True
         time.sleep(0.3 if ALB_CPU <= 2 else 0.05)
+    if hdr_changed:
+        alb_pq_kick(aid)
 
 
 def alb_gc():
@@ -5499,6 +5585,8 @@ def alb_manifest(a, th=""):
     cv_miss = any("raw" not in x and not x["v"].endswith(f"c{ALB_CV}") for x in out)   # 有照片還是以前的做法：叫背景重做（舊的照常給人看）
     if rdy < 1 or vdone < vtot or qa_miss or cv_miss or (a["loc"] and not a.get("private") and (old_pl or wx_miss or pl_miss)):
         alb_kick(a["id"])
+    elif any(x.get("hdr") and "vd" not in x for x in out):
+        alb_pq_kick(a["id"], backfill=True)
     wmo = a.get("wm") if a.get("wm") and not wm_bake else ""
     res = {"ok": True, "name": a["name"], "photos": out, "dl": alb_dl(a), "loc": a["loc"], "exp": a["exp"], "es": a.get("es") or a.get("t0", 0), "wmo": wmo, "wx": wx, "intro": a.get("intro", ""), "gb": talk.get(ALB_GB, {}).get("cm", []) if a.get("talk", True) else [],
            "private": bool(a.get("private")), "access": a.get("access_rev", ""),
@@ -6385,7 +6473,7 @@ def alb_http(h, method):
             if not gain:
                 return h.send(422, '{"error":"沒有 HDR 增益圖"}') or True
             try:
-                avif = alb_pq_avif(pic_uhdr_header(b), alb_ckey(a, pid, meta), size)
+                avif = alb_pq_avif(pic_uhdr_header(b), alb_ckey(a, pid, meta), size, aid=a["id"])
             except AlbBusy:
                 return h.send(503, '{"error":"正在轉換 HDR"}') or True
             if not avif:

@@ -9,6 +9,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 import zlib
@@ -25,7 +26,8 @@ def load():
     G = {"struct": struct, "os": os, "re": re, "zlib": zlib}
     with open(os.path.join(ROOT, "album.py"), encoding="utf-8") as f:
         tree = ast.parse(f.read())
-    funcs = ("alb_boxes", "alb_has_gain", "alb_pq_size", "alb_pq_avif", "alb_jpeg_wh")
+    funcs = ("alb_boxes", "alb_has_gain", "alb_pq_size", "alb_pq_avif", "alb_jpeg_wh", "alb_pq_warm",
+             "alb_pq_kick", "alb_pq_worker", "alb_hid", "alb_cfile", "_alb_cap_dict", "alb_worker")
     constants = ("TIFF_SZ", "ALB_PQ_EDGE", "ALB_PQ_CRF")
     for n in tree.body:
         if (isinstance(n, ast.FunctionDef) and n.name in funcs) or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") in constants for t in n.targets)):
@@ -288,16 +290,62 @@ class PhotoUnit(unittest.TestCase):
 
     def test_pq_preview_size(self):
         size = P["alb_pq_size"]
-        self.assertEqual(size(1536, 2048), (1200, 1600))
-        self.assertEqual(size(3840, 2160), (1600, 900))
-        self.assertEqual(size(2048, 2048), (1600, 1600))
-        self.assertEqual(size(2048, 1365), (1600, 1066))
+        self.assertEqual(size(1536, 2048), (1536, 2048))
+        self.assertEqual(size(3840, 2160), (2048, 1152))
+        self.assertEqual(size(2048, 2048), (2048, 2048))
+        self.assertEqual(size(3072, 2048), (2048, 1366))
         self.assertEqual(size(801, 601), (801, 601))
+
+    def test_pq_warm_after_album_created(self):
+        """不用開圖就排入工作，補傳、審核後也只轉尚未完成的 HDR 照片。"""
+        album = {"id": "a", "loc": False, "pend": ["pending"], "hide": ["hidden"]}
+        ph = {k: dict(hdr=True, w=1200, h=1600) for k in ("first", "pending", "hidden", "ordinary", "bad")}
+        ph["ordinary"]["hdr"] = False
+        ph["bad"]["bad"] = True
+        idx = {"ph": ph, "order": list(ph)}
+        state = dict(q=["a"], again=set(), req=0)
+        with tempfile.TemporaryDirectory() as cache:
+            def make(a, pid, m):
+                for kind in ("l", "s"):
+                    with open(P["alb_cfile"](pid, kind), "wb") as f:
+                        f.write(b"jpeg")
+                return True
+
+            def convert(b, ck, size, aid):
+                with open(os.path.join(cache, f"{ck}-{size}.avif"), "wb") as f:
+                    f.write(b"preview")
+                return b"preview"
+
+            convert_mock = mock.Mock(side_effect=convert)
+            thread = mock.Mock(Lock=threading.Lock)
+            with mock.patch.dict(P, HERE=cache, ALB_CACHE=cache, ALB=state, ALB_JOBS=1, ALB_CPU=4,
+                                 ALB_PQ_QUEUE={}, ALB_PQ_LAST={}, ALB_PQ_CHECKED={}, ALB_PQ_RUNNING=False,
+                                 ALB_LOCK=threading.RLock(), ALB_GEN=threading.BoundedSemaphore(1),
+                                 threading=thread, time=time, log=self.fail, alb_all=lambda: {"a": album}, alb_index=lambda *args, **kw: idx,
+                                 alb_ckey=lambda a, pid, m: pid, alb_make=make, alb_qa_make=mock.Mock(), alb_gc=mock.Mock(),
+                                 alb_raw_ok=mock.Mock(), alb_unbad=mock.Mock(), alb_cv_redo=mock.Mock(),
+                                 sec_read=mock.Mock(return_value=b"jpeg"), alb_has_gain=lambda b: True,
+                                 alb_pq_avif=convert_mock), mock.patch.object(os, "access", return_value=True):
+                P["alb_worker"]()
+                P["alb_pq_kick"]("a", backfill=True)
+                thread.Thread.assert_called_once_with(target=P["alb_pq_worker"], daemon=True)
+                self.assertFalse(convert_mock.called)
+                P["alb_pq_worker"]()
+                convert_mock.assert_called_once_with(b"jpeg", "first", "l", aid="a")
+                self.assertFalse(P["ALB_PQ_RUNNING"])
+                album["pend"] = []
+                ph["added"] = dict(hdr=True, w=1200, h=1600)
+                idx["order"].append("added")
+                state["q"].append("a")
+                P["alb_worker"]()
+                P["alb_pq_worker"]()
+                self.assertEqual([c.args[1] for c in convert_mock.call_args_list], ["first", "pending", "added"])
+                self.assertEqual(P["sec_read"].call_count, 3)
 
     def test_pq_cache_requires_matching_source_and_container(self):
         b = b"\xff\xd8\xff\xc0\x00\x08\x08\x00\x10\x00\x20\x03\xff\xd9"
         avif = b"\x00\x00\x00 ftypavif"
-        digest = hashlib.sha256(b"pq:32x16:28:" + b).digest()
+        digest = hashlib.sha256(b"pq:32x16:23:" + b).digest()
         read = mock.Mock(return_value=digest + avif)
         with mock.patch.dict(P, HERE=ROOT, ALB_XL=3840, ALB_CACHE=ROOT_DIR, hashlib=hashlib,
                              sec_read=read, alb_ff=lambda: None):

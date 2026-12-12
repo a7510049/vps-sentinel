@@ -42,8 +42,17 @@ class OpenFromTile(unittest.TestCase):
         self.assertIn('const big = zw.querySelector("img.s2.ok")', js)
         self.assertIn("if (!big || (IOS && p.hdr) || need <=", js)
         self.assertIn('im.src = src(p, "x")', js)
-        self.assertIn('if (IOS && p.hdr && !isVid(p))', js)
+        self.assertIn('if (p.hdr && !SDRK.l && !isVid(p))', js)
         self.assertIn(".zw .s2.hdr-photo{dynamic-range-limit:no-limit}", read("album.css"))
+
+    def test_hdr_fades_preview_and_can_reverse_on_close(self):
+        js = read("album.js")
+        queue = js[js.index("  function bigQ(){"):js.index("  function zbMake(){")]
+        self.assertIn('m.classList.contains("hdr-photo") && anim() && zw === cur()', queue)
+        self.assertLess(queue.index('cover.classList.add("hdr-cover")'), queue.index('m.classList.add("ok")'))
+        self.assertIn('m.classList.remove("hdr-photo")', queue)
+        self.assertIn('.s1:not(.hdr-cover){visibility:hidden}', read("album.css"))
+        self.assertIn('runAn(cover, [{opacity:coverOpacity}, {opacity:1}]', js)
 
     def test_reuse_tile_image(self):
         """格子上已經是清楚的圖（放大過的格子、精選、封面）：直接用同一張開始長大，不先換成糊的預覽和小圖再重抓大圖。
