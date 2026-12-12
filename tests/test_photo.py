@@ -1,5 +1,6 @@
 """相簿的色彩、HEIC、HDR、相機原始檔（photo.py）：顏色不能偏、亮部倍數跟原檔一樣"""
 import ast
+from pathlib import Path
 import hashlib
 import http.client
 import json
@@ -26,7 +27,7 @@ def load():
     G = {"struct": struct, "os": os, "re": re, "zlib": zlib}
     with open(os.path.join(ROOT, "album.py"), encoding="utf-8") as f:
         tree = ast.parse(f.read())
-    funcs = ("alb_boxes", "alb_has_gain", "alb_pq_size", "alb_pq_avif", "alb_jpeg_wh", "alb_pq_warm",
+    funcs = ("alb_make", "alb_get", "alb_hdr_put", "alb_boxes", "alb_has_gain", "alb_pq_size", "alb_pq_avif", "alb_jpeg_wh", "alb_pq_warm",
              "alb_pq_kick", "alb_pq_worker", "alb_hid", "alb_cfile", "_alb_cap_dict", "alb_worker")
     constants = ("TIFF_SZ", "ALB_PQ_EDGE", "ALB_PQ_CRF")
     for n in tree.body:
@@ -357,6 +358,35 @@ class PhotoUnit(unittest.TestCase):
             read.return_value = digest + b"invalid"
             self.assertIsNone(P["alb_pq_avif"](b, "test", "x"))
             self.assertIsNone(P["alb_pq_avif"](b, "test", "d"))
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "需要 ffmpeg")
+    def test_jpeg420_separate_preview(self):
+        def run(args, src=None, data=None, **kw):
+            return subprocess.check_output(["ffmpeg", "-v", "error", *[src if k == "{src}" else k for k in args]], input=data)
+
+        def jpeg(size):
+            return run(["-f", "lavfi", "-i", "testsrc2=s=" + size, "-frames:v", "1", "-c:v", "mjpeg", "-f", "image2pipe", "-"])
+
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(
+            P, ALB_CACHE=root, ALB_CPU=2, ALB_ROT={}, ALB_HEIF=set(), PIC_RAW=set(), alb_path=lambda d: root, alb_ckey=lambda *a: "test",
+            alb_ff_enc=lambda n: False, alb_ff=lambda: None, alb_run_ff=run, alb_src_icc=lambda *a: None,
+            alb_wm_bake=lambda a: False, alb_gen_do=lambda fn, quick: fn(), sec_read=lambda f: Path(f).read_bytes(),
+            sec_write=lambda f, b: Path(f).write_bytes(b)
+        ):
+            g = dict(mn=0., mx=2., ga=1., os=0., oh=0., cn=0., cx=2.)
+            src = Path(root, "sample.jpg")
+            src.write_bytes(P["pic_uhdr"](jpeg("2400x1600"), jpeg("600x400"), g))
+            meta = {"hdr": True, "n": src.name}
+            get = P["alb_get"]
+            args = ({"dir": ""}, "pid", "j420", meta)
+            b, _ = get(*args)
+            self.assertTrue(b and P["alb_has_gain"](b))
+            self.assertEqual(P["alb_jpeg_wh"](b)[0], 2048)
+            sof = b.index(b"\xff\xc0")
+            self.assertEqual(b[sof + 11:sof + 18:3], bytes([34, 17, 17]))
+            self.assertEqual(sorted(os.listdir(root)), ["sample.jpg", "test-j420.jpg"])
+            with mock.patch.dict(P, alb_make=mock.Mock(side_effect=AssertionError)):
+                self.assertEqual(get(*args)[0], b)
 
     def test_uhdr_roundtrip(self):
         """Ultra HDR：XMP、ISO 21496-1、MPF 都對，讀得回同一組參數、增益圖位置正確"""

@@ -15,7 +15,9 @@ class OpenFromTile(unittest.TestCase):
         js = read("album.js")
         queue = js[js.index("  function bigQ(){"):js.index("  function zbMake(){")]
         self.assertIn('const large = fullPhoto(p)', js)
-        self.assertIn('IOS && p.hdr && !isVid(p) ? "&hdr=pq"', js)
+        self.assertIn('const hdrTestable = p => IOS && p.hdr && !isVid(p)', js)
+        self.assertIn('let test420 = false', js)
+        self.assertIn('test420 ? "&hdr=j420" : "&hdr=pq"', js)
         self.assertLess(queue.index("zw !== cur()"), queue.index("m.src = base;"))
         self.assertIn("preview?.currentSrc !== fallback", queue)
         self.assertIn("nextSlide(sdr(p), true)", js)

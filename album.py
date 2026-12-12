@@ -3097,15 +3097,17 @@ def alb_safe_read(path, limit):
     return b if len(b) <= limit else b""
 
 
-def alb_make(a, pid, m, edge=2048, force=False):
+def alb_make(a, pid, m, edge=2048, force=False, jpeg420=False):
     """做大圖（長邊 2048）、小圖（高 480）、模糊預覽（寬 24）；不留任何 EXIF，但照原樣留著色彩描述檔、HDR 增益圖
     edge=ALB_XL 時只做大螢幕用的清晰版 x（有人在大螢幕打開才做）；force：已經有了也重做（換新做法時，舊的先照常給人看）"""
     p = alb_path(a["dir"])
     if not p:
         return False
     ck = alb_ckey(a, pid, m)
-    xl = edge != 2048
-    if os.path.exists(alb_cfile(ck, "x" if xl else "s")) and not force:
+    # 測試直接由原圖做單張 2048 JPEG，不覆寫一般大圖、清晰版或 AVIF。
+    xl = edge != 2048 or jpeg420
+    single_key = "j420" if jpeg420 else "x"
+    if os.path.exists(alb_cfile(ck, single_key if xl else "s")) and not force:
         return True
     src = os.path.join(p, m["n"])
     ext = os.path.splitext(m["n"])[1].lower()
@@ -3114,9 +3116,10 @@ def alb_make(a, pid, m, edge=2048, force=False):
     rot = ALB_ROT.get(m.get("ori", 1), "") if rot_ok else ""
     pre = ["-ss", f"{alb_vpick(src, m.get('dur', 0), aid=aid) if not xl else min(1.0, m.get('dur', 0) / 3):.2f}"] if m.get("vid") else []   # 影片：前幾秒裡最清楚的一格當封面
     use_webp = alb_ff_enc("libwebp")
-    hdr_big = bool(m.get("hdr") and not m.get("vid"))
     big_webp = False   # 大圖一律全彩 JPEG：WebP 的顏色細節只留四分之一，紅花、霓虹燈邊緣會糊、滲色；量過最差 1% 的色差 15 → 3.6，檔案大約多 28%（2026-12-09）
     jout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj444p", "-q:v", "3"]
+    if jpeg420:
+        jout_b[-3:] = ["yuvj420p", "-q:v", "2"]
     jout_s = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "4"]
     jout_q = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "6"]
     wc = "2" if ALB_CPU <= 1 else "3"
@@ -3257,7 +3260,9 @@ def alb_make(a, pid, m, edge=2048, force=False):
             except (OSError, ValueError, struct.error, IndexError, ZeroDivisionError, OverflowError):
                 pass
         os.makedirs(ALB_CACHE, mode=0o700, exist_ok=True)
-        sec_write(alb_cfile(ck, "x"), big)
+        if jpeg420 and not alb_has_gain(big):
+            return False
+        sec_write(alb_cfile(ck, single_key), big)
         return True
     bfmt = "webp_pipe" if big[:4] == b"RIFF" and big[8:12] == b"WEBP" else "mjpeg"
     if not small:
@@ -3706,7 +3711,10 @@ def alb_get(a, pid, kind, meta=None, quick=False):
     if kind == "x" and (m.get("bad") or m.get("vid") or max(m["w"], m["h"]) < ALB_XL * .7):
         kind = "l"                                     # 原本就不大：給一般的大圖
     fn = alb_cfile(ck, kind)
-    if kind == "x" and not os.path.exists(fn):
+    if kind == "j420" and not os.path.exists(fn):
+        if not alb_gen_do(lambda: os.path.exists(fn) or alb_make(a, pid, m, jpeg420=True), quick):
+            return None, m["n"]
+    elif kind == "x" and not os.path.exists(fn):
         if not os.path.exists(alb_cfile(ck, "s")):
             return alb_get(a, pid, "l", meta=m, quick=quick)
         try:
@@ -6449,6 +6457,16 @@ def alb_http(h, method):
         sdr = kind in ("d", "y")                       # d／y：大圖 l／清晰版 x 不帶增益圖（安卓沒開 HDR 時用）
         size = {"d": "l", "y": "x"}.get(kind, kind)
         hdr_mode = urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("hdr")
+        if kind == "l" and hdr_mode == ["j420"]:
+            if not meta.get("hdr") or meta.get("vid") or meta.get("bad"):
+                return h.send(422, '{"error":"沒有 HDR 照片"}') or True
+            try:
+                b, _ = alb_get(a, pid, "j420", meta=meta, quick=True)
+            except AlbBusy:
+                return h.send(503, '{"error":"正在轉換 HDR"}') or True
+            if not b or not alb_has_gain(b):
+                return h.send(422, '{"error":"沒有 HDR 增益圖"}') or True
+            return alb_img_out(h, a, b, "image/jpeg", own=own)
         # 舊版頁面仍可能請求 x，AVIF 預覽只需一般大圖，避免生成 3840 和重複快取。
         if size == "x" and ((a.get("private") and not own) or (kind == "x" and hdr_mode == ["pq"])):
             size = "l"
