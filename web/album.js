@@ -3396,10 +3396,8 @@ const SCRK = new Set([" ", "PageUp", "PageDown", "Home", "End", "ArrowUp", "Arro
 addEventListener("wheel", e => { if ((LB || SS || OV || SH || CMP) && !e.target.closest(".inf,.cml,.sh,.ov-sc")) e.preventDefault(); }, {passive:false, capture:true});
 addEventListener("keydown", e => { if ((LB || SS || OV || SH || CMP) && SCRK.has(e.key) && !e.target.closest("input,textarea,.inf,.cml,.sh,.ov-sc")) e.preventDefault(); }, true);
 const GAPX = 28;
-// 只有單張檢視使用 HDR。iOS 預設 AVIF，測試選擇只到重新整理為止。
-let test420 = false;
-const hdrTestable = p => IOS && p.hdr && !isVid(p);
-const fullPhoto = p => src(p, "l") + (hdrTestable(p) ? (test420 ? "&hdr=j420" : "&hdr=pq") : "");
+// 只有單張檢視使用 HDR JPEG。
+const fullPhoto = p => src(p, "l");
 function openLb(i, from){
   if (LB) { if (LB.closing && LB.kill) LB.kill(); else return; }   // 上一張還在收：直接收完，這次點的照樣打開
   const el = document.createElement("div");
@@ -3521,12 +3519,6 @@ function openLb(i, from){
     requestAnimationFrame(tick);
   }
   /* 大圖 l 一張一張載：這張先、再左右兩張；在背景解碼好（decode）才淡入，iPhone 解 HDR 大圖時畫面不會卡住、照片不會突然跳出來 */
-  function hdrStatus(zw, msg){
-    const im = zw.querySelector("img.s2");
-    if (msg && im) im.dataset.result = msg;
-    const label = inf.querySelector("[data-hdr-status]");
-    if (zw === cur() && label) label.textContent = im?.dataset.result || "等待載入";
-  }
   function bigQ(){
     clearTimeout(S.bqT); const tk = S.bq = (S.bq || 0) + 1;
     if (S.hold || S.fast) return;                              // 快速連續換張：停下來才載大圖（chrome 的 fastT 會再叫一次）
@@ -3539,9 +3531,6 @@ function openLb(i, from){
       if (p.hdr && !SDRK.l && zw !== cur()) return next();
       const base = m.dataset.src; m.removeAttribute("data-src");
       let done = 0, tries = 0, gl = null, glT = 0;
-      const started = performance.now();
-      const format = hdrTestable(p) ? (test420 ? "JPEG 4:2:0" : "AVIF") : "";
-      if (format) hdrStatus(zw, format + " 載入中…");
       const glSweep = () => {
         if (!gl || !gl.isConnected || S.closing || LB !== S) { if (gl) gl.remove(); gl = null; return; }
         runAn(gl, [{transform:"translate3d(-115%,0,0)"}, {transform:"translate3d(115%,0,0)"}], {duration:920, easing:EASE}).finished.then(() => {
@@ -3564,8 +3553,6 @@ function openLb(i, from){
       const show = () => {
         advance();
         if (!m.isConnected || !m.naturalWidth || S.closing || LB !== S) return;
-        if (format && m.classList.contains("hdr-photo"))
-          hdrStatus(zw, format + " 已載入 · " + ((performance.now() - started) / 1000).toFixed(2) + " 秒");
         // HDR 不加濾鏡、不改透明度。沿用畫面上的 SDR 圖，淡完才讓瀏覽器隱藏它。
         if (m.classList.contains("hdr-photo") && anim() && zw === cur()) {
           const cover = zw.querySelector(".s1b.ok") || zw.querySelector(".s1");
@@ -3602,7 +3589,6 @@ function openLb(i, from){
         if (S.closing || LB !== S || !m.isConnected) return;
         advance();
         if (p.hdr && !SDRK.l) {
-          if (format) hdrStatus(zw, format + " 失敗 · 顯示一般預覽");
           // HDR 無法顯示時保留已經清晰的預覽，否則只補一張 SDR 大圖。
           const preview = zw.querySelector(".s1b.ok");
           const fallback = new URL(sdr(p), location.href).href;
@@ -4198,7 +4184,6 @@ function openLb(i, from){
     S.pb0 = dir ? [...inf.querySelectorAll(".pbar i")].map(i => [i.getBoundingClientRect().width, getComputedStyle(i).backgroundColor]) : null;
     infFlip(() => {
       inf.innerHTML = infoHTML(p);
-      if (hdrTestable(p)) hdrStatus(cur());
       if (oldPal) { const npb = $("[data-pal]", inf); if (npb) npb.innerHTML = oldPal; }
       pbSnap(inf);
       isc().scrollTop = y;
@@ -4546,16 +4531,6 @@ function openLb(i, from){
     { const b = e.target.closest("[data-del]");                // 自己放的才能刪：按兩下才刪
       if (b) { clearTimeout(S.dT); if (!b.classList.contains("arm")) { b.classList.add("arm"); toast("再按一次即可刪除"); S.dT = setTimeout(() => b.classList.remove("arm"), 3000); return; }
         b.classList.remove("arm"); return upDel(S.i); } }
-    if (e.target.closest("[data-hdr-switch]") && !S.closing && hdrTestable(PH[S.i])) {
-      test420 = !test420;
-      // 收起資訊會重排三張，讓 HDR 圖重取選定格式，其他照片沿用。
-      for (const slide of sl) {
-        const p = PH[+slide.dataset.i];
-        if (p && hdrTestable(p)) delete slide.firstChild.dataset.i;
-      }
-      setInfo(false);
-      return;
-    }
     if (e.target.closest("[data-inf]")) return setInfo(S.info !== "info");
     if (e.target.closest("[data-ng]")) return ngSet(!NG);
     if (e.target.closest("[data-af]")) return afSet(!AFON);
@@ -6189,8 +6164,6 @@ function infoHTML(p){
   const vb = Number(x.vb), lit = !isVid(p) ? lightOf(p) : "";
   const dim = [isVid(p) ? (p.vd ? `影片 ${dur(p.vd)}` : "影片") : "", isVid(p) && x.fps ? `${+x.fps.toFixed(2)} fps` : "", isVid(p) && Number.isFinite(vb) && vb > 0 ? `${vb >= 10 ? Math.round(vb) : +vb.toFixed(1)} Mbps` : "", pw && ph ? `${Math.round(pw)} × ${Math.round(ph)}` : "", p.sz ? size(p.sz) : ""].filter(Boolean).join("・");
   const exN = hasCells.length, exTop = exN <= 4 ? exN : Math.ceil(exN / 2);   // 4 格以內一排；5 格分為上 3（光圈／快門／ISO 曝光三要素）下 2（焦距／曝光），破萬 ISO 與高速快門絕不截斷成「...」
-  if (hdrTestable(p)) h += `<button type="button" class="ibox hdr-test" data-hdr-switch>
-    <span data-hdr-status aria-live="polite">等待載入</span><strong>切換至 ${test420 ? "AVIF" : "JPEG 4:2:0"}</strong></button>`;
   h += `<div class="ibox"><div class="icam"><div class="t">${cam && !isVid(p) ? `<button class="igear" data-gear="c:${esc(cam)}">${brandSvg(x)}<b>${esc(camRest(x, cam))}</b>${I("r")}</button>` : `<b>${esc(cam || (isVid(p) ? "影片" : "照片資訊"))}</b>`}${hd}</div>
       ${lens ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button></div>` : ""}${zh}
       <div class="l2 num">${pw && ph ? `<i class="gar" style="aspect-ratio:${pw} / ${ph}"></i>` : ""}<span>${esc(dim)}</span><span class="tgs"><span class="tag">${esc(ext)}</span>${p.rw && p.rw !== ext ? `<span class="tag">+${esc(p.rw)}</span>` : ""}${p.cs ? `<span class="tag">${esc(p.cs.replace("Display ", ""))}</span>` : ""}${p.hdr && !isVid(p) ? `<span class="tag hdr">HDR</span>` : ""}${isVid(p) && x.vc ? `<span class="tag">${esc(x.vc)}</span>` : ""}${isVid(p) && (x.gm || p.hdr) ? `<span class="tag hdr">${esc(x.gm || (p.hdr === "pq" ? "HDR PQ" : "HLG"))}</span>` : ""}${lit ? `<span class="tag ${lit === "黃金時刻" ? "gold" : "blue"}">${lit}</span>` : ""}</span></div></div>

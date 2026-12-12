@@ -290,8 +290,6 @@ html.ios-dark,html.ios-dark body{background:#000}
 }
 .idt{font-size:var(--fs-xl);font-weight:750;letter-spacing:-.015em}
 .itm{color:var(--tx3);font-size:var(--fs-s);margin-top:3px}
-.ibox.hdr-test{width:100%;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:14px 16px;text-align:left;color:inherit;font-size:14px;min-height:48px}
-.hdr-test strong{color:#8dccff}
 .ibox{margin-top:14px;border-radius:var(--r-lg);background:var(--card-f);border:1px solid transparent;box-shadow:none;overflow:hidden}
 .inf>.ibox:first-child{margin-top:0}
 .ipl{display:flex;gap:12px;align-items:center;padding:13px 15px}

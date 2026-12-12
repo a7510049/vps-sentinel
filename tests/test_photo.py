@@ -1,7 +1,6 @@
 """相簿的色彩、HEIC、HDR、相機原始檔（photo.py）：顏色不能偏、亮部倍數跟原檔一樣"""
 import ast
 from pathlib import Path
-import hashlib
 import http.client
 import json
 import os
@@ -10,7 +9,6 @@ import shutil
 import struct
 import subprocess
 import tempfile
-import threading
 import time
 import unittest
 import zlib
@@ -27,9 +25,9 @@ def load():
     G = {"struct": struct, "os": os, "re": re, "zlib": zlib}
     with open(os.path.join(ROOT, "album.py"), encoding="utf-8") as f:
         tree = ast.parse(f.read())
-    funcs = ("alb_make", "alb_get", "alb_hdr_put", "alb_boxes", "alb_has_gain", "alb_pq_size", "alb_pq_avif", "alb_jpeg_wh", "alb_pq_warm",
-             "alb_pq_kick", "alb_pq_worker", "alb_hid", "alb_cfile", "_alb_cap_dict", "alb_worker")
-    constants = ("TIFF_SZ", "ALB_PQ_EDGE", "ALB_PQ_CRF")
+    funcs = ("alb_make", "alb_get", "alb_hdr_put", "alb_boxes", "alb_has_gain", "alb_jpeg_wh",
+             "alb_cv", "alb_cv_ok", "alb_cv_mark", "alb_v", "alb_cfile")
+    constants = ("TIFF_SZ",)
     for n in tree.body:
         if (isinstance(n, ast.FunctionDef) and n.name in funcs) or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") in constants for t in n.targets)):
             exec(compile(ast.Module([n], []), "album.py", "exec"), G)   # noqa: S102
@@ -289,78 +287,18 @@ class PhotoUnit(unittest.TestCase):
             uhdr = 2 ** (lut[v] / 255 * st)                   # Ultra HDR：2 的（復原值 × 最大級數）次方
             self.assertLess(abs(uhdr / apple - 1), 0.02, v)
 
-    def test_pq_preview_size(self):
-        size = P["alb_pq_size"]
-        self.assertEqual(size(1536, 2048), (1536, 2048))
-        self.assertEqual(size(3840, 2160), (2048, 1152))
-        self.assertEqual(size(2048, 2048), (2048, 2048))
-        self.assertEqual(size(3072, 2048), (2048, 1366))
-        self.assertEqual(size(801, 601), (801, 601))
-
-    def test_pq_warm_after_album_created(self):
-        """不用開圖就排入工作，補傳、審核後也只轉尚未完成的 HDR 照片。"""
-        album = {"id": "a", "loc": False, "pend": ["pending"], "hide": ["hidden"]}
-        ph = {k: dict(hdr=True, w=1200, h=1600) for k in ("first", "pending", "hidden", "ordinary", "bad")}
-        ph["ordinary"]["hdr"] = False
-        ph["bad"]["bad"] = True
-        idx = {"ph": ph, "order": list(ph)}
-        state = dict(q=["a"], again=set(), req=0)
-        with tempfile.TemporaryDirectory() as cache:
-            def make(a, pid, m):
-                for kind in ("l", "s"):
-                    with open(P["alb_cfile"](pid, kind), "wb") as f:
-                        f.write(b"jpeg")
-                return True
-
-            def convert(b, ck, size, aid):
-                with open(os.path.join(cache, f"{ck}-{size}.avif"), "wb") as f:
-                    f.write(b"preview")
-                return b"preview"
-
-            convert_mock = mock.Mock(side_effect=convert)
-            thread = mock.Mock(Lock=threading.Lock)
-            with mock.patch.dict(P, HERE=cache, ALB_CACHE=cache, ALB=state, ALB_JOBS=1, ALB_CPU=4,
-                                 ALB_PQ_QUEUE={}, ALB_PQ_LAST={}, ALB_PQ_CHECKED={}, ALB_PQ_RUNNING=False,
-                                 ALB_LOCK=threading.RLock(), ALB_GEN=threading.BoundedSemaphore(1),
-                                 threading=thread, time=time, log=self.fail, alb_all=lambda: {"a": album}, alb_index=lambda *args, **kw: idx,
-                                 alb_ckey=lambda a, pid, m: pid, alb_make=make, alb_qa_make=mock.Mock(), alb_gc=mock.Mock(),
-                                 alb_raw_ok=mock.Mock(), alb_unbad=mock.Mock(), alb_cv_redo=mock.Mock(),
-                                 sec_read=mock.Mock(return_value=b"jpeg"), alb_has_gain=lambda b: True,
-                                 alb_pq_avif=convert_mock), mock.patch.object(os, "access", return_value=True):
-                P["alb_worker"]()
-                P["alb_pq_kick"]("a", backfill=True)
-                thread.Thread.assert_called_once_with(target=P["alb_pq_worker"], daemon=True)
-                self.assertFalse(convert_mock.called)
-                P["alb_pq_worker"]()
-                convert_mock.assert_called_once_with(b"jpeg", "first", "l", aid="a")
-                self.assertFalse(P["ALB_PQ_RUNNING"])
-                album["pend"] = []
-                ph["added"] = dict(hdr=True, w=1200, h=1600)
-                idx["order"].append("added")
-                state["q"].append("a")
-                P["alb_worker"]()
-                P["alb_pq_worker"]()
-                self.assertEqual([c.args[1] for c in convert_mock.call_args_list], ["first", "pending", "added"])
-                self.assertEqual(P["sec_read"].call_count, 3)
-
-    def test_pq_cache_requires_matching_source_and_container(self):
-        b = b"\xff\xd8\xff\xc0\x00\x08\x08\x00\x10\x00\x20\x03\xff\xd9"
-        avif = b"\x00\x00\x00 ftypavif"
-        digest = hashlib.sha256(b"pq:32x16:23:" + b).digest()
-        read = mock.Mock(return_value=digest + avif)
-        with mock.patch.dict(P, HERE=ROOT, ALB_XL=3840, ALB_CACHE=ROOT_DIR, hashlib=hashlib,
-                             sec_read=read, alb_ff=lambda: None):
-            self.assertEqual(P["alb_pq_avif"](b, "test", "l"), avif)
-            read.assert_called_once_with(os.path.join(ROOT_DIR, "test-l.avif"))
-            with mock.patch.dict(P, ALB_PQ_CRF=30):
-                self.assertIsNone(P["alb_pq_avif"](b, "test", "l"))
-            self.assertIsNone(P["alb_pq_avif"](b + b"changed", "test", "l"))
-            read.return_value = digest + b"invalid"
-            self.assertIsNone(P["alb_pq_avif"](b, "test", "x"))
-            self.assertIsNone(P["alb_pq_avif"](b, "test", "d"))
+    def test_only_hdr_photos_need_new_cache(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(P, ALB_CACHE=root):
+            Path(root, "12345678-c4.jpg").touch()
+            version = P["alb_v"]
+            self.assertEqual(version("12345678", {}), "12345678c4")
+            self.assertEqual(version("12345678", {"hdr": True, "vid": True}), "12345678c4")
+            self.assertEqual(version("12345678", {"hdr": True}), "12345678")
+            Path(root, "12345678-c5.jpg").touch()
+            self.assertEqual(version("12345678", {"hdr": True}), "12345678c5")
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "需要 ffmpeg")
-    def test_jpeg420_separate_preview(self):
+    def test_jpeg420_hdr_preview(self):
         def run(args, src=None, data=None, **kw):
             return subprocess.check_output(["ffmpeg", "-v", "error", *[src if k == "{src}" else k for k in args]], input=data)
 
@@ -370,7 +308,7 @@ class PhotoUnit(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, mock.patch.dict(
             P, ALB_CACHE=root, ALB_CPU=2, ALB_ROT={}, ALB_HEIF=set(), PIC_RAW=set(), alb_path=lambda d: root, alb_ckey=lambda *a: "test",
             alb_ff_enc=lambda n: False, alb_ff=lambda: None, alb_run_ff=run, alb_src_icc=lambda *a: None,
-            alb_wm_bake=lambda a: False, alb_gen_do=lambda fn, quick: fn(), sec_read=lambda f: Path(f).read_bytes(),
+            alb_qa_make=mock.Mock(), alb_wm_bake=lambda a: False, alb_gen_do=lambda fn, quick: fn(), sec_read=lambda f: Path(f).read_bytes(),
             sec_write=lambda f, b: Path(f).write_bytes(b)
         ):
             g = dict(mn=0., mx=2., ga=1., os=0., oh=0., cn=0., cx=2.)
@@ -378,13 +316,13 @@ class PhotoUnit(unittest.TestCase):
             src.write_bytes(P["pic_uhdr"](jpeg("2400x1600"), jpeg("600x400"), g))
             meta = {"hdr": True, "n": src.name}
             get = P["alb_get"]
-            args = ({"dir": ""}, "pid", "j420", meta)
+            args = ({"dir": ""}, "pid", "l", meta)
             b, _ = get(*args)
             self.assertTrue(b and P["alb_has_gain"](b))
             self.assertEqual(P["alb_jpeg_wh"](b)[0], 2048)
             sof = b.index(b"\xff\xc0")
             self.assertEqual(b[sof + 11:sof + 18:3], bytes([34, 17, 17]))
-            self.assertEqual(sorted(os.listdir(root)), ["sample.jpg", "test-j420.jpg"])
+            self.assertEqual(sorted(os.listdir(root)), ["sample.jpg", "test-c5.jpg", "test-l.jpg", "test-q.jpg", "test-s.jpg"])
             with mock.patch.dict(P, alb_make=mock.Mock(side_effect=AssertionError)):
                 self.assertEqual(get(*args)[0], b)
 

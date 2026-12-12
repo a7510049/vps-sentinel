@@ -185,8 +185,6 @@ def _alb_scan_lock(aid):
 def alb_kill(aid):
     """收回相簿時立刻中止正在為這本轉檔的 ffmpeg 行程，並移出待辦佇列"""
     with ALB_LOCK:
-        ALB_PQ_QUEUE.pop(aid, None)
-        ALB_PQ_LAST.pop(aid, None)
         ALB["again"].discard(aid)
         if len(ALB["q"]) > 1:
             ALB["q"][1:] = [x for x in ALB["q"][1:] if x != aid]
@@ -1489,8 +1487,6 @@ def alb_edit(d):
             pass
     if a["loc"] or regen:
         alb_kick(a["id"])
-    elif d.keys() & {"hide", "okup", "up"}:
-        alb_pq_kick(a["id"])
     return True, "改好了"
 
 
@@ -2831,17 +2827,19 @@ def alb_cfile(ck, kind):
     return os.path.join(ALB_CACHE, f"{ck}-{kind}.jpg")
 
 
-ALB_CV = 4   # 大圖、小圖的做法版本：4＝大圖全彩 JPEG（4:4:4）、一般照片也標 sRGB、線性光縮小修好（2026-12-09）；以前做的在背景重做，舊的照常給人看
+def alb_cv(m):
+    # HDR 照片獨立升版，普通照片與影片沿用既有快取。
+    return "c5" if m.get("hdr") and not m.get("vid") else "c4"
 
 
-def alb_cv_ok(ck):
-    """這張的小圖大圖是不是照現在的做法做的（做好時留一個記號檔 {ck}-c4.jpg）"""
-    return os.path.exists(alb_cfile(ck, f"c{ALB_CV}"))
+def alb_cv_ok(ck, m):
+    """這張的小圖大圖是不是照現在的做法做的（做好時留一個記號檔）"""
+    return os.path.exists(alb_cfile(ck, alb_cv(m)))
 
 
-def alb_v(ck):
+def alb_v(ck, m):
     """網頁拿圖用的版本：重做過就換一個，瀏覽器和朋友那頁的離線快取才會抓新的"""
-    return ck[:8] + (f"c{ALB_CV}" if alb_cv_ok(ck) else "")
+    return ck[:8] + (alb_cv(m) if alb_cv_ok(ck, m) else "")
 
 
 def alb_q_b64(ck):
@@ -3097,17 +3095,15 @@ def alb_safe_read(path, limit):
     return b if len(b) <= limit else b""
 
 
-def alb_make(a, pid, m, edge=2048, force=False, jpeg420=False):
+def alb_make(a, pid, m, edge=2048, force=False):
     """做大圖（長邊 2048）、小圖（高 480）、模糊預覽（寬 24）；不留任何 EXIF，但照原樣留著色彩描述檔、HDR 增益圖
     edge=ALB_XL 時只做大螢幕用的清晰版 x（有人在大螢幕打開才做）；force：已經有了也重做（換新做法時，舊的先照常給人看）"""
     p = alb_path(a["dir"])
     if not p:
         return False
     ck = alb_ckey(a, pid, m)
-    # 測試直接由原圖做單張 2048 JPEG，不覆寫一般大圖、清晰版或 AVIF。
-    xl = edge != 2048 or jpeg420
-    single_key = "j420" if jpeg420 else "x"
-    if os.path.exists(alb_cfile(ck, single_key if xl else "s")) and not force:
+    xl = edge != 2048
+    if os.path.exists(alb_cfile(ck, "x" if xl else "s")) and not force:
         return True
     src = os.path.join(p, m["n"])
     ext = os.path.splitext(m["n"])[1].lower()
@@ -3116,10 +3112,11 @@ def alb_make(a, pid, m, edge=2048, force=False, jpeg420=False):
     rot = ALB_ROT.get(m.get("ori", 1), "") if rot_ok else ""
     pre = ["-ss", f"{alb_vpick(src, m.get('dur', 0), aid=aid) if not xl else min(1.0, m.get('dur', 0) / 3):.2f}"] if m.get("vid") else []   # 影片：前幾秒裡最清楚的一格當封面
     use_webp = alb_ff_enc("libwebp")
-    big_webp = False   # 大圖一律全彩 JPEG：WebP 的顏色細節只留四分之一，紅花、霓虹燈邊緣會糊、滲色；量過最差 1% 的色差 15 → 3.6，檔案大約多 28%（2026-12-09）
-    jout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj444p", "-q:v", "3"]
-    if jpeg420:
-        jout_b[-3:] = ["yuvj420p", "-q:v", "2"]
+    hdr_big = bool(m.get("hdr") and not m.get("vid"))
+    big_webp = False
+    # HDR 沿用實機驗證的 4:2:0；一般照片仍保留完整色彩細節。
+    fmt, quality = ("yuvj420p", "2") if hdr_big else ("yuvj444p", "3")
+    jout_b = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", fmt, "-q:v", quality]
     jout_s = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "4"]
     jout_q = ["-map_metadata", "-1", "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "6"]
     wc = "2" if ALB_CPU <= 1 else "3"
@@ -3260,9 +3257,7 @@ def alb_make(a, pid, m, edge=2048, force=False, jpeg420=False):
             except (OSError, ValueError, struct.error, IndexError, ZeroDivisionError, OverflowError):
                 pass
         os.makedirs(ALB_CACHE, mode=0o700, exist_ok=True)
-        if jpeg420 and not alb_has_gain(big):
-            return False
-        sec_write(alb_cfile(ck, single_key), big)
+        sec_write(alb_cfile(ck, "x"), big)
         return True
     bfmt = "webp_pipe" if big[:4] == b"RIFF" and big[8:12] == b"WEBP" else "mjpeg"
     if not small:
@@ -3277,24 +3272,26 @@ def alb_make(a, pid, m, edge=2048, force=False, jpeg420=False):
     if icc and tiny:
         tiny = pic_icc_put(tiny, icc)
     sdr = big
-    if m.get("hdr") and not m.get("vid"):              # HDR：增益圖跟著大圖一起放（HDR 螢幕上亮部照樣亮）
+    if hdr_big:                                       # HDR：增益圖跟著大圖一起放（HDR 螢幕上亮部照樣亮）
         try:
             big = alb_hdr_put(big, src, ext, m, H, hv, rot, hdr_tm) or big
         except (OSError, ValueError, struct.error, IndexError, ZeroDivisionError, OverflowError):
             big = sdr
+        if force and not alb_has_gain(big):
+            return False  # 更新失敗時保留上一版，避免把既有 HDR 覆寫成 SDR。
     os.makedirs(ALB_CACHE, mode=0o700, exist_ok=True)
     for kind, b in (("l", big), ("q", tiny or b""), ("s", small)):   # 小圖最後寫：有小圖就代表三個都好了
         if b:
             sec_write(alb_cfile(ck, kind), b)
-    alb_cv_mark(ck, force)
+    alb_cv_mark(ck, m, force)
     alb_qa_make(a, pid, m, sdr, px=qa_px)
     return True
 
 
-def alb_cv_mark(ck, redo=False):
+def alb_cv_mark(ck, m, redo=False):
     """記下這張是照現在的做法做的；重做的把大螢幕清晰版 x 拿掉（有人打開再照新做法做）"""
     try:
-        sec_write(alb_cfile(ck, f"c{ALB_CV}"), b"1")
+        sec_write(alb_cfile(ck, alb_cv(m)), b"1")
         if redo:
             os.remove(alb_cfile(ck, "x"))
     except OSError:
@@ -3542,166 +3539,6 @@ def alb_has_gain(b):
     return False
 
 
-ALB_PQ_GATE = threading.BoundedSemaphore(1)
-ALB_PQ_EDGE = 2048
-ALB_PQ_CRF = 23
-ALB_PQ_QUEUE = {}
-ALB_PQ_LAST = {}
-ALB_PQ_CHECKED = {}
-ALB_PQ_RUNNING = False
-
-
-def alb_pq_kick(aid, *, backfill=False):
-    """縮圖就緒後排入背景轉檔。清單輪詢只補排舊相簿，不重複掃描。"""
-    global ALB_PQ_RUNNING
-    with ALB_LOCK:
-        now = time.monotonic()
-        if backfill and now - ALB_PQ_LAST.get(aid, -3600) < 3600:
-            return
-        ALB_PQ_LAST[aid] = now
-        _alb_cap_dict(ALB_PQ_LAST, 500, 100)
-        ALB_PQ_QUEUE[aid] = None
-        if ALB_PQ_RUNNING:
-            return
-        ALB_PQ_RUNNING = True
-    threading.Thread(target=alb_pq_worker, daemon=True).start()
-
-
-def alb_pq_worker():
-    """單一背景工作只排相簿代號，大圖輪到才讀，避免佔住整本的記憶體。"""
-    global ALB_PQ_RUNNING
-    while True:
-        with ALB_LOCK:
-            if not ALB_PQ_QUEUE:
-                ALB_PQ_RUNNING = False
-                return
-            aid = next(iter(ALB_PQ_QUEUE))
-            del ALB_PQ_QUEUE[aid]
-        try:
-            a = alb_all().get(aid)
-            if a and os.access(os.path.join(HERE, "ultrahdr_app-2.0.2"), os.X_OK):
-                alb_pq_warm(a, alb_index(a, scan=False))
-        except Exception as e:  # noqa: BLE001  選用的 HDR 預覽不能阻斷其他相簿
-            log(f"相簿 HDR 預覽暫時無法建立（{str(e)[:120]}）")
-
-
-def alb_pq_warm(a, idx):
-    aid, hidden = a["id"], alb_hid(a)
-    for pid in idx.get("order", []):
-        m = idx["ph"][pid]
-        if pid in hidden or not m.get("hdr") or m.get("vid") or m.get("bad"):
-            continue
-        ck = alb_ckey(a, pid, m)
-        src = alb_cfile(ck, "l")
-        try:
-            stamp = os.stat(src).st_mtime_ns
-        except OSError:
-            continue
-        # 同一本補傳或重排時，不必再解密、讀回每張已確認的 HDR 大圖。
-        if ALB_PQ_CHECKED.get(ck) == stamp and os.path.isfile(os.path.join(ALB_CACHE, f"{ck}-l.avif")):
-            continue
-        # 前景請求優先，並與一般照片共用主機的轉檔上限。
-        while ALB["req"]:
-            if aid not in alb_all():
-                return
-            time.sleep(0.1)
-        with ALB_GEN:
-            if aid not in alb_all():
-                return
-            try:
-                b = sec_read(src)
-                if alb_has_gain(b) and alb_pq_avif(pic_uhdr_header(b), ck, "l", aid=aid):
-                    ALB_PQ_CHECKED[ck] = stamp
-                    _alb_cap_dict(ALB_PQ_CHECKED, 20000, 4000)
-            except (OSError, ValueError, AlbBusy):
-                continue  # 保留一般預覽，之後可再補做
-        if ALB_CPU <= 2:
-            time.sleep(0.08)
-
-
-def alb_pq_size(w, h):
-    """預覽保留原比例，縮小時將短邊取到最接近的偶數。"""
-    if max(w, h) <= ALB_PQ_EDGE:
-        return w, h
-    short = max(2, round(min(w, h) * ALB_PQ_EDGE / max(w, h) / 2) * 2)
-    return (ALB_PQ_EDGE, short) if w >= h else (short, ALB_PQ_EDGE)
-
-
-def alb_pq_avif(b, ck, size, aid=None):
-    """用相簿成品還原 HDR，輸出單張 PQ 圖片。快取保留原有浮水印和權限邊界。"""
-    exe = os.path.join(HERE, "ultrahdr_app-2.0.2")
-    w, h = alb_jpeg_wh(b)
-    if not (0 < w <= ALB_XL and 0 < h <= ALB_XL) or size not in ("l", "x"):
-        return None
-    fn = os.path.join(ALB_CACHE, f"{ck}-{size}.avif")
-    pw, ph = alb_pq_size(w, h)
-    key = hashlib.sha256(f"pq:{pw}x{ph}:{ALB_PQ_CRF}:".encode())
-    key.update(b)
-    digest = key.digest()
-
-    def cached():
-        try:
-            data = sec_read(fn)
-            if data.startswith(digest) and data[36:44] == b"ftypavif":
-                return data[32:]
-        except (ValueError, OSError):
-            pass
-        return None
-
-    hit = cached()
-    if hit:
-        return hit
-    ff = alb_ff()
-    if not ff or ff[1] or not os.access(exe, os.X_OK) or not alb_ff_enc("libaom-av1") or not alb_ff_has("zscale"):
-        return None
-    if not ALB_PQ_GATE.acquire(timeout=2):
-        raise AlbBusy
-    try:
-        hit = cached()
-        if hit:
-            return hit
-        prim = {"":"bt709", "Display P3":"smpte432", "Rec. 2020":"bt2020"}.get(pic_icc_name(pic_jpeg_icc(b)))
-        if not prim:
-            return None
-        with tempfile.TemporaryDirectory(prefix="alb-pq-", dir="/dev/shm") as d, tempfile.TemporaryFile(dir="/dev/shm") as output:
-            with open(os.path.join(d, "src.jpg"), "wb") as f:
-                f.write(b)
-            rc, _, _ = alb_run_proc(["nice", "-n", "17", exe, "-m", "1", "-j", "src.jpg", "-o", "2", "-O", "5", "-z", "pq.raw"],
-                                    aid=aid, timeout=15, popen_kw={"cwd": d})
-            if rc:
-                return None
-            # libultrahdr 的 RGBA1010102 低位是 R。ffmpeg 只讀原始像素，輸出到匿名檔案。
-            fd = output.fileno()
-            if os.geteuid() == 0:
-                os.fchown(fd, ALB_FF_UID, ALB_FF_UID)
-            vf = (f"format=gbrp10le,zscale=w={pw}:h={ph}:filter=bicubic:pin={prim}:tin=smpte2084:min=gbr:rin=full:"
-                  "p=bt2020:t=smpte2084:m=bt2020nc:r=limited,format=yuv420p10le,setsar=1")
-            cmd = [*ff[0], "-v", "error", "-y", "-filter_threads", "1", "-f", "rawvideo", "-pix_fmt", "x2bgr10le",
-                   "-s", f"{w}x{h}", "-i", "pipe:0", "-vf", vf, "-frames:v", "1", "-c:v", "libaom-av1",
-                   "-still-picture", "1", "-cpu-used", "8", "-threads", "2", "-crf", str(ALB_PQ_CRF), "-color_primaries", "bt2020",
-                   "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-f", "avif", f"/proc/self/fd/{fd}"]
-            with open(os.path.join(d, "pq.raw"), "rb") as raw:
-                if os.fstat(raw.fileno()).st_size != w * h * 4:
-                    return None
-                rc, _, _ = alb_run_proc(alb_ff_wrap(cmd), aid=aid, stdin=raw, timeout=30,
-                                        popen_kw={"pass_fds": (fd,), **alb_ff_popen_kw()})
-                if rc:
-                    return None
-            output.seek(0)
-            out = output.read()
-        if out[4:12] != b"ftypavif":
-            return None
-        try:
-            sec_write(fn, digest + out)
-        except OSError:
-            pass
-        return out
-    except (OSError, subprocess.SubprocessError):
-        return None
-    finally:
-        ALB_PQ_GATE.release()
-
-
 def alb_get(a, pid, kind, meta=None, quick=False):
     """回傳 (bytes 或 None, 檔名)；照片還沒做好就現在做（quick：主機在忙就丟 AlbBusy，不排隊）"""
     m = meta if meta is not None else (alb_index(a, scan=False).get("ph") or {}).get(pid)
@@ -3711,10 +3548,7 @@ def alb_get(a, pid, kind, meta=None, quick=False):
     if kind == "x" and (m.get("bad") or m.get("vid") or max(m["w"], m["h"]) < ALB_XL * .7):
         kind = "l"                                     # 原本就不大：給一般的大圖
     fn = alb_cfile(ck, kind)
-    if kind == "j420" and not os.path.exists(fn):
-        if not alb_gen_do(lambda: os.path.exists(fn) or alb_make(a, pid, m, jpeg420=True), quick):
-            return None, m["n"]
-    elif kind == "x" and not os.path.exists(fn):
+    if kind == "x" and not os.path.exists(fn):
         if not os.path.exists(alb_cfile(ck, "s")):
             return alb_get(a, pid, "l", meta=m, quick=quick)
         try:
@@ -4058,8 +3892,6 @@ def alb_worker():
                 one()
                 for t in ths:
                     t.join()
-                if any(m.get("hdr") and not m.get("vid") for m in ph.values()):
-                    alb_pq_kick(aid)
                 for pid in idx.get("order", []):        # 以前做好的小圖：補算分數、指紋
                     if aid not in alb_all():
                         break
@@ -4134,13 +3966,13 @@ def alb_worker():
 def alb_cv_redo(a, aid, idx):
     """以前做法做的小圖大圖在背景一張一張重做（舊的照常給人看，做好才換）；朋友在等就先讓；有別本相簿在排隊時每做 20 張換人，下次輪到再接著做
     （不能一張都不做就讓：幾本相簿同時排隊會互相讓來讓去，永遠沒進度）"""
-    n, hdr_changed = 0, False
+    n = 0
     for pid in idx.get("order", []):
         if aid not in alb_all():
             return
         m = idx["ph"][pid]
         ck = alb_ckey(a, pid, m)
-        if m.get("bad") or alb_cv_ok(ck) or not os.path.exists(alb_cfile(ck, "s")):
+        if m.get("bad") or alb_cv_ok(ck, m) or not os.path.exists(alb_cfile(ck, "s")):
             continue
         with ALB_LOCK:
             if n >= 20 and len(ALB["q"]) > 1:
@@ -4154,12 +3986,8 @@ def alb_cv_redo(a, aid, idx):
             ok = alb_make(a, pid, m, force=True)
         n += 1
         if not ok:
-            alb_cv_mark(ck)                            # 新做法做不出來：舊的留著用，不要每次都重試
-        elif m.get("hdr") and not m.get("vid"):
-            hdr_changed = True
+            alb_cv_mark(ck, m)                            # 新做法做不出來：舊的留著用，不要每次都重試
         time.sleep(0.3 if ALB_CPU <= 2 else 0.05)
-    if hdr_changed:
-        alb_pq_kick(aid)
 
 
 def alb_gc():
@@ -4207,8 +4035,8 @@ def alb_gc():
         try:
             for fn in os.listdir(ALB_CACHE):
                 fp = os.path.join(ALB_CACHE, fn)
-                m = re.fullmatch(r"\.?([0-9a-f]{24})-(?:[slqx]\.jpg|[lx]\.avif|c\d+\.jpg|a\.json|[vmrn](?:-\d+\.bin|\.json|\.mp4))", fn)
-                if m and m[1] not in keep:
+                m = re.fullmatch(r"\.?([0-9a-f]{24})-(?:[slqx]\.jpg|[lx]\.avif|j420\.jpg|c\d+\.jpg|a\.json|[vmrn](?:-\d+\.bin|\.json|\.mp4))", fn)
+                if m and (m[1] not in keep or fn.endswith((".avif", "-j420.jpg"))):
                     try:
                         if now - os.stat(fp).st_mtime >= 600:   # 十分鐘內新產出的快取先不刪，避免與正在建索引的請求互搶
                             os.remove(fp)
@@ -5496,7 +5324,7 @@ def alb_manifest(a, th=""):
     vdone = vtot = 0                                   # 影片、原況照片會動的那段：轉好幾個／總共幾個（照片好了還在轉，進度條要算進去）
     raw = alb_raw_ok(a)
     ff = bool(alb_ff())
-    old_pl = False
+    old_pl = cv_miss = False
     root = alb_root() or ""
     wm_bake = alb_wm_bake(a)
     wm = (a.get("wm") or "") if wm_bake else ""
@@ -5505,7 +5333,9 @@ def alb_manifest(a, th=""):
             continue
         m = ph[pid]
         ck = alb_ckey(a, pid, m, root, wm)
-        it = {"i": pid, "w": m["w"], "h": m["h"], "n": m["n"], "sz": m["sz"], "x": m["x"], "v": alb_v(ck)}
+        it = {"i": pid, "w": m["w"], "h": m["h"], "n": m["n"], "sz": m["sz"], "x": m["x"], "v": alb_v(ck, m)}
+        if not m.get("bad") and it["v"] == ck[:8]:
+            cv_miss = True
         if a.get("private"):
             it["ready"] = os.path.isfile(alb_cfile(ck, "s"))
         else:
@@ -5590,11 +5420,8 @@ def alb_manifest(a, th=""):
     done_n, tot_n = alb_ready_n(a, idx)
     rdy = 1 if not tot_n else round(done_n / tot_n, 2)
     pl_miss = any("g" in x and "p" not in x and time.time() - ALB_WXF.get(f"p{x['g'][0]:.3f},{x['g'][1]:.3f}", 0) >= 3600 for x in out)
-    cv_miss = any("raw" not in x and not x["v"].endswith(f"c{ALB_CV}") for x in out)   # 有照片還是以前的做法：叫背景重做（舊的照常給人看）
     if rdy < 1 or vdone < vtot or qa_miss or cv_miss or (a["loc"] and not a.get("private") and (old_pl or wx_miss or pl_miss)):
         alb_kick(a["id"])
-    elif any(x.get("hdr") and "vd" not in x for x in out):
-        alb_pq_kick(a["id"], backfill=True)
     wmo = a.get("wm") if a.get("wm") and not wm_bake else ""
     res = {"ok": True, "name": a["name"], "photos": out, "dl": alb_dl(a), "loc": a["loc"], "exp": a["exp"], "es": a.get("es") or a.get("t0", 0), "wmo": wmo, "wx": wx, "intro": a.get("intro", ""), "gb": talk.get(ALB_GB, {}).get("cm", []) if a.get("talk", True) else [],
            "private": bool(a.get("private")), "access": a.get("access_rev", ""),
@@ -6456,19 +6283,7 @@ def alb_http(h, method):
             return True
         sdr = kind in ("d", "y")                       # d／y：大圖 l／清晰版 x 不帶增益圖（安卓沒開 HDR 時用）
         size = {"d": "l", "y": "x"}.get(kind, kind)
-        hdr_mode = urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("hdr")
-        if kind == "l" and hdr_mode == ["j420"]:
-            if not meta.get("hdr") or meta.get("vid") or meta.get("bad"):
-                return h.send(422, '{"error":"沒有 HDR 照片"}') or True
-            try:
-                b, _ = alb_get(a, pid, "j420", meta=meta, quick=True)
-            except AlbBusy:
-                return h.send(503, '{"error":"正在轉換 HDR"}') or True
-            if not b or not alb_has_gain(b):
-                return h.send(422, '{"error":"沒有 HDR 增益圖"}') or True
-            return alb_img_out(h, a, b, "image/jpeg", own=own)
-        # 舊版頁面仍可能請求 x，AVIF 預覽只需一般大圖，避免生成 3840 和重複快取。
-        if size == "x" and ((a.get("private") and not own) or (kind == "x" and hdr_mode == ["pq"])):
+        if size == "x" and a.get("private") and not own:
             size = "l"
         try:
             b, _ = alb_get(a, pid, size, meta=meta, quick=True)
@@ -6487,16 +6302,6 @@ def alb_http(h, method):
                     normal = None
                 if normal and alb_has_gain(normal):
                     b, gain = normal, True
-        if kind in ("l", "x") and hdr_mode == ["pq"]:
-            if not gain:
-                return h.send(422, '{"error":"沒有 HDR 增益圖"}') or True
-            try:
-                avif = alb_pq_avif(pic_uhdr_header(b), alb_ckey(a, pid, meta), size, aid=a["id"])
-            except AlbBusy:
-                return h.send(503, '{"error":"正在轉換 HDR"}') or True
-            if not avif:
-                return h.send(415, '{"error":"無法轉換 HDR AVIF"}') or True
-            return alb_img_out(h, a, avif, "image/avif", own=own)
         out_b = pic_sdr(b) if sdr else b
         return alb_img_out(h, a, out_b, alb_img_ct(out_b), own=own)
     if rest == "/zip":                                 # 全部打包（不壓縮，邊讀邊送；只給壓縮圖的打包大圖）
@@ -6613,10 +6418,10 @@ def alb_api(d):
         idx = alb_index(a, scan=False)
         ph = idx.get("ph") or {}
         root, wm = alb_root() or "", (a.get("wm") or "") if alb_wm_bake(a) else ""
-        out = sorted(({"i": q, "v": alb_v(alb_ckey(a, q, ph[q], root, wm)) if q in ph else "", "id": c["id"], "n": c["n"], "s": c["s"], "t": int(c["t"]), **({"gb": True} if q == ALB_GB else {})}
+        out = sorted(({"i": q, "v": alb_v(alb_ckey(a, q, ph[q], root, wm), ph[q]) if q in ph else "", "id": c["id"], "n": c["n"], "s": c["s"], "t": int(c["t"]), **({"gb": True} if q == ALB_GB else {})}
                       for q, cs, _ in snap if q in ph or q == ALB_GB for c in cs), key=lambda c: -c["t"])
         likes = sorted(((nl, q) for q, _, nl in snap if q in ph and nl), reverse=True)[:12]
-        return 200, {"ok": True, "c": out, "likes": [{"i": q, "v": alb_v(alb_ckey(a, q, ph[q], root, wm)), "n": n} for n, q in likes],
+        return 200, {"ok": True, "c": out, "likes": [{"i": q, "v": alb_v(alb_ckey(a, q, ph[q], root, wm), ph[q]), "n": n} for n, q in likes],
                      "own": alb_own_val(a, time.time() + ALB_OWN_S), "base": alb_base(), "code": a["code"]}
     if act == "demo":                                  # 範例預覽的連結（十分鐘內、只能開一次）
         a = alb_all().get(str(d.get("id") or ""))
@@ -6642,7 +6447,7 @@ def alb_api(d):
         for pid in idx.get("order", []):
             m = idx["ph"][pid]
             ck = alb_ckey(a, pid, m, root, wm)
-            out.append({"i": pid, "w": m["w"], "h": m["h"], "v": alb_v(ck), "q": alb_q_b64(ck), "hid": pid in hid, "vd": m.get("dur") if m.get("vid") else 0,
+            out.append({"i": pid, "w": m["w"], "h": m["h"], "v": alb_v(ck, m), "q": alb_q_b64(ck), "hid": pid in hid, "vd": m.get("dur") if m.get("vid") else 0,
                         "pend": pid in pend, "u": alb_up_who(m["n"]), "ub": (upd.get(pid) or {}).get("n", "") if (upd.get(pid) or {}).get("f") == m["n"] else ""})
         return 200, {"ok": True, "photos": out, "own": alb_own_val(a, time.time() + ALB_OWN_S), "base": alb_base(), "code": a["code"]}
     return 200, alb_list()
