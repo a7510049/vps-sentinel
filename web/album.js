@@ -432,6 +432,38 @@ function mapLabels(el, cx, cy, z, W, H, avoid){
   if (out) el.insertAdjacentHTML("beforeend", out);
 }
 
+// 手機首次開啟：光從頂部中央順時針走一圈，跨過開場和照片牆，不攔住點按。
+let edgePlayed = false;
+function albumEdge(){
+  if (edgePlayed || !anim() || !matchMedia("(max-width:899px)").matches) return;
+  edgePlayed = true;
+  const edge = document.createElement("div");
+  edge.className = "album-edge";
+  edge.setAttribute("aria-hidden", "true");
+  edge.innerHTML = "<i><b></b></i>";
+  document.body.appendChild(edge);
+  if (!edge.clientWidth) return edge.remove();
+  // 先在正方形內轉動，再縮到螢幕比例，長邊才不會突然加速。載入清單時不靠 JS 逐幀繪製。
+  function fitEdge(){
+    const w = edge.clientWidth, h = edge.clientHeight, size = Math.max(w, h, 1);
+    edge.style.setProperty("--side", size + "px");
+    edge.style.setProperty("--sx", w / size);
+    edge.style.setProperty("--sy", h / size);
+  }
+  fitEdge();
+  const observer = new ResizeObserver(fitEdge);
+  observer.observe(edge);
+  function stop(){
+    observer.disconnect();
+    edge.remove();
+    removeEventListener("pagehide", stop);
+    clearTimeout(safe);
+  }
+  const safe = setTimeout(stop, 3400);
+  addEventListener("pagehide", stop, {once:true});
+  edge.addEventListener("animationend", e => { if (e.target === edge) stop(); });
+}
+
 /* ═════════ 開場動畫：一疊照片攤開（album.css 的 #spl），封面好了就像光圈打開一樣露出來 ═════════
    光圈是六片葉片（.iris i）邊轉邊往外移，只動位移、旋轉，交給顯示卡；以前裁切整頁（clip-path），每一格都要重畫整頁，手機會掉格 */
 let SPLQ = [], SPLN = 0;
@@ -554,6 +586,8 @@ async function boot(){
   document.title = D.name;
   if (!PH.length) return gate("phq", "這本相簿還沒有照片", D.up ? `<button type="button" class="btn" data-up>放照片</button>` : "");
   draw();
+  // 封面完成第一幀後再出發，避免解碼時跳過前半圈。切換朋友相簿不重播。
+  afterSpl(albumEdge);
   if (D.demo && !/^範例預覽/.test(D.intro || "")) toast("範例預覽：資料都是假的，按了也不會存");   // 主人從相簿設定打開的範例（朋友的連結不會有）；封面已經寫了就不再跳
   if (D.prep || D.vprep || (D.loc && !D.private && ALL.some(p => p.g && !p.p))) REFT = setTimeout(refresh, D.prep ? 4000 : 6000);
 }
