@@ -1854,8 +1854,9 @@ html.splx #spl .spt{animation:none;opacity:0;transition:opacity var(--t-fast) va
 .zw.playing .vstat{opacity:0}
 .sfg .hi2{opacity:0;transition:opacity var(--t-mid) var(--ease)}
 .sfg .hi2.ok{opacity:1}
-.hero .prep-ring{position:absolute;inset:0;z-index:5;pointer-events:none;border-radius:inherit;overflow:hidden}
-.prep-ring svg{display:block;filter:drop-shadow(0 0 4px #57bcffcc)}
+/* 光條只由 .cv 裁切，避免多層圓角抗鋸齒透出底圖。 */
+.hero .prep-ring{position:absolute;inset:0;z-index:5;pointer-events:none}
+.prep-ring svg{display:block;overflow:visible;filter:drop-shadow(0 0 4px #57bcffcc)}
 .prep-ring path{stroke-dasharray:1 1;transition:stroke-dashoffset 650ms linear}
 /* 範例每 5 秒一圈，最後 20% 用 650ms 補滿、停留 250ms、淡出 450ms。 */
 @media (prefers-reduced-motion:no-preference){

@@ -658,12 +658,13 @@ function prepSync(){
         <defs><linearGradient id="prep-light" x2="100%" y2="85%">
           <stop stop-color="#a585ff"/><stop offset=".5" stop-color="#79eaff"/><stop offset="1" stop-color="#558aff"/>
         </linearGradient></defs>
-        <path fill="none" stroke="url(#prep-light)" stroke-width="3" stroke-linecap="round" pathLength="1"/>
+        <path fill="none" stroke="url(#prep-light)" stroke-width="4" stroke-linecap="round" pathLength="1"/>
       </svg></div>`);
     ring = $(".prep-ring", cover);
     const path = $("path", ring);
-    const fit = () => {
-      const w = ring.clientWidth, h = ring.clientHeight, p = 2;
+    const fit = ([{contentRect}]) => {
+      // 保留小數尺寸。4px 描邊跨出封面 1px，裁切後內側仍為 3px。
+      const {width:w, height:h} = contentRect, p = 1;
       const r = Math.min(parseFloat(getComputedStyle(cover).borderTopLeftRadius), w/2, h/2);
       if (r <= p) return;
       const arc = `A${r-p} ${r-p} 0 0 1`;
@@ -671,7 +672,7 @@ function prepSync(){
         H${r} ${arc} ${p} ${h-r} V${r} ${arc} ${r} ${p} Z`);
     };
     prepObserver = new ResizeObserver(fit);
-    prepObserver.observe(cover);
+    prepObserver.observe(ring);
   }
   if (D.demo) return; // 範例只預覽外框樣式，清單更新時不重啟動畫。
   // 舊主機只回傳尚未完成的階段。
@@ -2352,6 +2353,11 @@ function openStage(kind, trigger){
     el.style.top = viewport.offsetTop + "px";
     el.style.height = viewport.height + "px";
   };
+  const stopFitName = () => {
+    if (!viewport) return;
+    viewport.removeEventListener("resize", fitName);
+    viewport.removeEventListener("scroll", fitName);
+  };
   if (viewport) {
     fitName();
     viewport.addEventListener("resize", fitName);
@@ -2364,10 +2370,7 @@ function openStage(kind, trigger){
   let ivT = 0;
   const cleanup = () => {
     clearTimeout(ivT);
-    if (viewport) {
-      viewport.removeEventListener("resize", fitName);
-      viewport.removeEventListener("scroll", fitName);
-    }
+    stopFitName();
     if (iv) iv.kill();
     if (STIO) { STIO.disconnect(); STIO = null; }
     const om = el.querySelector(".map"); if (om) { if (om._ro) om._ro.disconnect(); if (om._rio) om._rio.disconnect(); }
@@ -2381,7 +2384,11 @@ function openStage(kind, trigger){
     if (OV === S) { OV = null; dockSync(); }
     el.style.pointerEvents = "none";
     const mode = typeof arg === "string" ? arg : arg && arg.mode;
-    if (naming) $("input", el).blur();
+    if (naming) {
+      // 先固定浮窗的位置，再收鍵盤，避免可視區回彈時把退場中的表單推向下方。
+      stopFitName();
+      $("input", el).blur();
+    }
     const from = arg && typeof arg === "object" ? arg.from : "";
     if (iv) iv.fade(parseFloat(getComputedStyle(iv.el).opacity) || 1, 0, 290, FADE);
     morphClose(box, orig, scrim, inner, () => {
@@ -2393,6 +2400,8 @@ function openStage(kind, trigger){
   dockSync();
   if (naming) {
     const input = $("input", el);
+    // 點背景時保留焦點到 click 關窗，避免瀏覽器提前收鍵盤。
+    el.addEventListener("mousedown", e => { if (e.target === el) e.preventDefault(); });
     $("form", el).addEventListener("submit", e => {
       e.preventDefault();
       if (S.closing) return;
@@ -2402,7 +2411,7 @@ function openStage(kind, trigger){
       lbBack(S, "jump");
       upPick(trigger);
     });
-    setTimeout(() => { if (OV === S && !S.closing) input.focus(); }, T.fast);
+    setTimeout(() => { if (OV === S && !S.closing) input.focus({preventScroll:true}); }, T.fast);
   } else if (kind === "map") bigMap();
   else {
     stats(); gear(); stFit();
