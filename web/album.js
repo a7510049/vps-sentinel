@@ -458,6 +458,21 @@ function afterSpl(fn){                                        // 畫面外的東
   const go = () => (window.requestIdleCallback ? requestIdleCallback(fn, {timeout:600}) : setTimeout(fn, 60));
   document.getElementById("spl") ? SPLQ.push(go) : go();
 }
+// 一般分享的桌面開場先畫一次儀表和刻度漸層。只用固定圖形，不讀相片或開啟面板。
+function prepareDetails(){
+  const spl = document.getElementById("spl");
+  if (!spl || spl.dataset.go || D?.protected !== false || D.private || PREVIEW || TCH || document.hidden || !anim()) return;
+  const sample = document.createElement("div");
+  sample.className = "spl-detail";
+  sample.innerHTML = gIris(4) + gShut(.01) + gIso(100) + gFov(40) + gEv(0)
+    + '<div class="izr"><div class="zrg"></div></div><div class="gcam"><span class="gbr"><i></i></span></div>';
+  spl.append(sample);
+  return new Promise(resolve => {
+    const done = () => { clearTimeout(timer); cancelAnimationFrame(frame); sample.remove(); resolve(); };
+    const timer = setTimeout(done, 200);
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(done); });
+  });
+}
 function splGo(fn, fast){
   const s = document.getElementById("spl");
   if (!s || s.dataset.go) return fn && fn();
@@ -489,6 +504,7 @@ async function swOn(){                                       // 照片加密送�
 }
 const swClear = revision => { try { navigator.serviceWorker?.controller?.postMessage({type:"clear", code:CODE, preview:PREVIEW, revision}); } catch (e) {} };
 let SWOK = false, accessAt = 0, accessCheck = null, accessEnded = false;
+const protectedAlbum = () => D?.private || D?.protected;
 function closeAccess(changed = false){
   if (accessEnded) return;
   accessEnded = true;
@@ -500,7 +516,7 @@ function closeAccess(changed = false){
 }
 function checkAccess(tick){
   if (!D || accessEnded || document.hidden) return;
-  if (tick && !D.private && (navigator.onLine === false || performance.now() - accessAt < 55000)) return;   // 一般分享一分鐘問一次、沒網路先不問（省電）；私人分享照舊 10 秒，連不上 20 秒就關
+  if (tick && !protectedAlbum() && (navigator.onLine === false || performance.now() - accessAt < 55000)) return;
 
   if (accessCheck) return accessCheck;
   const stop = new AbortController();
@@ -511,6 +527,7 @@ function checkAccess(tick){
       if ([401, 403, 404, 410].includes(r.status)) return closeAccess();
       if (r.ok) {
         const d = await r.json();
+        if (accessEnded) return;
         if (d.access !== D.access) return closeAccess(true);
         accessAt = performance.now();
         document.body.style.visibility = "";
@@ -518,7 +535,7 @@ function checkAccess(tick){
     } catch (e) {} finally {
       clearTimeout(timeout);
       accessCheck = null;
-      if (D?.private && performance.now() - accessAt > 20000) closeAccess();
+      if (protectedAlbum() && performance.now() - accessAt > 20000) closeAccess();
     }
   })();
   return accessCheck;
@@ -527,17 +544,21 @@ setInterval(() => checkAccess(true), 10000);
 addEventListener("online", () => checkAccess());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
-  if (D?.private && performance.now() - accessAt > 10000) document.body.style.visibility = "hidden";
+  if (protectedAlbum() && performance.now() - accessAt > 10000) document.body.style.visibility = "hidden";
   checkAccess();
 });
-addEventListener("pagehide", () => { if (D) document.body.style.visibility = "hidden"; });
+addEventListener("pagehide", e => {
+  if (D) document.body.style.visibility = "hidden";
+  // 受保護頁面從歷史紀錄返回時重新驗證，不能由舊頁未完成的請求恢復畫面。
+  if (e.persisted && protectedAlbum()) accessEnded = true;
+});
 if (PREVIEW) addEventListener("pagehide", () => {
   previewState.clear();
   if (D?.demo) fetch(BASE + "/reset", {method:"POST", headers:previewHeaders, keepalive:true}).catch(() => {});
 });
 addEventListener("pageshow", e => {
   if (!e.persisted) return;
-  if (PREVIEW) location.reload();
+  if (PREVIEW || protectedAlbum()) location.reload();
   else checkAccess();
 });
 async function boot(){
@@ -866,6 +887,7 @@ function askPw(pv){
       const r = await fetch(BASE + "/open", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({pw:inp.value})});
       const d = await r.json().catch(() => ({}));
       if (r.ok) {
+        inp.value = "";
         inp.blur();
         SPLN = 0;
         if (!anim() || !g) return boot();
@@ -2165,7 +2187,7 @@ function draw(){
   const fl = w => (document.fonts && document.fonts.load ? document.fonts.load(`${w} 16px "LINE Seed TW"`, D.name + "0") : Promise.resolve()).catch(() => {}).then(splStep);
   const fwait = Promise.race([Promise.all([fl(400), fl(700)]), new Promise(r => setTimeout(r, 600))]);
   const idle = () => new Promise(r => window.requestIdleCallback ? requestIdleCallback(r, {timeout:300}) : setTimeout(r, 60)).then(splStep);
-  Promise.race([Promise.all([cov, fwait]).then(idle), new Promise(r => setTimeout(r, Math.max(1000, 3500 - performance.now())))]).then(reveal);
+  Promise.race([Promise.all([cov, fwait, prepareDetails()]).then(idle), new Promise(r => setTimeout(r, Math.max(1000, 3500 - performance.now())))]).then(reveal);
   zbSync(); tint(cover); heroAmb(cover); flagFix($(".hero"));
   const hf = $(".hfl"); if (hf) hf.querySelectorAll("img").forEach(f => f.addEventListener("error", () => { if (!hf.querySelector("img")) hf.outerHTML = I("pin"); }));   // 國旗都抓不到就換回圖釘
   if (D.wmo) document.documentElement.style.setProperty("--wm", JSON.stringify(D.wmo));

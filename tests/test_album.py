@@ -152,6 +152,7 @@ class Album(Server):
         s, b, _ = self.req("GET", f"/a/{code}/m")
         m = json.loads(b)
         self.assertEqual(m["name"], "台北一日遊")
+        self.assertFalse(m["protected"])
         self.assertEqual([p["n"] for p in m["photos"]], ["IMG_0.jpg", "IMG_1.jpg", "IMG_2.jpg"])   # 照拍攝時間排
         p0, p1 = m["photos"][0], m["photos"][1]
         self.assertEqual((p0["w"], p0["h"]), (8, 6))
@@ -178,6 +179,7 @@ class Album(Server):
         self.assertNotEqual(b[:2], b"\xff\xd8")
         self.assertEqual((h["Content-Type"], h["X-Alb-T"]), ("application/octet-stream", "image/jpeg"))
         self.assertTrue(h["X-Alb-E"].startswith("0-"))
+        self.assertEqual(h.get("X-Alb-Mem"), "1")
         self.assertEqual(self.req("GET", f"/a/{code}/k", hdr={"Sec-Fetch-Dest": "document", "Sec-Fetch-Site": "none"})[0], 403)
         k = json.loads(self.req("GET", f"/a/{code}/k", hdr={"Sec-Fetch-Site": "same-origin"})[1])
         self.assertEqual(k["id"], h["X-Alb-E"])
@@ -233,6 +235,7 @@ class Album(Server):
 
         # 密碼：輸對才拿得到通行證（只給這本的路徑），錯太多次先鎖住
         self.call({"action": "edit", "id": a["id"], "pw": "abcd1234"})
+        self.assertEqual(self.req("GET", f"/a/{code}/k")[0], 401)
         self.assertEqual(self.req("GET", f"/a/{code}/m")[0], 401)
         self.assertNotIn("台北一日遊", self.req("GET", f"/a/{code}")[1].decode())         # 有密碼的預覽不露出名稱
         self.assertEqual(self.req("GET", f"/a/{code}/i/{p0['i']}/s")[0], 401)
@@ -242,7 +245,10 @@ class Album(Server):
         self.assertIn(f"Path=/a/{code}", ck)
         self.assertIn("HttpOnly", ck)
         cookie = ck.split(";")[0]
-        self.assertEqual(self.req("GET", f"/a/{code}/m", hdr={"Cookie": cookie})[0], 200)
+        status, manifest, headers = self.req("GET", f"/a/{code}/m", hdr={"Cookie": cookie})
+        self.assertEqual((status, headers["Cache-Control"]), (200, "no-store"))
+        self.assertTrue(json.loads(manifest)["protected"])
+        self.assertEqual(self.req("GET", f"/a/{code}/i/{p0['i']}/s", hdr={"Cookie": cookie})[0], 403)
         self.assertEqual(self.req("GET", f"/a/{code}/m", hdr={"Cookie": cookie[:-3] + "xyz"})[0], 401)
         codes = [self.req("POST", f"/a/{code}/open", {"pw": "nope"})[0] for _ in range(6)]
         self.assertEqual(codes[:5], [401] * 5)
@@ -255,6 +261,20 @@ class Album(Server):
         self.assertEqual(s, 200)
         self.assertEqual(self.req("GET", f"/a/{code}/m")[0], 404)
         self.assertEqual(self.call({"action": "list"})[1]["list"], [])
+
+    def test_password_no_decrypted_cache(self):
+        status, d = self.call({"action": "add", "private": False, "dir": "旅行/台北", "pw": "example123"})
+        self.assertEqual(status, 200)
+        self.addCleanup(self.call, {"action": "del", "id": d["id"]})
+        base = "/a/" + next(x["code"] for x in d["list"] if x["id"] == d["id"])
+        status, _, h = self.req("POST", base + "/open", {"pw": "example123"})
+        self.assertEqual(status, 200)
+        auth = {"Cookie": h["Set-Cookie"].split(";")[0]}
+        pid = json.loads(self.req("GET", base + "/m", hdr=auth)[1])["photos"][0]["i"]
+        status, _, headers = self.req("GET", f"{base}/i/{pid}/s", hdr=auth)
+        self.assertEqual((status, headers["Cache-Control"]), (200, "no-store"))
+        self.assertIn("X-Alb-E", headers)
+        self.assertNotIn("X-Alb-Mem", headers)
 
     def test_2_perms(self):
         """限定手機數、踢掉、挑照片、不給下載、主人預覽、地圖圖塊連不到"""
@@ -567,6 +587,7 @@ class Album(Server):
         self.assertEqual(status, 200)
         manifest = json.loads(body)
         rev = manifest["access"]
+        self.assertTrue(manifest["protected"])
         pid = manifest["photos"][0]["i"]
         self.assertNotIn("q", manifest["photos"][0])
         hdr["Cookie"] += "; " + headers["Set-Cookie"].split(";", 1)[0]

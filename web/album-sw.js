@@ -29,7 +29,7 @@ function keyOf(scope, kid, fresh, gen){
   return p;
 }
 
-/* 解開過的照片在這裡留一份（只在記憶體，關掉就沒了）：同一張再用到（看大圖、換大小、捲回來）直接給，不用再下載、再解開；iPhone 不留的話看大圖會先糊一秒 */
+/* 只有主機明確允許的一般分享才短暫重用解密圖。受保護的照片僅合併同時進行的請求。 */
 const MEM = new Map(), MEMMAX = 96 * 1024 * 1024;
 const MEM_TTL = 10000;                                        // 資料留在記憶體最多用十秒，之後重新向主機確認權限
 let memSz = 0;
@@ -68,7 +68,7 @@ async function fetchDec(req, scope, ck, gen, again){
       if (genOf(scope) !== gen) return {raw:{status:403, type:"", buf:new ArrayBuffer(0)}};
       const t = r.headers.get("X-Alb-T") || "";
       const h = {buf:p, type:MIME_OK.test(t) ? t : "image/jpeg"};
-      memPut(ck, p, h.type);
+      if (r.headers.get("X-Alb-Mem") === "1") memPut(ck, p, h.type);
       return {h};
     } catch (e) {}
   }

@@ -627,6 +627,8 @@ def alb_img_out(h, a, b, ct, own=False):
             aad = urllib.parse.urlsplit(h.path).path.encode()
             b = iv + _gcm(False, alb_ekey(a, th, ep), iv, b, aad)
             extra = [("X-Alb-E", alb_kid(th, ep)), ("X-Alb-T", ct)]
+            if not a.get("pw") and not a.get("private") and not a.get("_demo"):
+                extra.append(("X-Alb-Mem", "1"))
             ct = "application/octet-stream"
     h.send_response(200)
     h.send_header("Content-Type", ct)
@@ -5297,7 +5299,7 @@ def alb_page(h=None, code=""):
     if a and not a.get("pw") and not (a.get("exp") and a["exp"] < time.time()):
         nm = html.escape(a["name"])
         page = page.replace("<title>相簿</title>", f"<title>{nm}</title>").replace('<meta property="og:title" content="相簿">', f'<meta property="og:title" content="{nm}">')
-    return page.replace("<!--@og-->\n", og).replace("/*@cssv*/", cv).replace("/*@jsv*/", jv)
+    return page.replace("<!--@og-->", og.rstrip("\n")).replace("/*@cssv*/", cv).replace("/*@jsv*/", jv)
 
 
 # 截圖的檔名：安卓、小米／華為、Windows、Mac、iPhone 存出來的（大小寫不分）
@@ -5452,7 +5454,7 @@ def alb_manifest(a, th=""):
         alb_kick(a["id"])
     wmo = a.get("wm") if a.get("wm") and not wm_bake else ""
     res = {"ok": True, "name": a["name"], "photos": out, "dl": alb_dl(a), "loc": a["loc"], "exp": a["exp"], "es": a.get("es") or a.get("t0", 0), "wmo": wmo, "wx": wx, "intro": a.get("intro", ""), "gb": talk.get(ALB_GB, {}).get("cm", []) if a.get("talk", True) else [],
-           "private": bool(a.get("private")), "access": a.get("access_rev", ""),
+           "private": bool(a.get("private")), "protected": bool(a.get("pw") or a.get("private")), "access": a.get("access_rev", ""),
            "talk": a.get("talk", True), "shy": a.get("shy", True), "snap": bool(a.get("snap")), "mu": bool(idx.get("mu")), "up": alb_up(a),
            "places": [k for k, _ in sorted(places.items(), key=lambda x: -x[1])][:6], "mc": alb_map_cities([x["g"] for x in out if x.get("g")]) if a["loc"] else [], "ready": rdy}
     if tot_n and done_n < tot_n:

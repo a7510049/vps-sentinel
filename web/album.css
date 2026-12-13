@@ -1493,6 +1493,9 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 html:not(.splx) #spl{animation:splSafe var(--t-mid) 12s forwards}
 @keyframes splSafe{to{opacity:0;visibility:hidden}}
 #spl>svg{grid-area:1/1}
+#spl .spl-detail{position:absolute;left:0;top:0;width:216px;overflow:hidden;pointer-events:none}
+#spl .spl-detail svg{display:inline-block;width:28px;height:28px;animation:none;opacity:1}
+#spl .spl-detail::after{content:"";position:absolute;inset:0;z-index:3;background:var(--bg)}
 #spl svg{width:clamp(54px,13vmin,72px);height:auto;overflow:visible;opacity:.92;animation:splIn var(--t-fast) var(--dec) both}
 @keyframes splIn{from{opacity:0;transform:scale(.94)}}
 html.splx #spl{opacity:0;pointer-events:none}
