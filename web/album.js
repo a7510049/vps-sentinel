@@ -397,7 +397,7 @@ function tiles(el, cx, cy, z, W, H, onReady){
     if (!t.dataset.rt) {
       t.dataset.rt = "1";
       const u = t.getAttribute("src") || "";
-      setTimeout(() => { if (t.parentNode === el) t.src = u + (u.includes("?") ? "&" : "?") + "r=1"; else done(); }, 650);
+      setTimeout(() => { if (el.isConnected && t.parentNode === el) t.src = u + (u.includes("?") ? "&" : "?") + "r=1"; else done(); }, 650);
       return;
     }
     t.remove(); done();
@@ -2395,6 +2395,29 @@ function iosVeil(kind, host){
     }
   };
 }
+// Android 收鍵盤時網址列會晚一點回來，svh 這時會暫時變大。
+// 只固定背景封面，輸入窗仍跟著 visualViewport 置中。
+function holdNameCover(){
+  const cover = $(".hero .cv"), cap = $(".hero .hcap");
+  if (!cover || !cap) return;
+  const width = innerWidth;
+  cover._releaseName?.();
+  const min = getComputedStyle(cover).minHeight, pad = getComputedStyle(cap).paddingTop;
+  cover.style.minHeight = min;
+  cap.style.paddingTop = pad;
+  let timer;
+  const release = cover._releaseName = () => {
+    clearTimeout(timer);
+    delete cover._releaseName;
+    removeEventListener("resize", rotate);
+    cover.style.minHeight = cap.style.paddingTop = "";
+  };
+  const rotate = () => { if (innerWidth !== width) release(); };
+  addEventListener("resize", rotate);
+  return () => {
+    if (cover._releaseName === release) timer = setTimeout(release, T.slow);
+  };
+}
 function openStage(kind, trigger){
   if (OV) { if (OV.closing && OV.kill) OV.kill(); else if (OV.kind === kind) return; else { OV.kill(); OV = null; } }
   if (kind === "map" && !hasMapStage()) return;
@@ -2419,6 +2442,7 @@ function openStage(kind, trigger){
   const iv = !naming && IOS && innerWidth < 960 ? iosVeil("ov", el) : null;
   const scrim = $(".ov-scrim", el), box = $(".ov-box", el), sc = $(".ov-sc", el), bar = $(".ov-bar", el);
   const mob = innerWidth < 960;
+  const releaseCover = naming && mob ? holdNameCover() : null;
   // 手機鍵盤只縮小可視區時，讓整個表單仍置中在鍵盤上方。
   const viewport = naming && window.visualViewport;
   const fitName = () => {
@@ -2442,6 +2466,7 @@ function openStage(kind, trigger){
   let ivT = 0;
   const cleanup = () => {
     clearTimeout(ivT);
+    releaseCover?.();
     stopFitName();
     if (iv) iv.kill();
     if (STIO) { STIO.disconnect(); STIO = null; }
@@ -2466,7 +2491,7 @@ function openStage(kind, trigger){
     morphClose(box, orig, scrim, inner, () => {
       cleanup();
       if (naming && !OV && trigger?.isConnected && mode !== "jump") trigger.focus({preventScroll:true});
-    }, {dur:mob ? 220 : 290, minK:.62, hideOrigin:false, mode, from, fallback, noScale:mob || kind !== "map", dy:mob ? 20 : 10});
+    }, {dur:mob ? 220 : 290, minK:.62, hideOrigin:false, mode, from, fallback, noScale:mob || kind !== "map", dy:mob && naming ? 0 : mob ? 20 : 10});
   }};
   OV = S;
   dockSync();
@@ -4161,19 +4186,20 @@ function openLb(i, from){
     if (!S.hold) amb(p);
     if (S.info === "info" && S.infP !== p) infSet(p, dir, was);   // 滑的時候已經先換好了就不再換一次
     if (S.info === "cm") cmSet(p, dir);                     // 同一張不重畫：安卓跳出鍵盤會改畫面大小，重畫會把正在打字的留言收掉
-    if (!p.broken && !isVid(p)) {
-      const colors = palette(p);
-      if (!was && !S.info && !S.infP && D.protected === false && !D.private && !PREVIEW) {
-        colors.then(() => afterSpl(() => {
-          if (LB !== S || S.closing || S.info || S.infP || S.busy || S.fast || PH[S.i] !== p || document.hidden || !p.pal) return;
-          // 只排版眼前這張的資訊。附近照片和地圖等使用者打開面板才請求。
-          inf.inert = true;
-          inf.innerHTML = infoHTML(p, true);
-          S.preparedInfo = {photo:p, place:p.p};
-        }));
-      }
-    }
-    [-1, 1].forEach(k => tintWarm(PH[S.i + k]));
+    if (S.info) return;
+    clearTimeout(S.photoT);
+    const current = () => LB === S && !S.closing && !S.info && !S.busy && !S.fast && PH[S.i] === p && !document.hidden;
+    const warm = () => {
+      if (!current()) return;
+      if (S.hold) { S.photoT = setTimeout(warm, 60); return; }
+      [-1, 1].forEach(k => tintWarm(PH[S.i + k]));
+      if (was || S.infP || p.broken || isVid(p) || D.protected !== false || D.private || PREVIEW) return;
+      // 只預排當前照片的輕量內容，不請求附近照片或地圖。
+      inf.inert = true;
+      inf.innerHTML = infoHTML(p, true);
+      S.preparedInfo = {photo:p, place:p.p};
+    };
+    S.photoT = setTimeout(() => afterSpl(warm), S.hold ? T.slow : 0);
   }
   function afSet(on){                                       // 對焦框：在照片上標出相機對焦的位置
     AFON = on; store.set("vsa-af", on ? "1" : ""); el.classList.toggle("afon", on);
@@ -4423,11 +4449,12 @@ function openLb(i, from){
   }
   function close(flick){
     if (S.closing) return; S.closing = 1; clearInterval(vAmbT); vAmbT = 0;
+    stopInfoWork();
     interruptSizeZoom();
     restoreZoom(cur());
     if (iv) iv.solid(false);
     dismissMenus();
-    clearTimeout(S.bqT); clearTimeout(S.fastT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.palT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(S.vpT); clearTimeout(S.calmT); clearTimeout(tapT);
+    clearTimeout(S.bqT); clearTimeout(S.fastT); clearTimeout(S.xlT); clearTimeout(S.infT); clearTimeout(S.lvT); clearTimeout(S.wt); clearTimeout(S.vbT); clearTimeout(S.vpT); clearTimeout(S.calmT); clearTimeout(tapT);
     if (wz.raf) { cancelAnimationFrame(wz.raf); wz.raf = 0; }
     hdrScreen.removeEventListener?.("change", syncHdrTag);
     track.querySelectorAll(".xl-cover").forEach(im => im.remove());
@@ -4541,6 +4568,7 @@ function openLb(i, from){
     kind = on ? kind || "info" : "";
     const was = S.info;
     if (was === kind) return;
+    if (kind !== "info") stopInfoWork();
     if (kind) calmWake(false); else calmArm();
     const r0 = cur().getBoundingClientRect();                  // 開關前照片在螢幕上的位置（含放大），等一下從這裡縮放過去
     S.info = kind || false; el.classList.toggle("info", !!kind); el.classList.toggle("cmo", kind === "cm");
@@ -4591,6 +4619,7 @@ function openLb(i, from){
   }
   function infSet(p, dir, q){
     S.infP = p;                                                 // 資訊現在是哪一張（滑的途中 S.i 還是上一張）
+    stopInfoWork();
     const prepared = !dir && S.preparedInfo?.photo === p && S.preparedInfo.place === p.p;
     S.preparedInfo = null;
     inf.inert = false;
@@ -4598,22 +4627,22 @@ function openLb(i, from){
     const h0 = head?.getBoundingClientRect().height;
     const y = isc().scrollTop, om = inf.querySelector(".imap"), old = om && om._c ? {c:om._c, t:[...om.querySelectorAll(".tl.ok:not(.told)")]} : null;
     const kl = inf.querySelector(".kbar i"), k0 = kl ? kl.getBoundingClientRect().left - kl.parentNode.getBoundingClientRect().left : null, tx0 = dir ? leafText(inf) : null, zs0 = inf.querySelector(".cam-main:not(.cam-out) .izr .zs"), z0 = zs0 ? [zs0.dataset.r, -new DOMMatrixReadOnly(getComputedStyle(zs0).transform).m41] : null, c0 = coneDeg(inf.querySelector(".imap .cone"));   // 色溫三角形、變焦環記「現在畫面上」的位置：連續換張時上一段還沒轉完，從那裡接著走，不會先跳回終點再轉（看起來在抖）
-    const oldPb = dir && !p.pal && !isVid(p) ? $("[data-pal]", inf) : null;
-    const oldPal = oldPb && !oldPb.querySelector(".pbar.wait") ? oldPb.innerHTML : "";   // 未快取的色票先留上一張畫面，避免先縮成載入條再突然撐高跳動
+    // 換張時暫留已畫好的圖，不把數百個 SVG 點轉成字串再解析一次。
+    const oldPb = dir && !isVid(p) ? $(".ipw .hdat", inf)?.closest("[data-pal]") : null;
     const oldNear = dir ? nearSnap(inf) : null;
     S.pb0 = dir ? [...inf.querySelectorAll(".pbar i")].map(i => [i.getBoundingClientRect().width, getComputedStyle(i).backgroundColor]) : null;
     infFlip(() => {
       if (prepared) {
         const slot = inf.querySelector("[data-near-slot]");
-        if (slot) slot.outerHTML = nearHTML(p);
+        if (slot) slot.outerHTML = nearHTML(p, true);
       } else inf.innerHTML = infoHTML(p);
       if (head) swapCamera(head.firstElementChild, h0);
       syncHdrTag();
-      if (oldPal) { const npb = $("[data-pal]", inf); if (npb) npb.innerHTML = oldPal; }
+      if (oldPb) $("[data-pal]", inf)?.replaceWith(oldPb);
       isc().scrollTop = y;
     }, dir);   // 換張時停在原本看的地方
     nearInit(inf, oldNear, dir);
-    infoMap(old, !!dir, !!oldPal, p);
+    infoMap(old, !!dir, p);
     const mv = dir && q && q !== p && anim() ? morph(q, p, k0, z0, c0) : null;
     if (tx0 && anim()) {                                         // 換張時只有變了的字淡入換上，其他不動（使用者說不要整塊抖一下）
       const tx1 = leafText(inf);
@@ -4622,7 +4651,12 @@ function openLb(i, from){
         v.e.animate([{opacity:.15}, {opacity:1}], {duration:T.mid, easing:v.e.closest(".icam") ? "linear" : DEC});
       });
     }
-    clearTimeout(S.palT); S.palT = setTimeout(() => (window.requestIdleCallback || (f => setTimeout(f, 1)))(() => [-1, 1].forEach(d => { const nq = PH[S.i + d]; if (nq && !nq.broken) { tintWarm(nq); if (!nq.pal) palette(nq); } })), T.slow);   // 旁邊兩張先算好顏色與主色，換過去不用等
+  }
+  function stopInfoWork(){
+    clearTimeout(S.photoT);
+    clearTimeout(S.detailsTimer);
+    S.detailsObserver?.disconnect();
+    S.detailsObserver = S.infoWork = null;
   }
   function leafText(P){                                     // 面板裡每個最底層的字：照位置記下來，換張時比對哪些變了
     const m = new Map(), walk = (e, k) => { const c = [...e.children].filter(x => !(x instanceof SVGElement) && !x.classList.contains("cam-out"));
@@ -4738,7 +4772,7 @@ function openLb(i, from){
     cmp.innerHTML = talkHTML(p); if (dir) panIn(cmp.querySelector(".italk") || cmp, dir);
     const l = cmp.querySelector(".cml"); if (l) l.scrollTop = l.scrollHeight;
   }
-  function infoMap(old, swap, hadPal, p = PH[S.i]){
+  function infoMap(old, swap, p){
     const pb = $("[data-pal]", inf);
     const palAnim = (sw) => {
       if (!pb || !anim()) return;
@@ -4746,9 +4780,39 @@ function openLb(i, from){
       if (hd) hd.animate(sw ? [{opacity:.35}, {opacity:1}] : [{opacity:0, transform:"scaleY(.25)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC});
       pbMorph(pb, sw ? S.pb0 : null); gamIn(pb, sw);
     };
-    pbSnap(inf);
-    if (pb && p.pal && swap) palAnim(true);   // 換張時直方圖曲線與色域柔和過渡，外框與底線不閃，顏色條每一段從上一張滑過去
-    if (pb && !p.pal) palette(p).then(() => { if (pb.isConnected && S.infP === p) { infFlip(() => { pb.innerHTML = palHTML(p); pbSnap(pb); }, 1); palAnim(hadPal); } });
+    // 切換中的 S.i 仍指向上一張，同一張重開也要讓舊回呼失效。
+    const work = S.infoWork = {};
+    const live = () => S.infoWork === work && LB === S && !S.closing && S.info === "info" && S.infP === p;
+    const colors = () => {
+      if (!live()) return;
+      S.detailsObserver?.disconnect();
+      afterSpl(() => {
+        if (!live()) return;
+        palette(p, live).then(() => {
+          if (!live()) return;
+          infFlip(() => { pb.innerHTML = palHTML(p); pbSnap(pb); }, 1);
+          palAnim(swap);
+        });
+      });
+    };
+    const start = () => {
+      if (!live()) return;
+      if (S.busy || S.hold || S.fast) { S.detailsTimer = setTimeout(start, 50); return; }
+      if (PH[S.i] !== p) return;
+      drawMap?.();
+      inf.querySelectorAll("[data-near-src]").forEach(im => {
+        im.src = im.dataset.nearSrc;
+        delete im.dataset.nearSrc;
+      });
+      if (!pb) return;
+      if (!window.IntersectionObserver) return colors();
+      S.detailsObserver = new IntersectionObserver(entries => {
+        if (entries.some(e => e.isIntersecting)) colors();
+      }, {root:isc(), rootMargin:"120px 0px"});
+      S.detailsObserver.observe(pb);
+    };
+    let drawMap;
+    S.detailsTimer = setTimeout(start, anim() ? T.mid + 40 : 0);
     const m = $(".imap", inf); if (!m || !p.g) return;
     const z = 15, W2 = m.clientWidth, H2 = m.clientHeight, cx = lx(p.g[1], z), cy = ly(p.g[0], z);
     let oldT = null;
@@ -4759,7 +4823,8 @@ function openLb(i, from){
         oldT.forEach(t => { t.style.left = parseFloat(t.style.left) + dx + "px"; t.style.top = parseFloat(t.style.top) + dy + "px"; t.classList.add("ok", "told"); });
       }
     }
-    tiles(m, cx, cy, z, W2, H2, oldT ? () => setTimeout(() => oldT.forEach(t => t.remove()), T.mid + 60) : null); m._c = [cx, cy];
+    m._c = [cx, cy];
+    drawMap = () => tiles(m, cx, cy, z, m.clientWidth, m.clientHeight, oldT ? () => setTimeout(() => oldT.forEach(t => t.remove()), T.mid + 60) : null);
     if (oldT) m.prepend(...oldT);
   }
 
@@ -6367,12 +6432,11 @@ function zbCalc(p, im){
 const gBolt = on => `<svg class="gin gb${on ? "" : " off"}" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 13.5h6L10 22l9-12h-6Z" class="gd"/>${on ? "" : `<path d="M4 4l16 16" class="gl"/>`}</svg>`;
 
 /* 照片的五個主要顏色：小圖畫到畫布上、照顏色分堆，越多的那段越長 */
-function palette(p){
+function palette(p, live){
   if (p.pal) return Promise.resolve(p.pal);
-  if (p._palP) return p._palP;
-  return p._palP = new Promise(ok => {
+  return new Promise(ok => {
     const analyze = im => {
-      p._palP = null;
+      if (!live()) return ok([]);
       try {
         p.gam = gamut(im);                                   // 先畫進 P3 畫布：Chrome 第一次畫成哪一種顏色，之後都沿用那一份（先畫一般的就被裁掉了）
         const N = 40, c = document.createElement("canvas"); c.width = c.height = N;
@@ -6405,7 +6469,7 @@ function palette(p){
     }
     const im = new Image();
     im.onload = () => analyze(im);
-    im.onerror = () => { p._palP = null; ok([]); };
+    im.onerror = () => ok([]);
     im.src = src(p, "s");
   });
 }
@@ -6529,10 +6593,10 @@ function palHTML(p){
 }
 /* 在這附近拍的其他照片（300 公尺內，近的先）：點了直接換過去；主機還沒做好小圖的先不列（不然是破圖、點了也打不開） */
 function gdist(a, b){ const r = Math.PI / 180, h = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2; return 12742000 * Math.asin(Math.min(1, Math.sqrt(h))); }
-function nearHTML(p){
+function nearHTML(p, defer = false){
   const ns = PH.map((q, k) => [q, k]).filter(([q]) => q !== p && q.g && !q.broken && phOk(q)).map(([q, k]) => [k, gdist(p.g, q.g)]).filter(x => x[1] <= 300).sort((a, b) => a[1] - b[1]);
   if (!ns.length) return "";
-  return `<div class="inear"><div class="inh"><b>在這附近拍的</b><span class="inm"><span class="num">${ns.length} 張</span><span class="ina" hidden><button class="rb" data-ingo="-1" aria-label="往左" disabled>${I("l")}</button><button class="rb" data-ingo="1" aria-label="往右">${I("r")}</button></span></span></div><div class="inr">${ns.slice(0, 16).map(([k, m]) => `<button class="inp" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" draggable="false" src="${src(PH[k], "s")}"><small class="num">${m < 15 ? "同一處" : `${Math.round(m / 10) * 10} 公尺`}</small></button>`).join("")}</div></div>`;
+  return `<div class="inear"><div class="inh"><b>在這附近拍的</b><span class="inm"><span class="num">${ns.length} 張</span><span class="ina" hidden><button class="rb" data-ingo="-1" aria-label="往左" disabled>${I("l")}</button><button class="rb" data-ingo="1" aria-label="往右">${I("r")}</button></span></span></div><div class="inr">${ns.slice(0, 16).map(([k, m]) => `<button class="inp" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" draggable="false" ${defer ? "data-near-src" : "src"}="${src(PH[k], "s")}"><small class="num">${m < 15 ? "同一處" : `${Math.round(m / 10) * 10} 公尺`}</small></button>`).join("")}</div></div>`;
 }
 function nearArrows(r){
   const h = r.parentNode.querySelector(".ina"); if (!h) return;
@@ -6544,7 +6608,7 @@ function nearSnap(root){                                     // 換張前先記�
   const rr = r.getBoundingClientRect(), m = new Map();
   r.querySelectorAll(".inp:not(.ngh)").forEach(el => {
     const id = el.dataset.go; if (id == null) return;
-    m.set(id, {x:el.getBoundingClientRect().left - rr.left, el:el.cloneNode(true)});
+    m.set(id, {x:el.getBoundingClientRect().left - rr.left, el});
   });
   return m.size ? m : null;
 }
@@ -6553,6 +6617,12 @@ function nearInit(root, oldNear, dir){
   dragX(r);
   r.addEventListener("scroll", () => nearArrows(r), {passive:true});
   r.scrollLeft = 0; nearArrows(r);
+  // 同一地點換張時沿用已解碼的縮圖，只有新增項目才排隊載入。
+  if (oldNear) r.querySelectorAll(".inp").forEach(el => {
+    const im = oldNear.get(el.dataset.go)?.el.querySelector("img[src]");
+    const slot = el.querySelector("img[data-near-src]");
+    if (im && slot && im.getAttribute("src") === slot.dataset.nearSrc) slot.replaceWith(im);
+  });
   if (!anim()) return;
   if (oldNear) {
     const nr = r.getBoundingClientRect(), nw = nr.width || 360, seen = new Set();
@@ -6596,11 +6666,12 @@ function infoHTML(p, deferNear = false){
   if (p.g) {
     const [lat, lon, alt, dir0] = p.g, dir = dir0 != null && Number.isFinite(Number(dir0)) ? Number(dir0) : null;
     const nm = p.p ? p.p.n : "拍攝地點", sub = p.p && p.p.a ? p.p.a : `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
-    if (D.private) hm += !p.p ? (nearHTML(p) ? `<div class="ibox">${nearHTML(p)}</div>` : "") : `<div class="ibox"><div class="ipl"><span class="pi">${I("pin")}</span><span><b>${esc(nm)}</b><span>${esc(sub)}</span></span></div>${nearHTML(p)}</div>`;   // 私人分享：不放外面的地圖、不連到地圖網站
+    const nearby = deferNear ? '<template data-near-slot></template>' : nearHTML(p, true);
+    if (D.private) hm += !p.p ? (nearby ? `<div class="ibox">${nearby}</div>` : "") : `<div class="ibox"><div class="ipl"><span class="pi">${I("pin")}</span><span><b>${esc(nm)}</b><span>${esc(sub)}</span></span></div>${nearby}</div>`;   // 私人分享：不放外面的地圖、不連到地圖網站
     else {
     const mu = esc(mapUrl(lat, lon, nm, p.p && p.p.cc));
     hm += `<div class="ibox"><a class="imap" href="${mu}"${mapTgt(p.p && p.p.cc)} aria-label="在地圖上打開">${dir != null ? `<span class="cone" style="transform:rotate(${dir}deg)"></span>` : ""}<span class="pin"></span><span class="attr">© Esri</span></a>
-      <a class="ipl" href="${mu}"${mapTgt(p.p && p.p.cc)}><span class="pi">${I("pin")}</span><span><b>${esc(nm)}</b><span>${esc(sub)}</span></span><span class="go">${I("ext")}</span></a>${deferNear ? '<template data-near-slot></template>' : nearHTML(p)}</div>`;
+      <a class="ipl" href="${mu}"${mapTgt(p.p && p.p.cc)}><span class="pi">${I("pin")}</span><span><b>${esc(nm)}</b><span>${esc(sub)}</span></span><span class="go">${I("ext")}</span></a>${nearby}</div>`;
     }
   }
   const fe = f35 || (fl ? Math.round(fl) : 0);
@@ -6622,7 +6693,7 @@ function infoHTML(p, deferNear = false){
     h += `<div class="ibox isty">${ms.st || ms.lut ? `<i class="${mono ? "mono" : ""}"></i><div><small>${esc(ms.sl || "風格")}</small><b>${esc(ms.st || ms.lut)}</b></div>${[...(ms.fx || []), ...(ms.st && ms.lut ? [`LUT ${ms.lut}`] : [])].map(t => `<span class="tag">${esc(t)}</span>`).join("")}` : ""}
       ${msk ? `<div class="kel"><small>白平衡</small><div class="kh"><b class="num">${msk} K</b><span>${kWord(msk)}</span></div><span class="kbar"><span class="kg"></span><svg class="kt" aria-hidden="true">${KMK.map(([k]) => `<line x1="${kPos(k).toFixed(2)}%" x2="${kPos(k).toFixed(2)}%" y1="0" y2="11"/>`).join("")}</svg>${KMK.map(([k, t]) => `<em style="left:${kPos(k).toFixed(2)}%">${t}</em>`).join("")}<i style="left:${kPos(msk).toFixed(1)}%"></i></span></div>` : ""}${ms.ws ? wbsHTML(ms.ws) : ""}</div>`;
   }
-  if (!isVid(p)) h += `<div class="ibox ipal"><div class="ipw" data-pal aria-label="直方圖和主要顏色">${palHTML(p)}</div><button class="ngb" data-ng aria-pressed="${!!NG}">${I("ng")}<span>中性灰背景</span><i class="sw"></i></button><button class="ngb" data-zb aria-pressed="${!!ZEB}">${I("zeb")}<span>過曝／死黑</span><small class="num" data-zbn>${ZEB ? zbTxt(p) : ""}</small><i class="sw"></i></button></div>`;
+  if (!isVid(p)) h += `<div class="ibox ipal"><div class="ipw" data-pal aria-label="直方圖和主要顏色"><div class="ihist"><svg aria-hidden="true"></svg></div><div class="pbar wait"></div><div class="igam"><svg viewBox="0 6 74 84" aria-hidden="true"></svg></div></div><button class="ngb" data-ng aria-pressed="${!!NG}">${I("ng")}<span>中性灰背景</span><i class="sw"></i></button><button class="ngb" data-zb aria-pressed="${!!ZEB}">${I("zeb")}<span>過曝／死黑</span><small class="num" data-zbn>${ZEB ? zbTxt(p) : ""}</small><i class="sw"></i></button></div>`;
   const kv = [];
   if (x.ln && !isPhone(x)) {
     const ls = lensStd(x.ln), lnFull = x.lmk && !ls.startsWith(x.lmk) ? `${x.lmk} ${ls}` : ls;
