@@ -685,9 +685,14 @@ def pic_maker(b, more):
             up, lo = t[1][19] / 100, t[1][20] / 100
             if up < 655:
                 out["fd"] = round((up + lo) / 2 if 0 < lo <= up else up, 2)
-        fp = pic_canon_af(*(raw.get(0x26) or raw.get(0x3C) or (b"", "<")))
-        if fp:
-            out["fp"] = fp
+        af = pic_canon_af(*(raw.get(0x26) or raw.get(0x3C) or (b"", "<")), eos="EOS" in str(more.get("model", "")).upper())
+        if af:
+            points, kind = af
+            out["fp"] = points[0]
+            if len(points) > 1:
+                out["fps"] = points
+            if kind:
+                out["afkind"] = kind
     elif name == "nikon":
         t = v.get(0x23)
         st = pic_nikon_style(t[1]) if t and t[0] == 7 and isinstance(t[1], bytes) else None
@@ -714,8 +719,8 @@ def pic_maker(b, more):
     return out
 
 
-def pic_canon_af(d, e):
-    """Canon AFInfo2／AFInfo3：對準的那幾個對焦點合起來的中心和大小；座標以畫面中間為原點、往上是正"""
+def pic_canon_af(d, e, eos=False):
+    """Canon AFInfo2／AFInfo3：保留各點。合焦、EOS 選取及僅有有效區域分開處理。"""
     if len(d) < 16:
         return None
     w = list(struct.unpack_from(e + "%dh" % (len(d) // 2), d))
@@ -723,17 +728,19 @@ def pic_canon_af(d, e):
     if w[1] == 0 or not 0 < n <= 4096 or aw <= 0 or ah <= 0 or len(w) < 8 + 4 * n + (n + 15) // 16:
         return None                                    # 手動對焦
     ws, hs, xs, ys = (w[8 + k * n:8 + (k + 1) * n] for k in range(4))
-    bits = w[8 + 4 * n:8 + 4 * n + (n + 15) // 16]
-    on = [i for i in range(n) if (bits[i // 16] >> (i % 16)) & 1 and ws[i] > 0]
-    if not on and 0 < w[3] <= 9:                       # R 系列新機（R8 Mark II、R5 Mark II）：「對準的點」全是 0，前面 w[3] 個「有效的點」就是自己選的對焦框
-        on = [i for i in range(min(w[3], n)) if ws[i] > 0]
+    off, size = 8 + 4 * n, (n + 15) // 16
+    valid = [i for i in range(n) if ws[i] > 0 and hs[i] > 0 and abs(xs[i]) < aw * .495 and abs(ys[i]) < ah * .495]
+    def marked(start):
+        return [i for i in valid if w[start + i // 16] & (1 << (i % 16))]
+    on, kind = marked(off), None
+    if not on and eos and len(w) >= off + 2 * size:
+        on, kind = marked(off + size), "selected"
+    if not on and 0 < w[3] <= 9:
+        on, kind = [i for i in valid if i < w[3]], "area"
     if not on:
         return None
-    x0 = min(xs[i] - ws[i] / 2 for i in on) + aw / 2
-    x1 = max(xs[i] + ws[i] / 2 for i in on) + aw / 2
-    y0 = ah / 2 - max(ys[i] + hs[i] / 2 for i in on)
-    y1 = ah / 2 - min(ys[i] - hs[i] / 2 for i in on)
-    return ((x0 + x1) / 2, (y0 + y1) / 2, aw, ah, max(.04, min(.3, max(x1 - x0, y1 - y0) / min(aw, ah))))
+    return [(aw / 2 + xs[i], ah / 2 - ys[i], aw, ah,
+             max(.04, min(.3, max(ws[i], hs[i]) / min(aw, ah)))) for i in on], kind
 
 
 PIC_NIKON_AF = {b"0100": (0x10, 1), b"0101": (0x46, 1), b"0300": (0x2A, 0), b"0301": (0x2A, 0),
@@ -1835,7 +1842,7 @@ def pic_et_style(d, make):
 
 
 def pic_et_map(d, make=""):
-    """ExifTool 給的英文值 → {is 防手震, af 對焦方式, sub 偵測到的主體, sh 快門種類, dr 機內動態範圍, pm 特殊拍法, sl／st 相片風格}；認不得的不寫（不會冒出英文）"""
+    """ExifTool 給的英文值 → {is 防手震, af 對焦方式, sub 辨識模式, det 偵測到的主體, sh 快門種類, dr 機內動態範圍, pm 特殊拍法, sl／st 相片風格}；認不得的不寫（不會冒出英文）"""
     out = dict(pic_et_style(d, make))
     v = lambda k: str(d.get(k) if d.get(k) is not None else "").strip().lower()
     for k in ("ImageStabilization", "VibrationReduction"):
@@ -1859,13 +1866,20 @@ def pic_et_map(d, make=""):
             break
 
     def subj(s):
+        if re.search(r"\b(no|not|none|off|disabled)\b", s):
+            return None
         for rx, t in ((r"human|person|people|face", "人"), (r"bird", "鳥"), (r"insect", "昆蟲"), (r"animal|dog|cat", "動物"),
                       (r"airplane|aircraft|plane", "飛機"), (r"train", "火車"), (r"motorsport|car\b|vehicle|motorcycle", "交通工具")):
             if re.search(rx, s):
                 return t + ("（眼）" if "eye" in s else "")
         return None
     oly = v("AISubjectTrackingMode")
-    for s in (v("AFDetectedSubject"), oly.split(";")[0] if "found" in oly and "not found" not in oly else "", v("AFAreaMode"), v("SubjectDetection")):
+    for s in (v("AFDetectedSubject"), oly.split(";")[0] if "object found" in oly and "not" not in oly else ""):
+        t = subj(s)
+        if t:
+            out["det"] = t
+            break
+    for s in (v("SubjectDetection"), v("AFAreaMode")):
         t = subj(s) if s else None
         if t:
             out["sub"] = t

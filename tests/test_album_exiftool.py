@@ -54,10 +54,13 @@ class MapTest(unittest.TestCase):
                          {"is": "開", "af": "連續對焦", "sub": "自動辨識", "sh": "e"})                     # Nikon Z6 III
         self.assertEqual(S.pic_et_map({"ImageStabilization": "On (2)", "FocusMode": "AI Servo AF", "AFDetectedSubject": "Person",
                                        "ShutterMode": "Electronic First Curtain", "AFAreaMode": "Flexizone Single"}),
-                         {"is": "開", "af": "連續對焦", "sub": "人", "sh": "efc"})                         # Canon R8 II
+                         {"is": "開", "af": "連續對焦", "det": "人", "sh": "efc"})                         # Canon R8 II
         self.assertEqual(S.pic_et_map({"ImageStabilization": "On, S-IS Auto", "FocusMode": "Single AF; S-AF, Imager AF",
                                        "AISubjectTrackingMode": "Human; Object Found"}),
-                         {"is": "開", "af": "單次對焦", "sub": "人"})                                      # OM PEN
+                         {"is": "開", "af": "單次對焦", "det": "人"})                                      # OM PEN
+        self.assertEqual(S.pic_et_map({"SubjectDetection": "Animal", "AFDetectedSubject": "Bird"}),
+                         {"sub": "動物", "det": "鳥"})
+        self.assertEqual(S.pic_et_map({"AISubjectTrackingMode": "Human; Object Not Found"}), {})
         self.assertEqual(S.pic_et_map({"ImageStabilization": "Sensor-shift; On (mode 1, continuous); 0", "FocusMode": "Auto", "FocusMode2": "AF-S",
                                        "ShutterType": "Electronic"}),
                          {"is": "開", "af": "單次對焦", "sh": "e"})                                       # 富士 X-T5（raw.pixls.us）：FocusMode 只寫 Auto
@@ -69,6 +72,7 @@ class MapTest(unittest.TestCase):
         self.assertEqual(S.pic_et_map({"FocusMode": "Something New", "AFAreaMode": "Wide", "ShutterMode": "Auto"}), {})
         self.assertEqual(S.pic_et_map({"ImageStabilization": "Off"}), {"is": "關"})
         self.assertEqual(S.pic_et_map({"AISubjectTrackingMode": "Birds; Object Not Found"}), {})
+        self.assertEqual(S.pic_et_map({"AFDetectedSubject": "No Face Detected", "AFAreaMode": "Face Detection Off"}), {})
         self.assertEqual(S.pic_et_map({"FocusMode": "Manual Focus (3)"}), {"af": "手動對焦"})
         self.assertEqual(S.pic_et_map({"ImageStabilization": "Panning"}), {"is": "開・追焦"})
 

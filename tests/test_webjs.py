@@ -71,7 +71,8 @@ class WebJs(unittest.TestCase):
             self.skipTest("沒有 node")
         with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
             src = f.read()
-        js = re.search(r"^const gAf = .*?^};", src, re.M | re.S).group(0)
+        js = re.search(r"^const ownGet = .*?$", src, re.M).group(0)
+        js += re.search(r"^const gAf = .*?^};", src, re.M | re.S).group(0)
         js += re.search(r"^function focusStats\(.*?^}", src, re.M | re.S).group(0)
         js += """
         const assert = require("assert").strict, isVid = p => p.video;
@@ -86,7 +87,10 @@ class WebJs(unittest.TestCase):
         assert.deepEqual(af, rows({afp})[0]);
         assert.deepEqual(faces, rows({fcs})[0]);
         assert(af[0].includes("gl gaf") && !af[0].includes("gl gfc"));
-        assert.equal(faces[0].split("gl gfc").length - 1, 2);
+        assert.equal(faces[1], "2 張臉");
+        assert(faces[0].includes("gl gfc") && !faces[0].includes('class="gl gaf"'));
+        assert.equal(rows({afp,afkind:"subject"})[0][2], "主體區域");
+        assert.equal(rows({afp,afps:[afp,afp]})[0][1], "2 點");
         assert(af[3].includes("on miss") && !faces[3].includes("miss"));
         AFMODE = "faceson";
         assert.deepEqual(rows({afp,fcs}).map(r=>r[3].includes('aria-pressed="true"')), [false,true]);

@@ -579,8 +579,10 @@ class PhotoUnit(unittest.TestCase):
         n = 3                                           # 三個點：左上、中間（對準）、右下（對準）
         w = [0, 2, n, n, 6000, 4000, 6000, 4000, *[200] * n, *[200] * n, -1000, 0, 1000, 1000, 0, -1000, 0b110, 0]
         cf = P["pic_canon_af"](struct.pack("<%dh" % len(w), *w), "<")
-        self.assertEqual(cf[:4], (3500, 2500, 6000, 4000))   # 中間（3000,2000）和右下（4000,3000）合起來的中心
-        self.assertAlmostEqual(cf[4], 1200 / 4000)
+        self.assertEqual(cf, ([(3000, 2000, 6000, 4000, .05), (4000, 3000, 6000, 4000, .05)], None))
+        w[-2:] = [0, 0b100]
+        self.assertEqual(P["pic_canon_af"](struct.pack("<%dh" % len(w), *w), "<", eos=True),
+                         ([(4000, 3000, 6000, 4000, .05)], "selected"))
         w[1] = 0
         self.assertIsNone(P["pic_canon_af"](struct.pack("<%dh" % len(w), *w), "<"))   # 手動對焦
         # R 系列新機（R8 Mark II、R5 Mark II 的真實資料）：「對準的點」全是 0，只寫「有效的點」1 個＝自己選的那個對焦框
@@ -588,8 +590,7 @@ class PhotoUnit(unittest.TestCase):
         z = [0] * (n - 1)
         w = [0, 2, n, 1, 6000, 4000, 6000, 4000, 300, *z, 300, *z, 36, *z, 462, *z, *[0] * ((n + 15) // 16)]
         cf = P["pic_canon_af"](struct.pack("<%dh" % len(w), *w), "<")
-        self.assertEqual(cf[:4], (3036, 1538, 6000, 4000))
-        self.assertAlmostEqual(cf[4], 300 / 4000)
+        self.assertEqual(cf, ([(3036, 1538, 6000, 4000, .075)], "area"))
         w[3] = 0
         self.assertIsNone(P["pic_canon_af"](struct.pack("<%dh" % len(w), *w), "<"))   # 沒有有效的點
         d = bytearray(0x50)

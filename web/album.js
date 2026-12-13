@@ -3803,7 +3803,7 @@ function openLb(i, from){
     const large = fullPhoto(p);
     const preview = image && image.complete && image.naturalWidth && image.currentSrc === new URL(sdr(p), location.href).href ? sdr(p) : src(p, "s");
     zw.innerHTML = `<img class="s1" alt="" draggable="false" src="${p.q ? qurl(p.q) : preview}"><img class="s1 s1b" alt="" draggable="false" src="${preview}"><img class="s2" alt="" draggable="false" decoding="async" data-src="${large}">`
-      + (p.x.afp && !isVid(p) ? `<i class="afb${p.fm ? " miss" : ""}" style="left:${(p.x.afp[0] * 100).toFixed(2)}%;top:${(p.x.afp[1] * 100).toFixed(2)}%;width:${(p.x.afp[2] * Math.min(p.w, p.h) / p.w * 100).toFixed(2)}%;height:${(p.x.afp[2] * Math.min(p.w, p.h) / p.h * 100).toFixed(2)}%"></i>` : "")
+      + (p.x.afp && !isVid(p) ? p.x.afps ? multiAf(p) : `<i class="afb${p.fm ? " miss" : ""}" style="left:${(p.x.afp[0] * 100).toFixed(2)}%;top:${(p.x.afp[1] * 100).toFixed(2)}%;width:${(p.x.afp[2] * Math.min(p.w, p.h) / p.w * 100).toFixed(2)}%;height:${(p.x.afp[2] * Math.min(p.w, p.h) / p.h * 100).toFixed(2)}%"></i>` : "")
       + (p.x.fcs && !isVid(p) ? p.x.fcs.map(f => `<i class="fcb" style="left:${(f[0] * 100).toFixed(2)}%;top:${(f[1] * 100).toFixed(2)}%;width:${(f[2] * 100).toFixed(2)}%;height:${(f[3] * 100).toFixed(2)}%"></i>`).join("") : "")
       + (isVid(p) ? `<video class="vv" playsinline preload="none" disablepictureinpicture></video><i class="spin vbuf"></i><span class="vbig">${p.vr === 1 ? I("play") : p.vr === 0 ? I("x") : `<i class="spin"></i>`}</span>${p.vr === -1 ? `<span class="vstat">影片轉檔中，完成後即可播放</span>` : ""}` : p.gf === 2 ? `<img class="awp" alt="" draggable="false" src="${src(p, "a")}">` : p.lv ? `<video class="lvv" muted playsinline preload="none"${p.gf ? " loop" : ""}></video>` : "");
     if (p.hdr && !SDRK.l && !isVid(p)) zw.querySelector(".s2").classList.add("hdr-photo");
@@ -6425,25 +6425,27 @@ function wbsHTML(w){
 /* 海拔：手機 GPS 高度誤差約正負 10～15 公尺，在海邊常記成 -4 這種略低於海平面的數字（2026-12-09 使用者回報）；0 到 -15 寫「海平面附近」，更低的（死海、死亡谷）照實寫 */
 const altTxt = a => a < 0 && a > -15 ? "海平面附近" : `${Math.round(a)} 公尺`;
 const gMtn = `<svg class="gin" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19l6.5-10 4 6 2.5-3.5L22 19Z" class="gf"/></svg>`;
-const gAf = (p, faces) => {                                           // 對焦點：清楚時四個角穩穩留在照片外框內，跑焦時可自然略微超出外框
-  const r = p.w / p.h, W = r >= 1 ? 20 : 20 * r, H = r >= 1 ? 20 / r : 20, x0 = 12 - W / 2, y0 = 12 - H / 2, a = faces ? null : p.x.afp, miss = !faces && !!p.fm;
-  const fc = faces ? p.x.fcs : [], h = miss ? 3.2 : Math.min(3.2, Math.max(1.8, Math.min(W, H) / 2 - 1.7));
-  let cx = x0 + (a ? a[0] : fc[0][0]) * W, cy = y0 + (a ? a[1] : fc[0][1]) * H;
+// 多點共用一個圖層，不能每個框都壓暗一次背景。
+function multiAf(p){
+  const w = p.w, h = p.h, unit = Math.min(w, h);
+  const d = p.x.afps.map(([x, y, size]) => {
+    const side = Math.round(unit * size);
+    return `M${Math.round(x * w - side / 2)} ${Math.round(y * h - side / 2)}h${side}v${side}h-${side}Z`;
+  }).join("");
+  return `<svg class="afmulti" aria-hidden="true" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><path d="${d}" vector-effect="non-scaling-stroke"/></svg>`;
+}
+const gAf = (p, faces) => {
+  if (faces) return `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><path class="gl gafr" d="M3 8V6a3 3 0 0 1 3-3h2m8 0h2a3 3 0 0 1 3 3v2m0 8v2a3 3 0 0 1-3 3h-2m-8 0H6a3 3 0 0 1-3-3v-2"/><path class="gl gfc" d="M8 8.5v1.6m8-1.6v1.6M12 8.5v4a.8.8 0 0 1-.8.8h-.5M8.2 15.6Q12 19 15.8 15.6"/></svg>`;
+  const r = p.w / p.h, W = r >= 1 ? 20 : 20 * r, H = r >= 1 ? 20 / r : 20, x0 = 12 - W / 2, y0 = 12 - H / 2, a = p.x.afp, miss = !!p.fm;
+  const h = miss ? 3.2 : Math.min(3.2, Math.max(1.8, Math.min(W, H) / 2 - 1.7));
+  let cx = x0 + a[0] * W, cy = y0 + a[1] * H;
   if (miss) { cx = Math.max(4, Math.min(20, cx)); cy = Math.max(4, Math.min(20, cy)); }
   else {
     const px = Math.min(W / 2, h + 1.7), py = Math.min(H / 2, h + 1.7);
     cx = Math.max(x0 + px, Math.min(x0 + W - px, cx)); cy = Math.max(y0 + py, Math.min(y0 + H - py, cy));
   }
   const ln = Math.min(1.6, h * .55), c = (dx, dy) => `M${(cx + dx * h).toFixed(1)} ${(cy + dy * h - dy * ln).toFixed(1)}V${(cy + dy * h).toFixed(1)}H${(cx + dx * h - dx * ln).toFixed(1)}`;
-  const fbox = f => {
-    let fw = Math.max(1.5, f[2] * W), fh = Math.max(1.5, f[3] * H), fx = x0 + (f[0] - f[2] / 2) * W, fy = y0 + (f[1] - f[3] / 2) * H;
-    if (!miss) {
-      fw = Math.min(fw, Math.max(1.5, W - 2.6)); fh = Math.min(fh, Math.max(1.5, H - 2.6));
-      fx = Math.max(x0 + 1.3, Math.min(x0 + W - 1.3 - fw, fx)); fy = Math.max(y0 + 1.3, Math.min(y0 + H - 1.3 - fh, fy));
-    }
-    return `<rect x="${fx.toFixed(1)}" y="${fy.toFixed(1)}" width="${fw.toFixed(1)}" height="${fh.toFixed(1)}" rx="1" class="gl gfc"/>`;
-  };
-  return `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${W.toFixed(1)}" height="${H.toFixed(1)}" rx="2" class="gafr"/>${fc.map(fbox).join("")}${a ? `<path d="${c(-1, -1)}${c(1, -1)}${c(-1, 1)}${c(1, 1)}" class="gl gaf"/>` : ""}</svg>`;
+  return `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${W.toFixed(1)}" height="${H.toFixed(1)}" rx="2" class="gafr"/><path d="${c(-1, -1)}${c(1, -1)}${c(-1, 1)}${c(1, 1)}" class="gl gaf"/></svg>`;
 };
 /* 景深：必須有真實對焦距離（x.fd）才用鏡頭焦距、光圈與等效焦距算清楚範圍；沒記對焦距離就不硬算超焦距 */
 function dofOf(p){
@@ -6770,7 +6772,11 @@ function focusStats(p, st){
     const on = AFMODE === mode, faces = mode === "faceson";
     st.push([gAf(p, faces), value, label, ` class="iaf${on ? " on" : ""}${!faces && p.fm ? " miss" : ""}" data-af="${mode}" role="button" tabindex="0" aria-pressed="${on}"`]);
   };
-  if (afp) add("afon", p.fm ? "可能跑焦" : p.fs >= 60 ? "清楚" : "標出位置", "對焦點");
+  if (afp) {
+    const label = ownGet({selected:"選取對焦區", area:"參考區域", subject:"主體區域"}, p.x.afkind) || "對焦點";
+    const value = p.x.afps ? `${p.x.afps.length} 點` : p.fm ? "可能跑焦" : p.fs >= 60 ? "清楚" : "標出位置";
+    add("afon", value, label);
+  }
   if (fcs?.length) add("faceson", `${fcs.length} 張臉`, "臉部偵測");
 }
 function infoHTML(p, deferNear = false){
@@ -6824,7 +6830,9 @@ function infoHTML(p, deferNear = false){
   if (x.dtc) { const [sh, , oz0] = x.dtc, m = Math.round(Math.abs(sh) / 60);   // 相機時間照手機調過（主機 alb_clock）
     kv.push(["相機時間", [sh ? `相機${sh > 0 ? "慢" : "快"} ${m >= 60 ? `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ""}` : `${m} 分鐘`}` : "", oz0 && oz0 !== x.oz ? `相機設在 UTC${oz0.replace(":00", "")}` : ""].filter(Boolean).join("・") + "，已照手機調整"]); }
   if (x.fd && !isVid(p)) kv.push(["對焦距離", dofM(x.fd)]);
-  if (ms && (ms.af || ms.sub)) kv.push(["對焦", [ownGet(AFZ, ms.af) || ms.af, ms.sub].filter(Boolean).join("・")]);   // 舊的資訊存的是 AF-S 這類英文，換成中文
+  if (ms?.af) kv.push(["對焦方式", ownGet(AFZ, ms.af) || ms.af]);
+  if (ms?.sub) kv.push(["辨識模式", ms.sub]);
+  if (ms?.det) kv.push(["偵測到的主體", ms.det]);
   if (ms && ms.is && ms.is !== "關") kv.push(["防手震", ms.is]);
   if (ms && ms.dr) kv.push(["動態範圍", ms.dr]);                // 機內的暗部、亮部補償（自動亮度優化、動態 D-Lighting 這類）
   if (ms && ms.pm) kv.push(["拍攝方式", ms.pm]);                // 高解析模式、景深合成、HDR 合成、多重曝光、即時合成這類

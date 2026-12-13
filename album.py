@@ -17,7 +17,7 @@ ALB_HEIF = {".heic", ".heif", ".hif", ".avif"}
 ALB_RV = 1                                                        # 原檔直接播（只拿掉定位、不重新轉）的做法版本
 ALB_VV = 4                                                        # 舊的轉檔失敗記號失效，讓新做法再試一次
 ALB_XL = 3840                                                     # 大螢幕看大圖的清晰版：長邊幾點（有人在大螢幕打開才做）
-ALB_MV = 21                                                       # 照片資訊的格式版本（舊的重讀一次：色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度、松下 RW2 像素數和拍攝方式、機內動態範圍和特殊拍法、安卓動態照片、更多廠牌的相片風格、怪的相機資料不寫、只有修改時間的圖、截圖程式、檔名裡的日期）
+ALB_MV = 22                                                       # 照片資訊的格式版本（舊的重讀一次：多點對焦和辨識來源、色彩空間、HDR、原始檔、XMP／PNG 定位、Canon CR3、修圖縮小的等效焦距、ExifTool 補的製造商資料、空拍機飛行速度、松下 RW2 像素數和拍攝方式、機內動態範圍和特殊拍法、安卓動態照片、更多廠牌的相片風格、怪的相機資料不寫、只有修改時間的圖、截圖程式、檔名裡的日期）
 ALB_SHOW = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}    # 做不出小圖時，瀏覽器直接看得了原圖的
 ALB_VTS = {".mts", ".m2ts"}                                       # 相機的 AVCHD 影片：瀏覽器播不了外殼和杜比聲音，一律轉檔；朋友不能上傳
 ALB_VID = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv"} | ALB_VTS   # 影片（主機轉成 720p／1080p 的 H.264 給朋友看）
@@ -1754,6 +1754,25 @@ def alb_afp(t, ms, ori, irot, w, h):
     return [round(x, 4), round(y, 4), round(pt[2], 3)]
 
 
+def alb_focus(t, ms, ori, irot, w, h):
+    """區分相機對焦點、選取框及 EXIF 主體區域，所有座標都跟照片一起轉正。"""
+    points, kind = ms.pop("fps", []), ms.pop("afkind", None)
+    if not ms.get("fp"):
+        kind = "subject"
+    point = alb_afp(t, ms, ori, irot, w, h)
+    if not point:
+        return {}
+    result = {"afp": point}
+    if kind:
+        result["afkind"] = kind
+    if points:
+        clean = [alb_afp({}, {"fp": fp}, ori, irot, w, h) for fp in points]
+        clean = [p for p in clean if p]
+        if len(clean) > 1:
+            result["afps"] = clean
+    return result
+
+
 def alb_faces(t, ms, ori, irot, w, h):
     """相機偵測到的臉：[[x, y, 寬, 高], …]（照片轉正後的比例 0～1，x、y 是中心）；沒記就回 None"""
     fc, ref = ms.pop("fc", None), ms.pop("fcr", None)
@@ -1868,6 +1887,14 @@ def alb_guard(m):
         elif k == "afp":
             if isinstance(v, (list, tuple)) and len(v) == 3 and all(_fin(n, 0, 1) for n in v):
                 out[k] = list(v)
+        elif k == "afkind":
+            if v in ("selected", "area", "subject"):
+                out[k] = v
+        elif k == "afps":
+            pts = [list(f) for f in (v if isinstance(v, (list, tuple)) else [])[:4096]
+                   if isinstance(f, (list, tuple)) and len(f) == 3 and all(_fin(n, 0, 1) for n in f)]
+            if len(pts) > 1:
+                out[k] = pts
         elif k == "fcs":
             fc = [list(f) for f in (v if isinstance(v, (list, tuple)) else [])[:5] if isinstance(f, (list, tuple)) and len(f) == 4 and all(_fin(n, 0, 1) for n in f)]
             if fc:
@@ -2401,14 +2428,12 @@ def alb_meta_raw(path):
     hd = pic_apple_stops(more.get("a33"), more.get("a48"))
     cs, hdr = alb_color_probe(path, ext, more, hd, heif=heif)
     try:
-        ms = pic_maker(exif[1], more) if exif else {}
+        ms = pic_maker(exif[1], {**more, "model": t.get("md")}) if exif else {}
     except (struct.error, IndexError, ValueError, OverflowError):
         ms = {}
     if raw and raw.get("ms") and not (ms and set(ms) - {"sl"}):
         ms = raw["ms"]
-    afp = alb_afp(t, ms, ori, rot if ext in ALB_HEIF else 0, w, h)
-    if afp:
-        x["afp"] = afp
+    x.update(alb_focus(t, ms, ori, rot if ext in ALB_HEIF else 0, w, h))
     fcs = alb_faces(t, ms, ori, rot if ext in ALB_HEIF else 0, w, h)
     if fcs:
         x["fcs"] = fcs
@@ -2418,7 +2443,7 @@ def alb_meta_raw(path):
     mrs = ms.pop("rs", None)                           # 製造商資料寫的照片大小（松下 RW2）
     if list(ms) == ["sl"]:
         ms = {}
-    if not all(k in ms for k in ("is", "af", "sub", "sh", "dr", "pm", "st")):   # 有裝 ExifTool：補自己讀不到的防手震、對焦方式、偵測到的主體、快門種類、機內動態範圍、特殊拍法、相片風格
+    if not all(k in ms for k in ("is", "af", "sub", "det", "sh", "dr", "pm", "st")):
         et = pic_et_maker(path, x.get("mk"), raw=ext in PIC_RAW, model=x.get("md") or "")
         if "st" in ms:                                 # 風格自己讀到的優先（名字跟著自己的）
             et.pop("sl", None)
@@ -2538,7 +2563,7 @@ def alb_raw_meta(path):
     c3 = cmt.get("CMT3", b"")
     if c3[:2] in (b"II", b"MM") and len(c3) >= 8:      # CR3 的製造商資料：第一層就是 Canon 的 IFD
         try:
-            ms = pic_maker(c3, {"mkn": (struct.unpack_from(("<" if c3[:2] == b"II" else ">") + "I", c3, 4)[0], len(c3)), "make": t.get("mk") or "Canon"})
+            ms = pic_maker(c3, {"mkn": (struct.unpack_from(("<" if c3[:2] == b"II" else ">") + "I", c3, 4)[0], len(c3)), "make": t.get("mk") or "Canon", "model": t.get("md")})
         except (struct.error, IndexError, ValueError, OverflowError):
             ms = {}
         if ms:
@@ -2548,7 +2573,7 @@ def alb_raw_meta(path):
         if rs:
             out["rs"] = rs
         try:                                           # 製造商資料：Nikon 的 NEF 預覽裡沒有，原始檔本身才有
-            ms = pic_maker(head, pic_exif_more(head))
+            ms = pic_maker(head, {**pic_exif_more(head), "model": t.get("md")})
         except (struct.error, IndexError, ValueError, OverflowError):
             ms = {}
         if ms:
@@ -3537,13 +3562,21 @@ def alb_qa_get(ck):
     return q
 
 
+def alb_qa_point(m):
+    """只對相機記錄的單一對焦點估算局部清晰度，舊索引沒有來源資訊。"""
+    x = m.get("x") or {}
+    if m.get("mv") != ALB_MV or x.get("afkind") or x.get("afps") or (x.get("ms") or {}).get("af") in ("MF", "手動對焦"):
+        return None
+    return x.get("afp")
+
+
 def alb_qa_make(a, pid, m, big=None, px=None):
     """算這張的分數、指紋（影片不算）；big 沒給就拿做好的大圖"""
     if m.get("vid") or m.get("bad"):
         return
     ck = alb_ckey(a, pid, m)
     fn = os.path.join(ALB_CACHE, f"{ck}-a.json")
-    afp = (m.get("x") or {}).get("afp")
+    afp = alb_qa_point(m)
     if os.path.exists(fn) and (not afp or (alb_qa_get(ck) or {}).get("v") == ALB_QAV):
         return
     if big is None and px is None:
@@ -5403,10 +5436,10 @@ def alb_manifest(a, th=""):
         qa = None if m.get("vid") else alb_qa_get(ck)
         if qa:                                         # 智慧挑照片：分數、長得像不像的指紋
             it["qs"], it["dh"] = qa["s"], qa["h"]
-            if "f" in qa:
+            if "f" in qa and alb_qa_point(m):
                 it["fs"] = qa["f"]
-            if qa.get("fm"):
-                it["fm"] = 1
+                if qa.get("fm"):
+                    it["fm"] = 1
         if pid in talk:
             it.update(talk[pid])
         u = upd.get(pid)

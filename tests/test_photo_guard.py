@@ -12,6 +12,19 @@ def guard(x=None, **top):
 
 
 class Guard(unittest.TestCase):
+    def test_focus_sources(self):
+        pts = [(100, 200, 1000, 1000, .06), (750, 600, 1000, 1000, .04)]
+        x = S.alb_focus({}, {"fp": pts[0], "fps": pts}, 6, 0, 1000, 1000)
+        self.assertEqual(guard(x)["x"]["afps"], [[.8, .1, .06], [.4, .75, .04]])
+        self.assertIsNone(S.alb_qa_point(guard(x)))
+        area = S.alb_focus({"sa": [250, 500]}, {}, 1, 0, 1000, 1000)
+        self.assertEqual(area["afkind"], "subject")
+        self.assertIsNone(S.alb_qa_point(guard(area)))
+        for kind in ("area", "selected"):
+            self.assertIsNone(S.alb_qa_point(guard({"afp": x["afp"], "afkind": kind})))
+        self.assertIsNone(S.alb_qa_point(guard({"afp": x["afp"], "ms": {"af": "手動對焦"}})))
+        self.assertEqual(S.alb_qa_point(guard({"afp": x["afp"]})), x["afp"])
+
     def test_fixed_values(self):
         x = guard({"ep": 9, "mm": 7, "sc": 4, "em": 3, "wb": 2, "fla": 0x80, "f35e": 5})["x"]
         self.assertEqual(x, {})
