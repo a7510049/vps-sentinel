@@ -62,6 +62,39 @@ class WebJs(unittest.TestCase):
         r = json.loads(subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout)
         self.assertEqual(r, [[3, "n", 1, "v"], [0, "m", 0, "v"], [2, "m", None, "r"]])
 
+    def test_album_focus_and_faces(self):
+        """兩張臉交疊時，對焦點仍有獨立的圖示和開關，跑焦警示不套用到臉。"""
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("沒有 node")
+        with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
+            src = f.read()
+        js = re.search(r"^const gAf = .*?^};", src, re.M | re.S).group(0)
+        js += re.search(r"^function focusStats\(.*?^}", src, re.M | re.S).group(0)
+        js += """
+        const assert = require("assert").strict, isVid = p => p.video;
+        let AFMODE = "afon";
+        const afp = [.41,.36,.055], fcs = [[.45,.40,.25,.27],[.40,.38,.12,.11]];
+        const rows = (x,video=false) => {
+          const st = [];
+          focusStats({w:4000,h:3000,fm:true,x,video},st);
+          return st;
+        };
+        const [af, faces] = rows({afp,fcs});
+        assert.deepEqual(af, rows({afp})[0]);
+        assert.deepEqual(faces, rows({fcs})[0]);
+        assert(af[0].includes("gl gaf") && !af[0].includes("gl gfc"));
+        assert.equal(faces[0].split("gl gfc").length - 1, 2);
+        assert(af[3].includes("on miss") && !faces[3].includes("miss"));
+        AFMODE = "faceson";
+        assert.deepEqual(rows({afp,fcs}).map(r=>r[3].includes('aria-pressed="true"')), [false,true]);
+        assert.deepEqual(rows({afp,fcs},true), []);
+        assert.deepEqual(rows({fcs:[]}), []);
+        """
+        subprocess.run([node, "-e", js], check=True)
+
     def test_album_near_skips_not_ready(self):
         """看大圖的「在這附近拍的」：主機還在做小圖（沒有 q）的不列，不然是破圖、點了只跳「這張還在最佳化」；做完了照常列。"""
         import json

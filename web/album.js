@@ -3699,7 +3699,7 @@ function openLb(i, from){
   if (photoShade) el.style.setProperty("--photo-shade", photoShade);
   if (photoTop) el.style.setProperty("--photo-top", photoTop);
   const STRIP = matchMedia("(pointer:fine) and (min-width:900px)").matches && PH.length > 1;
-  el.className = (STRIP ? "lb strip" : "lb") + (NG ? " ng" : "") + (AFON ? " afon" : "") + (ZEB ? " zbon" : "");
+  el.className = (STRIP ? "lb strip" : "lb") + (NG ? " ng" : "") + (AFMODE ? " " + AFMODE : "") + (ZEB ? " zbon" : "");
   if (IOS) el.classList.add("ios-photo");
   el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "檢視照片");
   el.innerHTML = `<div class="bg"></div><div class="stage"><div class="track"></div></div>
@@ -3803,8 +3803,8 @@ function openLb(i, from){
     const large = fullPhoto(p);
     const preview = image && image.complete && image.naturalWidth && image.currentSrc === new URL(sdr(p), location.href).href ? sdr(p) : src(p, "s");
     zw.innerHTML = `<img class="s1" alt="" draggable="false" src="${p.q ? qurl(p.q) : preview}"><img class="s1 s1b" alt="" draggable="false" src="${preview}"><img class="s2" alt="" draggable="false" decoding="async" data-src="${large}">`
-      + (p.x.afp && !isVid(p) && !afFace(p) ? `<i class="afb${p.fm ? " miss" : ""}" style="left:${(p.x.afp[0] * 100).toFixed(2)}%;top:${(p.x.afp[1] * 100).toFixed(2)}%;width:${(p.x.afp[2] * Math.min(p.w, p.h) / p.w * 100).toFixed(2)}%;height:${(p.x.afp[2] * Math.min(p.w, p.h) / p.h * 100).toFixed(2)}%"></i>` : "")
-      + (p.x.fcs && !isVid(p) ? p.x.fcs.map((f, k) => `<i class="fcb${afFace(p) === k + 1 ? ` af${p.fm ? " miss" : ""}` : ""}" style="left:${(f[0] * 100).toFixed(2)}%;top:${(f[1] * 100).toFixed(2)}%;width:${(f[2] * 100).toFixed(2)}%;height:${(f[3] * 100).toFixed(2)}%"></i>`).join("") : "")
+      + (p.x.afp && !isVid(p) ? `<i class="afb${p.fm ? " miss" : ""}" style="left:${(p.x.afp[0] * 100).toFixed(2)}%;top:${(p.x.afp[1] * 100).toFixed(2)}%;width:${(p.x.afp[2] * Math.min(p.w, p.h) / p.w * 100).toFixed(2)}%;height:${(p.x.afp[2] * Math.min(p.w, p.h) / p.h * 100).toFixed(2)}%"></i>` : "")
+      + (p.x.fcs && !isVid(p) ? p.x.fcs.map(f => `<i class="fcb" style="left:${(f[0] * 100).toFixed(2)}%;top:${(f[1] * 100).toFixed(2)}%;width:${(f[2] * 100).toFixed(2)}%;height:${(f[3] * 100).toFixed(2)}%"></i>`).join("") : "")
       + (isVid(p) ? `<video class="vv" playsinline preload="none" disablepictureinpicture></video><i class="spin vbuf"></i><span class="vbig">${p.vr === 1 ? I("play") : p.vr === 0 ? I("x") : `<i class="spin"></i>`}</span>${p.vr === -1 ? `<span class="vstat">影片轉檔中，完成後即可播放</span>` : ""}` : p.gf === 2 ? `<img class="awp" alt="" draggable="false" src="${src(p, "a")}">` : p.lv ? `<video class="lvv" muted playsinline preload="none"${p.gf ? " loop" : ""}></video>` : "");
     if (p.hdr && !SDRK.l && !isVid(p)) zw.querySelector(".s2").classList.add("hdr-photo");
     const s1b = zw.querySelector(".s1b");
@@ -4246,9 +4246,16 @@ function openLb(i, from){
     };
     S.photoT = setTimeout(() => afterSpl(warm), S.hold ? T.slow : 0);
   }
-  function afSet(on){                                       // 對焦框：在照片上標出相機對焦的位置
-    AFON = on; store.set("vsa-af", on ? "1" : ""); el.classList.toggle("afon", on);
-    el.querySelectorAll("[data-af]").forEach(b => { b.setAttribute("aria-pressed", on); b.classList.toggle("on", on); });
+  function afSet(mode){
+    AFMODE = AFMODE === mode ? "" : mode;
+    store.set("vsa-af", AFMODE === "afon" ? "1" : AFMODE);
+    el.classList.toggle("afon", AFMODE === "afon");
+    el.classList.toggle("faceson", AFMODE === "faceson");
+    el.querySelectorAll("[data-af]").forEach(b => {
+      const on = b.dataset.af === AFMODE;
+      b.setAttribute("aria-pressed", on);
+      b.classList.toggle("on", on);
+    });
   }
   function ngSet(on){
     NG = on; store.set("vsa-ng", on ? "1" : ""); el.classList.toggle("ng", on);
@@ -5110,7 +5117,7 @@ function openLb(i, from){
     if (e.target.closest("[data-x]")) return lbBack(S);
     if (e.target.closest("[data-inf]")) return setInfo(S.info !== "info");
     if (e.target.closest("[data-ng]")) return ngSet(!NG);
-    if (e.target.closest("[data-af]")) return afSet(!AFON);
+    const af = e.target.closest("[data-af]"); if (af) return afSet(af.dataset.af);
     if (e.target.closest("[data-zb]")) return zbSet(!ZEB);
     if (e.target.closest("[data-cmpb]")) { const l = STK.get(STKOF.get(S.i)); return cmpOpen(l, S.i, l.find(k => k !== S.i)); }
     if (e.target.closest("[data-lv]")) return live();
@@ -5137,7 +5144,7 @@ function openLb(i, from){
     if (gb) { dropOverlays("jump"); setTimeout(() => gearSet(gb.dataset.gear, true), anim() ? 220 : 0); return; }
   });
   inf.addEventListener("keydown", e => {
-    if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-af]")) { e.preventDefault(); afSet(!AFON); return; }
+    if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-af]")) { e.preventDefault(); afSet(e.target.closest("[data-af]").dataset.af); return; }
     const cp = (e.key === "Enter" || e.key === " ") && e.target.closest("[data-copy]");
     if (cp) { e.preventDefault(); copyRaw(cp.dataset.copy).then(ok => toast(ok ? "已複製座標" : "無法複製座標")); }
   });
@@ -5250,7 +5257,7 @@ function openLb(i, from){
     if ([" ", "g", "f", "z", "c"].includes(e.key.toLowerCase())) dismissMenus();
     if (e.key === " " && isVid(PH[S.i])) { e.preventDefault(); return vToggle(); }
     if (e.key === "g" || e.key === "G") return ngSet(!NG);
-    if ((e.key === "f" || e.key === "F") && PH[S.i] && (PH[S.i].x.afp || PH[S.i].x.fcs)) return afSet(!AFON);
+    if ((e.key === "f" || e.key === "F") && PH[S.i] && (PH[S.i].x.afp || PH[S.i].x.fcs)) return afSet(PH[S.i].x.afp ? "afon" : "faceson");
     if ((e.key === "z" || e.key === "Z") && PH[S.i] && !isVid(PH[S.i])) return zbSet(!ZEB);
     if ((e.key === "c" || e.key === "C") && !$("[data-cmpb]", el).hidden) return $("[data-cmpb]", el).click();
     if (e.key === "ArrowRight") go(1);
@@ -6407,8 +6414,6 @@ function gMeter(m){                      // 相機上的測光符號：評價（
   return `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true">${fr}${in_}</svg>`;
 }
 const gWb = man => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4" class="gf"/><text x="12" y="12" dy=".36em" text-anchor="middle" class="gtx sm">${man ? "WB" : "AWB"}</text></svg>`;
-/* 對焦點落在哪張臉上（第幾張，從 1 算；沒有回 0）：落在臉上就只畫那張臉的框，不再疊一個對焦框 */
-const afFace = p => { const a = p.x.afp, fc = p.x.fcs; if (!a || !fc) return 0; const k = fc.findIndex(f => Math.abs(a[0] - f[0]) <= f[2] * .6 && Math.abs(a[1] - f[1]) <= f[3] * .6); return k + 1; };
 /* 白平衡微調：相機上那張方格（松下、Canon 是 B↔A、M↕G；富士是紅、藍各偏多少） */
 function wbsHTML(w){
   const [hx, vy, k] = w, ab = k === "ab", sg = n => n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0";
@@ -6420,9 +6425,9 @@ function wbsHTML(w){
 /* 海拔：手機 GPS 高度誤差約正負 10～15 公尺，在海邊常記成 -4 這種略低於海平面的數字（2026-12-09 使用者回報）；0 到 -15 寫「海平面附近」，更低的（死海、死亡谷）照實寫 */
 const altTxt = a => a < 0 && a > -15 ? "海平面附近" : `${Math.round(a)} 公尺`;
 const gMtn = `<svg class="gin" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19l6.5-10 4 6 2.5-3.5L22 19Z" class="gf"/></svg>`;
-const gAf = p => {                                           // 對焦點：清楚時四個角穩穩留在照片外框內，跑焦時可自然略微超出外框
-  const r = p.w / p.h, W = r >= 1 ? 20 : 20 * r, H = r >= 1 ? 20 / r : 20, x0 = 12 - W / 2, y0 = 12 - H / 2, a = p.x.afp, miss = !!p.fm;
-  const fc = p.x.fcs || [], h = miss ? 3.2 : Math.min(3.2, Math.max(1.8, Math.min(W, H) / 2 - 1.7));
+const gAf = (p, faces) => {                                           // 對焦點：清楚時四個角穩穩留在照片外框內，跑焦時可自然略微超出外框
+  const r = p.w / p.h, W = r >= 1 ? 20 : 20 * r, H = r >= 1 ? 20 / r : 20, x0 = 12 - W / 2, y0 = 12 - H / 2, a = faces ? null : p.x.afp, miss = !faces && !!p.fm;
+  const fc = faces ? p.x.fcs : [], h = miss ? 3.2 : Math.min(3.2, Math.max(1.8, Math.min(W, H) / 2 - 1.7));
   let cx = x0 + (a ? a[0] : fc[0][0]) * W, cy = y0 + (a ? a[1] : fc[0][1]) * H;
   if (miss) { cx = Math.max(4, Math.min(20, cx)); cy = Math.max(4, Math.min(20, cy)); }
   else {
@@ -6755,7 +6760,19 @@ function nearInit(root, oldNear, dir){
 }
 /* 看片用中性灰背景：後面不透出照片的顏色，眼睛判斷顏色才準（記在這台） */
 let NG = store.get("vsa-ng") === "1";
-let AFON = store.get("vsa-af") === "1";                         // 看大圖時標出對焦點
+// 沿用舊對焦開關，臉部偵測只代表相機看到臉，不代表對焦在臉上。
+const savedAF = store.get("vsa-af");
+let AFMODE = savedAF === "1" ? "afon" : savedAF === "faceson" ? "faceson" : "";
+function focusStats(p, st){
+  if (isVid(p)) return;
+  const {afp, fcs} = p.x;
+  const add = (mode, value, label) => {
+    const on = AFMODE === mode, faces = mode === "faceson";
+    st.push([gAf(p, faces), value, label, ` class="iaf${on ? " on" : ""}${!faces && p.fm ? " miss" : ""}" data-af="${mode}" role="button" tabindex="0" aria-pressed="${on}"`]);
+  };
+  if (afp) add("afon", p.fm ? "可能跑焦" : p.fs >= 60 ? "清楚" : "標出位置", "對焦點");
+  if (fcs?.length) add("faceson", `${fcs.length} 張臉`, "臉部偵測");
+}
 function infoHTML(p, deferNear = false){
   const x = p.x, d = pd(x.dt), cam = camName(x), lens = lensName(x), ext = (p.n.split(".").pop() || "").toUpperCase().replace("JPG", "JPEG");
   const rs = Array.isArray(x.rs) && x.rs.length === 2 ? x.rs.map(Number) : null, flip = rs && (rs[0] > rs[1]) !== ((Number(p.w) || 0) > (Number(p.h) || 0));
@@ -6821,7 +6838,7 @@ function infoHTML(p, deferNear = false){
   if (x.fla & 1) st.push([gBolt(1), "開啟", "閃光燈"]);
   if (x.wb != null) st.push([gWb(x.wb), x.wb ? "手動" : "自動", "白平衡"]);
   if (x.sc && SC[x.sc] && EPS[x.ep] !== x.sc) st.push([gScn(x.sc), SC[x.sc], "場景"]);
-  if ((x.afp || x.fcs) && !isVid(p)) st.push([gAf(p), x.afp ? p.fm ? "可能跑焦" : p.fs >= 60 ? "清楚" : "標出位置" : `${x.fcs.length} 張臉`, x.afp ? x.fcs ? `對焦點・${x.fcs.length} 張臉` : "對焦點" : "臉部", ` class="iaf${AFON ? " on" : ""}${p.fm ? " miss" : ""}" data-af role="button" tabindex="0" aria-pressed="${AFON}"`]);
+  focusStats(p, st);
   { const dof = dofOf(p); if (dof) st.push([gDof(dof), dof.t, dof.k, ` data-gk="dof"`]); }
   { const lv = lvOf(p); if (lv != null) st.push([gLv(lv), lvName(lv), `光線 LV ${Math.round(lv)}`, ` data-gk="lv"`]); }
   if (ms && ownGet(SHT, ms.sh) && !isVid(p)) st.push([gShT(ms.sh), ownGet(SHT, ms.sh), "快門方式"]);
