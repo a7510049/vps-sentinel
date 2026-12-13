@@ -800,6 +800,37 @@ async function reqSend(b){
   b.disabled = false;
 }
 let REF = 0, REFT = 0, MTAG = "";
+// 轉檔進度只補問一次，讓返回時的權限確認與畫面恢復先完成。
+let refPending = false, refBusy = false, refWake = 0, hiddenAt = 0;
+function wakeRefresh(){
+  if (!refPending || refBusy || document.hidden || navigator.onLine === false || accessEnded) return;
+  clearTimeout(REFT);
+  REFT = setTimeout(refresh, Math.max(0, refWake - performance.now()));
+}
+addEventListener("online", wakeRefresh);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  refWake = performance.now() + 700;
+  wakeRefresh();
+  if (hiddenAt && Date.now() - hiddenAt >= 120000 && D && !accessEnded) {
+    // 只回收可重算的離屏色域、直方圖與背景光，不動照片、捲動位置或輸入內容。
+    const photos = ALL;
+    let i = 0;
+    const trim = () => {
+      if (document.hidden || accessEnded || photos !== ALL) return;
+      const end = Math.min(photos.length, i + 128);
+      for (; i < end; i++) {
+        const p = photos[i];
+        if (LB && (p === LB.infP || p === PH[LB.i] || p === PH[LB.i - 1] || p === PH[LB.i + 1])) continue;
+        if (p.pal) p.pal = p.hist = p.gam = null;
+        if (p._amb) p._amb = null;
+      }
+      if (i < photos.length) afterSpl(trim);
+    };
+    afterSpl(trim);
+  }
+  hiddenAt = 0;
+});
 function refSched(){                                       // 下一次什麼時候再問：主機還在做就一直看到做完；15 分鐘後改 30 秒看一次
   const want = ALL.some(p => (p._wv && p.vr === -1) || (p._wm && !p.lv));   // 這台手機請主機轉的還沒好
   clearTimeout(REFT);
@@ -807,16 +838,24 @@ function refSched(){                                       // 下一次什麼時
   if (work ? ++REF : !D.private && ALL.some(p => p.g && !p.p) && ++REF < 5) REFT = setTimeout(refresh, !work ? 8000 : REF > 150 ? 30000 : D.prep ? 4000 : 12000);
 }
 async function refresh(){                                  // 地名、首次轉檔進度在主機背景慢慢跑：好了即時補上去
-  if (document.hidden) { document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); }, {once:true}); return; }
-  if (navigator.onLine === false) { addEventListener("online", refresh, {once:true}); return; }   // 沒網路：先不問，連上再問
+  if (accessEnded) return;
+  if (refBusy || document.hidden || navigator.onLine === false || performance.now() < refWake) {
+    refPending = true;
+    return wakeRefresh();
+  }
+  refPending = false;
+  refBusy = true;
   try {
     const r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store", headers:MTAG ? {...previewHeaders, "If-None-Match":MTAG} : previewHeaders});
     if ([401, 403, 404, 410].includes(r.status)) return closeAccess();
     if (r.status === 304) return refSched();               // 沒變：主機只回一句，不用重畫
     if (!r.ok) return;
-    MTAG = r.headers.get("ETag") || "";
-    const d = await r.json(), by = Object.fromEntries((d.photos || []).map(p => [p.i, p]));
+    const d = await r.json();
     if (d.access !== D.access) return closeAccess(true);
+    if (accessEnded) return;
+    if (document.hidden || performance.now() < refWake) { refPending = true; return; }
+    MTAG = r.headers.get("ETag") || "";
+    const by = Object.fromEntries((d.photos || []).map(p => [p.i, p]));
     const wasPrep = !!D.prep;
     D.prep = d.prep || null;
     D.vprep = d.vprep || null;
@@ -845,7 +884,13 @@ async function refresh(){                                  // 地名、首次轉
     });
     deckSync();
     refSched();
-  } catch (e) {}
+  } catch (e) {
+    if (navigator.onLine === false || document.hidden) refPending = true;
+    else if (!accessEnded) refSched();
+  } finally {
+    refBusy = false;
+    wakeRefresh();
+  }
 }
 function gate(ic, title, form, sub, onReady){
   document.querySelectorAll(".gate.out").forEach(x => x.remove());
@@ -4234,6 +4279,7 @@ function openLb(i, from){
     if (isVid(p)) {
       vAmbT = setInterval(() => {
         if (S.closing || PH[S.i] !== p) { clearInterval(vAmbT); vAmbT = 0; return; }
+        if (document.hidden) return;
         const v = vid();
         if (v && !v.paused && !v.ended && v.readyState >= 2) { const u = ambBake(v); if (u) show(u, 700); }
       }, 850);
@@ -5831,7 +5877,7 @@ function show(start, day){
       void bar.offsetWidth; bar.style.transition = `transform ${ms}ms linear`; bar.style.transform = "scaleX(1)";
       if (paused) pause(true);
       else timer = setTimeout(() => go(at + 1), ms);
-      preload(at + 1);
+      if (!document.hidden) preload(at + 1);
     };
     if (img && !(img.complete && img.naturalWidth)) {
       el.classList.add("wait");
@@ -5845,7 +5891,11 @@ function show(start, day){
     $("[data-spp]", el).innerHTML = I(on ? "play" : "pause");
     const v = view.querySelector(".ssl:not(.out) video");
     view.querySelectorAll(".ssl:not(.out) .sfg").forEach(f => f.getAnimations().forEach(a => on ? a.pause() : a.play()));
-    if (el.classList.contains("wait")) return poke();          // 這張還沒好：好了才開始算時間（會照 paused 決定）
+    if (el.classList.contains("wait")) {
+      if (on) { v?.pause(); audio?.pause(); }
+      else { v?.play().catch(() => {}); if (audio && !audio.muted) audio.play().catch(() => {}); }
+      return poke();
+    }
     if (on) {
       clearTimeout(timer); left = Math.max(0, left - (performance.now() - t0));
       const k = getComputedStyle(bar).transform; bar.style.transition = "none"; bar.style.transform = k === "none" ? "scaleX(0)" : k;
@@ -5874,6 +5924,7 @@ function show(start, day){
   if (iv) { iv.show(T.mid, DEC); ivT = setTimeout(() => { if (SS === S && !S.closing) iv.solid(true); }, anim() ? T.mid : 0); }
   function close(immediate = false){
     if (S.closing) return; S.closing = 1;
+    document.removeEventListener("visibilitychange", slideVisibility);
     clearTimeout(timer); clearTimeout(hideT); clearTimeout(ivT);
     if (iv) iv.solid(false);
     try { wake && wake.release(); wake = null; } catch (e) {}
@@ -5897,6 +5948,18 @@ function show(start, day){
     else if (e.key === "ArrowLeft") { go(at - 1); poke(); }
   }};
   SS = S; dockSync();
+  let autoPaused = false;
+  async function slideVisibility(){
+    if (document.hidden) {
+      if (!paused && !ended) { autoPaused = true; pause(true); }
+    } else if (autoPaused) {
+      if (protectedAlbum()) await accessCheck;
+      if (S.closing || document.hidden || accessEnded || document.body.style.visibility === "hidden") return;
+      autoPaused = false;
+      if (paused) pause(false);
+    }
+  }
+  document.addEventListener("visibilitychange", slideVisibility);
   let swipedAt = 0;
   el.addEventListener("click", e => {
     if (performance.now() - swipedAt < 350) return;
