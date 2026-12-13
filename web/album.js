@@ -477,13 +477,19 @@ function prepareDetails(){
   });
   const sample = document.createElement("div");
   sample.className = "spl-detail";
-  sample.innerHTML = gIris(4) + gShut(.01) + gIso(100) + gFov(40) + gEv(0)
+  sample.inert = true;
+  // 日照遮罩、地圖光帶和色域濾鏡第一次繪製較慢。只畫固定樣本，不呼叫 tiles 或讀取定位。
+  sample.innerHTML = gSun({h:9, mi:0}) + '<div class="imap tld"><span class="pin"></span></div>'
+    + gamSvg({gam:{pts:[[.33,.33,80,90,100]], out:0}})
+    + gIris(4) + gShut(.01) + gIso(100) + gFov(40) + gEv(0)
     + '<div class="izr"><div class="zrg"></div></div><div class="gcam"><span class="gbr"><i></i></span></div>';
   spl.append(sample);
   return new Promise(resolve => {
     const done = () => { clearTimeout(timer); cancelAnimationFrame(frame); sample.remove(); resolve(); };
-    const timer = setTimeout(done, 200);
-    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(done); });
+    const timer = setTimeout(done, 500);
+    let frame, left = 3;
+    const tick = () => { if (--left) frame = requestAnimationFrame(tick); else done(); };
+    frame = requestAnimationFrame(tick);
   });
 }
 function splGo(fn, fast){
@@ -1657,11 +1663,24 @@ function srchOpen(trigger){
     const lim = innerWidth >= 600 ? 18 : 14;
     const key = hits.slice(0, lim).map(p => p.i).join(), listChg = key !== shown;
     const sqn = sqr.querySelector(".sqn"), sqt = sqr.querySelector(".sqt");
-    sqn.innerHTML = q ? (hits.length ? `<b>${hits.length}</b> 張<button class="btn sm" data-sqgo>看這些</button>` : `<span class="sq0">找不到符合的照片</span>`) : "";
+    if (sqn.dataset.count !== (q ? String(hits.length) : "")) {
+      sqn.dataset.count = q ? String(hits.length) : "";
+      sqn.innerHTML = q ? (hits.length ? `<b>${hits.length}</b> 張<button class="btn sm" data-sqgo>看這些</button>` : `<span class="sq0">找不到符合的照片</span>`) : "";
+    }
     if (listChg) {
       shown = key;
-      sqt.innerHTML = hits.slice(0, lim).map(p => `<button data-sqi="${esc(p.i)}"><img alt="" draggable="false" src="${p.q ? qurl(p.q) : src(p, "s")}"><img class="hi" alt="" loading="lazy" draggable="false" src="${src(p, "s")}"></button>`).join("");
-      sqr.querySelectorAll(".hi").forEach(im => im.complete && im.naturalWidth ? im.classList.add("ok") : im.addEventListener("load", () => im.classList.add("ok"), {once:true}));
+      const prev = new Map([...sqt.children].map(b => [b.dataset.sqi, b]));
+      const buttons = hits.slice(0, lim).map(p => {
+        const old = prev.get(String(p.i));
+        if (old) return old;
+        const b = document.createElement("button");
+        b.dataset.sqi = p.i;
+        b.innerHTML = p.q ? `<img alt="" draggable="false" src="${qurl(p.q)}"><img class="hi" alt="" loading="lazy" draggable="false" src="${src(p, "s")}">` : `<img alt="" draggable="false" src="${src(p, "s")}">`;
+        const im = b.querySelector(".hi");
+        if (im) im.addEventListener("load", () => im.classList.add("ok"), {once:true});
+        return b;
+      });
+      sqt.replaceChildren(...buttons);
     }
     if (modeChg) {
       const h1 = sh.getBoundingClientRect().height;
@@ -2443,7 +2462,7 @@ function openStage(kind, trigger){
       $("input", el).blur();
     }
     const from = arg && typeof arg === "object" ? arg.from : "";
-    if (iv) iv.fade(parseFloat(getComputedStyle(iv.el).opacity) || 1, 0, 290, FADE);
+    if (iv) iv.fade(Number(getComputedStyle(iv.el).opacity), 0, 290, FADE);
     morphClose(box, orig, scrim, inner, () => {
       cleanup();
       if (naming && !OV && trigger?.isConnected && mode !== "jump") trigger.focus({preventScroll:true});
@@ -2732,9 +2751,13 @@ function left(exp){
   const s = exp - Date.now() / 1000;
   return s > 86400 * 2 ? `${Math.round(s / 86400)} 天後失效` : s > 3600 ? `${Math.round(s / 3600)} 小時後失效` : "快要失效了";
 }
+function tileCheck(t){
+  if (D.dl && !t.querySelector(".ck")) t.insertAdjacentHTML("beforeend", `<span class="ck">${I("ck")}</span>`);
+}
 const IO = "IntersectionObserver" in window ? new IntersectionObserver(es => {
   let n = 0;
   es.forEach(e => { if (!e.isIntersecting) return; const t = e.target; IO.unobserve(t);
+    if (t.classList.contains("ph")) tileCheck(t);
     const fast = e.boundingClientRect.top < innerHeight * .85;
     t.style.transitionDelay = anim() && !fast ? `${Math.min(n++ * 16, 80)}ms` : "0ms"; t.classList.add("in");
     setTimeout(() => { t.style.transitionDelay = ""; }, T.mid + 140); });
@@ -2820,7 +2843,8 @@ function tile(p, i){
   const eager = i < 24 || !PIO, u = src(p, "s");
   const attr = eager ? `loading="eager"${i < 4 ? ' fetchpriority="high"' : ""} src="${u}"` : `data-src="${u}"`;
   phTint(el, p);
-  el.innerHTML = `<img class="hi" alt="" ${attr} decoding="async" draggable="false"><span class="bdg"></span><span class="ck">${I("ck")}</span>${hvTxt(p) ? `<span class="hv">${esc(hvTxt(p))}</span>` : ""}`;
+  const hover = hvTxt(p);
+  el.innerHTML = `<img class="hi" alt="" ${attr} decoding="async" draggable="false"><span class="bdg"></span>${hover ? `<span class="hv">${esc(hover)}</span>` : ""}`;
   badgeEl(el, p, i);
   const hi = el.querySelector(".hi");
   let retried = 0;
@@ -3402,10 +3426,25 @@ function route(el, pts, W, H){
   pts.forEach(q => { const l = r[r.length - 1]; if (!l || Math.hypot(l.x - q.x, l.y - q.y) > 14) r.push(q); else if (q.d && (!l.d || l.d.k !== q.d.k)) l.d = q.d; q.ri = r.length - 1; });
   if (r.length < 2) { el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove()); return; }
   let d = `M${r[0].x.toFixed(1)} ${r[0].y.toFixed(1)}`;
+  // 建路線時一併累計弧長。標記和時間軸共用進度，避免反覆修改、量測 SVG。
+  const cum = [0];
   for (let k = 0; k < r.length - 1; k++) {
     const p0 = r[k - 1] || r[k], p1 = r[k], p2 = r[k + 1], p3 = r[k + 2] || p2;
-    d += ` C${(p1.x + (p2.x - p0.x) / 6).toFixed(1)} ${(p1.y + (p2.y - p0.y) / 6).toFixed(1)} ${(p2.x - (p3.x - p1.x) / 6).toFixed(1)} ${(p2.y - (p3.y - p1.y) / 6).toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    const ax = p1.x + (p2.x - p0.x) / 6, ay = p1.y + (p2.y - p0.y) / 6;
+    const bx = p2.x - (p3.x - p1.x) / 6, by = p2.y - (p3.y - p1.y) / 6;
+    d += ` C${ax.toFixed(1)} ${ay.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    let x = p1.x, y = p1.y, dist = cum[k];
+    for (let j = 1; j <= 16; j++) {
+      const t = j / 16, u = 1 - t;
+      const nx = u ** 3 * p1.x + 3 * u * t * (u * ax + t * bx) + t ** 3 * p2.x;
+      const ny = u ** 3 * p1.y + 3 * u * t * (u * ay + t * by) + t ** 3 * p2.y;
+      dist += Math.hypot(nx - x, ny - y);
+      x = nx; y = ny;
+    }
+    cum.push(dist);
   }
+  const total = cum[cum.length - 1] || 1, fr = pts.map(q => cum[q.ri] / total);
+  const progress = new Map(pts.map((q, i) => [q.i, fr[i]]));
   const days = [];
   pts.forEach(q => { const d = PH[q.i].x.dtf ? null : pd(PH[q.i].x.dt); if (d) days.push({...q, d}); });   // 照每一張自己的日期（路線點合併時 q.d 會被改成最後一天，同一處待三天只寫「第 3 天」）
   const dk = [...new Set(days.map(q => q.d.k))];
@@ -3415,7 +3454,7 @@ function route(el, pts, W, H){
   days.forEach(q => {
     const n = dayNum(q.d.k) || dk.indexOf(q.d.k) + 1, at = bub.find(m => m.ids.has(q.i)) || q;
     let g = dls.find(g => g.at === at || Math.abs(g.x - at.x) < 74 && Math.abs(g.y - at.y) < 26);
-    if (!g) dls.push(g = {at, x:at.x, y:at.y, ns:[], ts:[]});
+    if (!g) dls.push(g = {at, x:at.x, y:at.y, start:progress.get(q.i), ns:[], ts:[]});
     if (!g.ns.includes(n)) { g.ns.push(n); g.ts.push(fday(q.d)); }
   });
   const dtx = ns => { ns = ns.sort((a, b) => a - b); const run = ns.every((n, k) => !k || n === ns[k - 1] + 1);
@@ -3426,16 +3465,14 @@ function route(el, pts, W, H){
   const path = el.querySelector(".rt"), len = path.getTotalLength();
   el.style.setProperty("--len", len.toFixed(0));
   /* 照片、第幾天等線畫到那裡才跳出來（線是 cubic-bezier(.45,0,.2,1) 畫 2.4 秒，反推到那一點的時間） */
-  const smp = []; for (let k = 0; k <= 160; k++) { const q = path.getPointAtLength(len * k / 160); smp.push([q.x, q.y, k / 160]); }
-  const fracAt = (x, y) => smp.reduce((b, q) => { const d = Math.hypot(q[0] - x, q[1] - y); return d < b[0] ? [d, q[2]] : b; }, [1e9, 0])[1];
   const bz = t => { const u = 1 - t; return [3 * u * u * t * .45 + 3 * u * t * t * .2 + t ** 3, 3 * u * t * t + t ** 3]; };   // 回傳 [x(時間), y(進度)]
   const tAt = f => { let lo = 0, hi = 1; for (let n = 0; n < 24; n++) { const m = (lo + hi) / 2; if (bz(m)[1] < f) lo = m; else hi = m; } return bz(lo)[0]; };
   el.classList.add("trip");
-  el.querySelectorAll(".mk").forEach(m => { m.style.animationDelay = `${Math.max(0, tAt(fracAt(parseFloat(m.style.left), parseFloat(m.style.top))) * 2.4 - .12).toFixed(2)}s`; });
-  el.querySelectorAll(".dayn").forEach(m => { m.style.transitionDelay = `${(tAt(fracAt(parseFloat(m.style.left), parseFloat(m.style.top))) * 2.4).toFixed(2)}s`; });
+  el.querySelectorAll(".mk").forEach(m => { m.style.animationDelay = `${Math.max(0, tAt(progress.get(+m.dataset.i)) * 2.4 - .12).toFixed(2)}s`; });
+  el.querySelectorAll(".dayn").forEach((m, i) => { m.style.transitionDelay = `${(tAt(dls[i].start) * 2.4).toFixed(2)}s`; });
   el.insertAdjacentHTML("beforeend", `<button class="rplay" data-replay aria-label="重播旅程">${I("again")}</button>`);
   const go = () => { if (!el.isConnected) return; el.classList.add("drawn"); setTimeout(() => { const m = el.querySelector("animateMotion"); try { m && m.beginElement(); } catch (e) {} }, anim() ? 2400 : 0); };
-  if (pts.length >= 5) tmac(el, pts, r, path, len); else el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove());
+  if (pts.length >= 5) tmac(el, pts, fr, path, len); else el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove());
   el.querySelector("[data-replay]").addEventListener("click", () => {   // 重播：線收回去、照片縮回去，再畫一次
     if (el.tmReset) el.tmReset();
     el.classList.remove("drawn");
@@ -3452,19 +3489,10 @@ function route(el, pts, W, H){
 }
 
 /* 旅程時光機：地圖下面一條時間軸，拖到哪路線就畫到哪、那時候拍的照片浮在地圖上；也可以按播放自己走一遍 */
-function tmac(el, pts, r, path, len){
+function tmac(el, pts, fr, path, len){
   const sec = el.parentNode, n = pts.length;
   if (sec._tro) { sec._tro.disconnect(); sec._tro = null; }
   sec.querySelectorAll(".tmac").forEach(x => x.remove());
-  const svg = el.querySelector(".route"), seg = document.createElementNS("http://www.w3.org/2000/svg", "path"), cum = [0];
-  svg.appendChild(seg);
-  for (let k = 0; k < r.length - 1; k++) {                    // 每一段的長度：跟路線一樣的曲線，加起來就是走到第幾個點時畫到哪
-    const p0 = r[k - 1] || r[k], p1 = r[k], p2 = r[k + 1], p3 = r[k + 2] || p2;
-    seg.setAttribute("d", `M${p1.x} ${p1.y} C${p1.x + (p2.x - p0.x) / 6} ${p1.y + (p2.y - p0.y) / 6} ${p2.x - (p3.x - p1.x) / 6} ${p2.y - (p3.y - p1.y) / 6} ${p2.x} ${p2.y}`);
-    cum.push(cum[k] + seg.getTotalLength());
-  }
-  seg.remove();
-  const tot = cum[cum.length - 1] || 1, fr = pts.map(q => cum[q.ri] / tot);
   const ord = new Map(pts.map((q, k) => [q.i, k])), mks = [...el.querySelectorAll(".mk")].map(m => [m, Math.min(...(m.dataset.cl ? m.dataset.cl.split(",") : [m.dataset.i]).map(i => ord.get(+i) ?? 1e9))]);
   const days = [];
   pts.forEach((q, k) => { const d = PH[q.i].x.dtf ? null : pd(PH[q.i].x.dt); if (d && (!days.length || days[days.length - 1].d.k !== d.k)) days.push({d, k}); });   // 照這張自己的日期（路線合併點時 q.d 會被改成後面那天）
@@ -4133,7 +4161,18 @@ function openLb(i, from){
     if (!S.hold) amb(p);
     if (S.info === "info" && S.infP !== p) infSet(p, dir, was);   // 滑的時候已經先換好了就不再換一次
     if (S.info === "cm") cmSet(p, dir);                     // 同一張不重畫：安卓跳出鍵盤會改畫面大小，重畫會把正在打字的留言收掉
-    if (!p.pal && !p.broken && !isVid(p)) palette(p);
+    if (!p.broken && !isVid(p)) {
+      const colors = palette(p);
+      if (!was && !S.info && !S.infP && D.protected === false && !D.private && !PREVIEW) {
+        colors.then(() => afterSpl(() => {
+          if (LB !== S || S.closing || S.info || S.infP || S.busy || S.fast || PH[S.i] !== p || document.hidden || !p.pal) return;
+          // 只排版眼前這張的資訊。附近照片和地圖等使用者打開面板才請求。
+          inf.inert = true;
+          inf.innerHTML = infoHTML(p, true);
+          S.preparedInfo = {photo:p, place:p.p};
+        }));
+      }
+    }
     [-1, 1].forEach(k => tintWarm(PH[S.i + k]));
   }
   function afSet(on){                                       // 對焦框：在照片上標出相機對焦的位置
@@ -4552,6 +4591,9 @@ function openLb(i, from){
   }
   function infSet(p, dir, q){
     S.infP = p;                                                 // 資訊現在是哪一張（滑的途中 S.i 還是上一張）
+    const prepared = !dir && S.preparedInfo?.photo === p && S.preparedInfo.place === p.p;
+    S.preparedInfo = null;
+    inf.inert = false;
     const head = dir && anim() ? inf.querySelector(".cam-head") : null;
     const h0 = head?.getBoundingClientRect().height;
     const y = isc().scrollTop, om = inf.querySelector(".imap"), old = om && om._c ? {c:om._c, t:[...om.querySelectorAll(".tl.ok:not(.told)")]} : null;
@@ -4561,11 +4603,13 @@ function openLb(i, from){
     const oldNear = dir ? nearSnap(inf) : null;
     S.pb0 = dir ? [...inf.querySelectorAll(".pbar i")].map(i => [i.getBoundingClientRect().width, getComputedStyle(i).backgroundColor]) : null;
     infFlip(() => {
-      inf.innerHTML = infoHTML(p);
+      if (prepared) {
+        const slot = inf.querySelector("[data-near-slot]");
+        if (slot) slot.outerHTML = nearHTML(p);
+      } else inf.innerHTML = infoHTML(p);
       if (head) swapCamera(head.firstElementChild, h0);
       syncHdrTag();
       if (oldPal) { const npb = $("[data-pal]", inf); if (npb) npb.innerHTML = oldPal; }
-      pbSnap(inf);
       isc().scrollTop = y;
     }, dir);   // 換張時停在原本看的地方
     nearInit(inf, oldNear, dir);
@@ -5236,13 +5280,27 @@ function talkHTML(p){
     <form class="cform"><div class="cre" hidden><span></span><button type="button" data-crex aria-label="不回覆了">${I("x")}</button></div>${nm ? "" : `<input class="cin nm" name="n" maxlength="20" placeholder="你的名字" autocomplete="${PREVIEW ? "off" : "nickname"}">`}<div class="crow"><input class="cin" name="s" maxlength="300" placeholder="說點什麼…" autocomplete="off"><button class="csend" aria-label="送出">${I("send")}</button></div></form></div>`;
 }
 /* ═════════ 選幾張一起下載 ═════════ */
-const SEL = {on:false, s:new Set(), tm:0};
+const SEL = {on:false, s:new Set(), tm:0, near:new Set(), io:null};
+// 全選保留整本的索引，只讓畫面附近的格子做勾選動畫。
+function selNear(t, near){
+  if (near) tileCheck(t);
+  if (near) SEL.near.add(t); else SEL.near.delete(t);
+  t.classList.toggle("selectable", near);
+  t.classList.toggle("on", near && SEL.s.has(+t.dataset.i));
+}
 const ALBMAX = 500;
 function popBack(mode){ if (CMP) return lbBack(CMP, mode); if (SH) return lbBack(SH, mode); if (OV) return lbBack(OV, mode); if (SEL.on) { POPSKIP++; selOff(); history.back(); } }
 function selOn(i){
   if (SEL.on || !D.dl || LB || SS) return;
   SEL.on = true; SEL.s.clear();
   document.documentElement.classList.add("selm");
+  if ("IntersectionObserver" in window) {
+    SEL.io = new IntersectionObserver((es, io) => {
+      if (SEL.io !== io) return;
+      es.forEach(e => { if (e.isIntersecting || SEL.near.has(e.target)) selNear(e.target, e.isIntersecting); });
+    }, {rootMargin:"480px 0px"});
+    TILES.forEach(t => SEL.io.observe(t));
+  } else TILES.forEach(t => selNear(t, true));
   if (i != null) { selFlip(i); if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) {} }
   else selBar();
   histPush({sel:1});
@@ -5251,18 +5309,20 @@ function selOff(){
   if (!SEL.on) return;
   SEL.on = false;
   clearTimeout(SEL.tm); SEL.tm = 0;
-  selClear();
+  if (SEL.io) { SEL.io.disconnect(); SEL.io = null; }
+  SEL.near.forEach(t => selNear(t, false));
+  SEL.s.clear();
   document.documentElement.classList.remove("selm");
   selBar();
 }
 function selClear(){
-  SEL.s.forEach(i => TILES[i]?.classList.remove("on"));
+  SEL.near.forEach(t => t.classList.remove("on"));
   SEL.s.clear();
 }
 function selFlip(i){
   if (SEL.s.has(i)) SEL.s.delete(i);
   else { if (SEL.s.size >= ALBMAX) return toast(`一次最多可選取 ${ALBMAX} 個檔案`); SEL.s.add(i); }
-  TILES[i].classList.toggle("on", SEL.s.has(i));
+  selNear(TILES[i], true);
   selBar();
 }
 function selBar(){
@@ -5278,13 +5338,9 @@ function selBar(){
         const limit = Math.min(ALBMAX, PH.length);
         if (SEL.s.size === limit) selClear();
         else {
-          // 已經選中的格子只在超出全選範圍時取消。
-          SEL.s.forEach(i => { if (i >= limit) { TILES[i].classList.remove("on"); SEL.s.delete(i); } });
-          for (let i = 0; i < limit; i++) {
-            if (SEL.s.has(i)) continue;
-            SEL.s.add(i);
-            TILES[i].classList.add("on");
-          }
+          SEL.s.clear();
+          for (let i = 0; i < limit; i++) SEL.s.add(i);
+          SEL.near.forEach(t => t.classList.toggle("on", SEL.s.has(+t.dataset.i)));
         }
         return selBar();
       }
@@ -6530,7 +6586,7 @@ function nearInit(root, oldNear, dir){
 /* 看片用中性灰背景：後面不透出照片的顏色，眼睛判斷顏色才準（記在這台） */
 let NG = store.get("vsa-ng") === "1";
 let AFON = store.get("vsa-af") === "1";                         // 看大圖時標出對焦點
-function infoHTML(p){
+function infoHTML(p, deferNear = false){
   const x = p.x, d = pd(x.dt), cam = camName(x), lens = lensName(x), ext = (p.n.split(".").pop() || "").toUpperCase().replace("JPG", "JPEG");
   const rs = Array.isArray(x.rs) && x.rs.length === 2 ? x.rs.map(Number) : null, flip = rs && (rs[0] > rs[1]) !== ((Number(p.w) || 0) > (Number(p.h) || 0));
   const pw = rs ? rs[flip ? 1 : 0] : Number(p.w) || 0, ph = rs ? rs[flip ? 0 : 1] : Number(p.h) || 0;   // 原始檔寫感光元件的大小（不寫相機放在裡面的預覽）
@@ -6544,7 +6600,7 @@ function infoHTML(p){
     else {
     const mu = esc(mapUrl(lat, lon, nm, p.p && p.p.cc));
     hm += `<div class="ibox"><a class="imap" href="${mu}"${mapTgt(p.p && p.p.cc)} aria-label="在地圖上打開">${dir != null ? `<span class="cone" style="transform:rotate(${dir}deg)"></span>` : ""}<span class="pin"></span><span class="attr">© Esri</span></a>
-      <a class="ipl" href="${mu}"${mapTgt(p.p && p.p.cc)}><span class="pi">${I("pin")}</span><span><b>${esc(nm)}</b><span>${esc(sub)}</span></span><span class="go">${I("ext")}</span></a>${nearHTML(p)}</div>`;
+      <a class="ipl" href="${mu}"${mapTgt(p.p && p.p.cc)}><span class="pi">${I("pin")}</span><span><b>${esc(nm)}</b><span>${esc(sub)}</span></span><span class="go">${I("ext")}</span></a>${deferNear ? '<template data-near-slot></template>' : nearHTML(p)}</div>`;
     }
   }
   const fe = f35 || (fl ? Math.round(fl) : 0);

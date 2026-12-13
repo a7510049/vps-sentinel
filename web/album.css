@@ -78,6 +78,8 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 .dh>span{font-size:var(--fs-s);color:var(--tx3);font-weight:500}
 .row{display:flex;gap:var(--gap);margin-bottom:var(--gap)}
 .ph{position:relative;flex:none;overflow:hidden;overflow:clip;contain:layout style;border-radius:var(--r-xs);background:var(--s2);cursor:zoom-in}
+/* layout() 已指定每格寬高，重排時可跳過遠離畫面的格子內容，保留整排位置。 */
+.wall .ph{content-visibility:auto}
 .ph,.hlc{
   opacity:0;transform:translate3d(0,10px,0) scale(.985);transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--dec)}
 @media (min-width:700px){.ph{border-radius:var(--r-sm)}}
@@ -598,11 +600,11 @@ html,body{touch-action:manipulation}   /* 可以兩指放大整頁（WCAG），�
 .ph .ck{position:absolute;top:7px;right:7px;z-index:2;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;background:rgba(0,0,0,.22);color:transparent;
   opacity:0;transform:scale(.82);transition:opacity var(--t-fast) var(--ease),transform var(--sp-fast),background var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease);pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .ph .ck svg{width:14px;height:14px;stroke-width:3}
-.selm .ph{cursor:pointer}
-.selm .ph .ck{opacity:1;transform:none}
+.ph.selectable{cursor:pointer}
+.ph.selectable .ck{opacity:1;transform:none}
 .ph.on .ck{background:var(--p);border-color:var(--p);color:var(--on-p)}
 .ph.on .hi,.ph.on .lq{transform:scale(.86);border-radius:var(--r-xs)}
-.selm .bdg{opacity:0;transition:opacity var(--t-fast) var(--ease)}
+.ph.selectable .bdg{opacity:0;transition:opacity var(--t-fast) var(--ease)}
 .selb{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));z-index:var(--z-bar);display:flex;align-items:center;gap:6px;padding:6px;border-radius:var(--r-pill);
   background:var(--glass);-webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float);
   max-width:calc(100% - var(--pad) * 2);transform:translate(-50%,calc(100% + 40px));transition:transform var(--t-mid) var(--ease)}
@@ -925,7 +927,7 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 /* 照片慢慢顯影：從淡淡、微放大俐落變清楚（只動合成層屬性，捲動不掉幀） */
 .ph .hi:not(.ok),.hlc .hi:not(.ok){transform:scale(1.025)}
 .ph .hi.ok{transition:opacity var(--t-mid) var(--dec),transform .48s var(--dec)}
-.selm .ph .hi,.selm .ph .lq{transition:opacity var(--t-mid) var(--ease),transform var(--sp-fast)}
+.ph.selectable .hi,.ph.selectable .lq{transition:opacity var(--t-mid) var(--ease),transform var(--sp-fast)}
 
 /* 看大圖：後面透出這張照片的顏色 */
 .lb .bg{overflow:hidden;isolation:isolate}
@@ -1062,7 +1064,7 @@ img[data-sw]{visibility:hidden}   /* 主機還沒做好的小圖：先空著（a
 /* 每天封面那張：自己已經寫了日期、地點，指著不再冒出這條（以前疊在封面字下面，多一塊深色帶子、左邊也沒對齊，像破圖） */
 .day.cov .row.feat .ph .hv{display:none}
 @media (hover:hover) and (pointer:fine){.day.cov .row.feat .ph:hover .bdg .lkt,.day.cov .row.feat .ph:hover .bdg .vt{opacity:1}}
-.selm .ph .hv{display:none}
+.ph.selectable .hv{display:none}
 
 /* 右邊的日期捲軸（拉桿直接用 JS 設定 translate3d，避免每格更新父層變數造成整區樣式重算） */
 .scrub{position:fixed;right:env(safe-area-inset-right);top:84px;bottom:28px;width:30px;z-index:var(--z-bar);pointer-events:none;opacity:0;transition:opacity var(--t-mid) var(--ease)}
@@ -1495,7 +1497,10 @@ html:not(.splx) #spl{animation:splSafe var(--t-mid) 12s forwards}
 #spl>svg{grid-area:1/1}
 #spl .spl-detail{position:absolute;left:0;top:0;width:216px;overflow:hidden;pointer-events:none}
 #spl .spl-detail svg{display:inline-block;width:28px;height:28px;animation:none;opacity:1}
-#spl .spl-detail::after{content:"";position:absolute;inset:0;z-index:3;background:var(--bg)}
+#spl .spl-detail .gsun{width:68px;height:34px}
+#spl .spl-detail .imap{height:50px}
+#spl .spl-detail .igam svg{width:118px;height:134px}
+#spl .spl-detail::after{content:"";position:absolute;inset:0;z-index:3;background:var(--bg);will-change:transform}
 #spl svg{width:clamp(54px,13vmin,72px);height:auto;overflow:visible;opacity:.92;animation:splIn var(--t-fast) var(--dec) both}
 @keyframes splIn{from{opacity:0;transform:scale(.94)}}
 html.splx #spl{opacity:0;pointer-events:none}
@@ -1683,7 +1688,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .ov-bar{flex:none;position:relative;z-index:2;padding:14px var(--pad);border-bottom:var(--hair) solid var(--line);touch-action:none}
 @media not all and (min-width:960px){
   :is(.ov-map,.ov-gear) .ov-scrim{-webkit-backdrop-filter:none;backdrop-filter:none}
-  :is(.ov-map,.ov-gear) .ov-box{background:var(--bg);border:0;border-radius:0;-webkit-backdrop-filter:none;backdrop-filter:none}
+  :is(.ov-map,.ov-gear) .ov-box{transform-origin:50% 0;background:var(--bg);border:0;border-radius:0;-webkit-backdrop-filter:none;backdrop-filter:none}
   :is(.ov-map,.ov-gear) .ov-bar{padding:calc(env(safe-area-inset-top) + 6px) max(var(--pad),env(safe-area-inset-right)) 10px max(var(--pad),env(safe-area-inset-left));background:var(--bg)}
   :is(.ov-map,.ov-gear) .ov-sc{padding-bottom:env(safe-area-inset-bottom)}
 }
@@ -1927,6 +1932,9 @@ html.hero-off .hero .cv .hi{transition:none}
 .hero .chip{--size:44px;width:var(--size);height:var(--size);padding:0;border-radius:50%;justify-content:center;line-height:1;background:var(--btn-f);color:#fff;border:1px solid transparent;box-shadow:var(--sh-btn);
   -webkit-backdrop-filter:var(--blur-float);backdrop-filter:var(--blur-float)}
 .hero .chip svg{width:17px;height:17px;flex:none;color:currentColor}
+/* 搜尋按鈕同時是浮窗動畫的起點，按壓時以底色回饋，保持圖示和起點尺寸固定。 */
+.hero .chip[data-find],.bar .chip[data-find]{transition:background-color var(--t-fast) var(--dec)}
+.hero .chip[data-find]:active,.bar .chip[data-find]:active{transform:none;background-color:rgba(255,255,255,.24)}
 .hero .chip.go{background:#fff;color:#111;border:0;box-shadow:var(--sh-btn);-webkit-backdrop-filter:none;backdrop-filter:none}
 .hero .chip.go svg{color:#111}
 @media (min-width:1600px){
