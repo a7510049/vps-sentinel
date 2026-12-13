@@ -462,6 +462,19 @@ function afterSpl(fn){                                        // 畫面外的東
 function prepareDetails(){
   const spl = document.getElementById("spl");
   if (!spl || spl.dataset.go || D?.protected !== false || D.private || PREVIEW || TCH || document.hidden || !anim()) return;
+  // 110:85 的底圖拉到視窗大小，對應 .bg::after 的橢圓漸層。
+  photoShade = gradientTile(220, 170, ctx => {
+    const g = ctx.createRadialGradient(110, 170 * .46, 0, 110, 170 * .46, 242);
+    g.addColorStop(0, "rgba(0,0,0,.4)");
+    g.addColorStop(1, "rgba(0,0,0,.88)");
+    return g;
+  });
+  // 桌面頂列的 60px 漸層以兩倍取樣，停靠點同 .lbt::before。
+  photoTop = gradientTile(1, 120, ctx => {
+    const g = ctx.createLinearGradient(0, 120, 0, 0);
+    for (const [y, a] of [[0,0],[6,.05],[19,.22],[36,.31],[60,.34]]) g.addColorStop(y / 60, `rgba(0,0,0,${a})`);
+    return g;
+  });
   const sample = document.createElement("div");
   sample.className = "spl-detail";
   sample.innerHTML = gIris(4) + gShut(.01) + gIso(100) + gFov(40) + gEv(0)
@@ -1516,12 +1529,15 @@ function morphClose(panel, origin, scrim, inner, done, opts = {}){
     st.an.playbackRate = -1.3;
     const rem = Math.max(90, Math.round((st.an.currentTime || dur * .4) / 1.3));
     if (st.origin && hideO) revT = setTimeout(() => { if (!fin && st.origin) srcBack(st.origin, Math.round(rem * .68)); }, Math.round(rem * .32));
-    if (st.opA) st.opA.cancel();
+    // 尚未淡入完成就直接反轉，避免取消動畫後突然變成完全不透明。
+    const fadingIn = st.opA && st.opA.playState === "running";
+    const shadowOp = st.shd ? Number(getComputedStyle(st.shd).opacity) : 0;
     if (st.shdA) st.shdA.cancel();
-    st.cl = [runAn(panel, [{opacity:parseFloat(getComputedStyle(panel).opacity) || 1}, {opacity:0}], {duration:Math.round(rem * .78), delay:Math.round(rem * .22), easing:FADE, fill:"forwards"})];
+    st.cl = [];
+    if (fadingIn) st.opA.playbackRate = -1.3;
+    else st.cl.push(runAn(panel, [{opacity:getComputedStyle(panel).opacity}, {opacity:0}], {duration:Math.round(rem * .78), delay:Math.round(rem * .22), easing:FADE, fill:"forwards"}));
     if (st.shd) {
-      const sOp = parseFloat(getComputedStyle(st.shd).opacity) || 0;
-      if (sOp > .01) st.cl.push(runAn(st.shd, [{opacity:sOp}, {opacity:0}], {duration:Math.round(rem * .45), easing:FADE, fill:"forwards"}));
+      if (shadowOp > .01) st.cl.push(runAn(st.shd, [{opacity:shadowOp}, {opacity:0}], {duration:Math.round(rem * .45), easing:FADE, fill:"forwards"}));
       else { st.shd.remove(); st.shd = null; }
     }
     if (st.sc && st.sc.playState === "running") st.sc.playbackRate = -1.3;
@@ -1576,7 +1592,7 @@ function gradientTile(w, h, make){
     return 'url("' + c.toDataURL() + '")';
   } catch { return ""; }
 }
-let hueTile;
+let hueTile, photoShade, photoTop;
 function warmHue(){
   if (hueTile !== undefined) return;
   hueTile = gradientTile(160, 160, ctx => {
@@ -1689,7 +1705,7 @@ function srchOpen(trigger){
   });
   sugg(); run();
   document.body.appendChild(bg);
-  morphOpen(sh, trigger, scrim, [bg.querySelector(".sqf"), sqr.hidden ? sqs : sqr], {dur:300, minK:.68, dy:-14});
+  morphOpen(sh, trigger, scrim, [bg.querySelector(".sqf"), sqr.hidden ? sqs : sqr], {dur:300, minK:.68, dy:-14, hideOrigin:false});
   SH = S;
   dockSync();
   histPush({sh:1});
@@ -3582,6 +3598,8 @@ function openLb(i, from){
   if (LB) { if (LB.closing && LB.kill) LB.kill(); else return; }   // 上一張還在收：直接收完，這次點的照樣打開
   const el = document.createElement("div");
   el.className = "lb";
+  if (photoShade) el.style.setProperty("--photo-shade", photoShade);
+  if (photoTop) el.style.setProperty("--photo-top", photoTop);
   const STRIP = matchMedia("(pointer:fine) and (min-width:900px)").matches && PH.length > 1;
   el.className = (STRIP ? "lb strip" : "lb") + (NG ? " ng" : "") + (AFON ? " afon" : "") + (ZEB ? " zbon" : "");
   if (IOS) el.classList.add("ios-photo");

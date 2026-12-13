@@ -174,7 +174,7 @@ html.ios-dark,html.ios-dark body{background:#000}
 .lbb{bottom:0;padding-bottom:calc(env(safe-area-inset-bottom) + 8px);padding-top:22px}
 .lbt::before,.lbb::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(rgba(0,0,0,.36),transparent);transition:opacity var(--t-slow) var(--ease)}
 /* 截止在 room() 預留的照片上緣。從底部量淡出距離，瀏海只延長最上方的模糊。 */
-.lbt::before{bottom:14px;background:linear-gradient(to top,transparent,rgba(0,0,0,.05) 6px,rgba(0,0,0,.22) 19px,rgba(0,0,0,.31) 36px,rgba(0,0,0,.34))}
+.lbt::before{bottom:14px;background:var(--photo-top,linear-gradient(to top,transparent,rgba(0,0,0,.05) 6px,rgba(0,0,0,.22) 19px,rgba(0,0,0,.31) 36px,rgba(0,0,0,.34))) center/100% 100%}
 .lb-glass{display:none}
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) and ((mask-image:linear-gradient(black,transparent)) or (-webkit-mask-image:linear-gradient(black,transparent))){
   .lbt>.lb-glass{display:block;position:absolute;inset:-40px -40px 14px;pointer-events:none;z-index:-2;
@@ -932,7 +932,7 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .lb .bg .amb{position:absolute;inset:-14%;width:128%;height:128%;object-fit:cover;opacity:0;will-change:opacity,transform;transform:translateZ(0);animation:ambGlow 14s ease-in-out infinite alternate}
 .lb.zm .bg .amb{animation-play-state:paused}
 @keyframes ambGlow{from{transform:scale(1.03) translate3d(-1.4%,-.9%,0)}to{transform:scale(1.12) translate3d(1.4%,.9%,0)}}
-.lb .bg::after{content:"";position:absolute;inset:0;background:radial-gradient(110% 85% at 50% 46%,rgba(0,0,0,.4),rgba(0,0,0,.88))}
+.lb .bg::after{content:"";position:absolute;inset:0;background:var(--photo-shade,radial-gradient(110% 85% at 50% 46%,rgba(0,0,0,.4),rgba(0,0,0,.88))) center/100% 100%}
 
 /* 電腦看大圖：下面一排極簡小圖，平時低調淡著，移上去才清晰 */
 .lb.strip .stage,.lb.strip.info .stage{bottom:70px}
