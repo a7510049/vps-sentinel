@@ -378,7 +378,7 @@ function tiles(el, cx, cy, z, W, H, onReady){
     for (let ty = Math.floor((cy - H / 2) / 256); ty <= Math.floor((cy + H / 2) / 256); ty++) {
       if (ty < 0 || ty >= n) continue;
       const x = ((tx % n) + n) % n;
-      h += `<img class="tl" alt="" draggable="false" style="left:${tx * 256 - ox}px;top:${ty * 256 - oy}px;width:257px;height:257px" src="${BASE}/t/${dp}${Z}/${x}/${ty}">`;
+      h += `<img class="tl" alt="" draggable="false" decoding="async" style="left:${tx * 256 - ox}px;top:${ty * 256 - oy}px;width:257px;height:257px" src="${BASE}/t/${dp}${Z}/${x}/${ty}">`;
     }
   el.insertAdjacentHTML("afterbegin", h);
   const ts = [...el.querySelectorAll(".tl:not(.ok)")], ready = [];
@@ -4620,6 +4620,14 @@ function openLb(i, from){
   function infSet(p, dir, q){
     S.infP = p;                                                 // 資訊現在是哪一張（滑的途中 S.i 還是上一張）
     stopInfoWork();
+    // 只保留目前這個看圖視窗的一頁。重開時沿用已解碼的圖和仍在下載的請求。
+    const view = S.infoView;
+    if (!dir && view?.photo === p && view.place === p.p && view.width === innerWidth && view.dark === mapDark() && inf.firstChild) {
+      syncHdrTag();
+      infoMap(null, false, p);
+      return;
+    }
+    S.infoView = {photo:p, place:p.p, width:innerWidth, dark:mapDark(), colorsReady:false};
     const prepared = !dir && S.preparedInfo?.photo === p && S.preparedInfo.place === p.p;
     S.preparedInfo = null;
     inf.inert = false;
@@ -4654,6 +4662,7 @@ function openLb(i, from){
   }
   function stopInfoWork(){
     clearTimeout(S.photoT);
+    cancelAnimationFrame(S.detailsFrame);
     clearTimeout(S.detailsTimer);
     S.detailsObserver?.disconnect();
     S.detailsObserver = S.infoWork = null;
@@ -4773,7 +4782,7 @@ function openLb(i, from){
     const l = cmp.querySelector(".cml"); if (l) l.scrollTop = l.scrollHeight;
   }
   function infoMap(old, swap, p){
-    const pb = $("[data-pal]", inf);
+    const pb = S.infoView.colorsReady ? null : $("[data-pal]", inf);
     const palAnim = (sw) => {
       if (!pb || !anim()) return;
       const hd = pb.querySelector(".ihist .hdat");
@@ -4791,19 +4800,27 @@ function openLb(i, from){
         palette(p, live).then(() => {
           if (!live()) return;
           infFlip(() => { pb.innerHTML = palHTML(p); pbSnap(pb); }, 1);
+          S.infoView.colorsReady = !!p.pal;
           palAnim(swap);
         });
       });
+    };
+    const nearby = [...inf.querySelectorAll(".inp:not(.ngh) img[data-near-src]")];
+    const m = $(".imap", inf);
+    const needsMap = m && p.g && !m.querySelector(".tl:not(.told)");
+    if (!pb && !nearby.length && !needsMap) return;
+    const loadNear = im => {
+      im.decoding = "async";
+      im.fetchPriority = "low";
+      im.src = im.dataset.nearSrc;
+      delete im.dataset.nearSrc;
     };
     const start = () => {
       if (!live()) return;
       if (S.busy || S.hold || S.fast) { S.detailsTimer = setTimeout(start, 50); return; }
       if (PH[S.i] !== p) return;
-      drawMap?.();
-      inf.querySelectorAll("[data-near-src]").forEach(im => {
-        im.src = im.dataset.nearSrc;
-        delete im.dataset.nearSrc;
-      });
+      loadFirst();
+      nearby.forEach(loadNear);
       if (!pb) return;
       if (!window.IntersectionObserver) return colors();
       S.detailsObserver = new IntersectionObserver(entries => {
@@ -4812,20 +4829,28 @@ function openLb(i, from){
       S.detailsObserver.observe(pb);
     };
     let drawMap;
+    // 開窗第一幀就開始取地圖和首排縮圖。換張時等照片停穩，避免快速滑過也發請求。
+    const loadFirst = () => {
+      if (!live()) return;
+      drawMap?.();
+      drawMap = null;
+      nearby.splice(0, 5).forEach(loadNear);
+    };
+    if (!swap && anim()) S.detailsFrame = requestAnimationFrame(loadFirst);
     S.detailsTimer = setTimeout(start, anim() ? T.mid + 40 : 0);
-    const m = $(".imap", inf); if (!m || !p.g) return;
-    const z = 15, W2 = m.clientWidth, H2 = m.clientHeight, cx = lx(p.g[1], z), cy = ly(p.g[0], z);
-    let oldT = null;
+    if (!needsMap) return;
+    const z = 15, cx = lx(p.g[1], z), cy = ly(p.g[0], z);
+    let oldT = m.querySelectorAll(".told");
     if (old && old.t.length) {                                 // 換張時舊地圖先墊在下面（移到新的位置），等新圖塊就緒淡入後再移除，絕不閃空
       const dx = old.c[0] - cx, dy = old.c[1] - cy;
-      if (Math.abs(dx) < W2 && Math.abs(dy) < H2) {
+      if (Math.abs(dx) < m.clientWidth && Math.abs(dy) < m.clientHeight) {
         oldT = old.t;
         oldT.forEach(t => { t.style.left = parseFloat(t.style.left) + dx + "px"; t.style.top = parseFloat(t.style.top) + dy + "px"; t.classList.add("ok", "told"); });
+        m.prepend(...oldT);
       }
     }
     m._c = [cx, cy];
-    drawMap = () => tiles(m, cx, cy, z, m.clientWidth, m.clientHeight, oldT ? () => setTimeout(() => oldT.forEach(t => t.remove()), T.mid + 60) : null);
-    if (oldT) m.prepend(...oldT);
+    drawMap = () => tiles(m, cx, cy, z, m.clientWidth, m.clientHeight, oldT.length ? () => setTimeout(() => oldT.forEach(t => t.remove()), T.mid + 60) : null);
   }
 
   /* 手勢：左右滑換照片、兩指／點兩下放大、往下滑關掉、往上滑看資訊（手勢起點快取尺寸） */
