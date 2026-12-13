@@ -4851,7 +4851,7 @@ function openLb(i, from){
         });
       });
     };
-    const nearby = [...inf.querySelectorAll(".inp:not(.ngh) img[data-near-src]")];
+    const nearby = [...inf.querySelectorAll(".inp img[data-near-src]")];
     const m = $(".imap", inf);
     const needsMap = m && p.g && !m.querySelector(".tl:not(.told)");
     if (!pb && !nearby.length && !needsMap) return;
@@ -6691,55 +6691,67 @@ function nearArrows(r){
   const [a, b] = h.children, max = r.scrollWidth - r.clientWidth - 2;
   a.disabled = r.scrollLeft <= 2; b.disabled = r.scrollLeft >= max; h.hidden = max <= 0;
 }
-function nearSnap(root){                                     // 換張前先記住「在這附近拍的」每張小圖在可視列裡的水平位置，換張時平順滑過去
+function nearSnap(root){
   const r = root.querySelector(".inr"); if (!r) return null;
-  const rr = r.getBoundingClientRect(), m = new Map();
-  r.querySelectorAll(".inp:not(.ngh)").forEach(el => {
-    const id = el.dataset.go; if (id == null) return;
-    m.set(id, {x:el.getBoundingClientRect().left - rr.left, el});
-  });
-  return m.size ? m : null;
+  const items = [...r.children].map(el => ({
+    id:el.dataset.go, im:el.querySelector("img"), label:el.querySelector("small").textContent
+  }));
+  return {left:r.scrollLeft, items, byId:new Map(items.map(it => [it.id, it]))};
 }
 function nearInit(root, oldNear, dir){
   const r = root.querySelector(".inr"); if (!r) return;
   dragX(r);
   r.addEventListener("scroll", () => nearArrows(r), {passive:true});
-  r.scrollLeft = 0; nearArrows(r);
-  // 同一地點換張時沿用已解碼的縮圖，只有新增項目才排隊載入。
-  if (oldNear) r.querySelectorAll(".inp").forEach(el => {
-    const im = oldNear.get(el.dataset.go)?.el.querySelector("img[src]");
-    const slot = el.querySelector("img[data-near-src]");
-    if (im && slot && im.getAttribute("src") === slot.dataset.nearSrc) slot.replaceWith(im);
-  });
-  if (!anim()) return;
-  if (oldNear) {
-    const nr = r.getBoundingClientRect(), nw = nr.width || 360, seen = new Set();
-    const items = [...r.querySelectorAll(".inp:not(.ngh)")].map(el => {
-      const id = el.dataset.go; seen.add(id); el.dataset.mv = 1;
-      return [el, id, el.getBoundingClientRect().left - nr.left];
-    });
-    items.forEach(([el, id, x]) => {
-      const prev = oldNear.get(id);
-      if (prev) {
-        const dx = Math.max(-nw - 90, Math.min(nw + 90, prev.x - x));
-        if (Math.abs(dx) > .5) runAn(el, [{transform:`translate3d(${dx.toFixed(1)}px,0,0)`}, {transform:"none"}], {duration:T.slow, easing:DEC});
-      } else {
-        runAn(el, [{opacity:0, transform:"scale(.88)"}, {opacity:1, transform:"none"}], {duration:T.slow, easing:DEC});
-      }
-    });
-    oldNear.forEach((prev, id) => {
-      if (seen.has(id) || prev.x <= -82 || prev.x >= nw) return;
-      const g = prev.el; g.classList.add("ngh"); g.setAttribute("aria-hidden", "true"); g.tabIndex = -1;
-      g.style.left = `${prev.x.toFixed(1)}px`; r.appendChild(g);
-      const an = runAn(g, [{opacity:1, transform:"none"}, {opacity:0, transform:"scale(.88)"}], {duration:T.fast, easing:EXIT, fill:"forwards"});
-      if (an) an.finished.then(() => g.remove(), () => g.remove()); else g.remove();
-    });
-  } else if (dir) {
-    r.querySelectorAll(".inp:not(.ngh)").forEach((el, k) => {
-      el.dataset.mv = 1;
-      if (k < 6) runAn(el, [{opacity:0, transform:"translate3d(0,6px,0)"}, {opacity:1, transform:"none"}], {duration:T.mid, delay:k * 24, easing:DEC, fill:"backwards"});
-    });
+  if (!oldNear) {
+    nearArrows(r);
+    if (dir && anim()) runAn(r, [{opacity:0}, {opacity:1}], {duration:T.mid, easing:DEC});
+    return;
   }
+  // 同一距離標籤內盡量留在原格，點開的那格由新加入的照片補上。
+  const items = [...r.children], positions = new Map(items.map((el, i) => [el.dataset.go, i]));
+  const label = el => el.querySelector("small").textContent;
+  items.forEach((el, i) => {
+    const j = positions.get(oldNear.items[i]?.id);
+    if (j == null || i === j || label(el) !== label(items[j])) return;
+    positions.set(el.dataset.go, j);
+    positions.set(items[j].dataset.go, i);
+    [items[i], items[j]] = [items[j], el];
+  });
+  r.replaceChildren(...items);
+  r.scrollLeft = oldNear.left;
+  nearArrows(r);
+  const left = r.scrollLeft, right = left + r.clientWidth;
+  const visible = items.map(el => el.offsetLeft < right && el.offsetLeft + el.offsetWidth > left);
+  items.forEach((el, i) => {
+    el.dataset.mv = 1;
+    const old = oldNear.items[i], same = oldNear.byId.get(el.dataset.go);
+    let im = el.querySelector("img");
+    if (same && same.im.getAttribute("src") === im.dataset.nearSrc) {
+      im.replaceWith(same.im);
+      im = same.im;
+    } else if (visible[i]) {
+      im.decoding = "async";
+      im.src = im.dataset.nearSrc;
+      delete im.dataset.nearSrc;
+    }
+    if (!visible[i] || !anim() || !old) return;
+    if (old.label !== label(el)) runAn(el.querySelector("small"), [{opacity:0}, {opacity:1}], {duration:T.fast, easing:DEC});
+    if (old === same || !old.im.naturalWidth) return;
+    // 方框固定，舊圖只蓋住圖片區，等新圖可顯示再淡出，文字不重疊。
+    const cover = positions.has(old.id) ? old.im.cloneNode() : old.im;
+    cover.className = "near-out";
+    el.appendChild(cover);
+    const reveal = () => {
+      if (!cover.isConnected) return;
+      const a = runAn(cover, [{opacity:1}, {opacity:0}], {duration:T.fast, easing:DEC, fill:"forwards"});
+      if (a) a.finished.then(() => cover.remove(), () => cover.remove()); else cover.remove();
+    };
+    if (im.complete) reveal();
+    else {
+      im.addEventListener("load", reveal, {once:true});
+      im.addEventListener("error", () => cover.remove(), {once:true});
+    }
+  });
 }
 /* 看片用中性灰背景：後面不透出照片的顏色，眼睛判斷顏色才準（記在這台） */
 let NG = store.get("vsa-ng") === "1";

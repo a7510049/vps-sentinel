@@ -1184,13 +1184,13 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .inr{position:relative;display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:0 16px;scroll-padding-inline:16px;scroll-snap-type:x proximity;scrollbar-width:none}
 .inr::-webkit-scrollbar{display:none}
 @media (pointer:fine){.ina{display:inline-flex}.ina[hidden]{display:none}.inear .inr{cursor:grab;scroll-snap-type:none}.inear .inr.drag{cursor:grabbing;scroll-snap-type:none}.inear .inr.drag .inp{pointer-events:none}}
-.inp{position:relative;z-index:1;flex:none;width:82px;display:grid;gap:6px;scroll-snap-align:start;transition:transform var(--sp-fast)}
-.inp.ngh{position:absolute;top:0;z-index:0;pointer-events:none}
+.inp{position:relative;z-index:1;flex:none;width:82px;display:grid;gap:6px;scroll-snap-align:start}
+.inp img.near-out{position:absolute;inset:0 auto auto 0;pointer-events:none}
 .inp img{width:82px;height:82px;object-fit:cover;border-radius:var(--r-sm);display:block;background:var(--s2)}
 .inp:focus-visible{outline:0}
 .inp:focus-visible img{outline:2px solid var(--g2);outline-offset:2px}
 .inp small{font-size:var(--fs-2xs);color:var(--tx3);font-weight:600;text-align:center;white-space:nowrap}
-.inp:active{transform:scale(.95)}
+.inp:active img{opacity:.86}
 
 /* 幻燈片的章節卡：換天時先放一張（第幾天、日期、城市、天氣） */
 .ssl.sch .sbg{filter:blur(28px) brightness(.55) saturate(1.3)}
