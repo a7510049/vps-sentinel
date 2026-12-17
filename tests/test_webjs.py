@@ -8,6 +8,78 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 class WebJs(unittest.TestCase):
+    def test_album_interrupt_wall_animations(self):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("沒有 node")
+        with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
+            src = f.read()
+        js = src[src.index("function stopWallAnimations("):src.index("function wallFlip(")]
+        subprocess.run([node, "-e", js + """
+            const assert = require("node:assert/strict");
+            let reads = 0, cancelled = [];
+            function animation(selector, animationName){
+                const target = {matches: s => s.split(",").includes(selector)};
+                return {effect:{target}, animationName, cancel(){cancelled.push(selector)}};
+            }
+            const wall = {getAnimations(options){
+                assert.equal(options.subtree, true);
+                reads++;
+                return [animation(".ph"), animation(".ph img", "fpar"),
+                        animation(".scn[data-k] small"), animation(".ph .covs"),
+                        animation(".unrelated"), {effect:null}];
+            }};
+            stopWallAnimations(wall, true);
+            assert.deepEqual(cancelled, [".ph", ".scn[data-k] small", ".ph .covs"]);
+            cancelled = [];
+            stopWallAnimations(wall, false);
+            assert.deepEqual(cancelled, [".ph", ".ph img", ".ph .covs"]);
+            assert.equal(reads, 2);
+        """], check=True)
+
+    def test_album_wall_row_lookup_and_sharp_range(self):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("沒有 node")
+        with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
+            src = f.read()
+        js = src[src.index("function wallRowIndex("):src.index("function rowPhotoAt(")]
+        subprocess.run([node, "-e", js + """
+            const assert = require("node:assert/strict");
+            const SCR = {rows:[]}, scrollY = 50000, innerHeight = 100;
+            let reads = 0, offset = 0;
+            assert.equal(rowAt(0), null);
+            SCR.rows = Array.from({length:4096}, (_, i) => ({
+                firstElementChild:{dataset:{i:String(i*2)}}, children:[i*2, i*2+1],
+                getBoundingClientRect(){
+                    reads++;
+                    const top = i*100 - scrollY + offset;
+                    return {top, bottom:top+90, height:90};
+                }
+            }));
+            assert.deepEqual(rowAt(50000), [50000, 1000]);
+            assert.ok(reads <= 14);
+            assert.equal(rowAt(-1)[1], 0);
+            assert.equal(rowAt(999999)[1], 8190);
+            offset = 50;
+            assert.deepEqual(rowAt(50000), [49950, 998]);
+            const timers = new Set(), seen = [];
+            function setTimeout(fn){ timers.add(fn); return fn; }
+            function clearTimeout(fn){ timers.delete(fn); }
+            function sharp(tile, height){ assert.equal(height, 90); seen.push(tile); }
+            scheduleWallSharp(100);
+            scheduleWallSharp(120);
+            assert.equal(timers.size, 1);
+            reads = 0;
+            timers.forEach(fn => fn());
+            assert.deepEqual(seen, [998,999,1000,1001]);
+            assert.ok(reads <= 16);
+        """], check=True)
+
     def test_no_duplicate_top_level_names(self):
         src = ""
         for name in ("icons.js", "app.js", "nav.js", "pin.js", "fly.js"):       # fly.js 用到才載入，但跟 app.js 共用同一組名字

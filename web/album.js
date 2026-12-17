@@ -1130,6 +1130,7 @@ function groupsOf(z){
 }
 function sections(){
   const w = $(".wall"); if (!w) return;
+  LW = 0; SCR.rows = []; SCR.rgc = null;
   w.dataset.z = ZL;
   if (!PH.length) {
     GROUPS = [];
@@ -1201,6 +1202,15 @@ function flyTiles(vis, dur, keepBdg){                         // 每張從 vis �
     const b = t.querySelector(".bdg"); if (b && !keepBdg) b.animate([{opacity:0}, {opacity:0, offset:.6}, {opacity:1}], {duration:dur, easing:"linear"});
   });
 }
+// 一次取得正在執行的動畫，避免逐張查詢時反覆更新整面牆的樣式。
+function stopWallAnimations(wall, keepCSS){
+  const targets = keepCSS ? ".ph,.ph img,.ph .bdg,.ph .covs,.dh[data-k],.scn[data-k],.scn[data-k] small"
+                          : ".ph,.ph img,.ph .bdg,.ph .covs,.dh,.scn";
+  for (const a of wall.getAnimations({subtree:true})) {
+    if (keepCSS && a.animationName) continue;
+    if (a.effect?.target?.matches?.(targets)) a.cancel();
+  }
+}
 function wallFlip(fn, dur = 340){                             // 照片牆寬度變動（同步足跡展開／縮回）：照片、標題、場景與封面文字沿同一條曲線連續補間，零跳動、零閃爍
   const wall = $(".wall");
   if (!wall || !anim()) { fn(); return; }
@@ -1214,11 +1224,10 @@ function wallFlip(fn, dur = 340){                             // 照片牆寬度
   const a0 = anc >= 0 ? vis.get(anc) : null;
   const stopWA = el => el.getAnimations().forEach(a => { if (!a.animationName) a.cancel(); });
   const clearCov = h => { if (h._cov) { h._cov = 0; h.style.width = h.style.right = h.style.height = ""; } };
-  TILES.forEach(t => { stopWA(t); t.querySelectorAll("img,.bdg,.covs").forEach(stopWA); });
+  stopWallAnimations(wall, true);
   const h0 = new Map(), c0 = new Map();
   document.querySelectorAll(".dh[data-k],.scn[data-k]").forEach(h => {
-    stopWA(h); clearCov(h);
-    const sm = h.classList.contains("scn") && h.querySelector("small"); if (sm) stopWA(sm);
+    clearCov(h);
     const r = h.getBoundingClientRect();
     if (r.bottom > -M && r.top < H + M) {
       h0.set(h.dataset.k, r);
@@ -1273,23 +1282,23 @@ function wallFlip(fn, dur = 340){                             // 照片牆寬度
   });
   OUT.forEach((e, k) => { const d = o0[k] - e.getBoundingClientRect().top; if (Math.abs(d) > 1) slide(e, 0, d); });
   flyTiles(vis, dur, true);
-  setTimeout(() => TILES.forEach(t => { if (t && t.isConnected) { const q = t.getBoundingClientRect(); if (q.bottom > -H * .4 && q.top < H * 1.4) sharp(t, q.height); } }), dur + 100);
+  scheduleWallSharp(dur + 100);
 }
 function zoomWall(z, fx, fy, pre){                            // 換大小：每張從現在的位置連續長大／縮小過去，照片不壓扁
   z = Math.min(3, Math.max(0, z));
-  if (z === ZL || !$(".wall")) return false;
-  setTimeout(() => TILES.forEach(t => { if (t && t.isConnected) { const q = t.getBoundingClientRect(); if (q.bottom > -innerHeight * .4 && q.top < innerHeight * 1.4) sharp(t, q.height); } }), ZDUR + 120);   // 放大後看得到的那幾格換清楚的
+  const w = $(".wall");
+  if (z === ZL || !w) return false;
+  scheduleWallSharp(ZDUR + 120);
   const vis = pre || wallRects(), H = innerHeight;
   let anc = -1, best = 1e9;                                   // 手指下面那張留在手指下面
   vis.forEach((r, i) => { const d = Math.hypot(r.left + r.width / 2 - fx, r.top + r.height / 2 - fy); if (d < best) { best = d; anc = i; } });
   const a0 = anc >= 0 ? vis.get(anc) : null;
-  TILES.forEach(t => { t.getAnimations().forEach(a => a.cancel()); t.querySelectorAll("img,.bdg,.covs").forEach(x => x.getAnimations().forEach(a => a.cancel())); });
-  document.querySelectorAll(".dh,.scn").forEach(h => h.getAnimations().forEach(a => a.cancel()));
+  stopWallAnimations(w, false);
   const OUT = [".hl", ".gbk", ".foot"].map(q => $(q)).filter(Boolean);       // 照片牆上下的精選、留言簿、結尾也跟著滑
   OUT.forEach(e => e.getAnimations().forEach(a => a.cancel()));
   const o0 = OUT.map(e => e.getBoundingClientRect().top), h0 = new Map();
   document.querySelectorAll(".dh[data-k]").forEach(h => h0.set(h.dataset.k, h.getBoundingClientRect().top));
-  const w = $(".wall"); w.style.transform = ""; w.style.transformOrigin = "";
+  w.style.transform = ""; w.style.transformOrigin = "";
   ZL = z; store.set("vsa-zoom", z);
   zbSync();
   sections(); layout(true);
@@ -2728,7 +2737,7 @@ async function hueSet(on){
     PH = pickW(); citybar(); stackCalc();
     TILES.forEach(t => t.classList.remove("on"));
     TILES = PH.map((p, i) => { const t = TM.get(p.i); if (t) { t.dataset.i = i; return t; } return tile(p, i); });
-    smapOn(); sections(); layout(true); SCR.rows = null; highlights(); deckSync();
+    smapOn(); sections(); layout(true); highlights(); deckSync();
     smapWatch();
     const cf = $(".cityf"), at = cf && !cf.hidden ? cf : $(".wwrap"), y = at ? at.getBoundingClientRect().top + scrollY - 70 : 0;
     if (at && Math.abs(scrollY - y) > 4) {                     // 捲到照片牆最上面：照片從原本在畫面上的位置飛過去
@@ -3062,7 +3071,7 @@ function jrows(items, W, rh, gap){
 }
 function layout(force){
   const wall = $(".wall"); if (!wall) return;
-  const rbox = wall.querySelector(".rows"); if (!rbox) return;
+  const boxes = wall.querySelectorAll(".day > .rows"), rbox = boxes[0]; if (!rbox) return;
   SCR.rgc = null;
   // 朋友相簿各級縮放都用方格，主相簿保留每日封面和原比例排版。
   const square = !!WHO || ZL >= 2;
@@ -3070,8 +3079,9 @@ function layout(force){
   const W = rbox.clientWidth;
   if (!W || (!force && Math.abs(W - LW) < 1)) return;
   LW = W;
+  SCR.rows = [];
   GROUPS.forEach((g, gi) => {
-    const box = wall.querySelector(`[data-g="${gi}"] .rows`), rows = [];
+    const box = boxes[gi], rows = [];
     box.parentNode.classList.remove("cov");
     const list = g.list.filter(i => !stkHid(i));
     if (square) {
@@ -3079,6 +3089,7 @@ function layout(force){
       for (let k = 0; k < list.length; k += n) rows.push([list.slice(k, k + n).map(i => [i, 1]), sz]);
       const frag = document.createDocumentFragment();
       rows.forEach(([list, h]) => { const r = document.createElement("div"); r.className = "row sq"; r.style.height = h.toFixed(2) + "px";
+        SCR.rows.push(r);
         list.forEach(([i]) => { const t = TILES[i]; t.style.width = t.style.height = h.toFixed(2) + "px"; r.appendChild(t); }); frag.appendChild(r); });
       box.replaceChildren(frag);
       return;
@@ -3098,6 +3109,7 @@ function layout(force){
     rows.forEach(([list, h, feat]) => {
       if (list instanceof HTMLElement) return frag.appendChild(list);
       const r = document.createElement("div"); r.className = feat ? "row feat" : "row"; r.style.height = h.toFixed(2) + "px";
+      SCR.rows.push(r);
       list.forEach(([i, ar]) => { const t = TILES[i]; t.style.width = feat ? "100%" : (ar * h).toFixed(2) + "px"; t.style.height = h.toFixed(2) + "px";
         if (feat && !t.querySelector(".covm")) {
           const m = document.createElement("span"), cs = document.createElement("span"), hi = t.querySelector(".hi");
@@ -3109,7 +3121,6 @@ function layout(force){
     });
     box.replaceChildren(frag);
   });
-  SCR.rows = null;
   smapAlign();
 }
 let RZ, WRO;
@@ -3134,7 +3145,7 @@ addEventListener("resize", () => { clearTimeout(RZ); RZ = setTimeout(() => {
 /* 捲過封面後顯示頂部列：往下看照片時自動退讓、微微上滑或游標靠頂即滑出，讓整面螢幕留給照片 */
 let SCQ = 0;
 let HEROH = 0, BARON = null, LASTY = 0, BARDOWN = false, BARHOVER = false, BARACC = 0;   // BARACC：同一個方向連續捲了多遠（慢慢拖每一格都很小，要累計）
-addEventListener("resize", () => { HEROH = 0; SCR.rgc = null; SCR.rows = null; SCR.th = 0; });
+addEventListener("resize", () => { HEROH = 0; SCR.rgc = null; SCR.th = 0; });
 addEventListener("pointermove", e => {
   if (e.pointerType !== "mouse" || LB || SS || SH || OV || CMP) return;
   const want = e.clientY < (BARHOVER ? 64 : 28);
@@ -3170,7 +3181,7 @@ function onScroll(){
 }
 addEventListener("scroll", onScroll, {passive:true});
 /* 右邊的日期捲軸：照片很多時，捲動就浮出來，按住拖可以直接跳到某個月、某一天 */
-const SCR = {t:0, drag:false, rows:null, rg:null, y:null, raf:0, th:0};
+const SCR = {t:0, drag:false, rows:[], rg:null, y:null, raf:0, th:0};
 const SCR_FAST = 2.5;                                          // 每毫秒捲超過幾 px 才算「甩」，日期捲軸才出現
 function scrubPos(sc, f){                                      // 直接移動拉桿（translate3d），不改父層 CSS 變數避免整區重算樣式
   const th = sc.querySelector(".sth"), h = SCR.th || (SCR.th = sc.clientHeight);
@@ -3201,22 +3212,41 @@ function scrubSync(){
   if (!SCR.drag) SCR.t = setTimeout(() => { if (!SCR.drag) sc.classList.remove("on"); }, 1400);
 }
 function scrubMarks(sc, rg){                                 // 軌道上每個月（只有一個月就每一天）一個小點
-  const k = GROUPS.length > 1 ? GROUPS.filter(g => g.d) : [];
-  const months = new Set(k.map(g => `${g.d.y}-${g.d.mo}`)), byMonth = months.size > 1, seen = new Set();
-  sc.querySelector(".stk2").innerHTML = k.map((g, gi) => {
+  const sections = $(".wall")?.children;
+  const groups = sections && GROUPS.length > 1 ? GROUPS : [];
+  const months = new Set(groups.filter(g => g.d).map(g => `${g.d.y}-${g.d.mo}`)), byMonth = months.size > 1, seen = new Set();
+  sc.querySelector(".stk2").innerHTML = groups.map((g, gi) => {
+    if (!g.d) return "";
     const id = byMonth ? `${g.d.y}-${g.d.mo}` : g.k; if (seen.has(id)) return ""; seen.add(id);
-    const sec = $(`.wall [data-g="${GROUPS.indexOf(g)}"]`); if (!sec) return "";
+    const sec = sections[gi]; if (!sec) return "";
     const f = (sec.getBoundingClientRect().top + scrollY - rg[0]) / (rg[1] - rg[0]);
     return f >= 0 && f <= 1 ? `<b style="top:calc(${(f * 100).toFixed(2)}% )"></b>` : "";
   }).join("");
 }
-function rowAt(t){                                           // 二分搜尋找到文件座標 t 所屬的那一排（快取一次，捲動不觸發 hit-test）
-  if (!SCR.rows) SCR.rows = [...document.querySelectorAll(".wall .row")].map(r => [r.getBoundingClientRect().top + scrollY, r.firstElementChild ? +r.firstElementChild.dataset.i : -1]);
-  const rows = SCR.rows;
-  if (!rows.length) return null;
-  let lo = 0, hi = rows.length - 1, idx = 0;
-  while (lo <= hi) { const mid = (lo + hi) >> 1; if (rows[mid][0] <= t) { idx = mid; lo = mid + 1; } else hi = mid - 1; }
-  return rows[idx];
+// 排版時只記住照片列。用視窗座標二分搜尋，標題高度改變也不用重量整面牆。
+function wallRowIndex(y){
+  let lo = 0, hi = SCR.rows.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (SCR.rows[mid].getBoundingClientRect().top <= y) lo = mid + 1;
+    else hi = mid;
+  }
+  return Math.max(0, lo - 1);
+}
+function rowAt(t){
+  const row = SCR.rows[wallRowIndex(t - scrollY)];
+  return row ? [row.getBoundingClientRect().top + scrollY, row.firstElementChild ? +row.firstElementChild.dataset.i : -1] : null;
+}
+function scheduleWallSharp(delay){
+  clearTimeout(SCR.sharpTimer);
+  SCR.sharpTimer = setTimeout(() => {
+    const top = -innerHeight * .4, bottom = innerHeight * 1.4;
+    for (let i = wallRowIndex(top); i < SCR.rows.length; i++) {
+      const row = SCR.rows[i], rect = row.getBoundingClientRect();
+      if (rect.top >= bottom) break;
+      if (rect.bottom > top) for (const tile of row.children) sharp(tile, rect.height);
+    }
+  }, delay);
 }
 function rowPhotoAt(t){ const best = rowAt(t); return best && best[1] >= 0 ? PH[best[1]] : null; }
 function scrubLabel(y){                                      // 那個位置的那一排，第一張的日期（二分搜尋，上千張也瞬間找到）
@@ -3244,7 +3274,7 @@ function scrubLabel(y){                                      // 那個位置的�
     if (im.dataset.u !== u) { im.dataset.u = u; im.style.backgroundImage = p && p.q ? `url(${qurl(p.q)})` : ""; if (u) im.src = u; im.hidden = !u; } };
   const at = e => { SCR.y = e.clientY; if (!SCR.raf) SCR.raf = requestAnimationFrame(go); };
   document.addEventListener("pointerdown", e => { const th = e.target.closest(".scrub.on .sth"); if (!th) return;
-    e.preventDefault(); SCR.drag = false; SCR.rg = scrubRange(); SCR.drag = true; SCR.rows = null; SCR.y = null; clearTimeout(SCR.t);
+    e.preventDefault(); SCR.drag = false; SCR.rg = scrubRange(); SCR.drag = true; SCR.y = null; clearTimeout(SCR.t);
     const sc = th.closest(".scrub"), r = sc.getBoundingClientRect(); SCR.top = r.top; SCR.h = SCR.th = r.height;
     sc.classList.add("drag"); document.documentElement.classList.add("scrubbing"); try { th.setPointerCapture(e.pointerId); } catch (er) {}
     sblSet(sc, scrubLabel(scrollY)); });
