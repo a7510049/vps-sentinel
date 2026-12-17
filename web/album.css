@@ -593,11 +593,8 @@ html,body{touch-action:manipulation}   /* 可以兩指放大整頁（WCAG），�
 .who .chip.on{color:var(--on-wc)}
 .who .chip.on svg,.who .chip.on small{color:var(--on-wc)}
 .who .chip.on small{background:color-mix(in oklab,currentColor 14%,transparent)}
-.who .av{position:relative;width:22px;height:22px;margin-left:-6px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:var(--fs-xs);font-weight:700;background:var(--av,var(--av-blue));color:#fff}   /* 朋友的頭像：照順序輪六色（album.js 的 whoBar） */
+.who .av{width:22px;height:22px;margin-left:-6px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:var(--fs-xs);font-weight:700;background:var(--av,var(--av-blue));color:#fff}   /* 朋友的頭像：照順序輪六色（album.js 的 whoBar） */
 .who .av.c2{--av:var(--av-pink)}.who .av.c3{--av:var(--av-teal)}.who .av.c4{--av:var(--av-purple)}.who .av.c5{--av:var(--av-sky)}.who .av.c6{--av:var(--av-indigo)}   /* 相鄰的差最多 */
-.who .av b{position:absolute;right:-4px;bottom:-4px;width:12px;height:12px;border-radius:50%;display:grid;place-items:center;background:var(--av-blue);box-shadow:0 0 0 2px var(--s2)}   /* 自己放的：頭像右下角一個藍勾 */
-.who .chip.on .av b{box-shadow:0 0 0 2px var(--wc)}
-.who .av b svg{width:8px;height:8px;stroke-width:4;color:#fff}
 
 /* ── 選幾張一起下載：按住照片或按「選取」，右上角打勾、照片縮一點 ── */
 .ph{-webkit-user-select:none;user-select:none}
