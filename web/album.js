@@ -2617,11 +2617,11 @@ function whoBar(){
   nav.hidden = !ws.length;
   if (!ws.length) { nav.innerHTML = ""; return; }
   const cnt = w => ALL.filter(p => (p.u || "") === w).length, mine = w => ALL.some(p => p.u === w && p.um);
-  const tabs = [...(ALL.some(p => !p.u) ? [["", "相簿", "photo"]] : []), ...ws.map(w => [w, w, mine(w) ? "up" : ""])];
+  const tabs = [...(ALL.some(p => !p.u) ? [["", "相簿", "photo"]] : []), ...ws.map((w, k) => [w, w, "", mine(w), k % 6 + 1])];   // 朋友頭像照順序輪六色，前六位不會撞色
   const r0 = nav.querySelector(".whr"), old = r0 ? [...r0.children] : [];
-  if (old.length === tabs.length && old.every((b, k) => b.dataset.who === tabs[k][0] && !b.querySelector("svg") === !tabs[k][2])) {   // 同一排分頁：原地換選到的那顆（底色淡進淡出、捲的位置不跳回最左邊）
+  if (old.length === tabs.length && old.every((b, k) => b.dataset.who === tabs[k][0] && ("me" in b.dataset) === !!tabs[k][3])) {   // 同一排分頁：原地換選到的那顆（底色淡進淡出、捲的位置不跳回最左邊）
     old.forEach((b, k) => { b.classList.toggle("on", tabs[k][0] === WHO); const n = b.querySelector("small"), v = String(cnt(tabs[k][0])); if (n && n.textContent !== v) n.textContent = v; });
-  } else nav.innerHTML = `<div class="whr">${tabs.map(([w, l, ic]) => `<button class="chip${w === WHO ? " on" : ""}" data-who="${esc(w)}">${ic ? I(ic) : `<i class="av">${esc([...l][0])}</i>`}<span>${esc(l)}</span><small class="num">${cnt(w)}</small></button>`).join("")}</div>`;
+  } else nav.innerHTML = `<div class="whr">${tabs.map(([w, l, ic, me, c]) => `<button class="chip${w === WHO ? " on" : ""}" data-who="${esc(w)}"${me ? " data-me" : ""}>${ic ? I(ic) : `<i class="av c${c}">${esc([...l][0])}${me ? `<b>${I("ck")}</b>` : ""}</i>`}<span>${esc(l)}</span><small class="num">${cnt(w)}</small></button>`).join("")}</div>`;
   const r = nav.querySelector(".whr"), c = r && r.querySelector(".chip.on");
   if (c && (c.offsetLeft < r.scrollLeft || c.offsetLeft + c.offsetWidth > r.scrollLeft + r.clientWidth))   // 選到的那顆露一半：滑到看得到
     r.scrollTo({left:Math.max(0, c.offsetLeft - (r.clientWidth - c.offsetWidth) / 2), behavior:anim() ? "smooth" : "auto"});
