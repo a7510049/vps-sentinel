@@ -15,6 +15,8 @@ CJK = re.compile(r"[\u3040-\u30fa\u4e00-\u9fff\uac00-\ud7af]")
 ALLOW = {
     "繁體中文": "語言清單裡各語言用自己的文字寫",
     "简体中文": "語言清單裡各語言用自己的文字寫",
+    "日本語": "語言清單裡各語言用自己的文字寫",
+    "한국어": "語言清單裡各語言用自己的文字寫",
     "日一二三四五六": "只在繁體中文的日期用（其他語言用 Intl）",
     "清晨早上中午下午傍晚晚上深夜": "搜尋用的內部字表",
     "市": "比對地名用（地名先維持中文）",
@@ -196,6 +198,24 @@ class AlbumI18n(unittest.TestCase):
                     bad[k] = "".join(hit)
         self.assertEqual(bad, {})
 
+    def test_no_other_language(self):
+        """每個語言的畫面不出現別的語言的字（2026-12-17 使用者要求）：韓文、泰文、越南文不能有漢字、假名；日文不能有韓文、泰文；
+        日文、韓文、泰文裡的英文字只能是單位、相機代號、品牌名（越南文本來就用拉丁字母，靠人工看）"""
+        script = {"ja": r"[\uac00-\ud7af\u0e00-\u0e7f]", "ko": r"[\u3040-\u30ff\u4e00-\u9fff\u0e00-\u0e7f]",
+                  "th": r"[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]", "vi": r"[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af\u0e00-\u0e7f]"}
+        ok = {"km", "m", "cm", "mm", "MB", "UTC", "HDR", "LV", "AE", "AF", "AF-S", "AF-C", "AF-F", "MF", "ND", "GND", "NR", "K",
+              "R", "G", "B", "C", "Y", "Ye", "D", "D-", "D-Lighting", "iD", "i.", "L.", "Ex", "F1", "F1a", "F1c", "F3", "FOV",
+              "PROVIA", "Velvia", "ASTIA", "ETERNA", "ACROS", "Mavic", "Safari", "Chrome"}
+        for l, rx in script.items():
+            bad = {}
+            for k, v in load(langs()[l]).items():
+                for t in (v.values() if isinstance(v, dict) else [v]):
+                    t = re.sub(r"\{(?:\w+|#)\}", "", t)
+                    hit = re.findall(rx, t) + ([] if l == "vi" else [w for w in re.findall(r"[A-Za-z][A-Za-z0-9.\-]*", t) if w not in ok])
+                    if hit:
+                        bad[k] = "".join(hit)
+            self.assertEqual(bad, {}, l)
+
     def test_no_inline_chinese_in_templates(self):
         """樣板字串裡不能直接寫中文（要用 TX("…")），繁體中文專用的日期寫法例外"""
         bad = sorted({t for k, t in self.tok if k == "tpl" and CJK.search(t) and t not in ALLOW_TPL})
@@ -250,7 +270,7 @@ class AlbumTX(unittest.TestCase):
                         "console.log(JSON.stringify(out));"])
         r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads(r.stdout), ["zh-Hant", "zh-Hant", "zh-Hant", "zh-Hans", "zh-Hans", "en", "en", "zh-Hant", "en", "en"])
+        self.assertEqual(json.loads(r.stdout), ["zh-Hant", "zh-Hant", "zh-Hant", "zh-Hans", "zh-Hans", "ja", "en", "ko", "th", "en"])
 
     def test_t2s_route(self):
         """簡體字表：主機有給（album.py 的路徑）、album.js 有抓；繁簡一樣長、每個繁體字都轉成別的字"""

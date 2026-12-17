@@ -20,6 +20,10 @@
   --map-f:brightness(1.06) contrast(1.04); --map-bg:#222326;
 }
 :root:lang(zh-Hans){--font:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif}   /* LINE Seed TW 沒有簡體字：簡體整頁用手機的簡體字型，不然同一句話混兩種字 */
+:root:lang(ja){--font:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif}   /* 日文：漢字照日本的字形 */
+:root:lang(ko){--font:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
+:root:lang(th){--font:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif}
+:root:lang(vi){--font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",sans-serif}   /* 越南文：英數字型沒有越南文的字母，整句用手機的字型，不然同一個字混兩套 */
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){
   color-scheme:light;
   --bg:#f6f6f8; --s1:#fff; --s2:#eeeff3; --s3:#e2e4ea; --tx:#15161c; --tx2:#4a4d5c; --tx3:#5f6372; --line:rgba(20,24,40,.08);
