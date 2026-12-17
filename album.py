@@ -5662,7 +5662,7 @@ def alb_send_part(h, total, read, ctype, extra=()):
     return True
 
 
-ALB_LANGS = {f"/a/i18n/{l}.json": f"web/i18n/album-{l}.json" for l in ("en",)}   # 相簿的語言檔：加語言要同時加 SRC_FILES、install.sh、album.js 的 LANGS
+ALB_LANGS = {f"/a/i18n/{l}.json": f"web/i18n/album-{l}.json" for l in ("en", "zh-Hans")}   # 相簿的語言檔：加語言要同時加 SRC_FILES、install.sh、album.js 的 LANGS
 ALB_FONTS = {"/a/seed-rg.woff2": "web/seed-rg.woff2", "/a/seed-bd.woff2": "web/seed-bd.woff2"}   # 相簿用的 LINE Seed TW（SIL OFL，常用字），主機自己給
 ALB_FONTB = {}
 

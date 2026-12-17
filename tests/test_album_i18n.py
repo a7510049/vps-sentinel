@@ -14,6 +14,7 @@ CJK = re.compile(r"[\u3040-\u30fa\u4e00-\u9fff\uac00-\ud7af]")
 # 不用翻的中文字串（每一條寫原因）
 ALLOW = {
     "繁體中文": "語言清單裡各語言用自己的文字寫",
+    "简体中文": "語言清單裡各語言用自己的文字寫",
     "日一二三四五六": "只在繁體中文的日期用（其他語言用 Intl）",
     "清晨早上中午下午傍晚晚上深夜": "搜尋用的內部字表",
     "市": "比對地名用（地名先維持中文）",
@@ -168,6 +169,33 @@ class AlbumI18n(unittest.TestCase):
             miss = [k for k in keys if k not in tr]
             self.assertEqual(miss, [], f"{l} 少了這些翻譯")
 
+    def test_same_keys(self):
+        """每個語言檔的句子都一樣多（新增翻譯時每種語言都要加）"""
+        ls = langs()
+        base = set(load(ls["en"]))
+        for l, p in ls.items():
+            got = set(load(p))
+            self.assertEqual((sorted(base - got), sorted(got - base)), ([], []), f"{l} 跟英文對不上（少的、多的）")
+
+    def test_simplified_has_no_traditional(self):
+        """簡體語言檔裡不能留繁體字（照 data/s2t.tsv：只當繁體用、簡體另有寫法的字）"""
+        simp, trad = set(), set()
+        with open(os.path.join(ROOT, "data", "s2t.tsv"), encoding="utf-8") as f:
+            for ln in f:
+                c = ln.rstrip("\n").split("\t")
+                if ln.startswith("#") or len(c) < 2 or len(c[0]) != 1 or len(c[1]) != 1 or c[0] == c[1] or c[2:3] == ["j"]:
+                    continue
+                simp.add(c[0])
+                trad.add(c[1])
+        only = (trad - simp) | set("沖紮緻繫捲")             # 一個簡體對到好幾個繁體、表裡只留了別的字的（冲→衝、扎→紮、致→緻、系→繫、卷→捲）
+        bad = {}
+        for k, v in load(langs()["zh-Hans"]).items():
+            for s in (v.values() if isinstance(v, dict) else [v]):
+                hit = sorted({ch for ch in s if ch in only})
+                if hit:
+                    bad[k] = "".join(hit)
+        self.assertEqual(bad, {})
+
     def test_no_inline_chinese_in_templates(self):
         """樣板字串裡不能直接寫中文（要用 TX("…")），繁體中文專用的日期寫法例外"""
         bad = sorted({t for k, t in self.tok if k == "tpl" and CJK.search(t) and t not in ALLOW_TPL})
@@ -191,13 +219,13 @@ class AlbumI18n(unittest.TestCase):
 class AlbumTX(unittest.TestCase):
     """把 TX、TXC 拿出來用 node 跑：單複數、主機填好的數字、同一個字不同用途、相機設定一段一段翻"""
 
-    def run_js(self, body):
+    def run_js(self, body, lang="en"):
         src = read("web", "album.js")
         tx = re.search(r"const TX = \(s, v\) => \{.*?\n\};\n", src, re.S).group(0)
         txc = re.search(r"const TXC = s => \{.*?\n\};\n", src, re.S).group(0)
         js = "\n".join([
-            f"let TR = {read('web', 'i18n', 'album-en.json')};",
-            'let LANG = "en"; const PLR = new Intl.PluralRules("en"); const TXR = new Map();',
+            f"let TR = {read('web', 'i18n', f'album-{lang}.json')};",
+            f'let LANG = "{lang}"; const PLR = new Intl.PluralRules("{lang}"); const TXR = new Map();',
             tx, txc, f"console.log(JSON.stringify({body}));"])
         r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -212,7 +240,7 @@ class AlbumTX(unittest.TestCase):
                                "Shade", "", "沒有這句", "File too large (videos up to 500 MB)"])
 
     def test_auto_language(self):
-        """第一次打開照手機語言選：台灣、香港、澳門給繁體，還沒做的語言（含簡體）一律英文"""
+        """第一次打開照手機語言選：台灣、香港、澳門給繁體，其他中文給簡體，還沒做的語言一律英文"""
         src = read("web", "album.js")
         fn = re.search(r"function langAuto\(\)\{.*?\n\}\n", src, re.S).group(0)
         js = "\n".join([re.search(r"^const LANGS = .*$", src, re.M).group(0), re.search(r"^const langOk = .*$", src, re.M).group(0), fn,
@@ -222,13 +250,18 @@ class AlbumTX(unittest.TestCase):
                         "console.log(JSON.stringify(out));"])
         r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads(r.stdout), ["zh-Hant", "zh-Hant", "zh-Hant", "en", "en", "en", "en", "zh-Hant", "en", "en"])
+        self.assertEqual(json.loads(r.stdout), ["zh-Hant", "zh-Hant", "zh-Hant", "zh-Hans", "zh-Hans", "en", "en", "zh-Hant", "en", "en"])
 
     def test_txc(self):
         got = self.run_js('[TXC("粒子 弱・小"), TXC("動態範圍優化 等級 3"), TXC("亮部陰影 亮部 +1、陰影 -2"),'
                           ' TXC("像素偏移高解析（4 張）"), TXC("自訂（以標準為基礎）"), TXC("ƒ2.8")]')
         self.assertEqual(got, ["Grain: Weak, Small", "D-Range Optimizer Level 3", "Highlight/Shadow Highlights +1, Shadows -2",
                                "Pixel Shift Multi Shooting (4 photos)", "Custom (based on Standard)", "ƒ2.8"])
+
+    def test_txc_simplified(self):
+        """簡體一段一段翻時照樣用中文的標點（、（））"""
+        got = self.run_js('[TXC("亮部陰影 亮部 +1、陰影 -2"), TXC("像素偏移高解析（4 張）"), TX("{n} 張", {n:3}), TX("白平衡刻度｜燈泡")]', "zh-Hans")
+        self.assertEqual(got, ["亮部阴影 亮部 +1、阴影 -2", "像素偏移多重拍摄（4 张）", "3 张", "白炽灯"])
 
 
 if __name__ == "__main__":

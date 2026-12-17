@@ -19,7 +19,7 @@ const DARK = matchMedia("(prefers-color-scheme: dark)");
 /* ═════════ 多國語言（2026-12-17 使用者要求，只做相簿）：原文是繁體中文，其他語言照 web/i18n/album-<語言>.json 換字；
    第一次照手機的語言自動選，還沒做的語言一律給英文；換過就記在這支手機（vsa-lang）。日期、時間照各國習慣（Intl）
    語言檔的值可以是 {"one":…, "other":…}：照數量挑單複數；{n} 這種會換成數字 ═════════ */
-const LANGS = [["zh-Hant", "繁體中文"], ["en", "English"]];
+const LANGS = [["zh-Hant", "繁體中文"], ["zh-Hans", "简体中文"], ["en", "English"]];
 const LANGK = "vsa-lang";
 const langOk = l => LANGS.some(x => x[0] === l);
 function langAuto(){
@@ -53,7 +53,8 @@ const TXC = s => {
   if (!TR || !/[\u4e00-\u9fff]/.test(s)) return s;
   const w = TX(s); if (w !== s) return w;
   const m = /^自訂（以(.+)為基礎）$/.exec(s); if (m) return TX("自訂（以{s}為基礎）", {s:TXC(m[1])});
-  return s.replace(/(\d+) 張/g, (_, n) => TX("{n} 張", {n})).replace(/[\u4e00-\u9fff]+/g, c => TX(c)).replace(/、/g, ", ").replace(/（/g, " (").replace(/）/g, ")").replace(/\s{2,}/g, " ").trim();
+  s = s.replace(/(\d+) 張/g, (_, n) => TX("{n} 張", {n})).replace(/[\u4e00-\u9fff]+/g, c => TX(c));
+  return LANG.startsWith("zh") ? s : s.replace(/、/g, ", ").replace(/（/g, " (").replace(/）/g, ")").replace(/\s{2,}/g, " ").trim();   // 簡體照樣用中文標點
 };
 async function langLoad(){
   if (LANG !== "zh-Hant") {
@@ -403,9 +404,9 @@ function lensName(x){
   if (!/[^-\s]/.test(l)) return manLens(x) ? TX("手動鏡頭") : "";
   if (x.md && l.toLowerCase().startsWith(x.md.toLowerCase())) l = l.slice(x.md.length).trim();
   l = lensStd(l);
-  if (LANG !== "zh-Hant") return l;                          // 手機寫的是英文（back triple camera…），其他語言照原文
-  return l.replace(/^back /i, "後").replace(/^front /i, "前").replace(/triple camera/i, "三鏡頭").replace(/dual wide camera/i, "雙廣角鏡頭")
-    .replace(/dual camera/i, "雙鏡頭").replace(/ultra wide camera/i, "超廣角鏡頭").replace(/telephoto camera/i, "望遠鏡頭").replace(/wide camera/i, "廣角鏡頭").replace(/camera/i, "鏡頭");
+  if (!LANG.startsWith("zh")) return l;                      // 手機寫的是英文（back triple camera…），中文以外照原文
+  return l.replace(/^back /i, TX("後")).replace(/^front /i, TX("前")).replace(/triple camera/i, TX("三鏡頭")).replace(/dual wide camera/i, TX("雙廣角鏡頭"))
+    .replace(/dual camera/i, TX("雙鏡頭")).replace(/ultra wide camera/i, TX("超廣角鏡頭")).replace(/telephoto camera/i, TX("望遠鏡頭")).replace(/wide camera/i, TX("廣角鏡頭")).replace(/camera/i, TX("鏡頭"));
 }
 function shutter(et){
   if (!et) return "";
@@ -1397,8 +1398,8 @@ function ftod(p, d){
   let w = TOD(d.h); const s = sunAlt(p);
   if (s && w === "傍晚" && s.a < -6) w = "晚上";
   else if (s && !s.am && s.a <= 6 && s.a > -6 && d.h >= 15) w = "傍晚";   // 黃金時刻、藍調時刻的下午算傍晚
-  if (LANG !== "zh-Hant") return ftime(d);                  // 其他語言：照當地寫法寫時間（上午、午後…由 Intl 給）
-  return `${w} ${d.h % 12 || 12}:${String(d.mi).padStart(2, "0")}`;
+  if (!LANG.startsWith("zh")) return ftime(d);              // 中文以外：照當地寫法寫時間（上午、午後…由 Intl 給）
+  return `${TX(w)} ${d.h % 12 || 12}:${String(d.mi).padStart(2, "0")}`;
 }
 function dayWx(d){ const w = d && D.wx && D.wx[d.k]; return w ? `${TX(WXN[wxIco(w[0])])} ${w[2]}～${w[1]}°` : ""; }
 /* 看大圖下面那一句：「黃金時刻・晴 12～18°・L.單色D」（日期時間在上面；一段一段給，放不下的從後面拿掉） */
