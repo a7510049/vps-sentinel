@@ -2634,16 +2634,24 @@ let SELFT = 0;
 /* 每台的版本都讀一次（算「全部更新」要用）；換選別台時直接用剛讀到的，不用再等 */
 /* mode：true＝去檢查有沒有新版；"fresh"＝重新讀一次；不給＝一分鐘內讀過就直接用 */
 let SELFCHK = false;   // 按了「檢查新版」、還在問的時候
+/* 有一台（或它的雲端硬碟）還在更新：存的狀態不算數，設定列還在畫面上就每 4 秒再問一次，好了自己停（不然更新完還一直轉圈） */
+const selfBusy = () => LIST.some(h => { const d = h.online && SELFST[keyOf(h)]; return !!d && (!!d.running || !!(d.cloud && d.cloud.running)); });
+let SELFPOLL = 0;
+function selfPoll(){
+  clearTimeout(SELFPOLL);
+  if (selfBusy()) SELFPOLL = setTimeout(() => { if (document.hidden) return selfPoll();   // 網頁在背景先不問
+    const b = view(); if (b && b.querySelector("[data-selfrow]")) selfStatus(b, "fresh"); }, 4000);
+}
 async function selfStatus(root, mode){
   if (!root.querySelector("[data-selfrow]")) return;
   const hosts = LIST.filter(x => x.online);
-  if (mode || Date.now() - SELFT > 60000 || hosts.some(h => !SELFST[keyOf(h)])) {
+  if (mode || selfBusy() || Date.now() - SELFT > 60000 || hosts.some(h => !SELFST[keyOf(h)])) {
     const res = await Promise.all(hosts.map(h => selfCall(h.node || "", mode === true ? "check" : "status").then(d => [h, d]).catch(e => [h, {err: e.message, old: true}])));
     const n = upCount(LIST);
     res.forEach(([h, d]) => SELFST[keyOf(h)] = d); SELFT = Date.now();
     upRecount(n);
   }
-  selfPaint(root);
+  selfPaint(root); selfPoll();
 }
 /* 讀到的狀態換上去（字一樣就不動）：主畫面直接換，機場起降新字淡入 */
 function txt(el, t){
@@ -2815,7 +2823,7 @@ function upwTake(run){
 }
 /* 全部有結果了：進度視窗開著就看視窗，關著跳一則 */
 function upwDone(run){
-  UPW.id = ""; UPW.last = run.id;
+  UPW.id = ""; UPW.last = run.id; SELFT = 0;                          // 存的版本狀態作廢：等一下換到設定就重讀
   if (!UPV) { toast(run.said || "更新好了", run.jobs.some(j => j.st !== "done") ? "bad" : "ok"); UPW.rows = []; UPW.show = false; }
   upwSave(); upwPanel(); tick();                                      // 設定面板的版本號、齒輪上的紅點馬上跟著變
 }
