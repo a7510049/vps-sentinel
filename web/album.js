@@ -89,7 +89,32 @@ const HZP = s => {                                            // 地名：台灣
   return HZ(HZM.plr ? s.replace(HZM.plr, a => HZM.pl.get(a)) : s);
 };
 const hzCm = cs => (cs || []).forEach(c => { c.n = HZ(c.n); c.s = HZ(c.s); });
+/* 其他語言（2026-12-17 使用者選）：相簿是給中文朋友看的，外國朋友只要看得懂在哪個國家，地點一律只寫那個國家（瀏覽器內建的國名），
+   中文的景點、地址、城市、地圖上的中文城市名都不顯示；城市分組變成國家分組。不知道哪個國家的就當沒有地點（座標、地圖照樣有） */
+let CCNM = null;
+const ccName = cc => {
+  if (!/^[A-Z]{2}$/.test(cc || "")) return "";
+  try {
+    CCNM = CCNM || [new Intl.DisplayNames([LANG, "en"], {type:"region"}), new Intl.DisplayNames([LANG, "en"], {type:"region", style:"short"})];
+    const lo = CCNM[0].of(cc), n = /SAR|\(/.test(lo || "") ? CCNM[1].of(cc) : lo;   // 「Hong Kong SAR China」「Myanmar (Burma)」→ 短的
+    return n && n !== cc ? n : "";
+  } catch (e) { return ""; }
+};
+function enData(d){
+  const ps = d.photos || [], cnt = new Map();
+  ps.forEach(p => {
+    if (!p.p) return;
+    const n = ccName(p.p.cc);
+    if (!n) { p.p = null; return; }
+    p.p = {...p.p, n, a:"", c:n};
+    cnt.set(n, (cnt.get(n) || 0) + 1);
+  });
+  if ("places" in d) d.places = [...cnt].sort((a, b) => b[1] - a[1]).map(x => x[0]);   // 封面那行：照片多的國家在前
+  if (d.mc) d.mc = [];
+  return d;
+}
 function hzData(d){                                           // 主機給的相簿資料：只轉使用者的字；相機設定（x）照原文，TXC 才查得到
+  if (d && !LANG.startsWith("zh")) return enData(d);
   if (!HZM || !d) return d;
   d.name = HZ(d.name);
   if (!d.demo) d.intro = HZ(d.intro);                         // 範例預覽的介紹是主機寫的，照語言檔翻
@@ -2949,7 +2974,9 @@ function tint(p, srcIm = null, target = document.documentElement){
 }
 /* 封面的地點膠囊：去過幾個地區就疊幾面旗子（最多 3 面），沒有才放圖釘 */
 function heroFlags(){
-  const cc = [...new Set(PH.filter(p => p.p && p.p.cc).map(p => p.p.cc))].filter(c => /^[A-Z]{2}$/.test(c)).slice(0, 3);
+  let cc = [...new Set(PH.filter(p => p.p && p.p.cc).map(p => p.p.cc))].filter(c => /^[A-Z]{2}$/.test(c));
+  if (!LANG.startsWith("zh")) { const k = c => D.places.indexOf(ccName(c)); cc = cc.filter(c => k(c) >= 0).sort((a, b) => k(a) - k(b)); }   // 其他語言：旁邊寫的就是國名，旗子照同一個順序
+  cc = cc.slice(0, 3);
   return cc.length ? `<span class="hfl">${cc.map(flagImg).join("")}</span>` : "";
 }
 function cntTxt(){
