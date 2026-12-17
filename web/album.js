@@ -61,13 +61,18 @@ async function langLoad(){
     const get = async u => { try { const r = await fetch(u, {credentials:"omit"}); return r.ok ? await r.json() : null; } catch (e) { return null; } };
     const [tr, hz] = await Promise.all([get(`/a/i18n/${LANG}.json`), LANG === "zh-Hans" ? get("/a/i18n/zh-Hans-t2s.json") : null]);
     TR = tr;
-    if (hz && hz.t && hz.s) { const m = new Map(), s = [...hz.s]; [...hz.t].forEach((c, k) => m.set(c, s[k])); HZM = {m, fix:hz.fix || []}; }
+    if (hz && hz.t && hz.s) HZM = hzMake(hz);
     if (!TR) LANG = "zh-Hant";                                  // 語言檔拿不到：照原本的中文
   }
   try { PLR = new Intl.PluralRules(LANG); } catch (e) {}
   document.documentElement.lang = LANG;
 }
 /* 簡體中文：地名、相簿名稱、留言、朋友名字這些使用者的字也轉成簡體（主機給的字表，逐字轉再改回少數詞）；拿到資料就轉，畫面、搜尋、比對都用同一份 */
+function hzMake(hz){                                          // 主機給的字表 → 查表用的
+  const m = new Map(), s = [...hz.s], pl = new Map(hz.pl || []);
+  [...hz.t].forEach((c, k) => m.set(c, s[k]));
+  return {m, fix:hz.fix || [], pl, plr:pl.size ? new RegExp([...pl.keys()].sort((a, b) => b.length - a.length).join("|"), "g") : null};   // 地名一次比對、長的優先
+}
 const HZ = s => {
   if (!HZM || typeof s !== "string" || !/[\u4e00-\u9fff]/.test(s)) return s;
   let o = "";
@@ -75,17 +80,21 @@ const HZ = s => {
   for (const [a, b] of HZM.fix) if (o.includes(a)) o = o.split(a).join(b);
   return o;
 };
+const HZP = s => {                                            // 地名：台灣、大陸叫法不一樣的先換（雪梨→悉尼），再逐字轉
+  if (!HZM || typeof s !== "string") return s;
+  return HZ(HZM.plr ? s.replace(HZM.plr, a => HZM.pl.get(a)) : s);
+};
 const hzCm = cs => (cs || []).forEach(c => { c.n = HZ(c.n); c.s = HZ(c.s); });
 function hzData(d){                                           // 主機給的相簿資料：只轉使用者的字；相機設定（x）照原文，TXC 才查得到
   if (!HZM || !d) return d;
   d.name = HZ(d.name);
   if (!d.demo) d.intro = HZ(d.intro);                         // 範例預覽的介紹是主機寫的，照語言檔翻
-  d.places = (d.places || []).map(HZ);
-  (d.mc || []).forEach(c => { c[2] = HZ(c[2]); });
+  d.places = (d.places || []).map(HZP);
+  (d.mc || []).forEach(c => { c[2] = HZP(c[2]); });
   hzCm(d.gb); hzCm(d.cm);
   if (d.lkn) d.lkn = d.lkn.map(HZ);
   (d.photos || []).forEach(p => {
-    if (p.p) { p.p.n = HZ(p.p.n); p.p.c = HZ(p.p.c); p.p.a = HZ(p.p.a); }
+    if (p.p) { p.p.n = HZP(p.p.n); p.p.c = HZP(p.p.c); p.p.a = HZP(p.p.a); }
     p.u = HZ(p.u); p.ub = HZ(p.ub);
     hzCm(p.cm);
     if (p.lkn) p.lkn = p.lkn.map(HZ);

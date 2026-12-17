@@ -261,6 +261,9 @@ class AlbumTX(unittest.TestCase):
         self.assertEqual(len(d["t"]), len(d["s"]))
         self.assertGreater(len(d["t"]), 3000)
         self.assertFalse([c for c, s in zip(d["t"], d["s"]) if c == s])
+        # 地名對照表：右邊（大陸叫法）要已經是簡體字
+        self.assertGreater(len(d["pl"]), 50)
+        self.assertEqual([b for a, b in d["pl"] if set(b) & set(d["t"])], [])
 
     def test_txc(self):
         got = self.run_js('[TXC("粒子 弱・小"), TXC("動態範圍優化 等級 3"), TXC("亮部陰影 亮部 +1、陰影 -2"),'
@@ -273,22 +276,27 @@ class AlbumTX(unittest.TestCase):
         from test_passkey import load_sentinel
         t2s = load_sentinel().alb_t2s_json().decode()
         src = read("web", "album.js")
-        fns = [re.search(r"^const HZ = s => \{.*?\n\};\n", src, re.M | re.S).group(0), re.search(r"^const hzCm = .*$", src, re.M).group(0),
+        fns = [re.search(r"^function hzMake\(hz\)\{.*?\n\}\n", src, re.M | re.S).group(0), re.search(r"^const HZ = s => \{.*?\n\};\n", src, re.M | re.S).group(0),
+               re.search(r"^const HZP = s => \{.*?\n\};\n", src, re.M | re.S).group(0), re.search(r"^const hzCm = .*$", src, re.M).group(0),
                re.search(r"^function hzData\(d\)\{.*?\n\}\n", src, re.M | re.S).group(0)]
-        js = "\n".join([f"const hz = {t2s};", "const s = [...hz.s]; let HZM = {m:new Map([...hz.t].map((c, k) => [c, s[k]])), fix:hz.fix};", *fns,
+        js = "\n".join([f"const hz = {t2s};", *fns, "let HZM = hzMake(hz);",
                         'const d = hzData({name:"台灣旅行", intro:"這裡很美", places:["臺北"], mc:[[1, 2, "廣州"]], gb:[{n:"阿華", s:"著名的景點，看著好開心"}],'
                         ' photos:[{p:{n:"後樂園", c:"東京", a:"文京區"}, u:"小龍", ub:"小龍", cm:[{n:"阿美", s:"頭髮亂了"}], lkn:["阿傑"], x:{ms:{st:"經典負片"}}}]});',
                         'const e = hzData({demo:1, intro:"範例預覽"});',
-                        "console.log(JSON.stringify([d, e.intro, HZ('週末吃麵、乾隆、乾杯、瞭望台')]));"])
+                        'const f = hzData({gb:[{n:"阿明", s:"雪梨很好吃"}], places:["雪梨", "喬治亞州", "喬治亞", "哈薩克", "哈薩克斯坦", "峇里島", "獅子山"]});',
+                        "console.log(JSON.stringify([d, e.intro, HZ('週末吃麵、乾隆、乾杯、瞭望台'), f]));"])
         r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
-        d, intro, s = json.loads(r.stdout)
+        d, intro, s, f = json.loads(r.stdout)
         self.assertEqual([d["name"], d["intro"], d["places"], d["mc"][0][2], d["gb"][0]], ["台湾旅行", "这里很美", ["台北"], "广州", {"n": "阿华", "s": "著名的景点，看着好开心"}])
         p = d["photos"][0]
         self.assertEqual([p["p"], p["u"], p["ub"], p["cm"], p["lkn"]], [{"n": "后乐园", "c": "东京", "a": "文京区"}, "小龙", "小龙", [{"n": "阿美", "s": "头发乱了"}], ["阿杰"]])
         self.assertEqual(p["x"], {"ms": {"st": "經典負片"}})
         self.assertEqual(intro, "範例預覽")
         self.assertEqual(s, "周末吃面、乾隆、干杯、瞭望台")
+        # 地名換成大陸叫法（長的優先、不重複加），留言不換（「雪梨」可能是水果），一個名字指兩個地方的不換
+        self.assertEqual(f["places"], ["悉尼", "佐治亚州", "格鲁吉亚", "哈萨克斯坦", "哈萨克斯坦", "巴厘岛", "狮子山"])
+        self.assertEqual(f["gb"][0]["s"], "雪梨很好吃")
 
     def test_txc_simplified(self):
         """簡體一段一段翻時照樣用中文的標點（、（））"""
