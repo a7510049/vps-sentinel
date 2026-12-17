@@ -104,7 +104,10 @@ function hzData(d){                                           // 主機給的相
 function langSet(l){
   if (!langOk(l) || l === LANG) return;
   try { localStorage.setItem(LANGK, l); } catch (e) {}
-  location.reload();
+  if (!anim()) return location.reload();
+  // 換語言（2026-12-17 使用者選）：整頁淡成開場底色、寫新語言的名字，重新載入後照原本的開場光圈打開；不等動畫結束，被打斷也照樣換
+  document.body.insertAdjacentHTML("beforeend", `<div class="lsw sm-fade-in" aria-hidden="true">${I("globe")}<b lang="${l}">${esc(langName(l))}</b></div>`);
+  setTimeout(() => location.reload(), (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sm-fast-02")) || 110) + 60);
 }
 const LOC = () => LANG === "zh-Hant" ? "zh-TW" : LANG;
 const dObj = d => new Date(d.y, d.mo - 1, d.d, d.h || 0, d.mi || 0);
@@ -1514,7 +1517,9 @@ let SQ = "";
 const COLS = [["紅", 0, "#e5484d"], ["橘", 28, "#f08a3c"], ["黃", 55, "#f2c94c"], ["綠", 120, "#46a758"], ["青", 180, "#30b5c4"], ["藍", 222, "#3e7bfa"], ["紫", 275, "#8e5cf7"], ["粉", 330, "#f076b8"]];
 const SYN = {晴天:"晴", 下雨:"雨", 雨天:"雨", 陰天:"陰", 雪景:"雪", 下雪:"雪", 夕陽:"日落", 黃昏:"日落", 晚霞:"日落", 朝陽:"日出", 夜晚:"夜景", 半夜:"深夜",
   橙:"橘", 粉紅:"粉", 黑白照:"黑白", 直式:"直", 直的:"直", 橫式:"橫", 橫的:"橫", 動圖:"gif", 喜歡:"愛心", 最愛:"愛心", 金色時刻:"黃金時刻", 魔幻時刻:"黃金時刻", 藍色時刻:"藍調時刻"};
-const sqTerms = q => q.toLowerCase().split(/[\s,，、]+/).filter(Boolean).map(t => ownGet(SYN, t) || (t.length > 1 && /[色天]$/.test(t) && COLS.some(c => c[0] === t[0]) ? t[0] : t));
+let SYNH = null;                                              // 簡體：同義詞也認簡體寫法（「夕阳」「横的」「喜欢」）
+const synGet = t => ownGet(SYN, t) || (HZM ? ownGet(SYNH ||= Object.fromEntries(Object.entries(SYN).map(([k, v]) => [HZ(k), v])), t) : "");
+const sqTerms = q => q.toLowerCase().split(/[\s,，、]+/).filter(Boolean).map(t => HZ(synGet(t) || (t.length > 1 && /[色天]$/.test(t) && COLS.some(c => HZ(c[0]) === HZ(t[0])) ? t[0] : t)));   // 簡體：搜尋字和下面的索引都轉成簡體再比
 let DAYN = null;
 /* 第幾天：日期照「一趟」分（隔超過 2 天就算另一趟），從那一趟的第一天算；那一趟只有一天就不寫（不小心混進一張兩年前的，不會變成第二天） */
 function dayNum(k){
@@ -1542,7 +1547,7 @@ function srchText(p){
     const tag = [L, L === "黃金時刻" ? (s.am ? "日出" : "日落") : "", s && s.a <= -6 ? "夜景" : "", d && !p.x.dtd ? TOD(d.h) : "", isVid(p) ? "影片" : p.lv ? "原況" : "", p.w > p.h * 1.1 ? "橫" : p.h > p.w * 1.1 ? "直" : "方", p.lk ? "愛心" : "", ms.st || "", ...(p._co || [])];
     t.push(...tag.filter(Boolean).map(w => TX(w)), d ? `${fday(d, true)} ${fmonth(d)}` : "", d && dayNum(d.k) ? TX("第 {n} 天", {n:dayNum(d.k)}) : "");
   }
-  return p._st = t.join(" ").toLowerCase();
+  return p._st = HZ(t.join(" ")).toLowerCase();
 }
 const sqHit = (p, terms) => { const s = srchText(p); return terms.every(t => s.includes(t)); };
 /* 顏色：用每張都有的模糊小圖（24 格寬）算，鮮豔的才算；一張最多兩個顏色；幾乎沒顏色的算黑白 */

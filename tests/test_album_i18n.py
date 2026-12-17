@@ -298,6 +298,25 @@ class AlbumTX(unittest.TestCase):
         self.assertEqual(f["places"], ["悉尼", "佐治亚州", "格鲁吉亚", "哈萨克斯坦", "哈萨克斯坦", "巴厘岛", "狮子山"])
         self.assertEqual(f["gb"][0]["s"], "雪梨很好吃")
 
+    def test_search_simplified(self):
+        """簡體打「夕阳」「红色」「横的」「喜欢」也找得到：同義詞認簡體，搜尋字轉成簡體跟（也轉成簡體的）索引比；繁體照舊"""
+        from test_passkey import load_sentinel
+        t2s = load_sentinel().alb_t2s_json().decode()
+        src = read("web", "album.js")
+        grab = lambda pat: re.search(pat, src, re.M | (re.S if "\\n" in pat or "\\};$" in pat else 0)).group(0)   # 一行的不跨行抓
+        js = "\n".join([f"const hz = {t2s};", grab(r"^function hzMake\(hz\)\{.*?\n\}\n"), grab(r"^const HZ = s => \{.*?\n\};\n"),
+                        grab(r"^const ownGet = .*$"), grab(r"^const COLS = .*$"), grab(r"^const SYN = \{.*?\};$"), grab(r"^let SYNH = .*$"),
+                        grab(r"^const synGet = .*$"), grab(r"^const sqTerms = .*$"),
+                        "let HZM = null; const a = ['夕陽 紅色 橫的 喜歡 陰天'].map(sqTerms)[0];",
+                        "HZM = hzMake(hz); const b = ['夕阳 红色 横的 喜欢 阴天', '黃昏 東京'].map(sqTerms);",
+                        "console.log(JSON.stringify([a, b]));"])
+        r = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        a, b = json.loads(r.stdout)
+        self.assertEqual(a, ["日落", "紅", "橫", "愛心", "陰"])
+        self.assertEqual(b, [["日落", "红", "横", "爱心", "阴"], ["日落", "东京"]])
+        self.assertIn('return p._st = HZ(t.join(" ")).toLowerCase();', src)   # 索引也轉成簡體（繁體時 HZ 不做事）
+
     def test_txc_simplified(self):
         """簡體一段一段翻時照樣用中文的標點（、（））"""
         got = self.run_js('[TXC("亮部陰影 亮部 +1、陰影 -2"), TXC("像素偏移高解析（4 張）"), TX("{n} 張", {n:3}), TX("白平衡刻度｜燈泡")]', "zh-Hans")
