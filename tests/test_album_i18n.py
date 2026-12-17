@@ -211,6 +211,19 @@ class AlbumTX(unittest.TestCase):
                                "Too many tries. Try again in 1 minute", "Too many tries. Try again in 12 minutes",
                                "Shade", "", "沒有這句", "File too large (videos up to 500 MB)"])
 
+    def test_auto_language(self):
+        """第一次打開照手機語言選：台灣、香港、澳門給繁體，還沒做的語言（含簡體）一律英文"""
+        src = read("web", "album.js")
+        fn = re.search(r"function langAuto\(\)\{.*?\n\}\n", src, re.S).group(0)
+        js = "\n".join([re.search(r"^const LANGS = .*$", src, re.M).group(0), re.search(r"^const langOk = .*$", src, re.M).group(0), fn,
+                        "const out = [];",
+                        "for (const ls of [['zh-TW'], ['zh-HK'], ['zh-Hant-TW'], ['zh-CN'], ['zh-Hans-CN'], ['ja-JP'], ['en-US'], ['ko-KR', 'zh-TW'], ['th-TH'], []])"
+                        " { Object.defineProperty(globalThis, 'navigator', {value: {languages: ls}, configurable: true}); out.push(langAuto()); }",
+                        "console.log(JSON.stringify(out));"])
+        r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), ["zh-Hant", "zh-Hant", "zh-Hant", "en", "en", "en", "en", "zh-Hant", "en", "en"])
+
     def test_txc(self):
         got = self.run_js('[TXC("粒子 弱・小"), TXC("動態範圍優化 等級 3"), TXC("亮部陰影 亮部 +1、陰影 -2"),'
                           ' TXC("像素偏移高解析（4 張）"), TXC("自訂（以標準為基礎）"), TXC("ƒ2.8")]')

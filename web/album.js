@@ -17,7 +17,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&l
 const RM = matchMedia("(prefers-reduced-motion: reduce)");
 const DARK = matchMedia("(prefers-color-scheme: dark)");
 /* ═════════ 多國語言（2026-12-17 使用者要求，只做相簿）：原文是繁體中文，其他語言照 web/i18n/album-<語言>.json 換字；
-   第一次照手機的語言自動選，看不懂的語言先給英文；換過就記在這支手機（vsa-lang）。日期、時間照各國習慣（Intl）
+   第一次照手機的語言自動選，還沒做的語言一律給英文；換過就記在這支手機（vsa-lang）。日期、時間照各國習慣（Intl）
    語言檔的值可以是 {"one":…, "other":…}：照數量挑單複數；{n} 這種會換成數字 ═════════ */
 const LANGS = [["zh-Hant", "繁體中文"], ["en", "English"]];
 const LANGK = "vsa-lang";
@@ -26,7 +26,7 @@ function langAuto(){
   for (const l of navigator.languages || [navigator.language || ""]) {
     const s = String(l).toLowerCase(), b = s.split("-")[0];
     if (/^zh-(tw|hk|mo)\b|^zh-hant/.test(s)) return "zh-Hant";
-    if (b === "zh") return langOk("zh-Hans") ? "zh-Hans" : "zh-Hant";
+    if (b === "zh") { if (langOk("zh-Hans")) return "zh-Hans"; continue; }   // 簡體還沒做：跟其他還沒做的語言一樣看下一個，都沒有就英文（2026-12-17 使用者要求）
     if (langOk(b)) return b;
   }
   return "en";
@@ -1939,14 +1939,13 @@ function kmenu(btn){
   m.style.top = `${Math.round(r.bottom + 8)}px`; m.style.right = `${Math.round(innerWidth - r.right)}px`;
   showWallMenu(m, btn);
 }
-/* 換語言：每種語言用自己的文字寫（看不懂現在的語言也找得到），旁邊小字是現在語言的叫法 */
+/* 換語言：每種語言用自己的文字寫（看不懂現在的語言也找得到） */
 const langName = l => (LANGS.find(x => x[0] === l) || [l, l])[1];
 function lmenu(btn){
   if (kmenuOff()) return;
-  let dn = null; try { dn = new Intl.DisplayNames([LOC()], {type:"language"}); } catch (e) {}
   const m = document.createElement("div"), r = btn.getBoundingClientRect();
   m.className = "kmenu lmenu"; m.setAttribute("role", "menu"); m.setAttribute("aria-label", TX("語言"));
-  m.innerHTML = LANGS.map(([l, n]) => { const o = dn ? dn.of(l) : ""; return `<button role="menuitemradio" aria-checked="${LANG === l}" data-lpick="${l}"><span lang="${l}">${esc(n)}</span><small>${o && o !== n ? esc(o) : ""}</small>${LANG === l ? I("ck") : "<i></i>"}</button>`; }).join("");
+  m.innerHTML = LANGS.map(([l, n]) => `<button role="menuitemradio" aria-checked="${LANG === l}" data-lpick="${l}"><span lang="${l}">${esc(n)}</span>${LANG === l ? I("ck") : "<i></i>"}</button>`).join("");   // 只寫各語言自己的名字，不另外寫翻譯（2026-12-17 使用者要求）
   if (btn.closest(".gate")) { m.style.bottom = `${Math.round(innerHeight - r.top + 8)}px`; m.style.left = `${Math.round(r.left + r.width / 2)}px`; m.style.translate = "-50% 0"; m.style.transformOrigin = "bottom center"; }   // 密碼頁：在按鈕上面、置中
   else { m.style.top = `${Math.round(r.bottom + 8)}px`; m.style.right = `${Math.round(innerWidth - r.right)}px`; }
   showWallMenu(m, btn);
