@@ -195,7 +195,7 @@
 "天":"",
 "地區":"Regions",
 "個":"",
-"城市":"Cities",
+"城市":"Countries",
 "共 {t}":"{t} total",
 "{n} 小時":{
 "one":"{n} hr",
@@ -234,8 +234,8 @@
 " 等 {n} 地":" and more ({n} places)",
 "拍攝地點":"Shooting locations",
 "{n} 個城市":{
-"one":"{n} city",
-"other":"{n} cities"
+"one":"{n} country",
+"other":"{n} countries"
 },
 "約 {n} 公里":"About {n} km",
 "{n} 張定位":{
@@ -289,11 +289,11 @@
 "焦段":"Focal length",
 "照日期排":"Sort by date",
 "全部照片":"All photos",
-"全部城市":"All cities",
+"全部城市":"All countries",
 "全部器材":"All gear",
 "目前篩選沒有帶定位的照片":"No geotagged photos match these filters",
 "清除篩選看全部":"Clear filters to see all",
-"{c}等 {n} 個城市":"{c} and more ({n} cities)",
+"{c}等 {n} 個城市":"{c} and more ({n} countries)",
 "{n} 個地方":{
 "one":"{n} place",
 "other":"{n} places"

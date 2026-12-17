@@ -271,6 +271,31 @@ class AlbumTX(unittest.TestCase):
         self.assertEqual(got, ["Grain: Weak, Small", "D-Range Optimizer Level 3", "Highlight/Shadow Highlights +1, Shadows -2",
                                "Pixel Shift Multi Shooting (4 photos)", "Custom (based on Standard)", "ƒ2.8"])
 
+    def test_other_language_places(self):
+        """其他語言（英文）：地點只寫瀏覽器內建的國名，中文景點、地址、城市、地圖上的中文城市名都拿掉；不知道國家的當沒有地點；簡體、繁體不受影響"""
+        src = read("web", "album.js")
+        fns = [re.search(r"^let CCNM = null;\nconst ccName = cc => \{.*?\n\};\n", src, re.M | re.S).group(0),
+               re.search(r"^function enData\(d\)\{.*?\n\}\n", src, re.M | re.S).group(0),
+               re.search(r"^function hzData\(d\)\{.*?\n\}\n", src, re.M | re.S).group(0)]
+        js = "\n".join(['let LANG = "en", HZM = null;', *fns,
+                        'const d = hzData({name:"台灣旅行", places:["東京", "台北"], mc:[[1, 2, "大阪"]], photos:['
+                        '{p:{n:"東京鐵塔", a:"港區", c:"東京", cc:"JP", ap:1}}, {p:{n:"臺北101", a:"信義區", c:"台北", cc:"TW"}},'
+                        ' {p:{n:"伏見稻荷", a:"伏見區", c:"京都", cc:"JP"}}, {p:{n:"維港", a:"", c:"香港", cc:"HK"}}, {p:{n:"某地", a:"", c:"某地", cc:""}}, {}]});',
+                        'const e = hzData({gb:[{n:"阿美", s:"好美"}]});',
+                        'LANG = "zh-Hant"; const z = hzData({places:["東京"], photos:[{p:{n:"東京鐵塔", a:"港區", c:"東京", cc:"JP"}}]});',
+                        "console.log(JSON.stringify([d, e, z]));"])
+        r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        d, e, z = json.loads(r.stdout)
+        self.assertEqual([x.get("p") for x in d["photos"]], [
+            {"n": "Japan", "a": "", "c": "Japan", "cc": "JP", "ap": 1}, {"n": "Taiwan", "a": "", "c": "Taiwan", "cc": "TW"},
+            {"n": "Japan", "a": "", "c": "Japan", "cc": "JP"}, {"n": "Hong Kong", "a": "", "c": "Hong Kong", "cc": "HK"}, None, None])
+        self.assertEqual([d["places"], d["mc"], d["name"]], [["Japan", "Taiwan", "Hong Kong"], [], "台灣旅行"])   # 使用者自己取的名字照原文
+        self.assertNotIn("places", e)
+        self.assertEqual(z["photos"][0]["p"]["n"], "東京鐵塔")
+        en = json.loads(read("web", "i18n", "album-en.json"))   # 英文的「城市」分組其實是國家
+        self.assertEqual([en["城市"], en["全部城市"], en["{n} 個城市"]["other"]], ["Countries", "All countries", "{n} countries"])
+
     def test_simplified_user_text(self):
         """簡體中文：地名、相簿名稱、留言、朋友名字轉成簡體（主機給字表），相機設定、範例介紹不轉（要給 TX、TXC 查）"""
         from test_passkey import load_sentinel
@@ -279,7 +304,7 @@ class AlbumTX(unittest.TestCase):
         fns = [re.search(r"^function hzMake\(hz\)\{.*?\n\}\n", src, re.M | re.S).group(0), re.search(r"^const HZ = s => \{.*?\n\};\n", src, re.M | re.S).group(0),
                re.search(r"^const HZP = s => \{.*?\n\};\n", src, re.M | re.S).group(0), re.search(r"^const hzCm = .*$", src, re.M).group(0),
                re.search(r"^function hzData\(d\)\{.*?\n\}\n", src, re.M | re.S).group(0)]
-        js = "\n".join([f"const hz = {t2s};", *fns, "let HZM = hzMake(hz);",
+        js = "\n".join([f"const hz = {t2s};", 'const LANG = "zh-Hans", enData = null;', *fns, "let HZM = hzMake(hz);",
                         'const d = hzData({name:"台灣旅行", intro:"這裡很美", places:["臺北"], mc:[[1, 2, "廣州"]], gb:[{n:"阿華", s:"著名的景點，看著好開心"}],'
                         ' photos:[{p:{n:"後樂園", c:"東京", a:"文京區"}, u:"小龍", ub:"小龍", cm:[{n:"阿美", s:"頭髮亂了"}], lkn:["阿傑"], x:{ms:{st:"經典負片"}}}]});',
                         'const e = hzData({demo:1, intro:"範例預覽"});',
