@@ -19,7 +19,7 @@ const DARK = matchMedia("(prefers-color-scheme: dark)");
 /* ═════════ 多國語言（2026-12-17 使用者要求，只做相簿）：原文是繁體中文，其他語言照 web/i18n/album-<語言>.json 換字；
    第一次照手機的語言自動選，還沒做的語言一律給英文；換過就記在這支手機（vsa-lang）。日期、時間照各國習慣（Intl）
    語言檔的值可以是 {"one":…, "other":…}：照數量挑單複數；{n} 這種會換成數字 ═════════ */
-const LANGS = [["zh-Hant", "繁體中文"], ["zh-Hans", "简体中文"], ["en", "English"]];
+const LANGS = [["zh-Hant", "繁體中文"], ["zh-Hans", "简体中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"], ["th", "ไทย"], ["vi", "Tiếng Việt"]];
 const LANGK = "vsa-lang";
 const langOk = l => LANGS.some(x => x[0] === l);
 function langAuto(){
@@ -57,8 +57,11 @@ const TXC = s => {
   if (!TR || !/[\u4e00-\u9fff]/.test(s)) return s;
   const w = TX(s); if (w !== s) return w;
   const m = /^自訂（以(.+)為基礎）$/.exec(s); if (m) return TX("自訂（以{s}為基礎）", {s:TXC(m[1])});
-  s = s.replace(/(\d+) 張/g, (_, n) => TX("{n} 張", {n})).replace(/[\u4e00-\u9fff]+/g, c => TX(c));
-  return LANG.startsWith("zh") ? s : s.replace(/、/g, ", ").replace(/（/g, " (").replace(/）/g, ")").replace(/\s{2,}/g, " ").trim();   // 簡體照樣用中文標點
+  const has = x => Object.prototype.hasOwnProperty.call(TR, x);
+  const bit = x => has(x) ? TX(x) : x.replace(/(\d+) 張/g, (_, n) => TX("{n} 張", {n})).replace(/[\u4e00-\u9fff]+/g, c => TX(c));
+  const b = /^(.+?)(（[^（）]+）)$/.exec(s);                     // 「鳥（眼）」「即時 B 快門（5 張）」：前面整段查得到就整段翻，括號另外翻
+  s = b && has(b[1]) ? TX(b[1]) + bit(b[2]) : bit(s);
+  return LANG.startsWith("zh") || LANG === "ja" ? s : s.replace(/、/g, ", ").replace(/（/g, " (").replace(/）/g, ")").replace(/\s{2,}/g, " ").trim();   // 簡體照樣用中文標點
 };
 async function langLoad(){
   if (LANG !== "zh-Hant") {
@@ -70,6 +73,11 @@ async function langLoad(){
   }
   try { PLR = new Intl.PluralRules(LANG); } catch (e) {}
   document.documentElement.lang = LANG;
+  const spt = $("#spl .spt"); if (spt) spt.textContent = TX("正在準備高畫質預覽…");   // 開場等太久才出現的那行（網頁裡不寫死中文，換語言才不會冒出來）
+  if (LANG !== "zh-Hant") {                                    // 主機還沒換成相簿名稱的標題、加到主畫面的名稱：不留中文
+    if (document.title === "相簿") document.title = TX("相簿分享");
+    const am = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (am && am.content === "相簿") am.content = TX("相簿分享");
+  }
 }
 /* 簡體中文：地名、相簿名稱、留言、朋友名字這些使用者的字也轉成簡體（主機給的字表，逐字轉再改回少數詞）；拿到資料就轉，畫面、搜尋、比對都用同一份 */
 function hzMake(hz){                                          // 主機給的字表 → 查表用的
@@ -96,7 +104,8 @@ const ccName = cc => {
   if (!/^[A-Z]{2}$/.test(cc || "")) return "";
   try {
     CCNM = CCNM || [new Intl.DisplayNames([LANG, "en"], {type:"region"}), new Intl.DisplayNames([LANG, "en"], {type:"region", style:"short"})];
-    const lo = CCNM[0].of(cc), n = /SAR|\(/.test(lo || "") ? CCNM[1].of(cc) : lo;   // 「Hong Kong SAR China」「Myanmar (Burma)」→ 短的
+    const lo = CCNM[0].of(cc) || "", sh = CCNM[1].of(cc) || "";
+    const n = (sh && lo.includes(sh) ? sh : lo).replace(/\s*[(（][^)）]*[)）]/g, "").trim();   // 「Hong Kong SAR China」→「Hong Kong」、「大韓民國」→「韓國」，括號裡的別名拿掉（Myanmar (Burma)）
     return n && n !== cc ? n : "";
   } catch (e) { return ""; }
 };
@@ -143,6 +152,8 @@ function langSet(l){
   setTimeout(go, t * 2 + 440);
 }
 const LOC = () => LANG === "zh-Hant" ? "zh-TW" : LANG;
+const SEP = () => TX("・");                                   // 並列的分隔點：中文、日文「・」，其他語言「 · 」（語言檔的「・」）
+const SEED = () => LANG === "zh-Hant" || LANG === "en";          // LINE Seed TW（繁體字型）只給繁體、英文；簡體、日韓泰越用手機自己那個語言的字型
 const dObj = d => new Date(d.y, d.mo - 1, d.d, d.h || 0, d.mi || 0);
 const dFmt = (d, o) => { try { return new Intl.DateTimeFormat(LOC(), o).format(dObj(d)); } catch (e) { return `${d.y}-${d.mo}-${d.d}`; } };
 const dRange = (a, b, o) => { try { const f = new Intl.DateTimeFormat(LOC(), o); return b && f.formatRange ? f.formatRange(dObj(a), dObj(b)) : f.format(dObj(a)); } catch (e) { return dFmt(a, o); } };
@@ -477,7 +488,7 @@ function lensName(x){
   if (!/[^-\s]/.test(l)) return manLens(x) ? TX("手動鏡頭") : "";
   if (x.md && l.toLowerCase().startsWith(x.md.toLowerCase())) l = l.slice(x.md.length).trim();
   l = lensStd(l);
-  if (!LANG.startsWith("zh")) return l;                      // 手機寫的是英文（back triple camera…），中文以外照原文
+  if (LANG === "en") return l;                               // 手機寫的是英文（back triple camera…）：英文照原文，其他語言照語言檔換
   return l.replace(/^back /i, TX("後")).replace(/^front /i, TX("前")).replace(/triple camera/i, TX("三鏡頭")).replace(/dual wide camera/i, TX("雙廣角鏡頭"))
     .replace(/dual camera/i, TX("雙鏡頭")).replace(/ultra wide camera/i, TX("超廣角鏡頭")).replace(/telephoto camera/i, TX("望遠鏡頭")).replace(/wide camera/i, TX("廣角鏡頭")).replace(/camera/i, TX("鏡頭"));
 }
@@ -1010,14 +1021,14 @@ async function refresh(){                                  // 地名、首次轉
     sFill();
     D.places = d.places || [];
     const ch = $(".hsub [data-pl]");
-    if (ch && D.places.length) ch.lastChild.textContent = D.places.slice(0, 3).join("・");
+    if (ch && D.places.length) ch.lastChild.textContent = D.places.slice(0, 3).join(SEP());
     else if (!ch && D.places.length) {
       const sub = $(".hsub"), cnt = sub && sub.querySelector(".hcnt");
-      if (sub) (cnt || sub).insertAdjacentHTML(cnt ? "beforebegin" : "beforeend", `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(D.places.slice(0, 3).join("・"))}</span></span>`);
+      if (sub) (cnt || sub).insertAdjacentHTML(cnt ? "beforebegin" : "beforeend", `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(D.places.slice(0, 3).join(SEP()))}</span></span>`);
     }
     document.querySelectorAll(".dh[data-day]").forEach(h => {   // 地名查到了：只換地點那一行的字（第一個 span 是天氣的溫度，以前寫錯地方，天氣旁邊變成地名）
       const s = h.querySelector(":scope > span"), t = dayPlaces(h.dataset.day); if (!s || !t) return;
-      const pl = h.querySelector(".dsum") ? t.split("・")[0] : t, tx = [...s.childNodes].find(n => n.nodeType === 3);   // 有一句話時只寫城市（跟第一次畫的一樣）
+      const pl = h.querySelector(".dsum") ? t.split(SEP())[0] : t, tx = [...s.childNodes].find(n => n.nodeType === 3);   // 有一句話時只寫城市（跟第一次畫的一樣）
       if (tx) tx.textContent = pl; else s.insertAdjacentHTML("afterbegin", I("pin") + esc(pl));
     });
     deckSync();
@@ -1073,7 +1084,7 @@ function askPw(pv){
   let inp;
   const f = gate(pv ? "prv" : "lock", pv ? TX("私人相簿") : TX("相簿已鎖定"), `<div class="pwbar"><input type="password" autocomplete="current-password" enterkeyhint="go" aria-label="${esc(TX("密碼"))}" placeholder=""><button type="submit" class="pwgo" aria-label="${esc(TX("打開相簿"))}">${I("r")}</button></div><div class="msg"></div>`, TX("請輸入密碼"), () => { if (inp && document.activeElement !== inp && matchMedia("(pointer:fine)").matches) inp.focus({preventScroll:true}); });
   inp = f.querySelector("input");
-  if (document.fonts && document.fonts.load && LANG !== "zh-Hans") ["400", "700"].forEach(w => document.fonts.load(`${w} 16px "LINE Seed TW"`, "相簿").catch(() => {}));   // 打密碼時先把中文字型載好，解開後不用再等
+  if (document.fonts && document.fonts.load && SEED()) ["400", "700"].forEach(w => document.fonts.load(`${w} 16px "LINE Seed TW"`, "相簿").catch(() => {}));   // 打密碼時先把中文字型載好，解開後不用再等
   const g = $(".gate"), bar = f.querySelector(".pwbar"), btn = f.querySelector("button"), msg = f.querySelector(".msg");
   inp.addEventListener("input", () => { bar.classList.remove("err"); msg.textContent = ""; });
   f.addEventListener("submit", async e => {
@@ -1214,7 +1225,7 @@ function sections(){
   GROUPS = groupsOf(ZL);
   w.innerHTML = GROUPS.map((g, gi) => `<section class="day" data-g="${gi}">${g.c != null ? `<div class="dh hue" data-k="${g.k}"><b>${hueDot(g.c)}${HUEN(g.c)}</b><span class="num">${TX("{n} 張", {n:g.list.length})}</span></div>` : g.o ? `<div class="dh oth" data-k="o"><b>${TX("其他圖片")}</b><span>${TX("截圖、沒有拍攝資訊的")}<em class="dc num">${TX("{n} 張", {n:g.list.length})}</em></span></div>` : g.k && g.d ? g.m
     ? `<div class="dh" data-k="m${g.k}"><b>${fmonth(g.d)}</b><span class="num">${TX("{n} 張", {n:g.list.length})}</span></div>`
-    : `<div class="dh" data-day="${g.k}" data-k="d${g.k}"><b>${fday(g.d, YR)}${wxTag(g.k)}</b>${((pl, sm) => `<span>${pl ? `${I("pin")}${esc(sm ? pl.split("・")[0] : pl)}` : ""}<em class="dc num">${TX("{n} 張", {n:g.list.length})}</em></span>${sm ? `<i class="dsum">${sumWrap(sm)}</i>` : ""}`)(dayPlaces(g.k, g.list), daySum(g.k, g.list))}</div>` : ""}<div class="rows"></div></section>`).join("");
+    : `<div class="dh" data-day="${g.k}" data-k="d${g.k}"><b>${fday(g.d, YR)}${wxTag(g.k)}</b>${((pl, sm) => `<span>${pl ? `${I("pin")}${esc(sm ? pl.split(SEP())[0] : pl)}` : ""}<em class="dc num">${TX("{n} 張", {n:g.list.length})}</em></span>${sm ? `<i class="dsum">${sumWrap(sm)}</i>` : ""}`)(dayPlaces(g.k, g.list), daySum(g.k, g.list))}</div>` : ""}<div class="rows"></div></section>`).join("");
 }
 const HUEW = ["紅色", "橘色", "黃色", "綠色", "青色", "藍色", "紫色", "粉色", "淡色", "黑白", "其他"];   // 跟 COLS 同順序，後面三個是淡色、黑白、其他
 const HUEN = c => TX(HUEW[c] || "");
@@ -1436,7 +1447,7 @@ function dayPlaces(k, list){                                 // 這天的城市�
   const c = Object.create(null), cc = Object.create(null);
   (list ? list.map(i => PH[i]) : PH).forEach(p => { if (!p.p) return; if (!list) { const d = pd(p.x.dt); if (!d || d.k !== k) return; } c[p.p.n] = (c[p.p.n] || 0) + 1; if (p.p.c) cc[p.p.c] = (cc[p.p.c] || 0) + 1; });
   const city = Object.keys(cc).sort((a, b) => cc[b] - cc[a])[0] || "";
-  return [city, ...Object.keys(c).filter(n => n !== city).sort((a, b) => c[b] - c[a]).slice(0, city ? 1 : 2)].filter(Boolean).join("・");
+  return [city, ...Object.keys(c).filter(n => n !== city).sort((a, b) => c[b] - c[a]).slice(0, city ? 1 : 2)].filter(Boolean).join(SEP());
 }
 /* ═════════ 智慧：太陽、光線、一張一句話、場景、搜尋 ═════════ */
 /* 太陽多高（NOAA 的算法）：要有拍照地點和時區（沒寫時區的，主機用定位附帶的世界標準時間算），缺一個就不寫 */
@@ -1503,10 +1514,10 @@ function slideRow(e, row, key, setFn, go, dir){
 function capSet(el, parts, cam, x, go, dir, low){
   let c1 = el.querySelector(".c1:not(.tgh)"), c2 = el.querySelector(".c2:not(.tgh)");
   if (!c1 || !c2) { el.innerHTML = `<em class="c1"></em><em class="c2"></em>`; c1 = el.firstChild; c2 = el.lastChild; }
-  const ps = parts.slice(), k1 = ps.join("・"), k2 = cam ? `${(x && x.mk) || ""}|${cam}` : "";
+  const ps = parts.slice(), k1 = ps.join(SEP()), k2 = cam ? `${(x && x.mk) || ""}|${cam}` : "";
   slideRow(c1, low ? 3 : 2, k1, e => {
     e.hidden = !ps.length; e.textContent = k1;
-    while (ps.length > 1 && e.scrollWidth > e.clientWidth + 1) { ps.pop(); e.textContent = ps.join("・"); }
+    while (ps.length > 1 && e.scrollWidth > e.clientWidth + 1) { ps.pop(); e.textContent = ps.join(SEP()); }
   }, go, dir);
   slideRow(c2, 3, k2, e => {
     e.hidden = !cam; e.innerHTML = cam ? brandSvg(x || {}) + esc(camRest(x || {}, cam)) : "";   // 相機跟照片資訊一樣：有標誌放標誌，後面只寫型號
@@ -1641,7 +1652,7 @@ function srchSugg(){                                         // 建議：這本�
 const SQL = {hdr:"HDR", raw:"RAW", gif:"GIF"};
 function sqChip(q, n, dot, tr){                              // tr：這組是固定的標籤（光線、天氣…），要翻；地點、器材是照片裡的名字，不翻
   const c = COLS.find(x => x[0] === q), lb = ownGet(SQL, q) || (tr ? TX(q) : q), nt = TX("{n} 張", {n});
-  if (dot) return `<button class="chip dot" data-sq="${esc(TR ? TX(q) : q)}" aria-label="${esc(lb)}・${esc(nt)}" title="${esc(lb)}・${esc(nt)}">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : `<i class="cdot bw"></i>`}</button>`;   // 顏色那組只放圓點（學照片 App）
+  if (dot) return `<button class="chip dot" data-sq="${esc(TR ? TX(q) : q)}" aria-label="${esc(lb)}${SEP()}${esc(nt)}" title="${esc(lb)}${SEP()}${esc(nt)}">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : `<i class="cdot bw"></i>`}</button>`;   // 顏色那組只放圓點（學照片 App）
   return `<button class="chip" data-sq="${esc(TR && tr ? TX(q) : q)}">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : q === "黑白" ? `<i class="cdot bw"></i>` : ""}<span>${esc(lb)}</span><small class="num">${n}</small></button>`;
 }
 /* ── 共用原點形變引擎：單層等比 scale + clip-path 裁切（文字與地圖不壓扁），支援半途反轉與拖曳放手無縫飛回原點 ── */
@@ -1964,7 +1975,7 @@ function stats(){
   ks.forEach(k => { const j = sz ? Math.floor((kd(k) - d0) / sz) : bins.length; (bins[j] = bins[j] || {ks:[], n:0}).ks.push(k); bins[j].n += per[k]; });
   const bx = Math.max(1, ...bins.filter(Boolean).map(b => b.n));
   const bar = b => { if (!b) return `<i style="height:3px"></i>`;   // 這幾天沒拍
-    const t = `${b.ks.length > 1 ? `${md(b.ks[0])}–${md(b.ks[b.ks.length - 1])}` : md(b.ks[0])}・${TX("{n} 張", {n:b.n})}`;
+    const t = `${b.ks.length > 1 ? `${md(b.ks[0])}–${md(b.ks[b.ks.length - 1])}` : md(b.ks[0])}${SEP()}${TX("{n} 張", {n:b.n})}`;
     return `<button data-sday="${b.ks[0]}" data-t="${esc(t)}" aria-label="${esc(t)}" style="height:${Math.round(5 + b.n / bx * 19)}px"></button>`; };
   const acc = k => k === "dy" && ks.length > 1 ? `<span class="sgd num" data-sgd="${md(ks[0])}–${md(ks[ks.length - 1])}">${md(ks[0])}–${md(ks[ks.length - 1])}</span>`
     : k === "cc" ? `<span class="sgf" aria-hidden="true">${[...cc].slice(0, 4).map(flagImg).join("")}</span>`
@@ -2389,7 +2400,7 @@ function draw(){
   YR = a && b && a.y !== b.y;
   DAYN = null; COLQ = null;
   const FIND = ALL.filter(p => !p.u).length >= 12;                // 照片夠多才放搜尋
-  const pl = (D.places || []).slice(0, 3).join("・");
+  const pl = (D.places || []).slice(0, 3).join(SEP());
   $("#app").innerHTML = `
     <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv"><div class="cover-photos">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" data-i="${esc(cover.i)}" src="${sdr(cover)}"></div>${D.private ? `<i class="pvframe" aria-hidden="true"></i>` : ""}
       <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.demo ? TX(D.intro) : D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
@@ -2433,7 +2444,7 @@ function draw(){
   /* 等好再開：封面解好、中文字型到了、主執行緒閒下來才打開光圈（字型晚到整頁會重排，開場動畫會掉格）；最多等到打開網頁後 4 秒 */
   const cov = new Promise(r => { if (hi.complete && hi.naturalWidth) return r(); hi.addEventListener("load", r, {once:true}); hi.addEventListener("error", r, {once:true}); })
     .then(() => { if (hi.naturalWidth) { hok(); return hi.decode ? hi.decode().catch(() => {}) : 0; } }).then(splStep);
-  const fl = w => (document.fonts && document.fonts.load && LANG !== "zh-Hans" ? document.fonts.load(`${w} 16px "LINE Seed TW"`, D.name + "0") : Promise.resolve()).catch(() => {}).then(splStep);
+  const fl = w => (document.fonts && document.fonts.load && SEED() ? document.fonts.load(`${w} 16px "LINE Seed TW"`, D.name + "0") : Promise.resolve()).catch(() => {}).then(splStep);
   const fwait = Promise.race([Promise.all([fl(400), fl(700)]), new Promise(r => setTimeout(r, 600))]);
   const idle = () => new Promise(r => window.requestIdleCallback ? requestIdleCallback(r, {timeout:300}) : setTimeout(r, 60)).then(splStep);
   Promise.race([Promise.all([cov, fwait, prepareDetails()]).then(idle), new Promise(r => setTimeout(r, Math.max(1000, 3500 - performance.now())))]).then(reveal);
@@ -2525,13 +2536,13 @@ function deckSync(){
     for (let k = 1; k < gps.length; k++) { const d = gdist(gps[k - 1].g, gps[k].g) / 1000; if (d < 100) mv += d; }
     const fl = [...new Set(cs.map(c => c.cc).filter(c => /^[A-Z]{2}$/.test(c)))].slice(0, 3);
     const flHtml = fl.length ? `<span class="hfl">${fl.map(flagImg).join("")}</span>` : "";
-    const title = cs.length >= 2 ? `${cs.slice(0, 3).map(c => c.c).join("・")}${cs.length > 3 ? TX(" 等 {n} 地", {n:cs.length}) : ""}`
+    const title = cs.length >= 2 ? `${cs.slice(0, 3).map(c => c.c).join(SEP())}${cs.length > 3 ? TX(" 等 {n} 地", {n:cs.length}) : ""}`
       : (gps.find(p => p.p)?.p.c || gps.find(p => p.p)?.p.n || TX("拍攝地點"));
     const sub = [
       cs.length >= 2 ? TX("{n} 個城市", {n:cs.length}) : "",
       trip && mv >= 1 ? TX("約 {n} 公里", {n:mv >= 10 ? Math.round(mv) : +mv.toFixed(1)}) : "",
       TX("{n} 張定位", {n:gps.length})
-    ].filter(Boolean).slice(0, 2).join("・");
+    ].filter(Boolean).slice(0, 2).join(SEP());
     cards.push(`<button type="button" class="ecard ec-map" data-ov="map"><div class="ec-txt"><span class="ec-k">${I("pin")}<span>${STAGE_TITLE.map}</span>${arr}</span><div class="ec-v">${flHtml}<span>${esc(title)}</span></div><span class="ec-s num">${esc(sub)}</span></div><div class="ec-vis" aria-hidden="true">${miniRouteSvg(gps)}</div></button>`);
   }
   if (gOn) {
@@ -2543,7 +2554,7 @@ function deckSync(){
       g.cs.length > 1 ? TX("{n} 台相機", {n:g.cs.length}) : "",
       g.lens.size ? TX("{n} 顆鏡頭", {n:g.lens.size}) : "",
       g.days.size > 1 ? TX("{n} 天", {n:g.days.size}) : TX("{n} 張", {n:g.PS.length})
-    ].filter(Boolean).slice(0, 3).join("・");
+    ].filter(Boolean).slice(0, 3).join(SEP());
     const ks = Object.keys(g.per).sort();
     let vals = [];
     if (ks.length >= 2) {
@@ -2981,7 +2992,7 @@ function heroFlags(){
 }
 function cntTxt(){
   const v = PH.filter(isVid).length, n = PH.length - v;
-  return [n ? TX("{n} 張", {n}) : "", v ? TX("{n} 段影片", {n:v}) : ""].filter(Boolean).join("・");
+  return [n ? TX("{n} 張", {n}) : "", v ? TX("{n} 段影片", {n:v}) : ""].filter(Boolean).join(SEP());
 }
 /* 還剩多少時間：一個圈，剩下的那段亮著 */
 function expRing(){
@@ -3108,7 +3119,7 @@ function tile(p, i){
   if (SIO) SIO.observe(el);
   return el;
 }
-function hvTxt(p){ const d = pd(p.x.dt); return [d ? `${d.mo}/${d.d} ${ftime(d)}` : "", camName(p.x)].filter(Boolean).join("・"); }   // 電腦滑鼠指著：拍攝時間、相機
+function hvTxt(p){ const d = pd(p.x.dt); return [d ? `${d.mo}/${d.d} ${ftime(d)}` : "", camName(p.x)].filter(Boolean).join(SEP()); }   // 電腦滑鼠指著：拍攝時間、相機
 function badgeEl(t, p, i){
   const b = t && t.querySelector(".bdg"); if (!b || !p) return;
   t.classList.toggle("stkc", STK.has(i) && !STKOPEN.has(i) && ZL < 2);
@@ -3576,7 +3587,7 @@ function gear(){
   box.hidden = cs.reduce((a, c) => a + c[1], 0) < 3 || (cs.length < 2 && ls.length < 2 && fb.filter(Boolean).length < 2 && !hb.length);   // 只有一台相機、一顆鏡頭、一種焦段、拍法都一樣：沒得選就不列
   if (box.hidden) { box.innerHTML = ""; return; }
   const n0 = cs[0][1];
-  box.innerHTML = `<div class="mh"><b>${TX("器材")}</b><span class="num">${TX("{n} 台相機", {n:cs.length})}${ls.length ? `・${TX("{n} 顆鏡頭", {n:lens.size})}` : ""}</span></div>
+  box.innerHTML = `<div class="mh"><b>${TX("器材")}</b><span class="num">${TX("{n} 台相機", {n:cs.length})}${ls.length ? `${SEP()}${TX("{n} 顆鏡頭", {n:lens.size})}` : ""}</span></div>
     <div class="gcams">${cs.slice(0, 6).map(([c, n]) => { const lz = [...(cl.get(c) || [])].sort((a, b) => b[1] - a[1]).slice(0, 6), x0 = camX.get(c) || {}, bs = brandSvg(x0), wide = bs && brandWide(x0), isPh = isPhone(x0);
       // 手機有品牌圖示時只寫型號；通用手機圖示仍保留廠牌。篩選沿用完整名稱 c。
       const cLbl = wide || isPh ? camRest(x0, c) : c;
@@ -3659,7 +3670,7 @@ function bigMap(){
     }
     mapLabels(el, cx, cy, z, W, H, gs);
     el.insertAdjacentHTML("beforeend", gs.map((g, k) => { const c = g.cs[0], many = g.cs.length > 1;
-      return `<button class="mk cmk${many ? " cmg" : ""}" ${many ? `data-mzf="${esc(g.cs.map(c => c.k).join("\n"))}"` : `data-city="${esc(c.k)}"`} style="left:${g.x.toFixed(1)}px;top:${g.y.toFixed(1)}px;animation-delay:${Math.min(k * 60, 600)}ms"><img alt="" loading="lazy" ${sAt(c.ps.find(phOk) || c.ps[0])}><i class="num">${g.n}</i><em>${esc(g.cs.length > 2 ? TX("{c}等 {n} 個城市", {c:c.c, n:g.cs.length}) : g.cs.map(c => c.c).join("・"))}</em></button>`; }).join("")
+      return `<button class="mk cmk${many ? " cmg" : ""}" ${many ? `data-mzf="${esc(g.cs.map(c => c.k).join("\n"))}"` : `data-city="${esc(c.k)}"`} style="left:${g.x.toFixed(1)}px;top:${g.y.toFixed(1)}px;animation-delay:${Math.min(k * 60, 600)}ms"><img alt="" loading="lazy" ${sAt(c.ps.find(phOk) || c.ps[0])}><i class="num">${g.n}</i><em>${esc(g.cs.length > 2 ? TX("{c}等 {n} 個城市", {c:c.c, n:g.cs.length}) : g.cs.map(c => c.c).join(SEP()))}</em></button>`; }).join("")
       + (MAPF ? `<button class="mback" data-mzx>${I("x")}<span>${TX("全部城市")}</span></button>` : ""));
     const kmEl = $("[data-km]"); if (kmEl) kmEl.textContent = TX("{n} 個城市", {n:all.length});
     el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove());
@@ -3791,7 +3802,7 @@ function tmac(el, pts, fr, path, len){
   let labKey = "", labRaf = 0;
   function label(idx){
     const p = PH[pts[idx].i], d = p.x.dtf ? null : pd(p.x.dt);
-    const t1 = d ? [dayNum(d.k) ? TX("第 {n} 天", {n:dayNum(d.k)}) : "", ftod(p, d)].filter(Boolean).join("・") : "", t2 = p.p ? p.p.n : "", key = t1 + "|" + t2;
+    const t1 = d ? [dayNum(d.k) ? TX("第 {n} 天", {n:dayNum(d.k)}) : "", ftod(p, d)].filter(Boolean).join(SEP()) : "", t2 = p.p ? p.p.n : "", key = t1 + "|" + t2;
     if (key === labKey) return;
     labKey = key;
     lab.querySelector("b").textContent = t1;
@@ -5721,7 +5732,7 @@ function placeSheet(ids, trigger){                            // 地圖上一顆
   const p0 = PH[ids[0]], d0 = pd(p0.x.dt), d1 = pd(PH[ids[ids.length - 1]].x.dt);
   const bg = document.createElement("div");
   bg.className = "shbg";
-  bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><div class="sh shp" role="dialog" aria-modal="true" aria-label="${esc(p0.p ? p0.p.n : TX("這裡"))}"><div class="shh"><b>${esc(p0.p ? p0.p.n : TX("這裡"))}</b><span class="num">${TX("{n} 張", {n:ids.length})}${d0 && d1 ? `・${esc(frange(d0, d1))}` : ""}</span></div>
+  bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><div class="sh shp" role="dialog" aria-modal="true" aria-label="${esc(p0.p ? p0.p.n : TX("這裡"))}"><div class="shh"><b>${esc(p0.p ? p0.p.n : TX("這裡"))}</b><span class="num">${TX("{n} 張", {n:ids.length})}${d0 && d1 ? `${SEP()}${esc(frange(d0, d1))}` : ""}</span></div>
     <div class="shg">${ids.map((k, n) => `<button data-shi="${k}" style="--i:${Math.min(n, 12)}"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}">${isVid(PH[k]) ? `<i>${I("play")}</i>` : ""}</button>`).join("")}</div></div>`;
   document.body.appendChild(bg);
   const sh = $(".sh", bg), scrim = $(".sqshade", bg), hdr = $(".shh", bg), grid = $(".shg", bg);
@@ -5754,8 +5765,8 @@ function cmpOpen(list, a, b){
   const lab = k => { const p = PH[k], x = p.x, t = [];
     if (k === best && list.length > 1 && p.qs != null) t.push(`<em class="good">${TX("最清楚")}</em>`);
     if (p.fm) t.push(`<em class="bad">${TX("可能跑焦")}</em>`); else if (shakeOf(p)) t.push(`<em class="bad">${TX("可能手震")}</em>`);
-    const ex = [x.f ? `ƒ${+x.f.toFixed(1)}` : "", shutter(x.et).replace(" 秒", " s"), x.iso ? `ISO ${x.iso}` : "", x.ev != null ? `${x.ev > 0 ? "+" : x.ev < 0 ? "−" : "±"}${Math.abs(+x.ev.toFixed(1))} EV` : ""].filter(Boolean).join("・");
-    const d = pd(x.dt), ss = /^\d\d$/.test(x.dt.slice(17, 19)) ? `:${x.dt.slice(17, 19)}` : ""; return `${t.join("")}<span class="num">${esc(ex)}${d ? `${ex ? "・" : ""}${ftime(d)}${ss}` : ""}</span>`; };
+    const ex = [x.f ? `ƒ${+x.f.toFixed(1)}` : "", shutter(x.et).replace(" 秒", " s"), x.iso ? `ISO ${x.iso}` : "", x.ev != null ? `${x.ev > 0 ? "+" : x.ev < 0 ? "−" : "±"}${Math.abs(+x.ev.toFixed(1))} EV` : ""].filter(Boolean).join(SEP());
+    const d = pd(x.dt), ss = /^\d\d$/.test(x.dt.slice(17, 19)) ? `:${x.dt.slice(17, 19)}` : ""; return `${t.join("")}<span class="num">${esc(ex)}${d ? `${ex ? SEP() : ""}${ftime(d)}${ss}` : ""}</span>`; };
   bg.className = "cmpv"; bg.setAttribute("role", "dialog"); bg.setAttribute("aria-modal", "true"); bg.setAttribute("aria-label", TX("並排比較"));
   bg.innerHTML = `<div class="cmpt"><button class="rb" data-x aria-label="${esc(TX("關閉"))}">${I("x")}</button><b>${TX("比較")}</b><span class="num">${TX("{n} 張", {n:list.length})}</span></div>
     <div class="cmpp">${[0, 1].map(j => `<div class="cp${j === act ? " on" : ""}" data-j="${j}"><div class="cz"><img alt="" draggable="false"></div><div class="cpl"></div></div>`).join("")}</div>
@@ -6026,7 +6037,7 @@ function show(start, day){
     const bg = p.q ? qurl(p.q) : src(p, "s");
     L.className = "ssl";
     if (it.ch) {
-      const n = dayNum(it.ch), sm = daySum(it.ch), pl = sm ? dayPlaces(it.ch).split("・")[0] : dayPlaces(it.ch);   // 有一句話時地點只寫城市（不重複）
+      const n = dayNum(it.ch), sm = daySum(it.ch), pl = sm ? dayPlaces(it.ch).split(SEP())[0] : dayPlaces(it.ch);   // 有一句話時地點只寫城市（不重複）
       L.classList.add("sch");
       L.innerHTML = `<img class="sbg" alt="" src="${bg}"><div class="sct">${n ? `<i class="num">${TX("第 {n} 天", {n})}</i>` : ""}<b>${d ? fday(d, YR) : ""}</b>${pl ? `<span>${I("pin")}${esc(pl)}</span>` : ""}${wxTag(it.ch)}${sm ? `<em class="dsum">${esc(sm)}</em>` : ""}</div>`;
       return L;
@@ -6462,7 +6473,7 @@ function smapGo(k, force){
   const d = k && pd(ps[0][0].x.dt), c = $(".smap .smc");
   if (c) {
     const n = dayNum(k);
-    const tag = `<i class="smtag num"><em aria-hidden="true"></em>${esc(n ? `${TX("同步足跡")}・${TX("第 {n} 天", {n})}` : TX("同步足跡"))}</i>`;
+    const tag = `<i class="smtag num"><em aria-hidden="true"></em>${esc(n ? `${TX("同步足跡")}${SEP()}${TX("第 {n} 天", {n})}` : TX("同步足跡"))}</i>`;
     const wx = d ? wxTag(k) : "", txt = d ? `${tag}<b>${esc(fday(d, YR))}</b>${dayPlaces(k) ? `<span>${I("pin")}${esc(dayPlaces(k))}</span>` : ""}` : `${tag}<b>${TX("當日位置")}</b>`;
     if (c.dataset.k !== k || !c.firstElementChild) {
       c.dataset.k = k;
@@ -6616,7 +6627,7 @@ const gWb = man => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><
 /* 白平衡微調：相機上那張方格（松下、Canon 是 B↔A、M↕G；富士是紅、藍各偏多少） */
 function wbsHTML(w){
   const [hx, vy, k] = w, ab = k === "ab", sg = n => n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0";
-  const txt = ab ? [hx ? `${hx > 0 ? "A" : "B"}${Math.abs(hx)}` : "", vy ? `${vy > 0 ? "G" : "M"}${Math.abs(vy)}` : ""].filter(Boolean).join("・") : `${TX("白平衡軸｜紅")} ${sg(hx)}・${TX("白平衡軸｜藍")} ${sg(vy)}`;
+  const txt = ab ? [hx ? `${hx > 0 ? "A" : "B"}${Math.abs(hx)}` : "", vy ? `${vy > 0 ? "G" : "M"}${Math.abs(vy)}` : ""].filter(Boolean).join(SEP()) : `${TX("白平衡軸｜紅")} ${sg(hx)}${SEP()}${TX("白平衡軸｜藍")} ${sg(vy)}`;
   const L = ab ? ["B", "A", "G", "M"] : [TX("白平衡軸｜青"), TX("白平衡軸｜紅"), TX("白平衡軸｜藍"), TX("白平衡軸｜黃")], u = 40 / 18, cx = 30 + hx * u, cy = 30 - vy * u;
   let g = ""; for (let i = -9; i <= 9; i += 3) g += `<path d="M${30 + i * u} 10V50M10 ${30 + i * u}H50" class="wbg${i ? "" : " z"}"/>`;
   return `<div class="wbs"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="10" y="10" width="40" height="40" rx="3" class="wbf${ab ? "" : " rb"}"/>${g}<text x="5" y="30" dy=".35em" class="wbl">${L[0]}</text><text x="55" y="30" dy=".35em" class="wbl">${L[1]}</text><text x="30" y="6" dy=".35em" class="wbl">${L[2]}</text><text x="30" y="56" dy=".35em" class="wbl">${L[3]}</text><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.2" class="wbd"/></svg><div><small>${TX("白平衡微調")}</small><b class="num">${txt}</b></div></div>`;
@@ -7002,7 +7013,7 @@ function infoHTML(p, deferNear = false){
     ["ISO", x.iso || "", x.iso ? gIso(x.iso) : "", "iso"], ["焦距", fe ? `${fe} mm` : "", f35 ? gFov(f35) : "", "fl"], ["曝光", x.ev != null ? `${x.ev > 0 ? "+" : x.ev < 0 ? "−" : ""}${+Math.abs(x.ev).toFixed(1)} EV` : "", x.ev != null ? gEv(x.ev) : "", "ev"]];
   const hasCells = cells.filter(c => c[1]);
   const vb = Number(x.vb), lit = !isVid(p) ? lightOf(p) : "";
-  const dim = [isVid(p) ? (p.vd ? TX("影片 {t}", {t:dur(p.vd)}) : TX("影片")) : "", isVid(p) && x.fps ? `${+x.fps.toFixed(2)} fps` : "", isVid(p) && Number.isFinite(vb) && vb > 0 ? `${vb >= 10 ? Math.round(vb) : +vb.toFixed(1)} Mbps` : "", pw && ph ? `${Math.round(pw)} × ${Math.round(ph)}` : "", p.sz ? size(p.sz) : ""].filter(Boolean).join("・");
+  const dim = [isVid(p) ? (p.vd ? TX("影片 {t}", {t:dur(p.vd)}) : TX("影片")) : "", isVid(p) && x.fps ? `${+x.fps.toFixed(2)} fps` : "", isVid(p) && Number.isFinite(vb) && vb > 0 ? `${vb >= 10 ? Math.round(vb) : +vb.toFixed(1)} Mbps` : "", pw && ph ? `${Math.round(pw)} × ${Math.round(ph)}` : "", p.sz ? size(p.sz) : ""].filter(Boolean).join(SEP());
   const exN = hasCells.length, exTop = exN <= 4 ? exN : Math.ceil(exN / 2);   // 4 格以內一排；5 格分為上 3（光圈／快門／ISO 曝光三要素）下 2（焦距／曝光），破萬 ISO 與高速快門絕不截斷成「...」
   h += `<div class="ibox"><div class="icam"><div class="cam-head"><div class="cam-main"><div class="t">${cam && !isVid(p) ? `<button class="igear" data-gear="c:${esc(cam)}">${brandSvg(x)}<b>${esc(camRest(x, cam))}</b>${I("r")}</button>` : `<b>${esc(cam || (isVid(p) ? TX("影片") : TX("照片資訊")))}</b>`}${hd}</div>
       ${lens ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button></div>` : ""}${zh}</div></div>
@@ -7027,7 +7038,7 @@ function infoHTML(p, deferNear = false){
   if (dnum(dr.sp) != null) kv.push(["飛行速度", dnum(dr.sp) < .5 ? "停在空中" : TX("時速 {n} 公里", {n:Math.round(dnum(dr.sp) * 3.6)})]);
   if (dnum(dr.gp) != null) { const g = Math.round(dnum(dr.gp)); kv.push(["鏡頭角度", g <= -85 ? "正下方" : g < 0 ? TX("往下 {n}°", {n:-g}) : g > 0 ? TX("往上 {n}°", {n:g}) : "水平"]); }
   if (x.dtc) { const [sh, , oz0] = x.dtc, m = Math.round(Math.abs(sh) / 60);   // 相機時間照手機調過（主機 alb_clock）
-    kv.push(["相機時間", [sh ? TX(sh > 0 ? "相機慢 {t}" : "相機快 {t}", {t:m >= 60 ? `${TX("{n} 小時", {n:Math.floor(m / 60)})}${m % 60 ? ` ${TX("{n} 分", {n:m % 60})}` : ""}` : TX("{n} 分鐘", {n:m})}) : "", oz0 && oz0 !== x.oz ? TX("相機設在 UTC{z}", {z:oz0.replace(":00", "")}) : ""].filter(Boolean).join("・") + TX("，已照手機調整")]); }
+    kv.push(["相機時間", [sh ? TX(sh > 0 ? "相機慢 {t}" : "相機快 {t}", {t:m >= 60 ? `${TX("{n} 小時", {n:Math.floor(m / 60)})}${m % 60 ? ` ${TX("{n} 分", {n:m % 60})}` : ""}` : TX("{n} 分鐘", {n:m})}) : "", oz0 && oz0 !== x.oz ? TX("相機設在 UTC{z}", {z:oz0.replace(":00", "")}) : ""].filter(Boolean).join(SEP()) + TX("，已照手機調整")]); }
   if (x.fd && !isVid(p)) kv.push(["對焦距離", dofM(x.fd)]);
   if (ms?.af) kv.push(["對焦方式", ownGet(AFZ, ms.af) || ms.af]);
   if (ms?.sub) kv.push(["辨識模式", ms.sub]);
@@ -7051,9 +7062,9 @@ function infoHTML(p, deferNear = false){
   if (ms && ownGet(SHT, ms.sh) && !isVid(p)) st.push([gShT(ms.sh), ownGet(SHT, ms.sh), "快門方式"]);
   { const sk = shakeOf(p); if (sk) st.push([gShake, "可能手震", TX("安全快門 1/{n}", {n:sk}), ` class="warn"`]); }
   { const c = STKOF.get(PH.indexOf(p)); if (c != null && STKB.has(c)) { const ev = STK.get(c).map(i => PH[i].x.ev).sort((a, b) => a - b);
-    kv.push(["包圍曝光", `${TX("{n} 張", {n:ev.length})}・${ev.map(v => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(+v.toFixed(1))}`).join(" / ")} EV`]); } }
+    kv.push(["包圍曝光", `${TX("{n} 張", {n:ev.length})}${SEP()}${ev.map(v => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(+v.toFixed(1))}`).join(" / ")} EV`]); } }
   if (p.g && p.g[2] != null && Number.isFinite(Number(p.g[2]))) kv.push(["海拔", altTxt(Number(p.g[2])), gMtn]);
-  if (p.g && p.g[3] != null && Number.isFinite(Number(p.g[3]))) { const d3 = Number(p.g[3]); kv.push(["拍攝方向", `${TX(DIR8[((Math.round(d3 / 45) % 8) + 8) % 8])}・${Math.round(d3)}°`, gArrow(d3)]); }
+  if (p.g && p.g[3] != null && Number.isFinite(Number(p.g[3]))) { const d3 = Number(p.g[3]); kv.push(["拍攝方向", `${TX(DIR8[((Math.round(d3 / 45) % 8) + 8) % 8])}${SEP()}${Math.round(d3)}°`, gArrow(d3)]); }
   if (p.g) { const co = `${p.g[0].toFixed(5)}, ${p.g[1].toFixed(5)}`; kv.push(["座標", co, `<i class="icp" aria-hidden="true">${I("copy")}</i>`, ` data-copy="${esc(co)}" role="button" tabindex="0" aria-label="${esc(TX("複製座標 {c}", {c:co}))}"`]); }
   if (x.sw) kv.push(["軟體", x.sw]);
   st.forEach(r => { r[1] = TXC(r[1]); r[2] = TX(r[2]); });   // 值、標籤都是中文原文（主機給的相機設定也是），畫的時候翻

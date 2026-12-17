@@ -5662,7 +5662,7 @@ def alb_send_part(h, total, read, ctype, extra=()):
     return True
 
 
-ALB_LANGS = {f"/a/i18n/{l}.json": f"web/i18n/album-{l}.json" for l in ("en", "zh-Hans")}   # 相簿的語言檔：加語言要同時加 SRC_FILES、install.sh、album.js 的 LANGS
+ALB_LANGS = {f"/a/i18n/{l}.json": f"web/i18n/album-{l}.json" for l in ("en", "zh-Hans", "ja", "ko", "th", "vi")}   # 相簿的語言檔：加語言要同時加 SRC_FILES、install.sh、album.js 的 LANGS
 # 簡體中文：地名、相簿名稱、留言、朋友名字這些使用者的字，在朋友的瀏覽器裡轉成簡體（data/s2t.tsv 倒過來用，2026-12-17 使用者要求）
 # 下面補的是表裡一個簡體對到好幾個繁體、只留了別的字的（「髮」「週」「裡」「著」…）；FIX 是逐字轉完要改回來的詞（「着名」→「著名」）
 ALB_T2S_MORE = ("弔吊氾泛伕夫吋寸汙污汎泛佈布沖冲併并卹恤妳你彿佛昇升係系侷局剋克姪侄枴拐洩泄牠它盃杯祇只衹只迺乃迴回陞升隻只偺咱唸念"
