@@ -216,6 +216,20 @@ class AlbumI18n(unittest.TestCase):
                         bad[k] = "".join(hit)
             self.assertEqual(bad, {}, l)
 
+    def test_no_chinese_style_wording(self):
+        """2026-12-17 查過的中式外語不能再出現：「足跡」直翻、「標準版」直翻、泰文「上限」寫成到期（ครบกำหนด）、越南文「…等 N 國」寫成斷掉的 và khác、
+        「收回」直翻成取消、「有點忙」直翻、「說點什麼」直翻"""
+        trap = {"en": ["Footprint", "standard version", "A bit busy", "beyond a standard screen"],
+                "ja": ["足跡", "標準版", "取り消され", "画面の範囲", "何か書く"],
+                "ko": ["발자취", "표준 버전", "취소되었", "조금 바쁩니다", "화면 범위"],
+                "th": ["ครบกำหนด", "ถูกยกเลิก", "พูดอะไรสักหน่อย", "เกินขอบเขตของหน้าจอ"],
+                "vi": ["và khác", "bản tiêu chuẩn", "Nói gì đó", "vượt quá màn hình", "nằm trong màn hình", "thu nhỏ nhỏ hơn", "thu nhỏ lớn hơn"]}
+        for l, words in trap.items():
+            d = load(langs()[l])
+            bad = {k: w for k, v in d.items() for t in (v.values() if isinstance(v, dict) else [v]) for w in words if w.lower() in t.lower()}
+            self.assertEqual(bad, {}, l)
+        self.assertEqual(load(langs()["th"])["{n} 放的"], "เพิ่มโดย {n}")   # 泰文照「由誰新增」的字序，不照中文「誰放的」
+
     def test_no_inline_chinese_in_templates(self):
         """樣板字串裡不能直接寫中文（要用 TX("…")），繁體中文專用的日期寫法例外"""
         bad = sorted({t for k, t in self.tok if k == "tpl" and CJK.search(t) and t not in ALLOW_TPL})
