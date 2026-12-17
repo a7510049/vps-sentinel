@@ -1494,9 +1494,11 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 #spl{position:fixed;inset:0;z-index:var(--z-spl);display:grid;place-items:center;overflow:hidden;background:var(--bg);color:var(--tx);
   opacity:1;transform:translate3d(0,0,0);will-change:opacity;transition:opacity var(--t-mid) var(--ease)}
 html:not(.splx) #spl{animation:splSafe var(--t-mid) 12s forwards}
-.lsw{position:fixed;inset:0;z-index:var(--z-spl);display:grid;place-content:center;justify-items:center;gap:14px;background:var(--bg);color:var(--tx)}   /* 換語言：淡成開場底色寫新語言的名字（album.js 的 langSet；動畫用共用的 sm-fade-in） */
-.lsw>svg{width:clamp(40px,10vmin,56px);height:auto;opacity:.92}
-.lsw>b{font-size:var(--fs-l);font-weight:600;letter-spacing:.04em}
+.lsw{position:fixed;inset:0;z-index:var(--z-spl);display:grid;place-items:center;background:var(--bg);color:var(--tx)}   /* 換語言：淡成開場底色寫新語言的名字，名字淡掉才重新載入（album.js 的 langSet；動畫用共用的 sm-fade-in／sm-fade-out） */
+.lsw>div{display:grid;justify-items:center;gap:14px}
+.lsw>div>svg{width:clamp(40px,10vmin,56px);height:auto;opacity:.92}
+.lsw>div>b{font-size:var(--fs-l);font-weight:600;letter-spacing:.04em}
+#lsw:target~#spl>*,.lswin #spl>*{visibility:hidden}   /* 剛換完語言：開場只留底色（同上一頁最後的樣子），好了直接淡開，不再跑開場動畫 */
 @keyframes splSafe{to{opacity:0;visibility:hidden}}
 #spl>svg{grid-area:1/1}
 #spl .spl-detail{position:absolute;left:0;top:0;width:216px;overflow:hidden;pointer-events:none}

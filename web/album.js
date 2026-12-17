@@ -33,6 +33,10 @@ function langAuto(){
 }
 let LANG = (() => { try { const v = localStorage.getItem(LANGK); if (v && langOk(v)) return v; } catch (e) {} return langAuto(); })();
 let TR = null, PLR = null, HZM = null;
+if (location.hash === "#lsw") {                               // 剛換完語言：開場只留底色、不跑開場動畫（album.css 的 #lsw:target、.lswin）；網址拿掉 #lsw
+  document.documentElement.classList.add("lswin");
+  try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {}
+}
 const TXR = new Map();
 const TX = (s, v) => {                                       // 同一個中文在不同地方要翻得不一樣時，原文寫成「用在哪｜原文」（例如「白平衡軸｜紅」）
   if (typeof s !== "string") return String(s ?? "");          // 數字（ISO 400 這種）照原樣
@@ -104,10 +108,14 @@ function hzData(d){                                           // 主機給的相
 function langSet(l){
   if (!langOk(l) || l === LANG) return;
   try { localStorage.setItem(LANGK, l); } catch (e) {}
-  if (!anim()) return location.reload();
-  // 換語言（2026-12-17 使用者選）：整頁淡成開場底色、寫新語言的名字，重新載入後照原本的開場光圈打開；不等動畫結束，被打斷也照樣換
-  document.body.insertAdjacentHTML("beforeend", `<div class="lsw sm-fade-in" aria-hidden="true">${I("globe")}<b lang="${l}">${esc(langName(l))}</b></div>`);
-  setTimeout(() => location.reload(), (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sm-fast-02")) || 110) + 60);
+  const go = () => { try { history.replaceState(history.state, "", location.pathname + location.search + "#lsw"); } catch (e) {} location.reload(); };   // #lsw：載入後不再跑開場動畫
+  if (!anim()) return go();
+  // 換語言（2026-12-17 使用者選）：整頁淡成開場底色、寫新語言的名字，名字淡掉只剩底色才重新載入；載入後同樣的底色直接淡開到相簿，不再跑開場動畫
+  // 不等動畫結束（照時間走），被打斷也照樣換
+  document.body.insertAdjacentHTML("beforeend", `<div class="lsw sm-fade-in" aria-hidden="true"><div>${I("globe")}<b lang="${l}">${esc(langName(l))}</b></div></div>`);
+  const t = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sm-fast-02")) || 110;
+  setTimeout(() => { const w = $(".lsw>div"); if (w) w.classList.add("sm-fade-out"); }, t + 420);   // 名字停一下讓人看到，再淡掉
+  setTimeout(go, t * 2 + 440);
 }
 const LOC = () => LANG === "zh-Hant" ? "zh-TW" : LANG;
 const dObj = d => new Date(d.y, d.mo - 1, d.d, d.h || 0, d.mi || 0);
