@@ -252,11 +252,43 @@ class AlbumTX(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout), ["zh-Hant", "zh-Hant", "zh-Hant", "zh-Hans", "zh-Hans", "en", "en", "zh-Hant", "en", "en"])
 
+    def test_t2s_route(self):
+        """簡體字表：主機有給（album.py 的路徑）、album.js 有抓；繁簡一樣長、每個繁體字都轉成別的字"""
+        self.assertIn('"/a/i18n/zh-Hans-t2s.json"', read("album.py"))
+        self.assertIn('"/a/i18n/zh-Hans-t2s.json"', read("web", "album.js"))
+        from test_passkey import load_sentinel
+        d = json.loads(load_sentinel().alb_t2s_json())
+        self.assertEqual(len(d["t"]), len(d["s"]))
+        self.assertGreater(len(d["t"]), 3000)
+        self.assertFalse([c for c, s in zip(d["t"], d["s"]) if c == s])
+
     def test_txc(self):
         got = self.run_js('[TXC("粒子 弱・小"), TXC("動態範圍優化 等級 3"), TXC("亮部陰影 亮部 +1、陰影 -2"),'
                           ' TXC("像素偏移高解析（4 張）"), TXC("自訂（以標準為基礎）"), TXC("ƒ2.8")]')
         self.assertEqual(got, ["Grain: Weak, Small", "D-Range Optimizer Level 3", "Highlight/Shadow Highlights +1, Shadows -2",
                                "Pixel Shift Multi Shooting (4 photos)", "Custom (based on Standard)", "ƒ2.8"])
+
+    def test_simplified_user_text(self):
+        """簡體中文：地名、相簿名稱、留言、朋友名字轉成簡體（主機給字表），相機設定、範例介紹不轉（要給 TX、TXC 查）"""
+        from test_passkey import load_sentinel
+        t2s = load_sentinel().alb_t2s_json().decode()
+        src = read("web", "album.js")
+        fns = [re.search(r"^const HZ = s => \{.*?\n\};\n", src, re.M | re.S).group(0), re.search(r"^const hzCm = .*$", src, re.M).group(0),
+               re.search(r"^function hzData\(d\)\{.*?\n\}\n", src, re.M | re.S).group(0)]
+        js = "\n".join([f"const hz = {t2s};", "const s = [...hz.s]; let HZM = {m:new Map([...hz.t].map((c, k) => [c, s[k]])), fix:hz.fix};", *fns,
+                        'const d = hzData({name:"台灣旅行", intro:"這裡很美", places:["臺北"], mc:[[1, 2, "廣州"]], gb:[{n:"阿華", s:"著名的景點，看著好開心"}],'
+                        ' photos:[{p:{n:"後樂園", c:"東京", a:"文京區"}, u:"小龍", ub:"小龍", cm:[{n:"阿美", s:"頭髮亂了"}], lkn:["阿傑"], x:{ms:{st:"經典負片"}}}]});',
+                        'const e = hzData({demo:1, intro:"範例預覽"});',
+                        "console.log(JSON.stringify([d, e.intro, HZ('週末吃麵、乾隆、乾杯、瞭望台')]));"])
+        r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        d, intro, s = json.loads(r.stdout)
+        self.assertEqual([d["name"], d["intro"], d["places"], d["mc"][0][2], d["gb"][0]], ["台湾旅行", "这里很美", ["台北"], "广州", {"n": "阿华", "s": "著名的景点，看着好开心"}])
+        p = d["photos"][0]
+        self.assertEqual([p["p"], p["u"], p["ub"], p["cm"], p["lkn"]], [{"n": "后乐园", "c": "东京", "a": "文京区"}, "小龙", "小龙", [{"n": "阿美", "s": "头发乱了"}], ["阿杰"]])
+        self.assertEqual(p["x"], {"ms": {"st": "經典負片"}})
+        self.assertEqual(intro, "範例預覽")
+        self.assertEqual(s, "周末吃面、乾隆、干杯、瞭望台")
 
     def test_txc_simplified(self):
         """簡體一段一段翻時照樣用中文的標點（、（））"""

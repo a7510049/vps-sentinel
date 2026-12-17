@@ -5663,6 +5663,42 @@ def alb_send_part(h, total, read, ctype, extra=()):
 
 
 ALB_LANGS = {f"/a/i18n/{l}.json": f"web/i18n/album-{l}.json" for l in ("en", "zh-Hans")}   # 相簿的語言檔：加語言要同時加 SRC_FILES、install.sh、album.js 的 LANGS
+# 簡體中文：地名、相簿名稱、留言、朋友名字這些使用者的字，在朋友的瀏覽器裡轉成簡體（data/s2t.tsv 倒過來用，2026-12-17 使用者要求）
+# 下面補的是表裡一個簡體對到好幾個繁體、只留了別的字的（「髮」「週」「裡」「著」…）；FIX 是逐字轉完要改回來的詞（「着名」→「著名」）
+ALB_T2S_MORE = ("弔吊氾泛伕夫吋寸汙污汎泛佈布沖冲併并卹恤妳你彿佛昇升係系侷局剋克姪侄枴拐洩泄牠它盃杯祇只衹只迺乃迴回陞升隻只偺咱唸念"
+                "啣衔彫雕捲卷桿杆梱捆毬球淒凄硃朱絃弦紮扎脣唇脩修釦扣傢家傚效勛勋喫吃揹背甦苏痠酸睏困菴庵註注証证週周閑闲隄堤剷铲"
+                "勦剿塚冢彙汇徬彷搾榨搆构溼湿煖暖瑯琅痲麻痺痹綑捆裡里裊袅箇个臺台蓆席蒐搜製制誌志貍狸跼局輓挽閤合颱台嘩哗慼戚慾欲"
+                "撚捻樑梁歎叹瞇眯穀谷緻致蔔卜複复踫碰銲焊颳刮髮发嬝袅彊强曆历暸了燄焰禦御簑蓑踴踊錶表霑沾鬨哄嚐尝濛蒙燬毁盪荡瞭了"
+                "糢模縴纤薑姜谿溪賸剩闆板嚮向檯台癒愈繙翻罈坛蹟迹鎚锤鎗枪鞦秋餽馈鬆松鼕冬嚥咽癡痴矇蒙穫获簽签簷檐繫系鬍胡孃娘癥症"
+                "糰团譟噪饑饥齣出籐藤臟脏鑒鉴鬚须纔才艷艳韆千讚赞乾干著着麵面鍾钟劃划麼么餘余線线蘋苹閒闲諮咨賬账願愿開开戰战買买廬庐")
+ALB_T2S_FIX = [("着名", "著名"), ("显着", "显著"), ("着作", "著作"), ("土着", "土著"), ("名着", "名著"), ("巨着", "巨著"), ("原着", "原著"),
+               ("编着", "编著"), ("着称", "著称"), ("昭着", "昭著"), ("卓着", "卓著"), ("论着", "论著"), ("专着", "专著"), ("干隆", "乾隆"),
+               ("干坤", "乾坤"), ("了望", "瞭望")]
+_ALB_T2S = None
+
+
+def alb_t2s_json():
+    """給簡體中文朋友的繁轉簡字表：{"t": 繁體字, "s": 對應的簡體字（一樣長）, "fix": [[逐字轉完的詞, 正確的詞]…]}"""
+    global _ALB_T2S
+    if _ALB_T2S is None:
+        ch, _, _, _ = alb_s2t()                       # 單字表是 str.maketrans 做的：鍵是字碼
+        m = {}
+        for s, t in ch.items():
+            s = chr(s) if isinstance(s, int) else s
+            if not isinstance(t, str) or len(s) != 1 or len(t) != 1 or s == t:
+                continue
+            try:
+                s.encode("gb2312")                     # 大陸常用字優先（「線」給「线」不給「缐」）
+                ok = True
+            except UnicodeEncodeError:
+                ok = False
+            if t not in m or (ok and not m[t][1]):
+                m[t] = (s, ok)
+        m = {t: s for t, (s, _) in m.items()}
+        m.update(zip(ALB_T2S_MORE[0::2], ALB_T2S_MORE[1::2]))
+        ks = "".join(sorted(m))
+        _ALB_T2S = json.dumps({"t": ks, "s": "".join(m[k] for k in ks), "fix": [list(x) for x in ALB_T2S_FIX]}, ensure_ascii=False).encode()
+    return _ALB_T2S
 ALB_FONTS = {"/a/seed-rg.woff2": "web/seed-rg.woff2", "/a/seed-bd.woff2": "web/seed-bd.woff2"}   # 相簿用的 LINE Seed TW（SIL OFL，常用字），主機自己給
 ALB_FONTB = {}
 
@@ -6012,6 +6048,8 @@ def alb_http(h, method):
     if path in ALB_LANGS and method == "GET":          # 相簿的其他語言（web/i18n/album-<語言>.json，原文是繁體中文）
         b, _ = alb_asset(ALB_LANGS[path])
         return (h.send(200, b, "application/json; charset=utf-8", etag=True) if b else h.send(404, '{"error":"找不到"}')) or True
+    if path == "/a/i18n/zh-Hans-t2s.json" and method == "GET":   # 簡體中文：使用者寫的字（地名、留言）在瀏覽器裡轉簡體
+        return h.send(200, alb_t2s_json(), "application/json; charset=utf-8", etag=True) or True
     if path in ALB_ICONS and method == "GET":
         b, ct = ALB_ICONS[path]
         return h.send(200, b, ct, cache=True) or True
