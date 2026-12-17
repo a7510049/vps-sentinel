@@ -146,6 +146,10 @@ class Album(Server):
         self.assertIn("Content-Security-Policy", h)
         self.assertIn('og:title" content="台北一日遊"', b.decode())                    # 傳到聊天室：預覽有相簿名稱、相簿自己的圖示
         self.assertRegex(b.decode(), r'og:image" content="http://127\.0\.0\.1:\d+/a/icon-512\.png')
+        self.assertNotIn("lswin", b.decode())
+        s, b, h = self.req("GET", f"/a/{code}?lsw=1")                                   # 剛換完語言：開場第一格就只留底色（不先閃出開場圖示）
+        self.assertEqual(s, 200)
+        self.assertIn('<html lang="zh-Hant" class="lswin">', b.decode())
         for u, ct in (("/a/icon.svg", "image/svg+xml"), ("/a/icon-180.png", "image/png"), ("/a/icon-512.png", "image/png")):
             s2, b2, h2 = self.req("GET", u)
             self.assertEqual((s2, h2.get("Content-Type", "").split(";")[0]), (200, ct))

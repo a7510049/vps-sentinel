@@ -5332,6 +5332,8 @@ def alb_page(h=None, code=""):
     if a and not a.get("pw") and not (a.get("exp") and a["exp"] < time.time()):
         nm = html.escape(a["name"])
         page = page.replace("<title>相簿</title>", f"<title>{nm}</title>").replace('<meta property="og:title" content="相簿">', f'<meta property="og:title" content="{nm}">')
+    if h and urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get("lsw") == ["1"]:   # 剛換完語言（album.js 的 langSet）：開場第一格就只留底色，不先閃出開場圖示
+        page = page.replace('<html lang="zh-Hant">', '<html lang="zh-Hant" class="lswin">', 1)
     return page.replace("<!--@og-->", og.rstrip("\n")).replace("/*@cssv*/", cv).replace("/*@jsv*/", jv)
 
 
