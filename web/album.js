@@ -104,7 +104,10 @@ function hzData(d){                                           // 主機給的相
 function langSet(l){
   if (!langOk(l) || l === LANG) return;
   try { localStorage.setItem(LANGK, l); } catch (e) {}
-  location.reload();
+  if (!anim()) return location.reload();
+  // 換語言（2026-12-17 使用者選）：整頁淡成開場底色、寫新語言的名字，重新載入後照原本的開場光圈打開；不等動畫結束，被打斷也照樣換
+  document.body.insertAdjacentHTML("beforeend", `<div class="lsw sm-fade-in" aria-hidden="true">${I("globe")}<b lang="${l}">${esc(langName(l))}</b></div>`);
+  setTimeout(() => location.reload(), (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sm-fast-02")) || 110) + 60);
 }
 const LOC = () => LANG === "zh-Hant" ? "zh-TW" : LANG;
 const dObj = d => new Date(d.y, d.mo - 1, d.d, d.h || 0, d.mi || 0);

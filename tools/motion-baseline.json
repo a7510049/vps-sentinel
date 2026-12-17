@@ -3,13 +3,13 @@
  "建立日期": "2026-11-28",
  "整合前（檢查器掃描）": 1228,
  "筆數": {
-  "web/album.css|css-motion": 192,
-  "web/album.css|inline-style-motion": 165,
-  "web/album.css|keyframes": 24,
-  "web/album.css|utility-or-framework-motion": 12,
+  "web/album.css|css-motion": 210,
+  "web/album.css|inline-style-motion": 181,
+  "web/album.css|keyframes": 25,
+  "web/album.css|utility-or-framework-motion": 13,
   "web/album.js|css-motion": 3,
   "web/album.js|inline-style-motion": 15,
-  "web/album.js|motion-api": 110,
+  "web/album.js|motion-api": 116,
   "web/album.js|utility-or-framework-motion": 1,
   "web/app.js|inline-style-motion": 1,
   "web/app.js|motion-api": 21,
@@ -26,7 +26,7 @@
   "web/style.css|keyframes": 7,
   "web/style.css|utility-or-framework-motion": 4
  },
- "合計": 764,
+ "合計": 794,
  "調高紀錄": [
   {
    "日期": "2026-12-02",
@@ -37,6 +37,17 @@
     "web/album.css|inline-style-motion": "172→188",
     "web/album.css|utility-or-framework-motion": "8→13",
     "web/album.js|inline-style-motion": "14→15"
+   }
+  },
+  {
+   "日期": "2026-12-17",
+   "原因": "使用者同意：相簿的筆數之前就比基準多（12 月其他相簿修改加的，基準測試一直沒過），連同這次一起調到現在的實際數量；這次的語言切換動畫用共用的 sm-fade-in，沒有增加筆數",
+   "調整": {
+    "web/album.css|css-motion": "192→210",
+    "web/album.css|inline-style-motion": "165→181",
+    "web/album.css|keyframes": "24→25",
+    "web/album.css|utility-or-framework-motion": "12→13",
+    "web/album.js|motion-api": "110→116"
    }
   }
  ]
