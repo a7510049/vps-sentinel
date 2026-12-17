@@ -16,6 +16,62 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
 const RM = matchMedia("(prefers-reduced-motion: reduce)");
 const DARK = matchMedia("(prefers-color-scheme: dark)");
+/* ═════════ 多國語言（2026-12-17 使用者要求，只做相簿）：原文是繁體中文，其他語言照 web/i18n/album-<語言>.json 換字；
+   第一次照手機的語言自動選，看不懂的語言先給英文；換過就記在這支手機（vsa-lang）。日期、時間照各國習慣（Intl）
+   語言檔的值可以是 {"one":…, "other":…}：照數量挑單複數；{n} 這種會換成數字 ═════════ */
+const LANGS = [["zh-Hant", "繁體中文"], ["en", "English"]];
+const LANGK = "vsa-lang";
+const langOk = l => LANGS.some(x => x[0] === l);
+function langAuto(){
+  for (const l of navigator.languages || [navigator.language || ""]) {
+    const s = String(l).toLowerCase(), b = s.split("-")[0];
+    if (/^zh-(tw|hk|mo)\b|^zh-hant/.test(s)) return "zh-Hant";
+    if (b === "zh") return langOk("zh-Hans") ? "zh-Hans" : "zh-Hant";
+    if (langOk(b)) return b;
+  }
+  return "en";
+}
+let LANG = (() => { try { const v = localStorage.getItem(LANGK); if (v && langOk(v)) return v; } catch (e) {} return langAuto(); })();
+let TR = null, PLR = null;
+const TXR = new Map();
+const TX = (s, v) => {                                       // 同一個中文在不同地方要翻得不一樣時，原文寫成「用在哪｜原文」（例如「白平衡軸｜紅」）
+  if (typeof s !== "string") return String(s ?? "");          // 數字（ISO 400 這種）照原樣
+  let t = TR && Object.prototype.hasOwnProperty.call(TR, s) ? TR[s] : s.includes("｜") ? s.slice(s.indexOf("｜") + 1) : s;
+  if (t === s && TR && /\d/.test(s)) {                       // 主機傳來已經填好數字的話（「請 5 分鐘後再試」）：數字換成 {#} 再找一次
+    const ns = [], k = s.replace(/\d+(?:\.\d+)?/g, m => (ns.push(m), "{#}"));
+    if (Object.prototype.hasOwnProperty.call(TR, k)) { let j = 0; t = TR[k]; if (t && typeof t === "object") t = t[PLR ? PLR.select(+ns[0]) : "other"] || t.other; if (typeof t === "string") { const out = t.replace(/\{#\}/g, () => ns[j++] ?? ""); if (TXR.size > 300) TXR.clear(); TXR.set(out, s); return out; } t = s; }
+  }
+  if (t && typeof t === "object") t = t[PLR ? PLR.select(+(v && (v.c != null ? v.c : v.n)) || 0) : "other"] || t.other;   // c：{n} 是包了標籤的數字時，另外給數量
+  if (typeof t !== "string") t = s;                            // 翻成空字串是故意的（例如英文不用量詞「張」）
+  const out = v ? t.replace(/\{(\w+)\}/g, (m, k) => v[k] != null ? v[k] : m) : t;
+  if (TR && out !== s) { if (TXR.size > 300) TXR.clear(); TXR.set(out, s); }   // 翻好的字 → 原文（通知框照原文判斷打勾、打叉）
+  return out;
+};
+/* 相機設定（主機照各家相機寫好的中文，像「動態範圍優化 等級 3」「亮部陰影 亮部 +1、陰影 −2」）：整句沒有就一段一段翻 */
+const TXC = s => {
+  s = String(s ?? "");
+  if (!TR || !/[\u4e00-\u9fff]/.test(s)) return s;
+  const w = TX(s); if (w !== s) return w;
+  const m = /^自訂（以(.+)為基礎）$/.exec(s); if (m) return TX("自訂（以{s}為基礎）", {s:TXC(m[1])});
+  return s.replace(/(\d+) 張/g, (_, n) => TX("{n} 張", {n})).replace(/[\u4e00-\u9fff]+/g, c => TX(c)).replace(/、/g, ", ").replace(/（/g, " (").replace(/）/g, ")").replace(/\s{2,}/g, " ").trim();
+};
+async function langLoad(){
+  if (LANG !== "zh-Hant") {
+    try { const r = await fetch(`/a/i18n/${LANG}.json`, {credentials:"omit"}); if (r.ok) TR = await r.json(); } catch (e) {}
+    if (!TR) LANG = "zh-Hant";                                  // 語言檔拿不到：照原本的中文
+  }
+  try { PLR = new Intl.PluralRules(LANG); } catch (e) {}
+  document.documentElement.lang = LANG;
+}
+function langSet(l){
+  if (!langOk(l) || l === LANG) return;
+  try { localStorage.setItem(LANGK, l); } catch (e) {}
+  location.reload();
+}
+const LOC = () => LANG === "zh-Hant" ? "zh-TW" : LANG;
+const dObj = d => new Date(d.y, d.mo - 1, d.d, d.h || 0, d.mi || 0);
+const dFmt = (d, o) => { try { return new Intl.DateTimeFormat(LOC(), o).format(dObj(d)); } catch (e) { return `${d.y}-${d.mo}-${d.d}`; } };
+const dRange = (a, b, o) => { try { const f = new Intl.DateTimeFormat(LOC(), o); return b && f.formatRange ? f.formatRange(dObj(a), dObj(b)) : f.format(dObj(a)); } catch (e) { return dFmt(a, o); } };
 /* 圖示：功能圖示一律用共用圖示系統（web/icons.js，主機給 album.js 時接在前面）；天氣、相機、光圈這類資訊圖是相簿自己畫的 */
 const P = {
   more:ICONS["more"],
@@ -27,6 +83,7 @@ const P = {
   pin:ICONS["map-pin"], loc:ICONS["locate"], full:ICONS["fullscreen"],
   phone:ICONS["phone"],
   lock:ICONS["lock"],
+  globe:ICONS["globe"],   // 換語言
   photo:ICONS["photo"],
   off:ICONS["photo-off"],
   clock:ICONS["clock"], ext:ICONS["external"],
@@ -85,7 +142,9 @@ const ctx2d = (c, freq) => {
 const anim = () => !RM.matches;
 const isVid = p => !!p.vd;
 const dur = t => { t = Math.max(0, Math.round(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
-const ago = t => { const s = Date.now() / 1000 - t; return s < 60 ? "剛剛" : s < 3600 ? `${Math.floor(s / 60)} 分鐘前` : s < 86400 ? `${Math.floor(s / 3600)} 小時前` : s < 86400 * 30 ? `${Math.floor(s / 86400)} 天前` : new Date(t * 1000).toLocaleDateString("zh-TW"); };
+const ago = t => { const s = Date.now() / 1000 - t;
+  if (LANG !== "zh-Hant" && s < 86400 * 30) { try { const r = new Intl.RelativeTimeFormat(LOC(), {numeric:"auto"}); return s < 60 ? r.format(0, "second") : s < 3600 ? r.format(-Math.floor(s / 60), "minute") : s < 86400 ? r.format(-Math.floor(s / 3600), "hour") : r.format(-Math.floor(s / 86400), "day"); } catch (e) {} }
+  return s < 60 ? "剛剛" : s < 3600 ? `${Math.floor(s / 60)} 分鐘前` : s < 86400 ? `${Math.floor(s / 3600)} 小時前` : s < 86400 * 30 ? `${Math.floor(s / 86400)} 天前` : new Date(t * 1000).toLocaleDateString(LOC()); };
 // 範例不讀寫正式相簿的偏好；名字、縮放及開關只活在本頁。
 const previewHeaders = PREVIEW ? {"X-Preview-Page":Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("")} : {};
 const diskStore = {get:k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }, set:(k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }, del:k => { try { localStorage.removeItem(k); } catch (e) {} }};
@@ -127,10 +186,13 @@ function pd(s){
   PD_C.set(s, r);
   return r;
 }
-const fday = (d, yr) => `${yr ? d.y + "年" : ""}${d.mo}月${d.d}日 週${WD[d.wd]}`;
-const ftime = d => `${d.h < 12 ? "上午" : "下午"} ${d.h % 12 || 12}:${String(d.mi).padStart(2, "0")}`;
+const fmonth = d => LANG !== "zh-Hant" ? dFmt(d, {year:"numeric", month:"long"}) : `${d.y}年${d.mo}月`;
+const capFirst = s => s && LANG !== "zh-Hant" ? s.charAt(0).toLocaleUpperCase(LOC()) + s.slice(1) : s;   // 英文、越南文的句子開頭大寫
+const fday = (d, yr) => LANG !== "zh-Hant" ? dFmt(d, {year:yr ? "numeric" : undefined, month:"short", day:"numeric", weekday:"short"}) : `${yr ? d.y + "年" : ""}${d.mo}月${d.d}日 週${WD[d.wd]}`;
+const ftime = d => LANG !== "zh-Hant" ? dFmt(d, {hour:"numeric", minute:"2-digit"}) : `${d.h < 12 ? "上午" : "下午"} ${d.h % 12 || 12}:${String(d.mi).padStart(2, "0")}`;
 function frange(a, b){
   if (!a) return "";
+  if (LANG !== "zh-Hant") return dRange(a, b && a.k !== b.k ? b : null, {year:"numeric", month:"short", day:"numeric"});
   if (!b || a.k === b.k) return `${a.y}年${a.mo}月${a.d}日`;
   if (a.y === b.y && a.mo === b.mo) return `${a.y}年${a.mo}月${a.d}日－${b.d}日`;
   if (a.y === b.y) return `${a.y}年${a.mo}月${a.d}日－${b.mo}月${b.d}日`;
@@ -244,7 +306,7 @@ function camName(x){
   const mk = x.mk ? (ownGet(MKS, x.mk.toLowerCase()) || x.mk.replace(/\s+(corporation|corp\.?|co\.,? ?ltd\.?|imaging)$/i, "")) : "";
   const sr = series(x), al = camAlias(x);
   let out;
-  if (al) out = Array.isArray(al) ? al.join(" ") : `${mk} ${al}`.trim();
+  if (al) out = Array.isArray(al) ? al.map(a => TX(a)).join(" ") : `${mk} ${al}`.trim();
   else if (sr) out = sr.m.toLowerCase() === mk.toLowerCase() ? `${mk} ${sr.n}` : `${mk} ${sr.m}${sr.m === "α" ? "" : " "}${sr.n}`.trim();   // OM System 的系列名就是廠商名，不寫兩次
   else {
     let md = x.md || "";
@@ -270,21 +332,21 @@ function appleLens(x){
   const l = x.ln || "";
   if (!/^apple/i.test(x.mk || "")) return "";
   if (!/camera/i.test(l)) return "";
-  if (/front/i.test(l)) return "前置相機";
+  if (/front/i.test(l)) return TX("前置相機");
   const mm = +(l.match(/([\d.]+)\s*mm/i) || [])[1] || 0, f = +(l.match(/f\/([\d.]+)/i) || [])[1] || 0;
-  if (mm && mm < 3.5) return "超廣角相機";
-  if (f && f <= 1.9) return "主相機";
-  return /triple|dual camera/i.test(l) && f ? "望遠相機" : "主相機";
+  if (mm && mm < 3.5) return TX("超廣角相機");
+  if (f && f <= 1.9) return TX("主相機");
+  return /triple|dual camera/i.test(l) && f ? TX("望遠相機") : TX("主相機");
 }
 /* 手機只顯示類別，與器材統計共用等效焦段。缺少資料時不回退到原始鏡頭規格。 */
 function phoneLens(x){
   const name = x.ln || "";
-  if (/\b(front|selfie)\b|前置|前鏡頭|前镜头/i.test(name)) return "前置相機";
+  if (/\b(front|selfie)\b|前置|前鏡頭|前镜头/i.test(name)) return TX("前置相機");
   const f = Number(x.f35);
-  if (f > 0 && Number.isFinite(f)) return FOCB.find(([lo, hi]) => f >= lo && f < hi)?.[2] || "";
-  if (/ultra[- ]?wide|超廣角|超广角/i.test(name)) return "超廣角";
-  if (/telephoto|望遠|长焦|長焦/i.test(name)) return "望遠";
-  if (/\bwide\b|廣角|广角/i.test(name)) return "廣角";
+  if (f > 0 && Number.isFinite(f)) return TX(FOCB.find(([lo, hi]) => f >= lo && f < hi)?.[2] || "");
+  if (/ultra[- ]?wide|超廣角|超广角/i.test(name)) return TX("超廣角");
+  if (/telephoto|望遠|长焦|長焦/i.test(name)) return TX("望遠");
+  if (/\bwide\b|廣角|广角/i.test(name)) return TX("廣角");
   return appleLens(x);
 }
 /* 變焦鏡頭的範圍：主機讀的 LensSpecification，沒有就從鏡頭名稱找「24-105mm」「20-60/F3.5」（不會抓到光圈 F3.5-5.6） */
@@ -303,13 +365,13 @@ function zoomRing([a, b], fl){
   ZMK.forEach(m => { if (m > a && m < b && L(m) - L(ms[ms.length - 1]) >= 40 && L(b) - L(m) >= 40) ms.push(m); });
   ms.push(b);
   const on = ms.reduce((c, m) => Math.abs(Math.log(m / fl)) < Math.abs(Math.log(c / fl)) ? m : c), o = L(Math.min(b, Math.max(a, fl)));
-  return `<div class="izr num" aria-label="變焦範圍 ${+a}–${+b} mm，這張 ${+fl.toFixed(1)} mm"><span class="zrg"><span class="zs" data-r="${a}-${b}" data-o="${o.toFixed(1)}" style="transform:translate3d(${(-o).toFixed(1)}px,0,0)">${ms.map(m => `<b${m === on && Math.abs(Math.log(m / fl)) < .06 ? ' class="on"' : ""} style="left:${L(m).toFixed(1)}px">${+m}</b>`).join("")}</span></span></div>`;
+  return `<div class="izr num" aria-label="${esc(TX("變焦範圍 {a}–{b} mm，這張 {f} mm", {a:+a, b:+b, f:+fl.toFixed(1)}))}"><span class="zrg"><span class="zs" data-r="${a}-${b}" data-o="${o.toFixed(1)}" style="transform:translate3d(${(-o).toFixed(1)}px,0,0)">${ms.map(m => `<b${m === on && Math.abs(Math.log(m / fl)) < .06 ? ' class="on"' : ""} style="left:${L(m).toFixed(1)}px">${+m}</b>`).join("")}</span></span></div>`;
 }
 /* 白平衡刻度（2026-12-09 使用者選的）：相機上的燈泡、日光、陰影（兩頭不寫暖、冷，使用者說不用）；三角形指著這張（2000–12000 K 照對數放）
    刻度線用 SVG 的 crispEdges 畫：對齊螢幕像素，每條一樣粗（以前 1.5px 的 div 落在半個像素上，粗細不一） */
-const KMK = [[3200, "燈泡"], [5500, "日光"], [7500, "陰影"]];
+const KMK = [[3200, "白平衡刻度｜燈泡"], [5500, "白平衡刻度｜日光"], [7500, "白平衡刻度｜陰影"]];
 const kPos = k => Math.max(0, Math.min(100, (Math.log(k) - Math.log(2000)) / (Math.log(12000) - Math.log(2000)) * 100));
-const kWord = k => k < 2800 ? "很暖" : k < 3700 ? "接近燈泡" : k < 4800 ? "偏暖" : k < 6200 ? "接近日光" : k < 7000 ? "偏冷" : k < 8500 ? "接近陰影" : "很冷";
+const kWord = k => TX(k < 2800 ? "很暖" : k < 3700 ? "接近燈泡" : k < 4800 ? "偏暖" : k < 6200 ? "接近日光" : k < 7000 ? "偏冷" : k < 8500 ? "接近陰影" : "很冷");
 /* 沒有接點的手動鏡頭：相機記不到鏡頭和光圈（Sony 寫「----」） */
 const manLens = x => !!(x.mk && x.et && !x.f && !/[^-\s]/.test(x.ln || "") && !isPhone(x));
 /* 松下的相機只寫鏡頭簡稱（「LUMIX S 24-70/F2.8」「LEICA DG NOCTICRON 42.5/F1.2」）：改成松下官方的叫法「LUMIX S PRO 24-70mm F2.8」「LEICA DG 42.5mm F1.2」
@@ -338,16 +400,17 @@ const lensStd = l => omLens(panaLens(l));
 function lensName(x){
   if (isPhone(x)) return phoneLens(x);
   let l = x.ln || "";
-  if (!/[^-\s]/.test(l)) return manLens(x) ? "手動鏡頭" : "";
+  if (!/[^-\s]/.test(l)) return manLens(x) ? TX("手動鏡頭") : "";
   if (x.md && l.toLowerCase().startsWith(x.md.toLowerCase())) l = l.slice(x.md.length).trim();
   l = lensStd(l);
+  if (LANG !== "zh-Hant") return l;                          // 手機寫的是英文（back triple camera…），其他語言照原文
   return l.replace(/^back /i, "後").replace(/^front /i, "前").replace(/triple camera/i, "三鏡頭").replace(/dual wide camera/i, "雙廣角鏡頭")
     .replace(/dual camera/i, "雙鏡頭").replace(/ultra wide camera/i, "超廣角鏡頭").replace(/telephoto camera/i, "望遠鏡頭").replace(/wide camera/i, "廣角鏡頭").replace(/camera/i, "鏡頭");
 }
 function shutter(et){
   if (!et) return "";
   const v = et[0] / et[1];
-  return v >= 1 ? `${+v.toFixed(1)} 秒` : `1/${Math.round(et[1] / et[0])} 秒`;
+  return v >= 1 ? TX("{n} 秒", {n:+v.toFixed(1)}) : TX("{n} 秒", {n:`1/${Math.round(et[1] / et[0])}`});
 }
 const EP = ["", "手動", "程式自動", "光圈優先", "快門優先", "創意", "運動", "人像", "風景"];
 const MM = {1:"平均測光", 2:"中央重點測光", 3:"點測光", 4:"多點測光", 5:"評價測光", 6:"局部測光"};
@@ -362,8 +425,8 @@ const amapUrl = (lat, lon, n) => {
 };
 const mapTgt = cc => cc === "CN" && /Android/i.test(navigator.userAgent) ? "" : ' target="_blank" rel="noopener noreferrer"';   // intent 連結開新分頁會打不開 App
 /* 打開地圖：蘋果的設備開 Apple 地圖；大陸的照片開高德（座標照原本的 WGS84 給，高德自己換算）；其他開 Google 地圖。一般連結，不用金鑰 */
-const mapUrl = (lat, lon, q, cc) => /iPhone|iPad|Macintosh/.test(navigator.userAgent) ? `https://maps.apple.com/?ll=${lat},${lon}&q=${encodeURIComponent(q || "照片地點")}`
-  : cc === "CN" ? amapUrl(lat, lon, q || "照片地點")
+const mapUrl = (lat, lon, q, cc) => /iPhone|iPad|Macintosh/.test(navigator.userAgent) ? `https://maps.apple.com/?ll=${lat},${lon}&q=${encodeURIComponent(q || TX("照片地點"))}`
+  : cc === "CN" ? amapUrl(lat, lon, q || TX("照片地點"))
   : `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
 
 /* ── 地圖：Esri 灰階／深色圖塊（免金鑰），主機幫忙拿（朋友不用連外面） ── */
@@ -581,28 +644,29 @@ addEventListener("pageshow", e => {
   else checkAccess();
 });
 async function boot(){
-  if (!/^[A-Za-z0-9]{10}$/.test(CODE)) return gate("lnkx", "連結錯誤", "", "請確認網址是否正確");
+  await langLoad();
+  if (!/^[A-Za-z0-9]{10}$/.test(CODE)) return gate("lnkx", TX("連結錯誤"), "", TX("請確認網址是否正確"));
   let r;
   SWOK = await swOn();                                       // 不能在背景解開的瀏覽器（例如 LINE 裡面的）跟主機說一聲，照舊給一般圖片
   try { r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store", headers:previewHeaders}); MTAG = r.headers.get("ETag") || ""; }
   catch (e) {
-    if (navigator.onLine === false) { addEventListener("online", () => location.reload(), {once:true}); return gate("wifix", "網路中斷", `<button type="button" class="btn" data-retry>再試一次</button>`, "連線恢復後會自動打開"); }
-    return gate("plug", "無法連線", `<button type="button" class="btn" data-retry>再試一次</button>`); }   // 瀏覽器不會說為什麼連不上，所以不寫原因
+    if (navigator.onLine === false) { addEventListener("online", () => location.reload(), {once:true}); return gate("wifix", TX("網路中斷"), `<button type="button" class="btn" data-retry>${TX("再試一次")}</button>`, TX("連線恢復後會自動打開")); }
+    return gate("plug", TX("無法連線"), `<button type="button" class="btn" data-retry>${TX("再試一次")}</button>`); }   // 瀏覽器不會說為什麼連不上，所以不寫原因
   if (r.status === 429) { const x = await r.json().catch(() => ({}));   // 試了太多不存在的相簿網址：主機暫停這個來源
-    return gate("ban", "異常行為", "", `嘗試太多亂輸的網址，請 ${x.block || 30} 分鐘後再試`); }
+    return gate("ban", TX("異常行為"), "", TX("嘗試太多亂輸的網址，請 {n} 分鐘後再試", {n:x.block || 30})); }
   if (r.status === 401) { swClear(); const x = await r.json().catch(() => ({})); return askPw(!!x.pv); }   // pv：私人分享，門口寫「私人相簿」
   if (r.status === 403) { swClear(); const x = await r.json().catch(() => ({}));
-    if (x.browser) return gate("ext", "不安全的環境", "", "請在 Safari、Chrome 或其他瀏覽器開啟");
-    if (x.lock) return gate("phlk", "違規行為", "", "偵測到截圖，請聯絡管理者解除");
+    if (x.browser) return gate("ext", TX("不安全的環境"), "", TX("請在 Safari、Chrome 或其他瀏覽器開啟"));
+    if (x.lock) return gate("phlk", TX("違規行為"), "", TX("偵測到截圖，請聯絡管理者解除"));
     if (x.full) return reqGate(x.req || "");
-    if (x.demo) return gate("clock", "範例預覽已結束", "", "回相簿設定重新打開");
-    return gate("phx", "裝置已被禁止"); }
+    if (x.demo) return gate("clock", TX("範例預覽已結束"), "", TX("回相簿設定重新打開"));
+    return gate("phx", TX("裝置已被禁止")); }
   if (r.status >= 500) { const x = await r.json().catch(() => ({}));   // 主機給的原因（例如照片加密、浮水印暫時不能用）寫在下面
-    return gate("alrt", "主機異常", `<button type="button" class="btn" data-retry>再試一次</button>`, typeof x.error === "string" ? x.error.slice(0, 40) : ""); }
+    return gate("alrt", TX("主機異常"), `<button type="button" class="btn" data-retry>${TX("再試一次")}</button>`, typeof x.error === "string" ? TX(x.error).slice(0, 80) : ""); }
   if (!r.ok) { const x = r.status === 404 ? await r.json().catch(() => ({})) : {};
     if (r.status === 404 || r.status === 410) { swClear(); [NMK, "vsa-di-" + ALBUM_KEY].forEach(store.del); }   // 收回、過期：這台留下的名字與背景快取一起清掉
-    if (x.exp > 0) { const d = new Date(x.exp * 1000); return gate("clock", "相簿已失效", "", `已於 ${d.getMonth() + 1} 月 ${d.getDate()} 日到期`); }   // 過期的寫哪天到期；收回的、從來沒有的不分開說
-    return gate("off", "相簿已銷毀", "", "網址已收回或不存在"); }
+    if (x.exp > 0) { const d = new Date(x.exp * 1000); return gate("clock", TX("相簿已失效"), "", LANG === "zh-Hant" ? `已於 ${d.getMonth() + 1} 月 ${d.getDate()} 日到期` : TX("已於 {d} 到期", {d:d.toLocaleDateString(LOC(), {month:"short", day:"numeric"})})); }   // 過期的寫哪天到期；收回的、從來沒有的不分開說
+    return gate("off", TX("相簿已銷毀"), "", TX("網址已收回或不存在")); }
   D = await r.json();
   accessAt = performance.now();
   splStep();
@@ -612,9 +676,9 @@ async function boot(){
   if (!ALL.some(p => !p.u) && ALL.length) WHO = ALL[0].u;
   PH = pickW();
   document.title = D.name;
-  if (!PH.length) return gate("phq", "這本相簿還沒有照片", D.up ? `<button type="button" class="btn" data-up>放照片</button>` : "");
+  if (!PH.length) return gate("phq", TX("這本相簿還沒有照片"), D.up ? `<button type="button" class="btn" data-up>${TX("放照片")}</button>` : "");
   draw();
-  if (D.demo && !/^範例預覽/.test(D.intro || "")) toast("範例預覽：資料都是假的，按了也不會存");   // 主人從相簿設定打開的範例（朋友的連結不會有）；封面已經寫了就不再跳
+  if (D.demo && !/^範例預覽/.test(D.intro || "")) toast(TX("範例預覽：資料都是假的，按了也不會存"));   // 主人從相簿設定打開的範例（朋友的連結不會有）；封面已經寫了就不再跳
   if (D.prep || D.vprep || (D.loc && !D.private && ALL.some(p => p.g && !p.p))) REFT = setTimeout(refresh, D.prep ? 4000 : 6000);
 }
 /* 影片、原況照片：這台手機播得了原檔（H.264、HEVC）就直接播原檔，主機不用轉；播不了（或播的時候出錯 _nor／_nol）才用主機轉好的 */
@@ -656,7 +720,7 @@ function prepHint(){
     el.innerHTML = `<i aria-hidden="true"></i><span class="num"></span>`;
     document.body.appendChild(el);
   }
-  el.querySelector("span").textContent = `照片最佳化中 ${pr[0]}/${pr[1]}`;
+  el.querySelector("span").textContent = TX("照片最佳化中 {a}/{b}", {a:pr[0], b:pr[1]});
   requestAnimationFrame(() => el.classList.remove("off"));
 }
 // 從封面頂部中央順時針量一圈，依實際周長計算，橫豎畫面共用同一個進度。
@@ -692,7 +756,7 @@ function prepSync(){
     prepObserver = null;
     if (ring) ring.remove();
     if (!cover || !(D.demo || ph || vp)) return;
-    const attrs = D.demo ? 'data-demo aria-hidden="true"' : 'role="progressbar" aria-label="相簿轉檔進度"';
+    const attrs = D.demo ? 'data-demo aria-hidden="true"' : `role="progressbar" aria-label="${esc(TX("相簿轉檔進度"))}"`;
     cover.insertAdjacentHTML("beforeend", `<div class="prep-ring" ${attrs}>
       <svg aria-hidden="true" width="100%" height="100%">
         <defs><linearGradient id="prep-light" x2="100%" y2="85%">
@@ -774,7 +838,7 @@ async function devInfo(ret){                                 // ret：只回傳�
 let REQT = 0;
 function reqGate(st){
   clearTimeout(REQT);
-  gate("devs", "裝置數量達到上限", st ? "" : `<button type="button" class="btn" data-req>請求放行</button>`, st === "wait" ? "已送出，等管理者放行" : st === "no" ? "管理者沒有放行" : "");
+  gate("devs", TX("裝置數量達到上限"), st ? "" : `<button type="button" class="btn" data-req>${TX("請求放行")}</button>`, st === "wait" ? TX("已送出，等管理者放行") : st === "no" ? TX("管理者沒有放行") : "");
   if (st !== "wait") return;
   const t0 = Date.now(), tick = async () => {
     if (!$(".gate") || Date.now() - t0 > 18e5) return;
@@ -795,8 +859,8 @@ async function reqSend(b){
     const x = await r.json().catch(() => ({}));
     if (x.in) return boot();
     if (r.ok || x.st === "no") return reqGate(r.ok ? "wait" : "no");
-    toast(x.message || "送出失敗，請稍後再試");
-  } catch (e) { toast("無法連線，請稍後再試"); }
+    toast(TX(x.message || "送出失敗，請稍後再試"));
+  } catch (e) { toast(TX("無法連線，請稍後再試")); }
   b.disabled = false;
 }
 let REF = 0, REFT = 0, MTAG = "";
@@ -895,7 +959,7 @@ async function refresh(){                                  // 地名、首次轉
 function gate(ic, title, form, sub, onReady){
   document.querySelectorAll(".gate.out").forEach(x => x.remove());
   document.title = title;
-  $("#app").innerHTML = `<div class="gate"><div class="gorbs" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i><i class="o4"></i></div><div class="gvf" aria-hidden="true"><i></i><i></i><i></i><i></i></div><form class="card"><div class="ic">${I(ic)}</div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ""}${form || ""}</form></div>`;
+  $("#app").innerHTML = `<div class="gate"><div class="gorbs" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i><i class="o4"></i></div><div class="gvf" aria-hidden="true"><i></i><i></i><i></i><i></i></div><form class="card"><div class="ic">${I(ic)}</div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ""}${form || ""}<button type="button" class="glang" data-lang aria-label="${esc(TX("語言"))}" aria-haspopup="menu" aria-expanded="false">${I("globe")}<span>${esc(langName(LANG))}</span></button></form></div>`;
   const g = $(".gate"), card = g.querySelector(".card");
   let gw = innerWidth;
   const fitGate = () => {
@@ -927,13 +991,13 @@ function gate(ic, title, form, sub, onReady){
   return card;
 }
 function pvRules(){                                          // 私人分享：最下面寫清楚規則（只寫這本真的有的）
-  const r = [["prv", "只有拿到密碼的人看得到"], ["lock", D.dl ? "不能分享" : "不能下載、不能分享"]];
-  if (D.snap) r.push(["phlk", "按截圖鍵這支手機會被鎖住"]);
+  const r = [["prv", TX("只有拿到密碼的人看得到")], ["lock", D.dl ? TX("不能分享") : TX("不能下載、不能分享")]];
+  if (D.snap) r.push(["phlk", TX("按截圖鍵這支手機會被鎖住")]);
   return `<div class="pvrules">${r.map(([i, t]) => `<div>${I(i)}<span>${t}</span></div>`).join("")}</div>`;
 }
 function askPw(pv){
   let inp;
-  const f = gate(pv ? "prv" : "lock", pv ? "私人相簿" : "相簿已鎖定", `<div class="pwbar"><input type="password" autocomplete="current-password" enterkeyhint="go" aria-label="密碼" placeholder=""><button type="submit" class="pwgo" aria-label="打開相簿">${I("r")}</button></div><div class="msg"></div>`, "請輸入密碼", () => { if (inp && document.activeElement !== inp && matchMedia("(pointer:fine)").matches) inp.focus({preventScroll:true}); });
+  const f = gate(pv ? "prv" : "lock", pv ? TX("私人相簿") : TX("相簿已鎖定"), `<div class="pwbar"><input type="password" autocomplete="current-password" enterkeyhint="go" aria-label="${esc(TX("密碼"))}" placeholder=""><button type="submit" class="pwgo" aria-label="${esc(TX("打開相簿"))}">${I("r")}</button></div><div class="msg"></div>`, TX("請輸入密碼"), () => { if (inp && document.activeElement !== inp && matchMedia("(pointer:fine)").matches) inp.focus({preventScroll:true}); });
   inp = f.querySelector("input");
   if (document.fonts && document.fonts.load) ["400", "700"].forEach(w => document.fonts.load(`${w} 16px "LINE Seed TW"`, "相簿").catch(() => {}));   // 打密碼時先把中文字型載好，解開後不用再等
   const g = $(".gate"), bar = f.querySelector(".pwbar"), btn = f.querySelector("button"), msg = f.querySelector(".msg");
@@ -966,11 +1030,11 @@ function askPw(pv){
         boot();
         return;
       }
-      msg.textContent = d.message || "密碼錯誤";
+      msg.textContent = TX(d.message || "密碼錯誤");
       bar.classList.add("err");
       if (anim()) runAn(bar, [{transform:"translate3d(0,0,0)"}, {transform:"translate3d(-7px,0,0)"}, {transform:"translate3d(6px,0,0)"}, {transform:"translate3d(-4px,0,0)"}, {transform:"translate3d(0,0,0)"}], {duration:320, easing:EASE});
       inp.select();
-    } catch (err) { msg.textContent = "連不上，等一下再試"; }
+    } catch (err) { msg.textContent = TX("連不上，等一下再試"); }
     btn.disabled = false;
   });
 }
@@ -1069,15 +1133,16 @@ function sections(){
   w.dataset.z = ZL;
   if (!PH.length) {
     GROUPS = [];
-    w.innerHTML = `<div class="empty">${I("photo")}<b>沒有符合條件的照片</b>${CITY || GEAR || KIND || SQ || HUE ? `<button type="button" class="chip" data-clrflt>清除篩選</button>` : ""}</div>`;
+    w.innerHTML = `<div class="empty">${I("photo")}<b>${TX("沒有符合條件的照片")}</b>${CITY || GEAR || KIND || SQ || HUE ? `<button type="button" class="chip" data-clrflt>${TX("清除篩選")}</button>` : ""}</div>`;
     return;
   }
   GROUPS = groupsOf(ZL);
-  w.innerHTML = GROUPS.map((g, gi) => `<section class="day" data-g="${gi}">${g.c != null ? `<div class="dh hue" data-k="${g.k}"><b>${hueDot(g.c)}${HUEN(g.c)}</b><span class="num">${g.list.length} 張</span></div>` : g.o ? `<div class="dh oth" data-k="o"><b>其他圖片</b><span>截圖、沒有拍攝資訊的<em class="dc num">${g.list.length} 張</em></span></div>` : g.k && g.d ? g.m
-    ? `<div class="dh" data-k="m${g.k}"><b>${g.d.y}年${g.d.mo}月</b><span class="num">${g.list.length} 張</span></div>`
-    : `<div class="dh" data-day="${g.k}" data-k="d${g.k}"><b>${fday(g.d, YR)}${wxTag(g.k)}</b>${((pl, sm) => `<span>${pl ? `${I("pin")}${esc(sm ? pl.split("・")[0] : pl)}` : ""}<em class="dc num">${g.list.length} 張</em></span>${sm ? `<i class="dsum">${sumWrap(sm)}</i>` : ""}`)(dayPlaces(g.k, g.list), daySum(g.k, g.list))}</div>` : ""}<div class="rows"></div></section>`).join("");
+  w.innerHTML = GROUPS.map((g, gi) => `<section class="day" data-g="${gi}">${g.c != null ? `<div class="dh hue" data-k="${g.k}"><b>${hueDot(g.c)}${HUEN(g.c)}</b><span class="num">${TX("{n} 張", {n:g.list.length})}</span></div>` : g.o ? `<div class="dh oth" data-k="o"><b>${TX("其他圖片")}</b><span>${TX("截圖、沒有拍攝資訊的")}<em class="dc num">${TX("{n} 張", {n:g.list.length})}</em></span></div>` : g.k && g.d ? g.m
+    ? `<div class="dh" data-k="m${g.k}"><b>${fmonth(g.d)}</b><span class="num">${TX("{n} 張", {n:g.list.length})}</span></div>`
+    : `<div class="dh" data-day="${g.k}" data-k="d${g.k}"><b>${fday(g.d, YR)}${wxTag(g.k)}</b>${((pl, sm) => `<span>${pl ? `${I("pin")}${esc(sm ? pl.split("・")[0] : pl)}` : ""}<em class="dc num">${TX("{n} 張", {n:g.list.length})}</em></span>${sm ? `<i class="dsum">${sumWrap(sm)}</i>` : ""}`)(dayPlaces(g.k, g.list), daySum(g.k, g.list))}</div>` : ""}<div class="rows"></div></section>`).join("");
 }
-const HUEN = c => c < COLS.length ? COLS[c][0] + "色" : ["淡色", "黑白", "其他"][c - COLS.length];
+const HUEW = ["紅色", "橘色", "黃色", "綠色", "青色", "藍色", "紫色", "粉色", "淡色", "黑白", "其他"];   // 跟 COLS 同順序，後面三個是淡色、黑白、其他
+const HUEN = c => TX(HUEW[c] || "");
 const hueDot = c => c < COLS.length ? `<i class="cdot" style="background:${COLS[c][2]}"></i>` : `<i class="cdot ${["mu", "bw", "mu"][c - COLS.length]}"></i>`;
 /* 那天的天氣：主機照拍照的地點、日期查的（世界氣象組織的天氣代碼） */
 function wxIco(c){ return c <= 1 ? "wsun" : c <= 3 ? "wpart" : c <= 48 ? "wfog" : c >= 95 ? "wstorm" : (c >= 71 && c <= 77) || c === 85 || c === 86 ? "wsnow" : c >= 51 ? "wrain" : "wcld"; }
@@ -1086,7 +1151,7 @@ function wxTag(k){
   const w = D.wx && D.wx[k]; if (!w) return "";
   const ic = wxIco(Number(w[0]) || 0), hi = Math.round(Number(w[1])), lo = Math.round(Number(w[2]));
   if (!Number.isFinite(hi) || !Number.isFinite(lo)) return "";
-  return `<i class="dwx ${ic}" title="${WXN[ic]}">${I(ic)}<span class="num">${hi}°<small>${lo}°</small></span></i>`;
+  return `<i class="dwx ${ic}" title="${esc(TX(WXN[ic]))}">${I(ic)}<span class="num">${hi}°<small>${lo}°</small></span></i>`;
 }
 /* 每天的標題下面一行：這天從幾點拍到幾點（「☀ 早上 7:30 → 🌙 晚上 8:10」，白天太陽、晚上月亮） */
 function dayClock(list){
@@ -1250,12 +1315,12 @@ function zoomWall(z, fx, fy, pre){                            // 換大小：每
 }
 /* 這天一句話：早上在哪、下午到哪（搭飛機寫「飛到」）、走了幾公里（照拍照的時間和地點自動寫；飛機、長途車那段不算） */
 const FLY_ONLY = new Set(["TW", "JP", "PH", "LK", "MV", "NZ", "AU", "IS"]);    // 出國只能搭飛機的島（坐船的少，不算）
-const sumWrap = s => s.split("，").map(t => `<em>${esc(t)}</em>`).join("，");   // 一句話要換行時只斷在逗號，不會把「4.2 公里」拆開
+const sumWrap = s => s.split(TX("，")).map(t => `<em>${esc(t)}</em>`).join(TX("，"));   // 一句話要換行時只斷在逗號，不會把「4.2 公里」拆開
 function daySum(k, list){
   const src = list ? list.map(i => PH[i]) : PH;
   const ps = src.filter(p => !p.x.dtf && p.p && (list || (pd(p.x.dt) || {}).k === k));
   if (ps.length < 3) return "";
-  const SG = ["早上", "中午", "下午", "晚上"], by = [Object.create(null), Object.create(null), Object.create(null), Object.create(null)];
+  const SGW = [["早上在{p}", "早上到{p}", "早上飛到{p}"], ["中午在{p}", "中午到{p}", "中午飛到{p}"], ["下午在{p}", "下午到{p}", "下午飛到{p}"], ["晚上在{p}", "晚上到{p}", "晚上飛到{p}"]], by = [Object.create(null), Object.create(null), Object.create(null), Object.create(null)];
   const slot = p => { const d = pd(p.x.dt); if (!d) return -1; const h = d.h; return h < 5 ? 3 : h < 11 ? 0 : h < 14 ? 1 : h < 18 ? 2 : 3; };
   const cityOf = Object.create(null);                          // 地點名稱 → 它在哪個城市（名稱就是城市本身時，同一個城市不重複寫）
   ps.forEach(p => { const s = slot(p); if (s >= 0) { by[s][p.p.n] = (by[s][p.p.n] || 0) + 1; cityOf[p.p.n] = p.p.c || ""; } });
@@ -1277,11 +1342,12 @@ function daySum(k, list){
     const n = ns.find(n => !bare(n)) || ns[0]; if (!n || n === last) return;
     const flew = [...fly].some(x => x > ls && x <= s);
     if (bare(n) && cityOf[n] === lastC && !flew) return;        // 「早上在胡志明，中午到胡志明市，晚上到胡志明」：還在同一個城市就不寫
-    parts.push(`${SG[s]}${parts.length ? (flew ? "飛到" : "到") : "在"}${n}`); last = n; lastC = cityOf[n] || n; ls = s; if (!bare(n)) spots++;
+    parts.push(TX(SGW[s][parts.length ? (flew ? 2 : 1) : 0], {p:n})); last = n; lastC = cityOf[n] || n; ls = s; if (!bare(n)) spots++;
   });
-  const km = m >= 1000 ? `${m < 30000 && !car ? "走了" : "移動了"} ${m < 10000 ? (m / 1000).toFixed(1).replace(/\.0$/, "") : Math.round(m / 1000)} 公里` : "";
-  if (!spots && parts.length < 2) return km;                     // 整天只認得城市（標題已經寫了）：只寫幾公里
-  return parts.length > 1 || (parts.length && km) ? [...parts, km].filter(Boolean).join("，") : "";
+  const kn = m < 10000 ? (m / 1000).toFixed(1).replace(/\.0$/, "") : Math.round(m / 1000);
+  const km = m >= 1000 ? (m < 30000 && !car ? TX("走了 {n} 公里", {n:kn}) : TX("移動了 {n} 公里", {n:kn})) : "";
+  if (!spots && parts.length < 2) return capFirst(km);           // 整天只認得城市（標題已經寫了）：只寫幾公里
+  return parts.length > 1 || (parts.length && km) ? capFirst([...parts, km].filter(Boolean).join(TX("，"))) : "";
 }
 function dayPlaces(k, list){                                 // 這天的城市＋最常拍的地方，例如「阿雷佐・聖方濟各聖殿」
   const c = Object.create(null), cc = Object.create(null);
@@ -1322,14 +1388,15 @@ function ftod(p, d){
   let w = TOD(d.h); const s = sunAlt(p);
   if (s && w === "傍晚" && s.a < -6) w = "晚上";
   else if (s && !s.am && s.a <= 6 && s.a > -6 && d.h >= 15) w = "傍晚";   // 黃金時刻、藍調時刻的下午算傍晚
+  if (LANG !== "zh-Hant") return ftime(d);                  // 其他語言：照當地寫法寫時間（上午、午後…由 Intl 給）
   return `${w} ${d.h % 12 || 12}:${String(d.mi).padStart(2, "0")}`;
 }
-function dayWx(d){ const w = d && D.wx && D.wx[d.k]; return w ? `${WXN[wxIco(w[0])]} ${w[2]}～${w[1]}°` : ""; }
+function dayWx(d){ const w = d && D.wx && D.wx[d.k]; return w ? `${TX(WXN[wxIco(w[0])])} ${w[2]}～${w[1]}°` : ""; }
 /* 看大圖下面那一句：「黃金時刻・晴 12～18°・L.單色D」（日期時間在上面；一段一段給，放不下的從後面拿掉） */
 function capLine(p){
-  if (p.o) return p.ub ? [`${p.ub} 放的`] : [];   // 截圖、網路圖片：不寫大小、格式（2026-12-10 使用者同意拿掉，資訊裡看得到）；朋友放的才寫誰放的
+  if (p.o) return p.ub ? [TX("{n} 放的", {n:p.ub})] : [];   // 截圖、網路圖片：不寫大小、格式（2026-12-10 使用者同意拿掉，資訊裡看得到）；朋友放的才寫誰放的
   const d = p.x.dtf ? null : pd(p.x.dt);
-  return [lightOf(p), d ? dayWx(d) : "", p.x.ms && p.x.ms.st, p.ub ? `${p.ub} 放的` : ""].filter(Boolean);
+  return [TX(lightOf(p)), d ? dayWx(d) : "", p.x.ms && p.x.ms.st && TXC(p.x.ms.st), p.ub ? TX("{n} 放的", {n:p.ub}) : ""].filter(Boolean);
 }
 
 /* 單行左右淡出淡入：與頂部日期時間共用，只有文字或設備真的改變才依滑動方向換行，沒變就不閃 */
@@ -1391,7 +1458,7 @@ function sceneHead(s, k){
   const n = ps.reduce((a, p, j) => a + (STK.has(s.list[j]) ? STK.get(s.list[j]).length : 1), 0);
   const el = document.createElement("div");
   el.className = "scn"; el.dataset.k = `s${d ? d.k : ""}${k}`;
-  el.innerHTML = `<i class="sdot${gold ? gold === "藍調時刻" ? " blue" : " gold" : ""}"></i><b class="num">${d ? esc(ftod(p0, d)) : `第 ${k + 1} 段`}</b>${name ? `<span>${esc(name)}</span>` : ""}${gold ? `<em class="${gold === "藍調時刻" ? "blue" : ""}">${gold}</em>` : ""}<small class="num">${n}</small>`;
+  el.innerHTML = `<i class="sdot${gold ? gold === "藍調時刻" ? " blue" : " gold" : ""}"></i><b class="num">${d ? esc(ftod(p0, d)) : esc(TX("第 {n} 段", {n:k + 1}))}</b>${name ? `<span>${esc(name)}</span>` : ""}${gold ? `<em class="${gold === "藍調時刻" ? "blue" : ""}">${esc(TX(gold))}</em>` : ""}<small class="num">${n}</small>`;
   return el;
 }
 
@@ -1424,6 +1491,10 @@ function srchText(p){
   if (s && s.a <= -6) t.push("夜景");
   t.push(camName(p.x), lensName(p.x), ms.st || "", ms.lut || "", (ms.fx || []).join(" "), p.cs || "", p.hdr ? "hdr" : "", p.rw ? `raw ${p.rw}` : "");
   t.push(isVid(p) ? "影片" : p.gf ? "gif" : p.lv ? "原況" : "", p.w > p.h * 1.1 ? "橫" : p.h > p.w * 1.1 ? "直" : "方", p.lk ? "愛心" : "", p.ub || "", (p._co || []).join(" "), p.n);
+  if (TR) {                                                    // 其他語言：中文標籤也放一份翻好的（打 golden hour、red 也找得到）；地名、檔名不翻
+    const tag = [L, L === "黃金時刻" ? (s.am ? "日出" : "日落") : "", s && s.a <= -6 ? "夜景" : "", d && !p.x.dtd ? TOD(d.h) : "", isVid(p) ? "影片" : p.lv ? "原況" : "", p.w > p.h * 1.1 ? "橫" : p.h > p.w * 1.1 ? "直" : "方", p.lk ? "愛心" : "", ms.st || "", ...(p._co || [])];
+    t.push(...tag.filter(Boolean).map(w => TX(w)), d ? `${fday(d, true)} ${fmonth(d)}` : "", d && dayNum(d.k) ? TX("第 {n} 天", {n:dayNum(d.k)}) : "");
+  }
   return p._st = t.join(" ").toLowerCase();
 }
 const sqHit = (p, terms) => { const s = srchText(p); return terms.every(t => s.includes(t)); };
@@ -1483,10 +1554,10 @@ function srchSugg(){                                         // 建議：這本�
   return out;
 }
 const SQL = {hdr:"HDR", raw:"RAW", gif:"GIF"};
-function sqChip(q, n, dot){
-  const c = COLS.find(x => x[0] === q), lb = ownGet(SQL, q) || q;
-  if (dot) return `<button class="chip dot" data-sq="${esc(q)}" aria-label="${esc(lb)}・${n} 張" title="${esc(lb)}・${n} 張">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : `<i class="cdot bw"></i>`}</button>`;   // 顏色那組只放圓點（學照片 App）
-  return `<button class="chip" data-sq="${esc(q)}">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : q === "黑白" ? `<i class="cdot bw"></i>` : ""}<span>${esc(lb)}</span><small class="num">${n}</small></button>`;
+function sqChip(q, n, dot, tr){                              // tr：這組是固定的標籤（光線、天氣…），要翻；地點、器材是照片裡的名字，不翻
+  const c = COLS.find(x => x[0] === q), lb = ownGet(SQL, q) || (tr ? TX(q) : q), nt = TX("{n} 張", {n});
+  if (dot) return `<button class="chip dot" data-sq="${esc(TR ? TX(q) : q)}" aria-label="${esc(lb)}・${esc(nt)}" title="${esc(lb)}・${esc(nt)}">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : `<i class="cdot bw"></i>`}</button>`;   // 顏色那組只放圓點（學照片 App）
+  return `<button class="chip" data-sq="${esc(TR && tr ? TX(q) : q)}">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : q === "黑白" ? `<i class="cdot bw"></i>` : ""}<span>${esc(lb)}</span><small class="num">${n}</small></button>`;
 }
 /* ── 共用原點形變引擎：單層等比 scale + clip-path 裁切（文字與地圖不壓扁），支援半途反轉與拖曳放手無縫飛回原點 ── */
 const runAn = (el, kf, opt) => el.animate(kf, opt);
@@ -1671,13 +1742,13 @@ function srchOpen(trigger){
   if (SH) { if (SH.closing && SH.kill) SH.kill(); else return; }
   const bg = document.createElement("div");
   bg.className = "shbg top";
-  bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><div class="sh srh" role="dialog" aria-modal="true" aria-label="搜尋照片"><label class="sqf">${I("find")}<input type="search" enterkeyhint="search" placeholder="地點、日期、黃金時刻、晴天、紅色…" aria-label="搜尋照片" value="${esc(SQ)}"><button class="sqc" type="button" aria-label="清掉"${SQ ? "" : " hidden"}>${I("x")}</button></label>
-    <div class="sqr" hidden><div class="sqn num"></div><div class="sqt"></div></div><div class="sqs"><button class="sqhue${HUE ? " on" : ""}" data-hue><i class="rbw"></i><span><b>照顏色排</b><small>${HUE ? "正在照顏色排" : "紅、橘、黃…排成一條彩虹"}</small></span>${I(HUE ? "ck" : "r")}</button></div></div>`;
+  bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><div class="sh srh" role="dialog" aria-modal="true" aria-label="${esc(TX("搜尋照片"))}"><label class="sqf">${I("find")}<input type="search" enterkeyhint="search" placeholder="${esc(TX("地點、日期、黃金時刻、晴天、紅色…"))}" aria-label="${esc(TX("搜尋照片"))}" value="${esc(SQ)}"><button class="sqc" type="button" aria-label="${esc(TX("清掉"))}"${SQ ? "" : " hidden"}>${I("x")}</button></label>
+    <div class="sqr" hidden><div class="sqn num"></div><div class="sqt"></div></div><div class="sqs"><button class="sqhue${HUE ? " on" : ""}" data-hue><i class="rbw"></i><span><b>${TX("照顏色排")}</b><small>${HUE ? TX("正在照顏色排") : TX("紅、橘、黃…排成一條彩虹")}</small></span>${I(HUE ? "ck" : "r")}</button></div></div>`;
   const sh = bg.querySelector(".sh"), scrim = bg.querySelector(".sqshade"), inp = bg.querySelector("input"), sqs = bg.querySelector(".sqs"), sqr = bg.querySelector(".sqr"), clr = bg.querySelector(".sqc");
   warmHue();
   if (hueTile) $(".rbw", sh).style.backgroundImage = hueTile;
   let hits = [], shown = "", shHAn = null;
-  const grpHtml = ([g, l]) => `<div class="sqg${g === "顏色" ? " col" : ""}" data-sg="${esc(g)}"><small>${g}</small><div>${l.map(([q, n]) => sqChip(q, n, g === "顏色")).join("")}</div></div>`;
+  const grpHtml = ([g, l]) => `<div class="sqg${g === "顏色" ? " col" : ""}" data-sg="${esc(g)}"><small>${esc(TX(g))}</small><div>${l.map(([q, n]) => sqChip(q, n, g === "顏色", g !== "地點" && g !== "器材")).join("")}</div></div>`;
   const sugg = onlyNew => {
     const list = srchSugg();
     if (!onlyNew) {
@@ -1710,7 +1781,7 @@ function srchOpen(trigger){
     const sqn = sqr.querySelector(".sqn"), sqt = sqr.querySelector(".sqt");
     if (sqn.dataset.count !== (q ? String(hits.length) : "")) {
       sqn.dataset.count = q ? String(hits.length) : "";
-      sqn.innerHTML = q ? (hits.length ? `<b>${hits.length}</b> 張<button class="btn sm" data-sqgo>看這些</button>` : `<span class="sq0">找不到符合的照片</span>`) : "";
+      sqn.innerHTML = q ? (hits.length ? `${TX("{n} 張", {n:`<b>${hits.length}</b>`, c:hits.length})}<button class="btn sm" data-sqgo>${TX("看這些")}</button>` : `<span class="sq0">${TX("找不到符合的照片")}</span>`) : "";
     }
     if (listChg) {
       shown = key;
@@ -1801,18 +1872,18 @@ function stats(){
   box.hidden = !!WHO || it.length < 2;
   const per = {}; PS.forEach(p => { const d = pd(p.x.dt); if (d) per[d.k] = (per[d.k] || 0) + 1; });
   const ks = Object.keys(per).sort();
-  const md = k => `${+k.slice(4, 6)}/${+k.slice(6, 8)}`, vt = PS.filter(isVid).reduce((a, p) => a + (p.vd || 0), 0);
+  const md = k => LANG !== "zh-Hant" ? dFmt({y:+k.slice(0, 4), mo:+k.slice(4, 6), d:+k.slice(6, 8)}, {month:"numeric", day:"numeric"}) : `${+k.slice(4, 6)}/${+k.slice(6, 8)}`, vt = PS.filter(isVid).reduce((a, p) => a + (p.vd || 0), 0);
   /* 每天幾張的小長條：最多 10 根，天數多時一根代表連續幾天（照日曆分段，中間沒拍的那段留一根很矮的） */
   const kd = k => Date.UTC(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8)) / 864e5, d0 = ks.length ? kd(ks[0]) : 0, span = ks.length ? kd(ks[ks.length - 1]) - d0 + 1 : 0;
   const sz = ks.length <= 10 ? 0 : Math.ceil(span / 10), bins = [];
   ks.forEach(k => { const j = sz ? Math.floor((kd(k) - d0) / sz) : bins.length; (bins[j] = bins[j] || {ks:[], n:0}).ks.push(k); bins[j].n += per[k]; });
   const bx = Math.max(1, ...bins.filter(Boolean).map(b => b.n));
   const bar = b => { if (!b) return `<i style="height:3px"></i>`;   // 這幾天沒拍
-    const t = b.ks.length > 1 ? `${md(b.ks[0])}–${md(b.ks[b.ks.length - 1])}・${b.n} 張` : `${md(b.ks[0])}・${b.n} 張`;
-    return `<button data-sday="${b.ks[0]}" data-t="${t}" aria-label="${t}" style="height:${Math.round(5 + b.n / bx * 19)}px"></button>`; };
+    const t = `${b.ks.length > 1 ? `${md(b.ks[0])}–${md(b.ks[b.ks.length - 1])}` : md(b.ks[0])}・${TX("{n} 張", {n:b.n})}`;
+    return `<button data-sday="${b.ks[0]}" data-t="${esc(t)}" aria-label="${esc(t)}" style="height:${Math.round(5 + b.n / bx * 19)}px"></button>`; };
   const acc = k => k === "dy" && ks.length > 1 ? `<span class="sgd num" data-sgd="${md(ks[0])}–${md(ks[ks.length - 1])}">${md(ks[0])}–${md(ks[ks.length - 1])}</span>`
     : k === "cc" ? `<span class="sgf" aria-hidden="true">${[...cc].slice(0, 4).map(flagImg).join("")}</span>`
-    : k === "vd" && vt >= 1 ? `<span class="sgd num">共 ${((t, h, m) => h ? `${h} 小時${m ? ` ${m} 分` : ""}` : m ? `${m} 分${t % 60 ? ` ${t % 60} 秒` : ""}` : `${t} 秒`)(Math.round(vt), Math.floor(vt / 3600), Math.floor(vt % 3600 / 60))}</span>` : "";
+    : k === "vd" && vt >= 1 ? `<span class="sgd num">${esc(TX("共 {t}", {t:((t, h, m) => h ? `${TX("{n} 小時", {n:h})}${m ? ` ${TX("{n} 分", {n:m})}` : ""}` : m ? `${TX("{n} 分", {n:m})}${t % 60 ? ` ${TX("{n} 秒", {n:t % 60})}` : ""}` : TX("{n} 秒", {n:t}))(Math.round(vt), Math.floor(vt / 3600), Math.floor(vt % 3600 / 60))}))}</span>` : "";
   const bars = k => k === "dy" && ks.length > 1 ? `<span class="sgb">${Array.from({length:sz ? Math.ceil(span / sz) : bins.length}, (_, j) => bar(bins[j])).join("")}</span>` : "";
   let tripKm = 0;
   if (D.loc && !WHO && isTrip()) {
@@ -1820,8 +1891,8 @@ function stats(){
     for (let k = 1; k < gp.length; k++) tripKm += gdist(gp[k - 1].g, gp[k].g) / 1000;
   }
   const kmVal = tripKm >= 1 ? (tripKm >= 100 ? Math.round(tripKm) : +tripKm.toFixed(1)) : 0;
-  box.innerHTML = it.map(([n, lb, u, k]) => `<div class="st" data-sk="${k}"><div class="sth2"><small>${lb}</small>${acc(k)}</div><div class="stv"><b class="num" data-n="${n}">${n}</b><em>${u}</em>${bars(k)}</div></div>`).join("")
-    + (D.loc && !WHO ? `<div class="st" data-sk="km" data-skm${tripKm >= 1 ? "" : " hidden"}><div class="sth2"><small>距離</small></div><div class="stv"><b class="num" data-n="${kmVal}">${kmVal}</b><em>公里</em></div></div>` : "");
+  box.innerHTML = it.map(([n, lb, u, k]) => `<div class="st" data-sk="${k}"><div class="sth2"><small>${TX(lb)}</small>${acc(k)}</div><div class="stv"><b class="num" data-n="${n}">${n}</b><em>${TX(u)}</em>${bars(k)}</div></div>`).join("")
+    + (D.loc && !WHO ? `<div class="st" data-sk="km" data-skm${tripKm >= 1 ? "" : " hidden"}><div class="sth2"><small>${TX("距離")}</small></div><div class="stv"><b class="num" data-n="${kmVal}">${kmVal}</b><em>${TX("公里")}</em></div></div>` : "");
   box.dataset.n = box.querySelectorAll(".st:not([hidden])").length;
   if (!anim() || !("IntersectionObserver" in window)) return;
   box.querySelectorAll("b").forEach(b => { b.textContent = "0"; });
@@ -1864,11 +1935,23 @@ function kmenu(btn){
   if (kmenuOff()) return;
   const ks = kindsHere(), all = ks.reduce((a, k) => a + k[3], 0), m = document.createElement("div"), r = btn.getBoundingClientRect();
   m.className = "kmenu"; m.setAttribute("role", "menu");
-  m.innerHTML = [["", "全部", "stk", all], ...ks].map(([k, n, ic, c]) => `<button role="menuitemradio" aria-checked="${KIND === k}" data-kpick="${k}">${I(ic)}<span>${n}</span><small class="num">${c}</small>${KIND === k ? I("ck") : "<i></i>"}</button>`).join("");
+  m.innerHTML = [["", "全部", "stk", all], ...ks].map(([k, n, ic, c]) => `<button role="menuitemradio" aria-checked="${KIND === k}" data-kpick="${k}">${I(ic)}<span>${esc(TX(n))}</span><small class="num">${c}</small>${KIND === k ? I("ck") : "<i></i>"}</button>`).join("");
   m.style.top = `${Math.round(r.bottom + 8)}px`; m.style.right = `${Math.round(innerWidth - r.right)}px`;
   showWallMenu(m, btn);
 }
-const STAGE_TITLE = {map:"旅程地圖", gear:"拍攝統計"};
+/* 換語言：每種語言用自己的文字寫（看不懂現在的語言也找得到），旁邊小字是現在語言的叫法 */
+const langName = l => (LANGS.find(x => x[0] === l) || [l, l])[1];
+function lmenu(btn){
+  if (kmenuOff()) return;
+  let dn = null; try { dn = new Intl.DisplayNames([LOC()], {type:"language"}); } catch (e) {}
+  const m = document.createElement("div"), r = btn.getBoundingClientRect();
+  m.className = "kmenu lmenu"; m.setAttribute("role", "menu"); m.setAttribute("aria-label", TX("語言"));
+  m.innerHTML = LANGS.map(([l, n]) => { const o = dn ? dn.of(l) : ""; return `<button role="menuitemradio" aria-checked="${LANG === l}" data-lpick="${l}"><span lang="${l}">${esc(n)}</span><small>${o && o !== n ? esc(o) : ""}</small>${LANG === l ? I("ck") : "<i></i>"}</button>`; }).join("");
+  if (btn.closest(".gate")) { m.style.bottom = `${Math.round(innerHeight - r.top + 8)}px`; m.style.left = `${Math.round(r.left + r.width / 2)}px`; m.style.translate = "-50% 0"; m.style.transformOrigin = "bottom center"; }   // 密碼頁：在按鈕上面、置中
+  else { m.style.top = `${Math.round(r.bottom + 8)}px`; m.style.right = `${Math.round(innerWidth - r.right)}px`; }
+  showWallMenu(m, btn);
+}
+const STAGE_TITLE = {get map(){ return TX("旅程地圖"); }, get gear(){ return TX("拍攝統計"); }};
 function bmenu(btn){                                          // 手機頂部列「⋯」：收起不常用操作與舞台入口，保留寬敞標題與日期
   if (kmenuOff()) return;
   const ks = kindsHere(), all = ks.reduce((a, k) => a + k[3], 0), m = document.createElement("div"), r = btn.getBoundingClientRect();
@@ -1876,17 +1959,18 @@ function bmenu(btn){                                          // 手機頂部列
   const navs = [
     hasMapStage() ? `<button role="menuitem" data-ov="map">${I("pin")}<span>${STAGE_TITLE.map}</span><small></small><i></i></button>` : "",
     hasGearStage() ? `<button role="menuitem" data-ov="gear">${I("cam")}<span>${STAGE_TITLE.gear}</span><small></small><i></i></button>` : "",
-    !WHO && D.talk ? `<button role="menuitem" data-gbgo>${I("chat")}<span>留言簿</span><small></small><i></i></button>` : ""
+    !WHO && D.talk ? `<button role="menuitem" data-gbgo>${I("chat")}<span>${TX("留言簿")}</span><small></small><i></i></button>` : ""
   ].filter(Boolean);
   const rows = [
     ...navs,
     navs.length ? `<hr>` : "",
-    `<button role="menuitem" data-ss>${I("play")}<span>播放幻燈片</span><small></small><i></i></button>`,
-    D.dl ? `<button role="menuitem" data-sel>${I("dl")}<span>選取下載</span><small></small><i></i></button>` : "",
-    D.up ? `<button role="menuitem" data-up>${I("up")}<span>放照片</span><small></small><i></i></button>` : "",
-    TCH ? `<button role="menuitem" data-zb="-1"${ZL <= 0 ? " disabled" : ""}>${I("zin")}<span>放大照片牆</span><small></small><i></i></button><button role="menuitem" data-zb="1"${ZL >= 3 ? " disabled" : ""}>${I("zout")}<span>縮小照片牆</span><small></small><i></i></button>` : ""
+    `<button role="menuitem" data-ss>${I("play")}<span>${TX("播放幻燈片")}</span><small></small><i></i></button>`,
+    D.dl ? `<button role="menuitem" data-sel>${I("dl")}<span>${TX("選取下載")}</span><small></small><i></i></button>` : "",
+    D.up ? `<button role="menuitem" data-up>${I("up")}<span>${TX("放照片")}</span><small></small><i></i></button>` : "",
+    TCH ? `<button role="menuitem" data-zb="-1"${ZL <= 0 ? " disabled" : ""}>${I("zin")}<span>${TX("放大照片牆")}</span><small></small><i></i></button><button role="menuitem" data-zb="1"${ZL >= 3 ? " disabled" : ""}>${I("zout")}<span>${TX("縮小照片牆")}</span><small></small><i></i></button>` : ""
   ].filter(Boolean);
-  if (ks.length >= 2 || KIND) rows.push(`<hr>`, ...[["", "全部種類", "stk", all], ...ks].map(([k, n, ic, c]) => `<button role="menuitemradio" aria-checked="${KIND === k}" data-kpick="${k}">${I(ic)}<span>${n}</span><small class="num">${c}</small>${KIND === k ? I("ck") : "<i></i>"}</button>`));
+  if (ks.length >= 2 || KIND) rows.push(`<hr>`, ...[["", "全部種類", "stk", all], ...ks].map(([k, n, ic, c]) => `<button role="menuitemradio" aria-checked="${KIND === k}" data-kpick="${k}">${I(ic)}<span>${esc(TX(n))}</span><small class="num">${c}</small>${KIND === k ? I("ck") : "<i></i>"}</button>`));
+  rows.push(`<hr>`, `<button role="menuitem" data-lang aria-haspopup="menu" aria-label="${esc(TX("語言"))}：${esc(langName(LANG))}">${I("globe")}<span>${esc(langName(LANG))}</span><small></small><i></i></button>`);   // 直接寫現在的語言（2026-12-17 使用者要求）
   m.innerHTML = rows.join("");
   m.style.top = `${Math.round(r.bottom + 8)}px`; m.style.right = `${Math.round(innerWidth - r.right)}px`;
   showWallMenu(m, btn);
@@ -1913,11 +1997,12 @@ function barDate(){
   if (!HUE && bar.classList.contains("on")) {
     const a = rowPhotoAt(scrollY + 72), b = rowPhotoAt(scrollY + innerHeight - 24) || rowPhotoAt(scrollY + innerHeight * .7);
     const da = a && !a.o && pd(a.x.dt), db = b && !b.o && pd(b.x.dt);
-    if (a && a.o && (!b || b.o)) t = "其他圖片";
+    if (a && a.o && (!b || b.o)) t = TX("其他圖片");
     else if (da || db) {
       const x = da || db, y2 = db || da, [p, q] = x.k <= y2.k ? [x, y2] : [y2, x];
       const f = d => `${YR ? d.y + "年" : ""}${d.mo}月${d.d}日`;
-      t = p.k === q.k ? f(p) : p.y === q.y && p.mo === q.mo ? `${f(p)}至${q.d}日` : `${f(p)}至${YR && p.y !== q.y ? q.y + "年" : ""}${q.mo}月${q.d}日`;
+      if (LANG !== "zh-Hant") t = dRange(p, p.k === q.k ? null : q, {year:YR ? "numeric" : undefined, month:"short", day:"numeric"});
+      else t = p.k === q.k ? f(p) : p.y === q.y && p.mo === q.mo ? `${f(p)}至${q.d}日` : `${f(p)}至${YR && p.y !== q.y ? q.y + "年" : ""}${q.mo}月${q.d}日`;
     }
   }
   if (s.textContent === t) return;
@@ -1978,7 +2063,7 @@ function finCol(){
   }
   const seq = pick.slice();
   while (seq.length < 8) seq.push(...pick);                      // 張數少時重複補滿，大螢幕也能無縫循環
-  const row = (dup) => seq.map(p => `<button class="fmi" data-hl="${esc(p.i)}" style="--ar:${Math.max(.68, Math.min(1.6, p.w / p.h)).toFixed(3)}"${dup ? ` aria-hidden="true" tabindex="-1"` : ` aria-label="查看照片"`}><img alt="" decoding="async" draggable="false" data-src="${src(p, "s")}"></button>`).join("");
+  const row = (dup) => seq.map(p => `<button class="fmi" data-hl="${esc(p.i)}" style="--ar:${Math.max(.68, Math.min(1.6, p.w / p.h)).toFixed(3)}"${dup ? ` aria-hidden="true" tabindex="-1"` : ` aria-label="${esc(TX("查看照片"))}"`}><img alt="" decoding="async" draggable="false" data-src="${src(p, "s")}"></button>`).join("");
   return `<div class="fmarq"${WHO ? " hidden" : ""}><div class="fmtr"><div class="fmg">${row(0)}</div><div class="fmg" aria-hidden="true">${row(1)}</div></div></div>`;
 }
 function finSpeed(m){
@@ -2156,8 +2241,8 @@ function heroReel(cover){
   const picks = heroPicks(cover);
   if (picks.length < 2) return;
   const dots = document.createElement("div");
-  dots.className = "hdots"; dots.setAttribute("aria-label", "切換封面照片");
-  dots.innerHTML = picks.map((_, k) => `<button${k ? "" : ` class="on"`} data-hc="${k}" aria-label="第 ${k + 1} 張"></button>`).join("");
+  dots.className = "hdots"; dots.setAttribute("aria-label", TX("切換封面照片"));
+  dots.innerHTML = picks.map((_, k) => `<button${k ? "" : ` class="on"`} data-hc="${k}" aria-label="${esc(TX("第 {n} 張", {n:k + 1}))}"></button>`).join("");
   cv.insertBefore(dots, cap);
   const DIRS = [[1.3, -.5], [-1.3, .5], [1.1, .6], [-1.1, -.6], [0, -.7], [0, .7]];
   let idx = 0, seq = 0, timer = 0, inView = true, dead = false;
@@ -2223,14 +2308,14 @@ function draw(){
   const pl = (D.places || []).slice(0, 3).join("・");
   $("#app").innerHTML = `
     <header class="hero"><div class="hamb" aria-hidden="true"></div><div class="cv"><div class="cover-photos">${cover.q ? `<img class="lq" alt="" src="${qurl(cover.q)}">` : ""}<img class="hi" alt="" data-i="${esc(cover.i)}" src="${sdr(cover)}"></div>${D.private ? `<i class="pvframe" aria-hidden="true"></i>` : ""}
-      <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
-        <div class="hmeta"><button class="chip go" data-ss aria-label="播放回憶" title="播放回憶">${I("play")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋" title="搜尋">${I("find")}</button>` : ""}${D.dl ? `<button class="chip" data-sel aria-label="下載" title="下載">${I("dl")}</button>` : ""}${D.up ? `<button class="chip" data-up aria-label="放照片" title="放照片">${I("up")}</button>` : ""}</div></div></div></header>
-    <div class="bar${D.private ? " pv" : ""}"><div class="btl">${D.private ? `<span class="pvi" aria-label="私人相簿">${I("prv")}</span>` : ""}<b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${TCH ? `<span class="chip zb bact"><button data-zb="-1" aria-label="放大">${I("zin")}</button><button data-zb="1" aria-label="縮小">${I("zout")}</button></span>` : ""}<button class="chip bact" data-ov="map" aria-label="${STAGE_TITLE.map}" title="${STAGE_TITLE.map}" hidden>${I("pin")}</button><button class="chip bact" data-ov="gear" aria-label="${STAGE_TITLE.gear}" title="${STAGE_TITLE.gear}" hidden>${I("cam")}</button><button class="chip bact" data-smapon aria-label="同步足跡側欄" title="同步足跡側欄（隨捲動跟隨當日）" aria-pressed="false" hidden>${I("loc")}</button><button class="chip bact" data-kind aria-label="種類" title="篩選種類" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="搜尋" title="搜尋">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="放照片" title="放照片">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="下載" title="下載">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="播放" title="播放幻燈片">${I("play")}</button><button class="chip bmore" data-bmore aria-label="更多" aria-expanded="false">${I("more")}</button></div>
-    <div class="deck-slot"><section class="deck" aria-label="相簿摘要" hidden></section></div>
+      <div class="hcap"><div class="htxt"><div class="hsub num">${a ? `<span>${esc(frange(a, b))}</span>` : ""}${pl ? `<span class="hpl" data-pl>${heroFlags() || I("pin")}<span>${esc(pl)}</span></span>` : ""}<span class="hcnt">${cntTxt()}</span></div><h1>${esc(D.name)}</h1>${D.intro ? `<p class="hintro">${esc(D.demo ? TX(D.intro) : D.intro).replace(/\n/g, "<br>")}</p>` : ""}</div>
+        <div class="hmeta"><button class="chip go" data-ss aria-label="${esc(TX("播放回憶"))}" title="${esc(TX("播放回憶"))}">${I("play")}</button>${FIND ? `<button class="chip" data-find aria-label="${esc(TX("搜尋"))}" title="${esc(TX("搜尋"))}">${I("find")}</button>` : ""}${D.dl ? `<button class="chip" data-sel aria-label="${esc(TX("下載"))}" title="${esc(TX("下載"))}">${I("dl")}</button>` : ""}${D.up ? `<button class="chip" data-up aria-label="${esc(TX("放照片"))}" title="${esc(TX("放照片"))}">${I("up")}</button>` : ""}</div></div></div></header>
+    <div class="bar${D.private ? " pv" : ""}"><div class="btl">${D.private ? `<span class="pvi" aria-label="${esc(TX("私人相簿"))}">${I("prv")}</span>` : ""}<b>${esc(D.name)}</b><small class="num">${cntTxt()}</small></div>${TCH ? `<span class="chip zb bact"><button data-zb="-1" aria-label="${esc(TX("放大"))}">${I("zin")}</button><button data-zb="1" aria-label="${esc(TX("縮小"))}">${I("zout")}</button></span>` : ""}<button class="chip bact" data-ov="map" aria-label="${STAGE_TITLE.map}" title="${STAGE_TITLE.map}" hidden>${I("pin")}</button><button class="chip bact" data-ov="gear" aria-label="${STAGE_TITLE.gear}" title="${STAGE_TITLE.gear}" hidden>${I("cam")}</button><button class="chip bact" data-smapon aria-label="${esc(TX("同步足跡側欄"))}" title="${esc(TX("同步足跡側欄（隨捲動跟隨當日）"))}" aria-pressed="false" hidden>${I("loc")}</button><button class="chip bact" data-kind aria-label="${esc(TX("種類"))}" title="${esc(TX("篩選種類"))}" hidden>${I("flt")}</button>${FIND ? `<button class="chip" data-find aria-label="${esc(TX("搜尋"))}" title="${esc(TX("搜尋"))}">${I("find")}</button>` : ""}${D.up ? `<button class="chip bact" data-up aria-label="${esc(TX("放照片"))}" title="${esc(TX("放照片"))}">${I("up")}</button>` : ""}${D.dl ? `<button class="chip bact" data-sel aria-label="${esc(TX("下載"))}" title="${esc(TX("下載"))}">${I("dl")}</button>` : ""}<button class="chip go bact" data-ss aria-label="${esc(TX("播放"))}" title="${esc(TX("播放幻燈片"))}">${I("play")}</button><button class="chip bact" data-lang aria-label="${esc(TX("語言"))}" title="${esc(TX("語言"))}" aria-haspopup="menu" aria-expanded="false">${I("globe")}</button><button class="chip bmore" data-bmore aria-label="${esc(TX("更多"))}" aria-expanded="false">${I("more")}</button></div>
+    <div class="deck-slot"><section class="deck" aria-label="${esc(TX("相簿摘要"))}" hidden></section></div>
     <nav class="who" hidden></nav>
     <section class="hl" hidden></section>
     <div class="cityf" hidden></div>
-    <div class="wwrap"><main id="photos" class="wall" tabindex="-1" aria-label="照片牆" data-z="${ZL}"></main><aside class="smap" hidden><div class="smv"></div><div class="smc"></div></aside></div>
+    <div class="wwrap"><main id="photos" class="wall" tabindex="-1" aria-label="${esc(TX("照片牆"))}" data-z="${ZL}"></main><aside class="smap" hidden><div class="smv"></div><div class="smc"></div></aside></div>
     ${D.talk ? `<section class="gbk"></section>` : ""}
     <footer class="foot">${D.private ? pvRules() : ""}${finCol()}<div class="fin">${esc(D.name)}</div>${D.exp ? `<span class="fexp">${expRing()}${left(D.exp)}</span>` : ""}</footer>
     <div class="scrub" aria-hidden="true"><div class="stk2"></div><i class="sth"><span class="sbl num"><img class="sbi" alt="" hidden><b></b></span></i></div>`;
@@ -2356,12 +2441,12 @@ function deckSync(){
     for (let k = 1; k < gps.length; k++) { const d = gdist(gps[k - 1].g, gps[k].g) / 1000; if (d < 100) mv += d; }
     const fl = [...new Set(cs.map(c => c.cc).filter(c => /^[A-Z]{2}$/.test(c)))].slice(0, 3);
     const flHtml = fl.length ? `<span class="hfl">${fl.map(flagImg).join("")}</span>` : "";
-    const title = cs.length >= 2 ? `${cs.slice(0, 3).map(c => c.c).join("・")}${cs.length > 3 ? ` 等 ${cs.length} 地` : ""}`
-      : (gps.find(p => p.p)?.p.c || gps.find(p => p.p)?.p.n || "拍攝地點");
+    const title = cs.length >= 2 ? `${cs.slice(0, 3).map(c => c.c).join("・")}${cs.length > 3 ? TX(" 等 {n} 地", {n:cs.length}) : ""}`
+      : (gps.find(p => p.p)?.p.c || gps.find(p => p.p)?.p.n || TX("拍攝地點"));
     const sub = [
-      cs.length >= 2 ? `${cs.length} 個城市` : "",
-      trip && mv >= 1 ? `約 ${mv >= 10 ? Math.round(mv) : +mv.toFixed(1)} 公里` : "",
-      `${gps.length} 張定位`
+      cs.length >= 2 ? TX("{n} 個城市", {n:cs.length}) : "",
+      trip && mv >= 1 ? TX("約 {n} 公里", {n:mv >= 10 ? Math.round(mv) : +mv.toFixed(1)}) : "",
+      TX("{n} 張定位", {n:gps.length})
     ].filter(Boolean).slice(0, 2).join("・");
     cards.push(`<button type="button" class="ecard ec-map" data-ov="map"><div class="ec-txt"><span class="ec-k">${I("pin")}<span>${STAGE_TITLE.map}</span>${arr}</span><div class="ec-v">${flHtml}<span>${esc(title)}</span></div><span class="ec-s num">${esc(sub)}</span></div><div class="ec-vis" aria-hidden="true">${miniRouteSvg(gps)}</div></button>`);
   }
@@ -2369,11 +2454,11 @@ function deckSync(){
     const g = gearSummary(), top = g.cs[0];
     const x0 = top ? (g.camX.get(top[0]) || {}) : {}, bs = top ? brandSvg(x0) : "";
     const mk = x0.mk ? (ownGet(MKS, x0.mk.toLowerCase()) || x0.mk.split(" ")[0]) : "";
-    const camLbl = top ? (bs && mk && top[0].toLowerCase().startsWith(mk.toLowerCase() + " ") ? top[0].slice(mk.length + 1) : top[0]) : `${g.PS.length} 張影像`;
+    const camLbl = top ? (bs && mk && top[0].toLowerCase().startsWith(mk.toLowerCase() + " ") ? top[0].slice(mk.length + 1) : top[0]) : TX("{n} 張影像", {n:g.PS.length});
     const sub = [
-      g.cs.length > 1 ? `${g.cs.length} 台相機` : "",
-      g.lens.size ? `${g.lens.size} 顆鏡頭` : "",
-      g.days.size > 1 ? `${g.days.size} 天` : `${g.PS.length} 張`
+      g.cs.length > 1 ? TX("{n} 台相機", {n:g.cs.length}) : "",
+      g.lens.size ? TX("{n} 顆鏡頭", {n:g.lens.size}) : "",
+      g.days.size > 1 ? TX("{n} 天", {n:g.days.size}) : TX("{n} 張", {n:g.PS.length})
     ].filter(Boolean).slice(0, 3).join("・");
     const ks = Object.keys(g.per).sort();
     let vals = [];
@@ -2468,7 +2553,7 @@ function openStage(kind, trigger){
   if (kind === "map" && !hasMapStage()) return;
   if (kind === "gear" && !hasGearStage()) return;
   const naming = kind === "name";
-  const title = naming ? "你的名字" : STAGE_TITLE[kind];
+  const title = naming ? TX("你的名字") : STAGE_TITLE[kind];
   const el = document.createElement("div");
   el.className = `ov ov-${kind}`;
   el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
@@ -2476,10 +2561,10 @@ function openStage(kind, trigger){
   el.innerHTML = `<div class="ov-scrim" aria-hidden="true"></div><div class="ov-box">
     <div class="ov-bar">
       ${naming ? "" : '<div class="ov-handle" aria-hidden="true"><i></i></div>'}
-      <div class="ov-hd">${naming ? "" : `<button type="button" class="ov-x" data-ovx aria-label="返回相簿">${I("x")}</button>`}<div class="ov-tl"><b>${title}</b><span class="num"${kind === "map" ? " data-km" : ""}></span></div></div>
+      <div class="ov-hd">${naming ? "" : `<button type="button" class="ov-x" data-ovx aria-label="${esc(TX("返回相簿"))}">${I("x")}</button>`}<div class="ov-tl"><b>${title}</b><span class="num"${kind === "map" ? " data-km" : ""}></span></div></div>
     </div>
     <div class="ov-sc"><div class="ov-in">${naming
-      ? `<form><p id="upload-hint">點選你的名字，就能看到你上傳的照片。</p><label class="sqf"><input id="upload-name" name="n" maxlength="20" autocomplete="${PREVIEW ? "off" : "nickname"}" aria-label="你的名字" aria-describedby="upload-hint" placeholder="輸入名字" required></label><button class="btn">選擇照片</button></form>`
+      ? `<form><p id="upload-hint">${TX("點選你的名字，就能看到你上傳的照片。")}</p><label class="sqf"><input id="upload-name" name="n" maxlength="20" autocomplete="${PREVIEW ? "off" : "nickname"}" aria-label="${esc(TX("你的名字"))}" aria-describedby="upload-hint" placeholder="${esc(TX("輸入名字"))}" required></label><button class="btn">${TX("選擇照片")}</button></form>`
       : kind === "map"
       ? `<section class="msec"><div class="map" data-map></div><div class="cities"></div></section>`
       : `<div class="stats"></div><section class="gear" hidden></section>`}</div></div></div>`;
@@ -2616,12 +2701,12 @@ function whoBar(){
   const ws = [...new Set(ALL.filter(p => p.u).map(p => p.u))];
   nav.hidden = !ws.length;
   if (!ws.length) { nav.innerHTML = ""; return; }
-  const cnt = w => ALL.filter(p => (p.u || "") === w).length, mine = w => ALL.some(p => p.u === w && p.um);
-  const tabs = [...(ALL.some(p => !p.u) ? [["", "相簿", "photo"]] : []), ...ws.map(w => [w, w, mine(w) ? "up" : ""])];
+  const cnt = w => ALL.filter(p => (p.u || "") === w).length;
+  const tabs = [...(ALL.some(p => !p.u) ? [["", TX("相簿"), "photo"]] : []), ...ws.map((w, k) => [w, w, "", k % 6 + 1])];   // 朋友頭像照順序輪六色，前六位不會撞色
   const r0 = nav.querySelector(".whr"), old = r0 ? [...r0.children] : [];
-  if (old.length === tabs.length && old.every((b, k) => b.dataset.who === tabs[k][0] && !b.querySelector("svg") === !tabs[k][2])) {   // 同一排分頁：原地換選到的那顆（底色淡進淡出、捲的位置不跳回最左邊）
+  if (old.length === tabs.length && old.every((b, k) => b.dataset.who === tabs[k][0])) {   // 同一排分頁：原地換選到的那顆（底色淡進淡出、捲的位置不跳回最左邊）
     old.forEach((b, k) => { b.classList.toggle("on", tabs[k][0] === WHO); const n = b.querySelector("small"), v = String(cnt(tabs[k][0])); if (n && n.textContent !== v) n.textContent = v; });
-  } else nav.innerHTML = `<div class="whr">${tabs.map(([w, l, ic]) => `<button class="chip${w === WHO ? " on" : ""}" data-who="${esc(w)}">${ic ? I(ic) : `<i class="av">${esc([...l][0])}</i>`}<span>${esc(l)}</span><small class="num">${cnt(w)}</small></button>`).join("")}</div>`;
+  } else nav.innerHTML = `<div class="whr">${tabs.map(([w, l, ic, c]) => `<button class="chip${w === WHO ? " on" : ""}" data-who="${esc(w)}">${ic ? I(ic) : `<i class="av c${c}">${esc([...l][0])}</i>`}<span>${esc(l)}</span><small class="num">${cnt(w)}</small></button>`).join("")}</div>`;
   const r = nav.querySelector(".whr"), c = r && r.querySelector(".chip.on");
   if (c && (c.offsetLeft < r.scrollLeft || c.offsetLeft + c.offsetWidth > r.scrollLeft + r.clientWidth))   // 選到的那顆露一半：滑到看得到
     r.scrollTo({left:Math.max(0, c.offsetLeft - (r.clientWidth - c.offsetWidth) / 2), behavior:anim() ? "smooth" : "auto"});
@@ -2810,7 +2895,7 @@ function heroFlags(){
 }
 function cntTxt(){
   const v = PH.filter(isVid).length, n = PH.length - v;
-  return [n ? `${n} 張` : "", v ? `${v} 段影片` : ""].filter(Boolean).join("・");
+  return [n ? TX("{n} 張", {n}) : "", v ? TX("{n} 段影片", {n:v}) : ""].filter(Boolean).join("・");
 }
 /* 還剩多少時間：一個圈，剩下的那段亮著 */
 function expRing(){
@@ -2819,7 +2904,7 @@ function expRing(){
 }
 function left(exp){
   const s = exp - Date.now() / 1000;
-  return s > 86400 * 2 ? `${Math.round(s / 86400)} 天後失效` : s > 3600 ? `${Math.round(s / 3600)} 小時後失效` : "快要失效了";
+  return s > 86400 * 2 ? TX("{n} 天後失效", {n:Math.round(s / 86400)}) : s > 3600 ? TX("{n} 小時後失效", {n:Math.round(s / 3600)}) : TX("快要失效了");
 }
 function tileCheck(t){
   if (D.dl && !t.querySelector(".ck")) t.insertAdjacentHTML("beforeend", `<span class="ck">${I("ck")}</span>`);
@@ -2943,7 +3028,7 @@ function badgeEl(t, p, i){
   t.classList.toggle("stkc", STK.has(i) && !STKOPEN.has(i) && ZL < 2);
   const rxb = rxBadge(p);
   b.classList.toggle("lo", !!(isVid(p) || p.gf || rxb));     // 底下有字（影片長度、愛心）才加淡淡的暗角
-  b.innerHTML = `${isVid(p) ? `<span class="vt num">${I("play")}${dur(p.vd)}</span>` : p.gf ? `<span class="vt">GIF</span>` : p.lv ? `<span class="lvt">${I("live")}</span>` : ""}${rxb}${STK.has(i) ? `<span class="stk num${STKOPEN.has(i) ? " op" : ""}" data-stk="${i}" aria-label="${STKOPEN.has(i) ? "收起" : "攤開"}${STKB.has(i) ? "包圍曝光" : "連拍"}">${I("stk")}${STKB.has(i) ? `±${STKB.get(i)}` : STK.get(i).length}</span>` : ""}`;
+  b.innerHTML = `${isVid(p) ? `<span class="vt num">${I("play")}${dur(p.vd)}</span>` : p.gf ? `<span class="vt">GIF</span>` : p.lv ? `<span class="lvt">${I("live")}</span>` : ""}${rxb}${STK.has(i) ? `<span class="stk num${STKOPEN.has(i) ? " op" : ""}" data-stk="${i}" aria-label="${esc(TX(STKOPEN.has(i) ? (STKB.has(i) ? "收起包圍曝光" : "收起連拍") : (STKB.has(i) ? "攤開包圍曝光" : "攤開連拍")))}">${I("stk")}${STKB.has(i) ? `±${STKB.get(i)}` : STK.get(i).length}</span>` : ""}`;
 }
 function badge(i){ badgeEl(TILES[i], PH[i], i); }
 function rxBadge(p){                                        // 愛心＋其他表情：最多的兩個表情疊在一起，後面是總數
@@ -3139,7 +3224,8 @@ function scrubLabel(y){                                      // 那個位置的�
   const p = best && PH[best[1]], d = p && pd(p.x.dt);
   SCR.p = p; SCR.pi = best ? best[1] : -1;
   if (HUE) return p && p._hk ? HUEN(p._hk[0]) : "";
-  if (p && p.o && GROUPS.some(g => g.o)) return "其他圖片";
+  if (p && p.o && GROUPS.some(g => g.o)) return TX("其他圖片");
+  if (d && LANG !== "zh-Hant") return ZL === 3 ? fmonth(d) : dFmt(d, {year:YR ? "numeric" : undefined, month:"short", day:"numeric"});
   return d ? ZL === 3 ? `${d.y}年${d.mo}月` : `${YR ? d.y + "年" : ""}${d.mo}月${d.d}日` : "";
 }
 {
@@ -3187,7 +3273,7 @@ let SHYT = 0, SHARING = 0;
 function shy(on, ms){
   if (on && (!(D && D.shy !== false) || SHARING)) return;   // 主人在權限裡關掉了，或正在開系統分享面板
   clearTimeout(SHYT);
-  if (on && !document.getElementById("shyc")) document.body.insertAdjacentHTML("beforeend", `<div id="shyc" aria-hidden="true">${D && D.private ? `${I("prv")}<b>相簿保護中</b>` : `<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c5 0 8.6 4.2 9.7 6.2a1.6 1.6 0 0 1 0 1.6 17 17 0 0 1-2.6 3.3M6.5 6.6A16.6 16.6 0 0 0 2.3 11.2a1.6 1.6 0 0 0 0 1.6C3.4 14.8 7 19 12 19a9.6 9.6 0 0 0 4.9-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg><b>相簿保護中</b>`}<small>回到相簿就會恢復</small></div>`);
+  if (on && !document.getElementById("shyc")) document.body.insertAdjacentHTML("beforeend", `<div id="shyc" aria-hidden="true">${D && D.private ? `${I("prv")}<b>${TX("相簿保護中")}</b>` : `<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c5 0 8.6 4.2 9.7 6.2a1.6 1.6 0 0 1 0 1.6 17 17 0 0 1-2.6 3.3M6.5 6.6A16.6 16.6 0 0 0 2.3 11.2a1.6 1.6 0 0 0 0 1.6C3.4 14.8 7 19 12 19a9.6 9.6 0 0 0 4.9-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg><b>${TX("相簿保護中")}</b>`}<small>${TX("回到相簿就會恢復")}</small></div>`);
   document.documentElement.classList.toggle("shy", on); shyBlock(on);
   if (on && ms) SHYT = setTimeout(() => shy(false), ms);
 }
@@ -3232,19 +3318,21 @@ addEventListener("dragstart", e => { if (e.target.tagName === "IMG") e.preventDe
     if (performance.now() - q.at >= 500) return;
     const si = +q.t.dataset.i;
     if (stkTap(si, e.target)) { STKT = performance.now(); return stackToggle(si); }
-    if (notReady(q.t)) return toast("照片處理中，請稍候");
+    if (notReady(q.t)) return toast(TX("照片處理中，請稍候"));
     openLb(si); }, true);
   document.addEventListener("pointercancel", () => { if (pt) clearTimeout(pt.lp); pt = null; }, true);
 }
 document.addEventListener("click", e => {
   if (e.target.closest("[data-retry]")) return boot();
   { const rq = e.target.closest("[data-req]"); if (rq) return rq.disabled || reqSend(rq); }
+  { const lp = e.target.closest("[data-lpick]"); if (lp) { kmenuOff(); return langSet(lp.dataset.lpick); } }
+  { const lb = e.target.closest("[data-lang]"); if (lb) { const inM = !!lb.closest(".bmenu"); if (inM) kmenuOff(); return lmenu(inM ? $("[data-bmore]") : lb); } }
   if (e.target.closest("[data-clrflt]")) { CITY = ""; GEAR = ""; KIND = ""; SQ = ""; HUE = 0; if (OV) lbBack(OV, "jump"); return whoSet(WHO, true); }
   const t = e.target.closest(".ph");
   if (t && SEL.on) { if (!e.detail) selFlip(+t.dataset.i); return; }   // 鍵盤按的才在這裡切換（手指、滑鼠在 pointerup）
   if (t && performance.now() - STKT < 600) return;
   if (t && stkTap(+t.dataset.i, e.target)) return e.detail ? undefined : stackToggle(+t.dataset.i);   // 滑鼠、手指在 pointerup 已經處理
-  if (t && notReady(t)) return toast("照片處理中，請稍候");
+  if (t && notReady(t)) return toast(TX("照片處理中，請稍候"));
   if (t) return openLb(+t.dataset.i);
   const inBmenu = !!e.target.closest(".bmenu button");
   if (inBmenu) kmenuOff();
@@ -3275,7 +3363,7 @@ document.addEventListener("click", e => {
   if (e.target.closest("[data-mzx]")) { MAPF = null; return bigMap(); }
   const m = e.target.closest(".mk");
   if (m && m.dataset.cl) return placeSheet(m.dataset.cl.split(",").map(Number), m);   // 好幾張疊在一起：從該泡泡展開清單
-  if (m && !phOk(PH[+m.dataset.i])) return toast("照片處理中，請稍候");
+  if (m && !phOk(PH[+m.dataset.i])) return toast(TX("照片處理中，請稍候"));
   if (m) return openLb(+m.dataset.i, m.querySelector("img") || m);
   const hg = e.target.closest("[data-hlgo]");
   if (hg) { const r = hg.closest(".hl").querySelector(".hlr"); return glideX(r, (r._tx != null ? r._tx : r.scrollLeft) + +hg.dataset.hlgo * r.clientWidth * .8); }
@@ -3304,6 +3392,7 @@ function citiesOf(){
 }
 function cityDates(a, b){
   if (!a) return "";
+  if (LANG !== "zh-Hant") return dRange(a, b && a.k !== b.k ? b : null, {year:YR || (b && a.y !== b.y) ? "numeric" : undefined, month:"short", day:"numeric"});
   const y = YR ? `${a.y}年` : "";
   if (!b || a.k === b.k) return `${y}${a.mo}月${a.d}日`;
   if (a.y === b.y && a.mo === b.mo) return `${y}${a.mo}月${a.d}－${b.d}日`;
@@ -3357,16 +3446,16 @@ const HAB = {
   a:{n:"光圈", b:[1.7, 2.4, 3.4, 4.8, 6.7, 9.5], l:["ƒ1.4", "ƒ2", "ƒ2.8", "ƒ4", "ƒ5.6", "ƒ8", "ƒ11+"], v:x => x.f},
   t:{n:"快門", b:[1 / 750, 1 / 350, 1 / 180, 1 / 90, 1 / 45, 1 / 20], l:["1/1000", "1/500", "1/250", "1/125", "1/60", "1/30", "更慢"], v:x => x.et && x.et[1] ? x.et[0] / x.et[1] : 0},
   i:{n:"ISO", b:[141, 283, 566, 1131, 2263, 4525], l:["100", "200", "400", "800", "1600", "3200", "6400+"], v:x => x.iso},
-  f:{n:"焦段", b:[20, 35, 70, 135], l:["超廣角", "廣角", "標準", "中望遠", "望遠"], v:x => x.f35}};   // 焦段跟器材的 FOCB 同一套分法
+  f:{n:"焦段", b:[20, 35, 70, 135], l:["超廣角", "廣角", "焦段｜標準", "中望遠", "望遠"], v:x => x.f35}};   // 焦段跟器材的 FOCB 同一套分法
 function habOf(p, k){ const h = HAB[k], v = h && h.v(p.x); if (!v) return -1; const i = h.b.findIndex(b => v < b); return i < 0 ? h.b.length : i; }
 function habits(base){                                       // 至少 8 張有資料、用到兩段以上才畫
   return Object.entries(HAB).filter(([k]) => k !== "f").map(([k, h]) => { const c = h.l.map(() => 0); let n = 0;
     base.forEach(p => { const i = habOf(p, k); if (i >= 0) { c[i]++; n++; } });
     return n >= 8 && c.filter(Boolean).length >= 2 ? {k, h, c, n} : null; }).filter(Boolean);
 }
-const habLabel = g => `${HAB[g[0]].n} ${HAB[g[0]].l[+g.slice(2)]}`;
+const habLabel = g => `${TX(HAB[g[0]].n)} ${TX(HAB[g[0]].l[+g.slice(2)])}`;
 /* 器材：這本用了哪幾台相機、哪幾顆鏡頭、常用的焦段（點了只看那台／那顆拍的） */
-const FOCB = [[0, 20, "超廣角"], [20, 35, "廣角"], [35, 70, "標準"], [70, 135, "中望遠"], [135, 1e9, "望遠"]];
+const FOCB = [[0, 20, "超廣角"], [20, 35, "廣角"], [35, 70, "焦段｜標準"], [70, 135, "中望遠"], [135, 1e9, "望遠"]];
 function gear(){
   const box = $(".gear"); if (!box) return;
   const base = ALL.filter(p => (p.u || "") === WHO && (!CITY || cityKey(p) === CITY) && !isVid(p)), cams = new Map(), camX = new Map(), lens = new Map(), cl = new Map(), fb = FOCB.map(() => 0), fl = new Map();
@@ -3380,11 +3469,11 @@ function gear(){
   box.hidden = cs.reduce((a, c) => a + c[1], 0) < 3 || (cs.length < 2 && ls.length < 2 && fb.filter(Boolean).length < 2 && !hb.length);   // 只有一台相機、一顆鏡頭、一種焦段、拍法都一樣：沒得選就不列
   if (box.hidden) { box.innerHTML = ""; return; }
   const n0 = cs[0][1];
-  box.innerHTML = `<div class="mh"><b>器材</b><span class="num">${cs.length} 台相機${ls.length ? `・${lens.size} 顆鏡頭` : ""}</span></div>
+  box.innerHTML = `<div class="mh"><b>${TX("器材")}</b><span class="num">${TX("{n} 台相機", {n:cs.length})}${ls.length ? `・${TX("{n} 顆鏡頭", {n:lens.size})}` : ""}</span></div>
     <div class="gcams">${cs.slice(0, 6).map(([c, n]) => { const lz = [...(cl.get(c) || [])].sort((a, b) => b[1] - a[1]).slice(0, 6), x0 = camX.get(c) || {}, bs = brandSvg(x0), wide = bs && brandWide(x0), isPh = isPhone(x0);
       // 手機有品牌圖示時只寫型號；通用手機圖示仍保留廠牌。篩選沿用完整名稱 c。
       const cLbl = wide || isPh ? camRest(x0, c) : c;
-      return `<div class="gbox"><button class="gcam${GEAR === "c:" + c ? " on" : ""}" data-gear="c:${esc(c)}"><i class="gic${bs && !wide ? " brd" : ""}">${bs && !wide ? bs : I(isPh ? "phone" : "cam")}</i><span class="gt2"><b${wide ? ' class="hasb"' : ""}>${wide ? bs : ""}<span>${esc(cLbl)}</span></b><small class="num">${n} 張</small></span><span class="gbr"><i style="width:${(n / n0 * 100).toFixed(1)}%"></i></span></button>${lz.length ? `<div class="glz">${lz.map(([l, m]) => `<button class="glr${GEAR === "l:" + l ? " on" : ""}" data-gear="l:${esc(l)}">${I("lens")}<span>${esc(l)}</span><span class="gbr"><i style="width:${(m / n * 100).toFixed(1)}%"></i></span><small class="num">${m}</small></button>`).join("")}</div>` : ""}</div>`; }).join("")}</div>
+      return `<div class="gbox"><button class="gcam${GEAR === "c:" + c ? " on" : ""}" data-gear="c:${esc(c)}"><i class="gic${bs && !wide ? " brd" : ""}">${bs && !wide ? bs : I(isPh ? "phone" : "cam")}</i><span class="gt2"><b${wide ? ' class="hasb"' : ""}>${wide ? bs : ""}<span>${esc(cLbl)}</span></b><small class="num">${TX("{n} 張", {n})}</small></span><span class="gbr"><i style="width:${(n / n0 * 100).toFixed(1)}%"></i></span></button>${lz.length ? `<div class="glz">${lz.map(([l, m]) => `<button class="glr${GEAR === "l:" + l ? " on" : ""}" data-gear="l:${esc(l)}">${I("lens")}<span>${esc(l)}</span><span class="gbr"><i style="width:${(m / n * 100).toFixed(1)}%"></i></span><small class="num">${m}</small></button>`).join("")}</div>` : ""}</div>`; }).join("")}</div>
     ${gstat(nf >= 3 ? {k:"f", n:"焦段", l:FOCB.map(b => b[2]), c:fb, t:top ? `${top[0]} mm` : ""} : null, hb)}`;
   box.classList.toggle("one", cs.length < 2);                 // 只有一台相機：相機一條橫的，拍攝習慣在下面撐滿（大螢幕不會右邊一小塊、左邊空一大片）
 }
@@ -3393,18 +3482,18 @@ function gstat(fo, hb){
   const rows = (fo ? [{k:fo.k, h:fo, c:fo.c}] : []).concat(hb);
   if (!rows.length) return "";
   return `<div class="gst">${rows.map(({k, h, c}) => { const m = Math.max(1, ...c), tk = c.indexOf(Math.max(...c)), sel = k && GEAR && GEAR[0] === k ? +GEAR.slice(2) : -1;
-    const v = sel >= 0 ? `${h.l[sel]}<small class="num">${c[sel]} 張</small>` : (h.t || h.l[tk]);
-    return `<div class="gsr"><div class="gsl"><small>${h.n}</small><b class="num">${v}</b></div><div class="gsb" style="--n:${c.length}">${h.l.map((l, j) => { const cls = `${j === tk ? "top" : ""}${sel === j ? " on" : ""}`, bar = `<span><i style="height:${c[j] ? Math.max(12, c[j] / m * 100).toFixed(0) : 0}%"></i></span><small class="num">${l}</small>`;
-      return k ? `<button class="${cls}" data-gear="${k}:${j}"${c[j] ? "" : " disabled"} aria-label="${h.n} ${l}：${c[j]} 張">${bar}</button>` : `<div class="${cls}" aria-label="${l}：${c[j]} 張">${bar}</div>`; }).join("")}</div></div>`; }).join("")}</div>`;
+    const v = sel >= 0 ? `${TX(h.l[sel])}<small class="num">${TX("{n} 張", {n:c[sel]})}</small>` : (h.t || TX(h.l[tk]));
+    return `<div class="gsr"><div class="gsl"><small>${TX(h.n)}</small><b class="num">${v}</b></div><div class="gsb" style="--n:${c.length}">${h.l.map((l, j) => { const cls = `${j === tk ? "top" : ""}${sel === j ? " on" : ""}`, bar = `<span><i style="height:${c[j] ? Math.max(12, c[j] / m * 100).toFixed(0) : 0}%"></i></span><small class="num">${esc(TX(l))}</small>`;
+      return k ? `<button class="${cls}" data-gear="${k}:${j}"${c[j] ? "" : " disabled"} aria-label="${esc(`${TX(h.n)} ${TX(l)}：${TX("{n} 張", {n:c[j]})}`)}">${bar}</button>` : `<div class="${cls}" aria-label="${esc(`${TX(l)}：${TX("{n} 張", {n:c[j]})}`)}">${bar}</div>`; }).join("")}</div></div>`; }).join("")}</div>`;
 }
 function citybar(){
   const b = $(".cityf"); if (!b) return;
   const c = CITY && citiesOf().find(x => x.k === CITY);
   b.hidden = !c && !GEAR && !SQ && !HUE && !KIND;
   kindBtn();
-  b.innerHTML = (HUE ? `<span class="chip on">${I("hue")}<span>照顏色排</span></span><button class="chip" data-huex>${I("x")}<span>照日期排</span></button>` : "") + (SQ ? `<button class="chip on" data-find>${I("find")}<span>${esc(SQ)}</span><small class="num">${PH.length} 張</small></button><button class="chip" data-sqx>${I("x")}<span>全部照片</span></button>` : "") + (c ? `<span class="chip on">${flagImg(c.cc)}<span>${esc(c.c)}</span><small class="num">${c.ps.length} 張</small></span><button class="chip" data-cityx>${I("x")}<span>全部城市</span></button>` : "")
-    + (GEAR ? `<span class="chip on">${I(GEAR[0] === "c" ? "cam" : GEAR[0] === "l" ? "lens" : "dial")}<span>${esc("cl".includes(GEAR[0]) ? GEAR.slice(2) : habLabel(GEAR))}</span><small class="num">${PH.length} 張</small></span><button class="chip" data-gearx>${I("x")}<span>全部器材</span></button>` : "")
-    + (KIND ? ((k) => `<span class="chip on">${I(k[2])}<span>${k[1]}</span><small class="num">${PH.length}</small></span><button class="chip" data-kindx>${I("x")}<span>全部種類</span></button>`)(KINDS.find(k => k[0] === KIND)) : "");
+  b.innerHTML = (HUE ? `<span class="chip on">${I("hue")}<span>${TX("照顏色排")}</span></span><button class="chip" data-huex>${I("x")}<span>${TX("照日期排")}</span></button>` : "") + (SQ ? `<button class="chip on" data-find>${I("find")}<span>${esc(SQ)}</span><small class="num">${TX("{n} 張", {n:PH.length})}</small></button><button class="chip" data-sqx>${I("x")}<span>${TX("全部照片")}</span></button>` : "") + (c ? `<span class="chip on">${flagImg(c.cc)}<span>${esc(c.c)}</span><small class="num">${TX("{n} 張", {n:c.ps.length})}</small></span><button class="chip" data-cityx>${I("x")}<span>${TX("全部城市")}</span></button>` : "")
+    + (GEAR ? `<span class="chip on">${I(GEAR[0] === "c" ? "cam" : GEAR[0] === "l" ? "lens" : "dial")}<span>${esc("cl".includes(GEAR[0]) ? GEAR.slice(2) : habLabel(GEAR))}</span><small class="num">${TX("{n} 張", {n:PH.length})}</small></span><button class="chip" data-gearx>${I("x")}<span>${TX("全部器材")}</span></button>` : "")
+    + (KIND ? ((k) => `<span class="chip on">${I(k[2])}<span>${esc(TX(k[1]))}</span><small class="num">${PH.length}</small></span><button class="chip" data-kindx>${I("x")}<span>${TX("全部種類")}</span></button>`)(KINDS.find(k => k[0] === KIND)) : "");
   flagFix(b);
 }
 
@@ -3423,7 +3512,7 @@ function bigMap(){
     if (Math.abs(nw - (el._dw || 0)) >= 4 || Math.abs(nh - (el._dh || 0)) >= 48) requestAnimationFrame(bigMap);
   }); el._ro.observe(el); }   // 只在寬度明顯變動或大幅換向時重畫，忽略安卓網址列微小高度抖動避免地圖閃爍
   if (!W) return;
-  if (!pts.length) { el.innerHTML = `<div class="empty" style="position:absolute;inset:0;display:grid;place-content:center;gap:10px;text-align:center;color:var(--tx3)"><b>目前篩選沒有帶定位的照片</b><button type="button" class="chip" data-clrflt>清除篩選看全部</button></div>`; return; }
+  if (!pts.length) { el.innerHTML = `<div class="empty" style="position:absolute;inset:0;display:grid;place-content:center;gap:10px;text-align:center;color:var(--tx3)"><b>${TX("目前篩選沒有帶定位的照片")}</b><button type="button" class="chip" data-clrflt>${TX("清除篩選看全部")}</button></div>`; return; }
   // 手機上下捲時網址列縮放會觸發 resize：大小、內容都沒變就不重畫（以前整張地圖、城市卡片重新淡入，看起來在閃）
   const sig = `${W}x${H}|${byCity ? cs.map(c => c.k + c.ps.length).join() : pts.map(([p, i]) => i).join()}|${trip}|${MAPF ? MAPF.join() : ""}`;
   if (el.dataset.sig === sig) return;
@@ -3463,9 +3552,9 @@ function bigMap(){
     }
     mapLabels(el, cx, cy, z, W, H, gs);
     el.insertAdjacentHTML("beforeend", gs.map((g, k) => { const c = g.cs[0], many = g.cs.length > 1;
-      return `<button class="mk cmk${many ? " cmg" : ""}" ${many ? `data-mzf="${esc(g.cs.map(c => c.k).join("\n"))}"` : `data-city="${esc(c.k)}"`} style="left:${g.x.toFixed(1)}px;top:${g.y.toFixed(1)}px;animation-delay:${Math.min(k * 60, 600)}ms"><img alt="" loading="lazy" ${sAt(c.ps.find(phOk) || c.ps[0])}><i class="num">${g.n}</i><em>${esc(g.cs.length > 2 ? `${c.c}等 ${g.cs.length} 個城市` : g.cs.map(c => c.c).join("・"))}</em></button>`; }).join("")
-      + (MAPF ? `<button class="mback" data-mzx>${I("x")}<span>全部城市</span></button>` : ""));
-    const kmEl = $("[data-km]"); if (kmEl) kmEl.textContent = `${all.length} 個城市`;
+      return `<button class="mk cmk${many ? " cmg" : ""}" ${many ? `data-mzf="${esc(g.cs.map(c => c.k).join("\n"))}"` : `data-city="${esc(c.k)}"`} style="left:${g.x.toFixed(1)}px;top:${g.y.toFixed(1)}px;animation-delay:${Math.min(k * 60, 600)}ms"><img alt="" loading="lazy" ${sAt(c.ps.find(phOk) || c.ps[0])}><i class="num">${g.n}</i><em>${esc(g.cs.length > 2 ? TX("{c}等 {n} 個城市", {c:c.c, n:g.cs.length}) : g.cs.map(c => c.c).join("・"))}</em></button>`; }).join("")
+      + (MAPF ? `<button class="mback" data-mzx>${I("x")}<span>${TX("全部城市")}</span></button>` : ""));
+    const kmEl = $("[data-km]"); if (kmEl) kmEl.textContent = TX("{n} 個城市", {n:all.length});
     el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove());
     return;
   }
@@ -3477,7 +3566,7 @@ function bigMap(){
   mapLabels(el, cx, cy, z, W, H, cl);
   el.insertAdjacentHTML("beforeend", cl.map((c, k) => `<button class="mk" data-i="${c.i}"${c.n > 1 ? ` data-cl="${c.ids.join(",")}"` : ""} style="left:${c.x.toFixed(1)}px;top:${c.y.toFixed(1)}px;animation-delay:${Math.min(k * 40, 600)}ms"><img alt="" loading="lazy" ${sAt(PH[c.ids.find(k => phOk(PH[k])) ?? c.i])}>${c.n > 1 ? `<i class="num">${c.n}</i>` : ""}</button>`).join(""));
   if (trip) route(el, pts.map(([p, i], k) => ({x:xs[k] - cx + W / 2, y:ys[k] - cy + H / 2, g:p.g, d:pd(p.x.dt), i})), W, H);
-  else { el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove()); const kmEl = $("[data-km]"); if (kmEl) kmEl.textContent = `${cl.length} 個地方`; }
+  else { el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove()); const kmEl = $("[data-km]"); if (kmEl) kmEl.textContent = TX("{n} 個地方", {n:cl.length}); }
 }
 
 /* 旅程路線：照拍攝時間把地點連起來，捲到時一筆畫出來，再有一個亮點沿著走 */
@@ -3491,7 +3580,7 @@ function route(el, pts, W, H){
   const sk = $("[data-skm]");
   if (sk && km >= 1) { sk.hidden = false; const b = sk.querySelector("b"); b.dataset.n = km >= 100 ? Math.round(km) : +km.toFixed(1); if (!STIO) b.textContent = b.dataset.n; const sb = sk.closest(".stats"); if (sb) sb.dataset.n = sb.querySelectorAll(".st:not([hidden])").length; stFit(); }
   const kmEl = $("[data-km]");
-  if (kmEl) kmEl.textContent = mv >= 1 ? `${mv < 30 ? "走了" : "移動了"}約 ${mv >= 100 ? Math.round(mv) : +mv.toFixed(1)} 公里` : mv >= .05 ? `走了約 ${Math.round(mv * 1000 / 10) * 10} 公尺` : `${pts.length} 個地點`;
+  if (kmEl) kmEl.textContent = capFirst(mv >= 1 ? TX(mv < 30 ? "走了約 {n} 公里" : "移動了約 {n} 公里", {n:mv >= 100 ? Math.round(mv) : +mv.toFixed(1)}) : mv >= .05 ? TX("走了約 {n} 公尺", {n:Math.round(mv * 1000 / 10) * 10}) : TX("{n} 個地點", {n:pts.length}));
   const r = [];
   pts.forEach(q => { const l = r[r.length - 1]; if (!l || Math.hypot(l.x - q.x, l.y - q.y) > 14) r.push(q); else if (q.d && (!l.d || l.d.k !== q.d.k)) l.d = q.d; q.ri = r.length - 1; });
   if (r.length < 2) { el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove()); return; }
@@ -3528,7 +3617,7 @@ function route(el, pts, W, H){
     if (!g.ns.includes(n)) { g.ns.push(n); g.ts.push(fday(q.d)); }
   });
   const dtx = ns => { ns = ns.sort((a, b) => a - b); const run = ns.every((n, k) => !k || n === ns[k - 1] + 1);
-    return ns.length === 1 ? `第 ${ns[0]} 天` : run ? `第 ${ns[0]}–${ns[ns.length - 1]} 天` : `第 ${ns.join("、")} 天`; };
+    return TX("第 {n} 天", {n:ns.length === 1 ? ns[0] : run ? `${ns[0]}–${ns[ns.length - 1]}` : ns.join(TX("、")), c:ns.length}); };
   el.insertAdjacentHTML("afterbegin", `<svg class="route" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path class="rt0" d="${d}"/><path class="rt" d="${d}"/>
     <circle class="rdot" r="5"><animateMotion dur="${Math.max(4, Math.min(14, r.length * 1.4))}s" repeatCount="indefinite" begin="indefinite" path="${d}" rotate="auto"/></circle></svg>
     ${dk.length > 1 ? dls.map(g => `<span class="dayn num" style="left:${g.x.toFixed(1)}px;top:${g.y.toFixed(1)}px" title="${esc(g.ts.join("、"))}">${dtx(g.ns)}</span>`).join("") : ""}`);
@@ -3540,7 +3629,7 @@ function route(el, pts, W, H){
   el.classList.add("trip");
   el.querySelectorAll(".mk").forEach(m => { m.style.animationDelay = `${Math.max(0, tAt(progress.get(+m.dataset.i)) * 2.4 - .12).toFixed(2)}s`; });
   el.querySelectorAll(".dayn").forEach((m, i) => { m.style.transitionDelay = `${(tAt(dls[i].start) * 2.4).toFixed(2)}s`; });
-  el.insertAdjacentHTML("beforeend", `<button class="rplay" data-replay aria-label="重播旅程">${I("again")}</button>`);
+  el.insertAdjacentHTML("beforeend", `<button class="rplay" data-replay aria-label="${esc(TX("重播旅程"))}">${I("again")}</button>`);
   const go = () => { if (!el.isConnected) return; el.classList.add("drawn"); setTimeout(() => { const m = el.querySelector("animateMotion"); try { m && m.beginElement(); } catch (e) {} }, anim() ? 2400 : 0); };
   if (pts.length >= 5) tmac(el, pts, fr, path, len); else el.parentNode.querySelectorAll(".tmac").forEach(x => x.remove());
   el.querySelector("[data-replay]").addEventListener("click", () => {   // 重播：線收回去、照片縮回去，再畫一次
@@ -3566,12 +3655,12 @@ function tmac(el, pts, fr, path, len){
   const ord = new Map(pts.map((q, k) => [q.i, k])), mks = [...el.querySelectorAll(".mk")].map(m => [m, Math.min(...(m.dataset.cl ? m.dataset.cl.split(",") : [m.dataset.i]).map(i => ord.get(+i) ?? 1e9))]);
   const days = [];
   pts.forEach((q, k) => { const d = PH[q.i].x.dtf ? null : pd(PH[q.i].x.dt); if (d && (!days.length || days[days.length - 1].d.k !== d.k)) days.push({d, k}); });   // 照這張自己的日期（路線合併點時 q.d 會被改成後面那天）
-  el.insertAdjacentHTML("beforeend", `<button class="tmb" aria-label="看這張"><img alt="" draggable="false"><img alt="" draggable="false"></button>`);
+  el.insertAdjacentHTML("beforeend", `<button class="tmb" aria-label="${esc(TX("看這張"))}"><img alt="" draggable="false"><img alt="" draggable="false"></button>`);
   if (!days.length || days[0].k) days.unshift({d:null, k:0});
   days.forEach((x, j) => { x.c = (days[j + 1] ? days[j + 1].k : n) - x.k; });   // 每天一格：寬度照那天幾張，指針照第幾張走
   const city = x => { const m = new Map(); for (let k = x.k; k < x.k + x.c; k++) { const c = (PH[pts[k].i].p || {}).c; if (c) m.set(c, (m.get(c) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]).map(a => a[0])[0] || ""; };
-  el.insertAdjacentHTML("afterend", `<div class="tmac"><button class="tmp" aria-label="播放旅程">${I("play")}</button>
-    <div class="tmt" role="slider" tabindex="0" aria-label="旅程時間" aria-valuemin="1" aria-valuemax="${n}"><div class="tmr">${days.map(x => { const c = city(x);   // 每格上面同一種寫法：日期＋城市（第幾天寫在下面的泡泡），窄的只留日期
+  el.insertAdjacentHTML("afterend", `<div class="tmac"><button class="tmp" aria-label="${esc(TX("播放旅程"))}">${I("play")}</button>
+    <div class="tmt" role="slider" tabindex="0" aria-label="${esc(TX("旅程時間"))}" aria-valuemin="1" aria-valuemax="${n}"><div class="tmr">${days.map(x => { const c = city(x);   // 每格上面同一種寫法：日期＋城市（第幾天寫在下面的泡泡），窄的只留日期
       return `<div class="tms" style="width:${(x.c / n * 100).toFixed(3)}%;--o:${(x.k / n).toFixed(4)}"><div class="tmx"><b class="num">${x.d ? `${x.d.mo}/${x.d.d}` : ""}</b>${c ? `<span>${esc(c)}</span>` : ""}</div><div class="tmg"><i class="tmf"></i></div></div>`; }).join("")}</div>
     <i class="tmh"></i><div class="tml"><b class="num"></b><span></span></div></div></div>`);
   const box = el.nextElementSibling, bar = box.querySelector(".tmt"), segs = [...box.querySelectorAll(".tms")], fills = segs.map(s => s.querySelector(".tmf")), hd = box.querySelector(".tmh"), lab = box.querySelector(".tml"), play = box.querySelector(".tmp"), trk = box.querySelector(".tmr");
@@ -3595,7 +3684,7 @@ function tmac(el, pts, fr, path, len){
   let labKey = "", labRaf = 0;
   function label(idx){
     const p = PH[pts[idx].i], d = p.x.dtf ? null : pd(p.x.dt);
-    const t1 = d ? [dayNum(d.k) ? `第 ${dayNum(d.k)} 天` : "", ftod(p, d)].filter(Boolean).join("・") : "", t2 = p.p ? p.p.n : "", key = t1 + "|" + t2;
+    const t1 = d ? [dayNum(d.k) ? TX("第 {n} 天", {n:dayNum(d.k)}) : "", ftod(p, d)].filter(Boolean).join("・") : "", t2 = p.p ? p.p.n : "", key = t1 + "|" + t2;
     if (key === labKey) return;
     labKey = key;
     lab.querySelector("b").textContent = t1;
@@ -3630,12 +3719,12 @@ function tmac(el, pts, fr, path, len){
     }
     seat(at);
   }
-  function stop(){ run = 0; play.innerHTML = I("play"); play.setAttribute("aria-label", "播放旅程"); box.classList.remove("run"); }
+  function stop(){ run = 0; play.innerHTML = I("play"); play.setAttribute("aria-label", TX("播放旅程")); box.classList.remove("run"); }
   function go(){                                              // 自己走一遍：一張大約 0.35 秒，最短 6 秒、最長 24 秒
     if (run) return stop();
     if (at >= n - 1) set(0, "play");
     const t0 = performance.now(), k0 = at, D0 = Math.max(6000, Math.min(24000, n * 350)) * (1 - k0 / (n - 1 || 1)), me = run = Math.random() + 1;
-    play.innerHTML = I("pause"); play.setAttribute("aria-label", "暫停"); box.classList.add("run");
+    play.innerHTML = I("pause"); play.setAttribute("aria-label", TX("暫停")); box.classList.add("run");
     const step = now => {
       if (run !== me || !el.isConnected) return;
       const u = Math.min(1, (now - t0) / (D0 || 1));
@@ -3701,15 +3790,15 @@ function openLb(i, from){
   const STRIP = matchMedia("(pointer:fine) and (min-width:900px)").matches && PH.length > 1;
   el.className = (STRIP ? "lb strip" : "lb") + (NG ? " ng" : "") + (AFMODE ? " " + AFMODE : "") + (ZEB ? " zbon" : "");
   if (IOS) el.classList.add("ios-photo");
-  el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "檢視照片");
+  el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", TX("檢視照片"));
   el.innerHTML = `<div class="bg"></div><div class="stage"><div class="track"></div></div>
     <div class="lbt">
       <i aria-hidden="true" class="lb-glass"></i><i aria-hidden="true" class="lb-glass"></i><i aria-hidden="true" class="lb-glass"></i><i aria-hidden="true" class="lb-glass"></i>
-      <button class="rb" data-x aria-label="關閉">${I("x")}</button><div class="ttl"><b></b><small class="num"></small></div><button class="rb lvb" data-lv aria-label="原況">${I("live")}</button><button class="rb" data-more aria-label="更多" aria-expanded="false">${I("more")}</button>
-      <div class="lbm" role="menu"><button role="menuitem" data-ssi>${I("play")}<span>從這張開始播放</span></button><button role="menuitem" data-cmpb hidden>${I("cmp")}<span>跟同一疊的比較</span></button>${D.dl ? `<a role="menuitem" data-dl download>${I("dl")}<span>${D.dl > 1 ? "下載原圖" : "下載"}</span></a>` : ""}<button role="menuitem" class="bad" data-del hidden>${I("trash")}<span>刪掉</span></button></div></div>
-    <button class="rb nav l" aria-label="上一張">${I("l")}</button><button class="rb nav r" aria-label="下一張">${I("r")}</button>
-    <div class="lbb"><div class="vbar"><button class="vpp" data-vpp aria-label="播放">${I("play")}</button><span class="vt0 num">0:00</span><div class="vtr" data-vseek><i><b></b></i><u></u></div><span class="vt1 num"></span><button class="vpp" data-vmu aria-label="聲音">${I("snd")}</button></div>
-      <div class="lbr"><div class="cap"><b></b><span></span></div><div class="tbar"><i class="tbg" aria-hidden="true"></i>${D.private ? "" : `<button class="sb" data-shr aria-label="分享這張">${I("shr")}</button>`}${D.talk ? `<button class="sb" data-lk aria-label="愛心（按住選其他表情）" aria-pressed="false">${I("heart")}</button><button class="sb" data-cm aria-label="留言">${I("chat")}</button>` : ""}<button class="sb" data-inf aria-label="照片資訊">${I("info")}</button></div></div></div><div class="infs"><div class="inf"></div></div>${D.talk ? `<div class="inf cmp"></div>` : ""}${STRIP ? `<div class="lbs"><div class="lbsr"></div></div>` : ""}`;
+      <button class="rb" data-x aria-label="${esc(TX("關閉"))}">${I("x")}</button><div class="ttl"><b></b><small class="num"></small></div><button class="rb lvb" data-lv aria-label="${esc(TX("原況"))}">${I("live")}</button><button class="rb" data-more aria-label="${esc(TX("更多"))}" aria-expanded="false">${I("more")}</button>
+      <div class="lbm" role="menu"><button role="menuitem" data-ssi>${I("play")}<span>${TX("從這張開始播放")}</span></button><button role="menuitem" data-cmpb hidden>${I("cmp")}<span>${TX("跟同一疊的比較")}</span></button>${D.dl ? `<a role="menuitem" data-dl download>${I("dl")}<span>${D.dl > 1 ? TX("下載原圖") : TX("下載")}</span></a>` : ""}<button role="menuitem" class="bad" data-del hidden>${I("trash")}<span>${TX("刪掉")}</span></button></div></div>
+    <button class="rb nav l" aria-label="${esc(TX("上一張"))}">${I("l")}</button><button class="rb nav r" aria-label="${esc(TX("下一張"))}">${I("r")}</button>
+    <div class="lbb"><div class="vbar"><button class="vpp" data-vpp aria-label="${esc(TX("播放"))}">${I("play")}</button><span class="vt0 num">0:00</span><div class="vtr" data-vseek><i><b></b></i><u></u></div><span class="vt1 num"></span><button class="vpp" data-vmu aria-label="${esc(TX("聲音"))}">${I("snd")}</button></div>
+      <div class="lbr"><div class="cap"><b></b><span></span></div><div class="tbar"><i class="tbg" aria-hidden="true"></i>${D.private ? "" : `<button class="sb" data-shr aria-label="${esc(TX("分享這張"))}">${I("shr")}</button>`}${D.talk ? `<button class="sb" data-lk aria-label="${esc(TX("愛心（按住選其他表情）"))}" aria-pressed="false">${I("heart")}</button><button class="sb" data-cm aria-label="${esc(TX("留言"))}">${I("chat")}</button>` : ""}<button class="sb" data-inf aria-label="${esc(TX("照片資訊"))}">${I("info")}</button></div></div></div><div class="infs"><div class="inf"></div></div>${D.talk ? `<div class="inf cmp"></div>` : ""}${STRIP ? `<div class="lbs"><div class="lbsr"></div></div>` : ""}`;
   if (anim()) el.querySelectorAll(".lbt,.lbb,.nav,.lbs").forEach(x => { x.style.opacity = 0; });   // 上下兩排按鈕先藏好再放上畫面（以前放上去後才藏，會先閃一下）
   document.body.appendChild(el);
   const iv = iosVeil("lb", el);
@@ -3805,7 +3894,7 @@ function openLb(i, from){
     zw.innerHTML = `<img class="s1" alt="" draggable="false" src="${p.q ? qurl(p.q) : preview}"><img class="s1 s1b" alt="" draggable="false" src="${preview}"><img class="s2" alt="" draggable="false" decoding="async" data-src="${large}">`
       + (p.x.afp && !isVid(p) ? p.x.afps ? multiAf(p) : `<i class="afb${p.fm ? " miss" : ""}" style="left:${(p.x.afp[0] * 100).toFixed(2)}%;top:${(p.x.afp[1] * 100).toFixed(2)}%;width:${(p.x.afp[2] * Math.min(p.w, p.h) / p.w * 100).toFixed(2)}%;height:${(p.x.afp[2] * Math.min(p.w, p.h) / p.h * 100).toFixed(2)}%"></i>` : "")
       + (p.x.fcs && !isVid(p) ? p.x.fcs.map(f => `<i class="fcb" style="left:${(f[0] * 100).toFixed(2)}%;top:${(f[1] * 100).toFixed(2)}%;width:${(f[2] * 100).toFixed(2)}%;height:${(f[3] * 100).toFixed(2)}%"></i>`).join("") : "")
-      + (isVid(p) ? `<video class="vv" playsinline preload="none" disablepictureinpicture></video><i class="spin vbuf"></i><span class="vbig">${p.vr === 1 ? I("play") : p.vr === 0 ? I("x") : `<i class="spin"></i>`}</span>${p.vr === -1 ? `<span class="vstat">影片轉檔中，完成後即可播放</span>` : ""}` : p.gf === 2 ? `<img class="awp" alt="" draggable="false" src="${src(p, "a")}">` : p.lv ? `<video class="lvv" muted playsinline preload="none"${p.gf ? " loop" : ""}></video>` : "");
+      + (isVid(p) ? `<video class="vv" playsinline preload="none" disablepictureinpicture></video><i class="spin vbuf"></i><span class="vbig">${p.vr === 1 ? I("play") : p.vr === 0 ? I("x") : `<i class="spin"></i>`}</span>${p.vr === -1 ? `<span class="vstat">${TX("影片轉檔中，完成後即可播放")}</span>` : ""}` : p.gf === 2 ? `<img class="awp" alt="" draggable="false" src="${src(p, "a")}">` : p.lv ? `<video class="lvv" muted playsinline preload="none"${p.gf ? " loop" : ""}></video>` : "");
     if (p.hdr && !SDRK.l && !isVid(p)) zw.querySelector(".s2").classList.add("hdr-photo");
     const s1b = zw.querySelector(".s1b");
     if (s1b) {
@@ -3823,7 +3912,7 @@ function openLb(i, from){
     const aw = zw.querySelector(".awp"); if (aw) aw.complete && aw.naturalWidth ? aw.classList.add("ok") : aw.addEventListener("load", () => aw.classList.add("ok"), {once:true});
     if (!p.q && !p.ready) {                                  // 主機還在做這張：中間轉圈，等超過 0.9 秒才顯示溫和提示，任何一張圖好了就拿掉
       const w = document.createElement("i"); w.className = "spin lbw"; zw.appendChild(w);
-      const msg = document.createElement("span"); msg.className = "lbmsg"; msg.textContent = isVid(p) ? "影片準備中…" : "解碼高畫質中…"; zw.appendChild(msg);
+      const msg = document.createElement("span"); msg.className = "lbmsg"; msg.textContent = isVid(p) ? TX("影片準備中…") : TX("解碼高畫質中…"); zw.appendChild(msg);
       const mt = setTimeout(() => { if (zw.isConnected && !w.classList.contains("off")) msg.classList.add("on"); }, 900);
       const ok = () => { clearTimeout(mt); w.classList.add("off"); msg.classList.remove("on"); };
       zw.querySelectorAll("img").forEach(m => m.complete && m.naturalWidth ? ok() : m.addEventListener("load", ok, {once:true}));
@@ -4130,16 +4219,16 @@ function openLb(i, from){
   }
   function vToggle(){
     const v = vid(), p = PH[S.i]; if (!v || !isVid(p)) return;
-    if (p.vr !== 1) { if (p.vr === -1 && p.rr) vWant(p, "v"); return toast(p.vr === 0 ? "這段影片無法播放" : "影片轉檔中，完成後就能播放"); }
+    if (p.vr !== 1) { if (p.vr === -1 && p.rr) vWant(p, "v"); return toast(p.vr === 0 ? TX("這段影片無法播放") : TX("影片轉檔中，完成後就能播放")); }
     if (!v._on) {
       v._on = 1;
       v.addEventListener("timeupdate", vSync); v.addEventListener("pause", vSync); v.addEventListener("play", vSync);
       v.addEventListener("ended", () => { v.closest(".zw").classList.remove("playing", "von"); el.classList.remove("bare"); vSync(); });
       v.addEventListener("error", () => {
         if (!v.getAttribute("src")) return;                   // 滑走時拿掉來源（freeVids）不算出錯
-        if (p.vk !== "r") return toast("這段影片無法播放");
+        if (p.vk !== "r") return toast(TX("這段影片無法播放"));
         p._nor = 1; vnorm(p); v.removeAttribute("src"); v.load(); v.closest(".zw").classList.remove("playing", "von");   // 這台其實播不了原檔：改用主機轉的
-        if (p.vr === 1) vToggle(); else { vWant(p, "v"); toast("影片轉檔中，完成後就能播放"); vSync(); }
+        if (p.vr === 1) vToggle(); else { vWant(p, "v"); toast(TX("影片轉檔中，完成後就能播放")); vSync(); }
       });
       const zw = v.closest(".zw"), buf = on => zw.classList.toggle("buf", on);   // 緩衝中：中間轉圈（等一下才出現，短暫的不閃）
       v.addEventListener("waiting", () => buf(!v.paused));
@@ -4211,7 +4300,7 @@ function openLb(i, from){
     if (isVid(p) ? p.vr === -1 && p.rr && p.vk === "v" : !p.lv && p.lr && p.nk === "m") vWant(p, isVid(p) ? "v" : "m");
     social(); vSync();
     const go = !!(moved && was && dir && anim()) && !fast;
-    const tb = $(".ttl b", el), ts = $(".ttl small", el), t1 = p.o ? "其他圖片" : d ? fday(d, YR) : "", t2 = p.o || !d ? "" : p.x.dtf ? "檔案時間" : ftod(p, d);   // 上面中間：日期、時間（學 iOS／Google，取代張數）
+    const tb = $(".ttl b", el), ts = $(".ttl small", el), t1 = p.o ? TX("其他圖片") : d ? fday(d, YR) : "", t2 = p.o || !d ? "" : p.x.dtf ? TX("檔案時間") : ftod(p, d);   // 上面中間：日期、時間（學 iOS／Google，取代張數）
     slideRow(tb, 1, t1, e => { e.textContent = t1; }, go, dir);
     slideRow(ts, 2, t2, e => { e.textContent = t2; }, go, dir);
     const cam = camName(p.x), loc = p.o ? "" : p.p ? p.p.n : "", cs = $(".cap span", el);
@@ -4308,7 +4397,7 @@ function openLb(i, from){
     const lo = Math.max(0, c - N), hi = Math.min(PH.length - 1, c + N);
     if (sPH !== PH) sLo = -1;                                 // 相簿更新過（有人放新照片）：順序可能變了，整排重畫一次
     if (sLo >= 0 && c - M >= sLo && c + M <= sHi && !(lo === 0 && sLo > 0) && !(hi === PH.length - 1 && sHi < hi)) return;
-    const html = (a, b) => { let h = ""; for (let k = a; k <= b; k++) h += `<button class="lbst${k === S.i ? " on" : ""}" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" draggable="false" decoding="async" ${sAt(PH[k])}></button>`; return h; };
+    const html = (a, b) => { let h = ""; for (let k = a; k <= b; k++) h += `<button class="lbst${k === S.i ? " on" : ""}" data-go="${k}" aria-label="${esc(TX("第 {n} 張", {n:k + 1}))}"><img alt="" draggable="false" decoding="async" ${sAt(PH[k])}></button>`; return h; };
     if (sLo < 0 || hi < sLo || lo > sHi || !r.firstElementChild) r.innerHTML = html(lo, hi);
     else {                                                   // 往前後挪：只補新的、拿掉遠的，已經在的小圖不動（以前整排重畫，看得到的小圖全部重新出來會閃）
       while (r.firstElementChild && +r.firstElementChild.dataset.go < lo) r.firstElementChild.remove();
@@ -4339,7 +4428,7 @@ function openLb(i, from){
   }
   function jump(n){                                          // 點小圖直接跳過去：淡一下換好
     if (n === S.i || n < 0 || n >= PH.length) return;
-    if (notReady(TM.get(PH[n].i))) return toast("照片處理中，請稍候");
+    if (notReady(TM.get(PH[n].i))) return toast(TX("照片處理中，請稍候"));
     dismissMenus();
     finish(); stopAll(); setZoom(1, 0, 0);
     S.i = n; setAll();
@@ -4782,7 +4871,7 @@ function openLb(i, from){
       sm.dataset.mv = 1;
       jobs.push(t => { const v = l0 + (l1 - l0) * t, x = 4 + Math.max(0, Math.min(1, (v + 2) / 18)) * 16;
         if (tri) tri.setAttribute("d", `M${x.toFixed(1)} 18.6l2.2 3.6h-4.4Z`);
-        sm.textContent = t < 1 ? `光線 LV ${Math.round(v)}` : fin; });
+        sm.textContent = t < 1 ? TX("光線 LV {n}", {n:Math.round(v)}) : fin; });
       keep.add(box(lc)); }
     const d0 = dofOf(q), d1 = dofOf(p), dc = inf.querySelector('.iset [data-gk="dof"]');   // 景深：直接改矩形與對焦線屬性，不重建 SVG DOM
     if (dc && d0 && d1) { const P0 = dofX(d0), P1 = dofX(d1);
@@ -5111,7 +5200,7 @@ function openLb(i, from){
   el.addEventListener("click", e => {
     if (e.target.closest("[data-more]")) return lbMenu(!el.classList.contains("mo"));
     { const b = e.target.closest("[data-del]");                // 自己放的才能刪：按兩下才刪
-      if (b) { clearTimeout(S.dT); if (!b.classList.contains("arm")) { b.classList.add("arm"); toast("再按一次即可刪除"); S.dT = setTimeout(() => b.classList.remove("arm"), 3000); return; }
+      if (b) { clearTimeout(S.dT); if (!b.classList.contains("arm")) { b.classList.add("arm"); toast(TX("再按一次即可刪除")); S.dT = setTimeout(() => b.classList.remove("arm"), 3000); return; }
         lbMenu(false); return upDel(S.i); } }
     lbMenu(false);
     if (e.target.closest("[data-x]")) return lbBack(S);
@@ -5139,21 +5228,21 @@ function openLb(i, from){
     const ng = e.target.closest("[data-ingo]");
     if (ng) { const r = ng.closest(".inear").querySelector(".inr"); if (r) glideX(r, (r._tx != null ? r._tx : r.scrollLeft) + +ng.dataset.ingo * r.clientWidth * .75); return; }
     const cp = e.target.closest("[data-copy]");
-    if (cp) { copyRaw(cp.dataset.copy).then(ok => toast(ok ? "已複製座標" : "無法複製座標")); return; }
+    if (cp) { copyRaw(cp.dataset.copy).then(ok => toast(ok ? TX("已複製座標") : TX("無法複製座標"))); return; }
     const gb = e.target.closest("[data-gear]");                // 點相機、鏡頭：收起大圖與底下舞台，照片牆只看那台拍的
     if (gb) { dropOverlays("jump"); setTimeout(() => gearSet(gb.dataset.gear, true), anim() ? 220 : 0); return; }
   });
   inf.addEventListener("keydown", e => {
     if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-af]")) { e.preventDefault(); afSet(e.target.closest("[data-af]").dataset.af); return; }
     const cp = (e.key === "Enter" || e.key === " ") && e.target.closest("[data-copy]");
-    if (cp) { e.preventDefault(); copyRaw(cp.dataset.copy).then(ok => toast(ok ? "已複製座標" : "無法複製座標")); }
+    if (cp) { e.preventDefault(); copyRaw(cp.dataset.copy).then(ok => toast(ok ? TX("已複製座標") : TX("無法複製座標"))); }
   });
   cmp.addEventListener("click", e => {
     const f = $(".cform", cmp);
     const rp = e.target.closest("[data-crep]");                // 回覆：輸入框上面寫「回覆 某某」
-    if (rp) { const b = $(".cre", f); f.dataset.re = rp.dataset.crep; b.querySelector("span").textContent = `回覆 ${rp.dataset.cn}`; b.hidden = false;
+    if (rp) { const b = $(".cre", f); f.dataset.re = rp.dataset.crep; b.querySelector("span").textContent = TX("回覆 {n}", {n:rp.dataset.cn}); b.hidden = false;
       if (anim()) b.animate([{opacity:0, transform:"translateY(4px)"}, {opacity:1, transform:"none"}], {duration:T.fast, easing:DEC});
-      const tx = f.querySelector("[name=s]"); tx.placeholder = `回覆 ${rp.dataset.cn}…`; tx.focus(); return; }
+      const tx = f.querySelector("[name=s]"); tx.placeholder = TX("回覆 {n}…", {n:rp.dataset.cn}); tx.focus(); return; }
     const cm = e.target.closest(".cmt");                       // 點一則留言才露出「回覆」
     if (cm && !e.target.closest("button")) { cmp.querySelectorAll(".cmt.on").forEach(x => { if (x !== cm) x.classList.remove("on"); }); cm.classList.toggle("on"); return; }
     if (e.target.closest("[data-crex]")) return reOff(f);
@@ -5169,7 +5258,7 @@ function openLb(i, from){
       });
     }
   });
-  function reOff(f){ delete f.dataset.re; $(".cre", f).hidden = true; f.querySelector("[name=s]").placeholder = "說點什麼…"; }
+  function reOff(f){ delete f.dataset.re; $(".cre", f).hidden = true; f.querySelector("[name=s]").placeholder = TX("說點什麼…"); }
   function cmList(nw){                                       // 只換留言那幾則，輸入框不動
     const l = cmp.querySelector(".cml"); if (!l) return;
     l.innerHTML = talkList(PH[S.i]);
@@ -5236,7 +5325,7 @@ function openLb(i, from){
     e.preventDefault();
     const f = e.target, nm = f.querySelector("[name=n]"), tx = f.querySelector("[name=s]");
     const name = (nm ? nm.value : store.get(NMK)).trim();
-    if (!name) { if (nm) nm.focus(); return toast("請先輸入你的名字"); }
+    if (!name) { if (nm) nm.focus(); return toast(TX("請先輸入你的名字")); }
     if (!tx.value.trim()) return tx.focus();
     store.set(NMK, name);
     const sb = f.querySelector(".csend"); if (sb.disabled) return;
@@ -5295,13 +5384,13 @@ async function talk(i, body){
   try {
     const r = await fetch(BASE + "/talk", {method:"POST", credentials:"same-origin", headers:{...previewHeaders, "Content-Type":"application/json"}, body:JSON.stringify({i:p.i, ...body})});
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { toast(d.message || "送出失敗，請稍後再試"); return false; }
+    if (!r.ok) { toast(TX(d.message || "送出失敗，請稍後再試")); return false; }
     Object.assign(p, {lk:d.lk, me:d.me, cm:d.cm, rx:d.rx || {}, mr:d.mr || "", lkn:d.lkn || []});
     p._st = "";
     const k = PH.indexOf(p);
     if (k >= 0) badge(k);
     return true;
-  } catch (e) { toast("無法連線，請稍後再試"); return false; }
+  } catch (e) { toast(TX("無法連線，請稍後再試")); return false; }
 }
 function like(i, btn, after){
   const p = PH[i], on = !p.me;
@@ -5349,7 +5438,7 @@ function rxPick(i, btn, after){
 function lkWho(p){                                             // 「小明、小美 等 5 人」：沒留過名字的只算人數
   const ns = (p.lkn || []).slice(0, 2), n = p.lk || 0;
   if (!ns.length) return String(n);
-  return esc(ns.join("、")) + (n > ns.length ? ` 等 ${n} 人` : "");
+  return esc(ns.join(TX("、"))) + (n > ns.length ? esc(TX(" 等 {n} 人", {n})) : "");
 }
 /* 留言簿：在最後給整本留一句話 */
 const GB = "_gb", GBSEEN = new Set();                           // GBSEEN：看過的留言不再重播進場動畫
@@ -5360,9 +5449,9 @@ function gbook(){
   if (box.dataset.sig === sig || (box.dataset.sig && (box.querySelector(".gbf [name=s]") || {}).value)) return;   // 沒有新留言就不重畫；打到一半的字留著
   box.dataset.sig = sig;
   const r0 = new Map([...box.querySelectorAll(".gbc[data-id]")].map(c => [c.dataset.id, c.getBoundingClientRect()]));   // 換之前每張卡的位置（刪一張時其他的滑過去）
-  box.innerHTML = `<div class="mh"><b>留言簿</b><span class="num">${cs.length ? `${cs.length} 則` : ""}</span></div>
-    <div class="gbl">${cs.length ? cs.slice().reverse().map((c, k) => `<div class="gbc${GBSEEN.has(c.id) ? " old" : ""}" data-id="${esc(c.id)}" style="--i:${Math.min(k, 8)}"><p>${esc(c.s)}</p><div class="gbn"><i class="av">${esc([...c.n][0] || "?")}</i><b>${esc(c.n)}</b><span>${ago(c.t)}</span>${c.me ? `<button class="cx" data-gbdel="${esc(c.id)}" aria-label="刪掉">${I("x")}</button>` : ""}</div></div>`).join("") : ""}</div>
-    <form class="cform gbf">${nm ? "" : `<input class="cin nm" name="n" maxlength="20" placeholder="你的名字" autocomplete="${PREVIEW ? "off" : "nickname"}">`}<div class="crow"><input class="cin" name="s" maxlength="300" placeholder="${cs.length ? "寫一句話…" : `留一句話給${esc(D.name)}…`}" autocomplete="off"><button class="csend" aria-label="送出">${I("send")}</button></div></form>`;
+  box.innerHTML = `<div class="mh"><b>${TX("留言簿")}</b><span class="num">${cs.length ? TX("{n} 則", {n:cs.length}) : ""}</span></div>
+    <div class="gbl">${cs.length ? cs.slice().reverse().map((c, k) => `<div class="gbc${GBSEEN.has(c.id) ? " old" : ""}" data-id="${esc(c.id)}" style="--i:${Math.min(k, 8)}"><p>${esc(c.s)}</p><div class="gbn"><i class="av">${esc([...c.n][0] || "?")}</i><b>${esc(c.n)}</b><span>${ago(c.t)}</span>${c.me ? `<button class="cx" data-gbdel="${esc(c.id)}" aria-label="${esc(TX("刪掉"))}">${I("x")}</button>` : ""}</div></div>`).join("") : ""}</div>
+    <form class="cform gbf">${nm ? "" : `<input class="cin nm" name="n" maxlength="20" placeholder="${esc(TX("你的名字"))}" autocomplete="${PREVIEW ? "off" : "nickname"}">`}<div class="crow"><input class="cin" name="s" maxlength="300" placeholder="${esc(cs.length ? TX("寫一句話…") : TX("留一句話給{n}…", {n:D.name}))}" autocomplete="off"><button class="csend" aria-label="${esc(TX("送出"))}">${I("send")}</button></div></form>`;
   cs.forEach(c => GBSEEN.add(c.id));
   if (!anim() || !r0.size) return;
   box.querySelectorAll(".gbc[data-id]").forEach(c => { const a = r0.get(c.dataset.id); if (!a) return; const b = c.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
@@ -5372,15 +5461,15 @@ async function gbPost(body){
   try {
     const r = await fetch(BASE + "/talk", {method:"POST", credentials:"same-origin", headers:{...previewHeaders, "Content-Type":"application/json"}, body:JSON.stringify({i:GB, ...body})});
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { toast(d.message || "送出失敗，請稍後再試"); return false; }
+    if (!r.ok) { toast(TX(d.message || "送出失敗，請稍後再試")); return false; }
     D.gb = d.cm || []; return true;
-  } catch (e) { toast("無法連線，請稍後再試"); return false; }
+  } catch (e) { toast(TX("無法連線，請稍後再試")); return false; }
 }
 document.addEventListener("submit", e => {
   const f = e.target.closest(".gbf"); if (!f) return;
   e.preventDefault();
   const nm = f.querySelector("[name=n]"), tx = f.querySelector("[name=s]"), name = (nm ? nm.value : store.get(NMK)).trim();
-  if (!name) { if (nm) nm.focus(); return toast("請先輸入你的名字"); }
+  if (!name) { if (nm) nm.focus(); return toast(TX("請先輸入你的名字")); }
   if (!tx.value.trim()) return tx.focus();
   store.set(NMK, name);
   const sb = f.querySelector(".csend"); if (sb.disabled) return;
@@ -5412,15 +5501,15 @@ function talkOrder(cs){                                        // 回覆排在�
   top.forEach(c => { out.push(c); (kids.get(c.id) || []).forEach(x => out.push(x)); });
   return out;
 }
-const talkHead = p => `<b>留言</b>${p.lk ? `<span class="num lkw">${I("heart")}${lkWho(p)}</span>` : ""}${Object.entries(p.rx || {}).filter(r => r[1] > 0).map(([e, n]) => `<span class="num"><i class="rxe">${esc(e)}</i>${n}</span>`).join("")}`;
-const cmtHTML = c => `<div class="cmt${c.r ? " rep" : ""}" data-cid="${esc(c.id)}"><div class="av">${esc([...c.n][0] || "?")}</div><div class="cb"><div class="cn"><b>${esc(c.n)}</b><span>${ago(c.t)}</span></div><p>${esc(c.s)}</p><button class="crep" data-crep="${esc(c.id)}" data-cn="${esc(c.n)}">回覆</button></div>${c.me ? `<button class="cx" data-cdel="${esc(c.id)}" aria-label="刪掉">${I("x")}</button>` : ""}</div>`;
-const talkList = p => (p.cm || []).length ? talkOrder(p.cm).map(cmtHTML).join("") : `<div class="cme">${I("chat")}<span>還沒有留言</span></div>`;
+const talkHead = p => `<b>${TX("留言")}</b>${p.lk ? `<span class="num lkw">${I("heart")}${lkWho(p)}</span>` : ""}${Object.entries(p.rx || {}).filter(r => r[1] > 0).map(([e, n]) => `<span class="num"><i class="rxe">${esc(e)}</i>${n}</span>`).join("")}`;
+const cmtHTML = c => `<div class="cmt${c.r ? " rep" : ""}" data-cid="${esc(c.id)}"><div class="av">${esc([...c.n][0] || "?")}</div><div class="cb"><div class="cn"><b>${esc(c.n)}</b><span>${ago(c.t)}</span></div><p>${esc(c.s)}</p><button class="crep" data-crep="${esc(c.id)}" data-cn="${esc(c.n)}">${TX("回覆")}</button></div>${c.me ? `<button class="cx" data-cdel="${esc(c.id)}" aria-label="${esc(TX("刪掉"))}">${I("x")}</button>` : ""}</div>`;
+const talkList = p => (p.cm || []).length ? talkOrder(p.cm).map(cmtHTML).join("") : `<div class="cme">${I("chat")}<span>${TX("還沒有留言")}</span></div>`;
 /* 留言：自己一個面板（像社群 App），上面誰按了愛心，中間留言，輸入框一直在最下面 */
 function talkHTML(p){
   if (!D.talk) return "";
   const nm = store.get(NMK);
   return `<div class="italk"><div class="th">${talkHead(p)}</div><div class="cml">${talkList(p)}</div>
-    <form class="cform"><div class="cre" hidden><span></span><button type="button" data-crex aria-label="不回覆了">${I("x")}</button></div>${nm ? "" : `<input class="cin nm" name="n" maxlength="20" placeholder="你的名字" autocomplete="${PREVIEW ? "off" : "nickname"}">`}<div class="crow"><input class="cin" name="s" maxlength="300" placeholder="說點什麼…" autocomplete="off"><button class="csend" aria-label="送出">${I("send")}</button></div></form></div>`;
+    <form class="cform"><div class="cre" hidden><span></span><button type="button" data-crex aria-label="${esc(TX("不回覆了"))}">${I("x")}</button></div>${nm ? "" : `<input class="cin nm" name="n" maxlength="20" placeholder="${esc(TX("你的名字"))}" autocomplete="${PREVIEW ? "off" : "nickname"}">`}<div class="crow"><input class="cin" name="s" maxlength="300" placeholder="${esc(TX("說點什麼…"))}" autocomplete="off"><button class="csend" aria-label="${esc(TX("送出"))}">${I("send")}</button></div></form></div>`;
 }
 /* ═════════ 選幾張一起下載 ═════════ */
 const SEL = {on:false, s:new Set(), tm:0, near:new Set(), io:null};
@@ -5464,7 +5553,7 @@ function selClear(){
 }
 function selFlip(i){
   if (SEL.s.has(i)) SEL.s.delete(i);
-  else { if (SEL.s.size >= ALBMAX) return toast(`一次最多可選取 ${ALBMAX} 個檔案`); SEL.s.add(i); }
+  else { if (SEL.s.size >= ALBMAX) return toast(TX("一次最多可選取 {n} 個檔案", {n:ALBMAX})); SEL.s.add(i); }
   selNear(TILES[i], true);
   selBar();
 }
@@ -5473,7 +5562,7 @@ function selBar(){
   if (!b) {
     if (!SEL.on) return;
     b = document.createElement("div"); b.className = "selb";
-    b.innerHTML = `<button class="sx" data-selx aria-label="不選了">${I("x")}</button><b class="num"></b><button class="chip" data-selall></button><button class="chip go" data-seldl>${I("dl")}<span>下載</span></button>`;
+    b.innerHTML = `<button class="sx" data-selx aria-label="${esc(TX("不選了"))}">${I("x")}</button><b class="num"></b><button class="chip" data-selall></button><button class="chip go" data-seldl>${I("dl")}<span>${TX("下載")}</span></button>`;
     document.body.appendChild(b);
     b.addEventListener("click", e => {
       if (e.target.closest("[data-selx]")) return popBack();
@@ -5494,14 +5583,14 @@ function selBar(){
         a.href = (full ? `${BASE}/zip?` : `${BASE}/zip?ids=${[...SEL.s].sort((x, y) => x - y).map(k => PH[k].i).join(",")}&`) + "t=" + tk; a.download = "";   // 未篩選且全選才整本打包
         document.body.appendChild(a); a.click(); a.remove();
         /* 準備中：主機開始送檔案時會留一個記號（cookie vsadl），看到了才收起來；最多等 30 秒 */
-        const was = db.innerHTML, t0 = Date.now(); db.classList.add("busy"); db.innerHTML = `<i class="spin"></i><span>準備中</span>`;
+        const was = db.innerHTML, t0 = Date.now(); db.classList.add("busy"); db.innerHTML = `<i class="spin"></i><span>${TX("準備中")}</span>`;
         clearTimeout(SEL.tm);
         const chk = () => {
           const ok = document.cookie.includes("vsadl=" + tk);
           if (!ok && Date.now() - t0 < 30000) { SEL.tm = setTimeout(chk, 250); return; }
           SEL.tm = 0; db.classList.remove("busy"); db.innerHTML = was;
-          if (ok) { toast(`開始下載 ${n} 個檔案`); if (SEL.on) popBack(); }
-          else toast("下載準備逾時或尚未開始，請再試一次");
+          if (ok) { toast(TX("開始下載 {n} 個檔案", {n})); if (SEL.on) popBack(); }
+          else toast(TX("下載準備逾時或尚未開始，請再試一次"));
         };
         SEL.tm = setTimeout(chk, 250);
       }
@@ -5511,8 +5600,8 @@ function selBar(){
   const n = SEL.s.size;
   b.classList.toggle("on", SEL.on);
   b.inert = !SEL.on;
-  b.querySelector("b").textContent = n ? `已選 ${n} 個` : "點照片來選";
-  b.querySelector("[data-selall]").textContent = n && n === Math.min(ALBMAX, PH.length) ? "取消全選" : "全選";
+  b.querySelector("b").textContent = n ? TX("已選 {n} 個", {n}) : TX("點照片來選");
+  b.querySelector("[data-selall]").textContent = n && n === Math.min(ALBMAX, PH.length) ? TX("取消全選") : TX("全選");
   b.querySelector("[data-seldl]").disabled = !n;
 }
 
@@ -5520,11 +5609,11 @@ function selBar(){
 let SH = null, UPING = 0;
 function placeSheet(ids, trigger){                            // 地圖上一顆泡泡裡的全部照片：從該圓形泡泡展開，點圖直接覆蓋看大圖並縮回清單格
   if (SH) { if (SH.closing && SH.kill) SH.kill(); else return; }
-  ids = ids.filter(k => phOk(PH[k])); if (!ids.length) return toast("照片處理中，請稍候");   // 主機還沒做好的先不列
+  ids = ids.filter(k => phOk(PH[k])); if (!ids.length) return toast(TX("照片處理中，請稍候"));   // 主機還沒做好的先不列
   const p0 = PH[ids[0]], d0 = pd(p0.x.dt), d1 = pd(PH[ids[ids.length - 1]].x.dt);
   const bg = document.createElement("div");
   bg.className = "shbg";
-  bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><div class="sh shp" role="dialog" aria-modal="true" aria-label="${esc(p0.p ? p0.p.n : "這裡")}"><div class="shh"><b>${esc(p0.p ? p0.p.n : "這裡")}</b><span class="num">${ids.length} 張${d0 && d1 ? `・${esc(frange(d0, d1))}` : ""}</span></div>
+  bg.innerHTML = `<div class="sqshade" aria-hidden="true"></div><div class="sh shp" role="dialog" aria-modal="true" aria-label="${esc(p0.p ? p0.p.n : TX("這裡"))}"><div class="shh"><b>${esc(p0.p ? p0.p.n : TX("這裡"))}</b><span class="num">${TX("{n} 張", {n:ids.length})}${d0 && d1 ? `・${esc(frange(d0, d1))}` : ""}</span></div>
     <div class="shg">${ids.map((k, n) => `<button data-shi="${k}" style="--i:${Math.min(n, 12)}"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}">${isVid(PH[k]) ? `<i>${I("play")}</i>` : ""}</button>`).join("")}</div></div>`;
   document.body.appendChild(bg);
   const sh = $(".sh", bg), scrim = $(".sqshade", bg), hdr = $(".shh", bg), grid = $(".shg", bg);
@@ -5555,14 +5644,14 @@ function cmpOpen(list, a, b){
   let act = 1;
   const best = list.reduce((m, k) => (PH[k].qs ?? -1) > (PH[m].qs ?? -1) ? k : m, list[0]);
   const lab = k => { const p = PH[k], x = p.x, t = [];
-    if (k === best && list.length > 1 && p.qs != null) t.push(`<em class="good">最清楚</em>`);
-    if (p.fm) t.push(`<em class="bad">可能跑焦</em>`); else if (shakeOf(p)) t.push(`<em class="bad">可能手震</em>`);
+    if (k === best && list.length > 1 && p.qs != null) t.push(`<em class="good">${TX("最清楚")}</em>`);
+    if (p.fm) t.push(`<em class="bad">${TX("可能跑焦")}</em>`); else if (shakeOf(p)) t.push(`<em class="bad">${TX("可能手震")}</em>`);
     const ex = [x.f ? `ƒ${+x.f.toFixed(1)}` : "", shutter(x.et).replace(" 秒", " s"), x.iso ? `ISO ${x.iso}` : "", x.ev != null ? `${x.ev > 0 ? "+" : x.ev < 0 ? "−" : "±"}${Math.abs(+x.ev.toFixed(1))} EV` : ""].filter(Boolean).join("・");
     const d = pd(x.dt), ss = /^\d\d$/.test(x.dt.slice(17, 19)) ? `:${x.dt.slice(17, 19)}` : ""; return `${t.join("")}<span class="num">${esc(ex)}${d ? `${ex ? "・" : ""}${ftime(d)}${ss}` : ""}</span>`; };
-  bg.className = "cmpv"; bg.setAttribute("role", "dialog"); bg.setAttribute("aria-modal", "true"); bg.setAttribute("aria-label", "並排比較");
-  bg.innerHTML = `<div class="cmpt"><button class="rb" data-x aria-label="關閉">${I("x")}</button><b>比較</b><span class="num">${list.length} 張</span></div>
+  bg.className = "cmpv"; bg.setAttribute("role", "dialog"); bg.setAttribute("aria-modal", "true"); bg.setAttribute("aria-label", TX("並排比較"));
+  bg.innerHTML = `<div class="cmpt"><button class="rb" data-x aria-label="${esc(TX("關閉"))}">${I("x")}</button><b>${TX("比較")}</b><span class="num">${TX("{n} 張", {n:list.length})}</span></div>
     <div class="cmpp">${[0, 1].map(j => `<div class="cp${j === act ? " on" : ""}" data-j="${j}"><div class="cz"><img alt="" draggable="false"></div><div class="cpl"></div></div>`).join("")}</div>
-    <div class="cmps">${list.map(k => `<button class="cmpk" data-k="${k}" aria-label="換成這張"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}"></button>`).join("")}</div>`;
+    <div class="cmps">${list.map(k => `<button class="cmpk" data-k="${k}" aria-label="${esc(TX("換成這張"))}"><img alt="" loading="lazy" draggable="false" src="${src(PH[k], "s")}"></button>`).join("")}</div>`;
   document.body.appendChild(bg);
   const panes = [...bg.querySelectorAll(".cp")], wrap = bg.querySelector(".cmpp"), seq = [0, 0];
   // 比較時也保留已載入的大圖，清晰版失敗或慢到時不覆蓋新選取的照片。
@@ -5659,7 +5748,7 @@ function cmpOpen(list, a, b){
   });
 }
 function upPick(trigger){
-  if (UPING) return toast("上一批檔案還在上傳中");
+  if (UPING) return toast(TX("上一批檔案還在上傳中"));
   if (!store.get(NMK).trim()) return openStage("name", trigger);
   const f = document.createElement("input");
   f.type = "file"; f.multiple = true; f.accept = "image/*,video/*"; f.hidden = true;
@@ -5669,12 +5758,13 @@ function upPick(trigger){
 const UPX = /\.(jpe?g|png|webp|gif|hei[cf]|avif|mp4|mov|m4v|webm|3gp|mkv)$/i;   // 主機收的（album.py 的 ALB_EXT、ALB_VID 去掉 ALB_VTS；test_album_upload 會對）
 const UPS = {"只能上傳照片和影片":"不是照片或影片", "不是照片或影片":"不是照片或影片", "打不開這個檔案":"打不開", "照片太大（最多 1 億像素）":"過大",
   "檔案太大（照片最多 50 MB、影片 500 MB）":"過大", "上傳失敗，請再試一次":"沒傳上去"};   // 原因的短說法
+const UPW = {打不開:["有 {n} 個檔案打不開", "另有 {n} 個檔案打不開"], 過大:["有 {n} 個檔案過大", "另有 {n} 個檔案過大"], 沒傳上去:["有 {n} 個檔案沒傳上去", "另有 {n} 個檔案沒傳上去"]};   // 整句才好翻
 function upSum(ok, why, one){                                // 放完的提示：只算照片、影片（放好幾個、幾個怎樣），不是照片影片的不算數，最後提一句
   const kind = [...why.keys()].some(m => UPS[m] === "不是照片或影片");
-  const parts = [...why].filter(([m]) => UPS[m] !== "不是照片或影片").map(([m, n]) => UPS[m] ? `${ok ? "另有" : "有"} ${n} 個檔案${UPS[m]}` : `${ok ? "另有" : "有"} ${n} 個檔案沒傳上去（${m}）`);
-  if (!parts.length && !kind) return D.up === 1 ? "上傳完成，經管理員確認後就會顯示在相簿中" : "上傳完成";
-  if (!ok && why.size === 1 && one && !kind) return [...why.keys()][0];   // 只放一個：直接說原因
-  return [ok ? `已上傳 ${ok} 個檔案` : "", ...parts, kind ? "只能上傳照片和影片" : ""].filter(Boolean).join("，");
+  const parts = [...why].filter(([m]) => UPS[m] !== "不是照片或影片").map(([m, n]) => UPW[UPS[m]] ? TX(UPW[UPS[m]][ok ? 1 : 0], {n}) : TX(ok ? "另有 {n} 個檔案沒傳上去（{m}）" : "有 {n} 個檔案沒傳上去（{m}）", {n, m:TX(m)}));
+  if (!parts.length && !kind) return D.up === 1 ? TX("上傳完成，經管理員確認後就會顯示在相簿中") : TX("上傳完成");
+  if (!ok && why.size === 1 && one && !kind) return TX([...why.keys()][0]);   // 只放一個：直接說原因
+  return capFirst([ok ? TX("已上傳 {n} 個檔案", {n:ok}) : "", ...parts, kind ? TX("只能上傳照片和影片") : ""].filter(Boolean).join(TX("，")));
 }
 const upLim = f => /^video\//.test(f.type) || /\.(mov|mp4|m4v|3gp|webm|mkv)$/i.test(f.name) ? 500 << 20 : 50 << 20;   // 影片 500 MB、照片 50 MB
 function upBox(){
@@ -5684,7 +5774,7 @@ function upBox(){
   return b;
 }
 function upShow(b, k, n, pr){
-  b.querySelector("b").textContent = n > 1 ? `放上去 ${k + 1}／${n}` : "放上去";
+  b.querySelector("b").textContent = n > 1 ? TX("放上去 {a}／{b}", {a:k + 1, b:n}) : TX("放上去");
   b.querySelector("span").textContent = `${Math.round(pr * 100)}%`;
   b.querySelector("i").style.transform = `scaleX(${((k + pr) / n).toFixed(4)})`;
 }
@@ -5708,7 +5798,7 @@ async function upGo(files){
   const big = files.filter(f => f.size > upLim(f));
   add("檔案太大（照片最多 50 MB、影片 500 MB）", big.length);
   files = files.filter(f => f.size <= upLim(f));
-  if (!files.length) return toast(why.size ? upSum(0, why, one) : "尚未選取任何檔案");
+  if (!files.length) return toast(why.size ? upSum(0, why, one) : TX("尚未選取任何檔案"));
   UPING = 1;
   const b = upBox();
   let ok = 0;
@@ -5728,9 +5818,9 @@ async function upDel(i){
   try {
     const r = await fetch(BASE + "/up", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({del:PH[i].i})});
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) return toast(d.message || "刪除失敗，請稍後再試");
-  } catch (e) { return toast("無法連線，請稍後再試"); }
-  toast("已刪除");
+    if (!r.ok) return toast(TX(d.message || "刪除失敗，請稍後再試"));
+  } catch (e) { return toast(TX("無法連線，請稍後再試")); }
+  toast(TX("已刪除"));
   if (LB) lbBack(LB);
   setTimeout(reload, T.mid + 260);
 }
@@ -5776,8 +5866,9 @@ function toast(t){
   let el = $(".toast");
   if (!el) { el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite"); document.body.appendChild(el); }
   const put = t => {
-    const ok = /^(上傳完成|已刪除|開始下載|已複製)/.test(t);   // 做完的事打勾，其他（提醒、出錯）用 i 圖示；「已上傳 N 個檔案，另有…」有沒傳上去的，不打勾
-    const no = /^(上傳鎖定|只能上傳照片和影片|相簿已滿|你已達到上傳上限|已達今日上傳上限|檔案太大|照片太大|一次最多可選取|留言不能包含連結|留言只能包含|名字只能使用|申請次數過多|這台裝置不能請求)/.test(t);   // 明確拒絕打叉（2026-12-11 使用者同意的清單）；出錯可以再試、提醒維持 i
+    const k = TXR.get(t) || t;                                 // 其他語言：用翻之前的中文判斷是哪一種
+    const ok = /^(上傳完成|已刪除|開始下載|已複製)/.test(k);   // 做完的事打勾，其他（提醒、出錯）用 i 圖示；「已上傳 N 個檔案，另有…」有沒傳上去的，不打勾
+    const no = /^(上傳鎖定|只能上傳照片和影片|相簿已滿|你已達到上傳上限|已達今日上傳上限|檔案太大|照片太大|一次最多可選取|留言不能包含連結|留言只能包含|名字只能使用|申請次數過多|這台裝置不能請求)/.test(k);   // 明確拒絕打叉（2026-12-11 使用者同意的清單）；出錯可以再試、提醒維持 i
     el.innerHTML = `${I(ok ? "ck" : no ? "x" : "info")}<span>${esc(t)}</span>`; el.classList.toggle("ok", ok); el.classList.toggle("no", no);
     el.classList.toggle("up", document.documentElement.classList.contains("selm"));   // 位置只在出現時決定，顯示中不跳
     el.classList.add("on");
@@ -5805,10 +5896,10 @@ function show(start, day){
   const nph = list.length, phAt = k => seq.slice(0, k + 1).filter(x => !x.ch).length;
   let at = start ? Math.max(0, seq.findIndex(x => !x.ch && x.i === start)) : 0, timer = 0, paused = false, ended = false, hideT = 0, t0 = 0, left = SSD, fadeTk = 0;
   const el = document.createElement("div");
-  el.className = "ss"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "幻燈片");
+  el.className = "ss"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", TX("幻燈片"));
   el.innerHTML = `<div class="ssv"></div><i class="spin ssw"></i><div class="ssp"><i></i></div>
-    <div class="ssc"><button class="rb" data-sx aria-label="關閉">${I("x")}</button><span></span>${D.mu ? `<button class="rb" data-smu aria-label="音樂">${I("snd")}</button>` : ""}<button class="rb" data-spp aria-label="暫停">${I("pause")}</button></div>
-    <div class="ssn"><button class="rb" data-sp aria-label="上一張">${I("l")}</button><button class="rb" data-sn aria-label="下一張">${I("r")}</button></div>`;
+    <div class="ssc"><button class="rb" data-sx aria-label="${esc(TX("關閉"))}">${I("x")}</button><span></span>${D.mu ? `<button class="rb" data-smu aria-label="${esc(TX("音樂"))}">${I("snd")}</button>` : ""}<button class="rb" data-spp aria-label="${esc(TX("暫停"))}">${I("pause")}</button></div>
+    <div class="ssn"><button class="rb" data-sp aria-label="${esc(TX("上一張"))}">${I("l")}</button><button class="rb" data-sn aria-label="${esc(TX("下一張"))}">${I("r")}</button></div>`;
   document.body.appendChild(el);
   const view = $(".ssv", el), bar = $(".ssp i", el);
   const relVids = root => root.querySelectorAll("video").forEach(v => { v.pause(); v.removeAttribute("src"); v.load(); });
@@ -5829,10 +5920,10 @@ function show(start, day){
     if (it.ch) {
       const n = dayNum(it.ch), sm = daySum(it.ch), pl = sm ? dayPlaces(it.ch).split("・")[0] : dayPlaces(it.ch);   // 有一句話時地點只寫城市（不重複）
       L.classList.add("sch");
-      L.innerHTML = `<img class="sbg" alt="" src="${bg}"><div class="sct">${n ? `<i class="num">第 ${n} 天</i>` : ""}<b>${d ? fday(d, YR) : ""}</b>${pl ? `<span>${I("pin")}${esc(pl)}</span>` : ""}${wxTag(it.ch)}${sm ? `<em class="dsum">${esc(sm)}</em>` : ""}</div>`;
+      L.innerHTML = `<img class="sbg" alt="" src="${bg}"><div class="sct">${n ? `<i class="num">${TX("第 {n} 天", {n})}</i>` : ""}<b>${d ? fday(d, YR) : ""}</b>${pl ? `<span>${I("pin")}${esc(pl)}</span>` : ""}${wxTag(it.ch)}${sm ? `<em class="dsum">${esc(sm)}</em>` : ""}</div>`;
       return L;
     }
-    const where = p.p ? p.p.n : "", when = d ? `${d.y}年${d.mo}月${d.d}日` : "";
+    const where = p.p ? p.p.n : "", when = d ? (LANG !== "zh-Hant" ? dFmt(d, {year:"numeric", month:"long", day:"numeric"}) : `${d.y}年${d.mo}月${d.d}日`) : "";
     const fill = Math.abs(Math.log((p.w / p.h) / (innerWidth / innerHeight))) < .22;   // 跟螢幕差不多比例就填滿
     L.innerHTML = `<img class="sbg" alt="" src="${bg}"><div class="sfg${fill ? " cv" : ""}">${isVid(p) ? `<video muted playsinline preload="auto" src="${src(p, p.vk || "v")}"></video>`
       : `<img class="sl" alt="" src="${src(p, "s")}">`}</div>${where || when ? `<div class="scap"><b>${esc(where || when)}</b>${where && when ? `<span class="num">${esc(when)}</span>` : ""}</div>` : ""}`;
@@ -5918,7 +6009,7 @@ function show(start, day){
     ended = true;
     clearTimeout(timer);
     const old = view.querySelector(".ssl:not(.out)"); if (old) { old.querySelectorAll("video").forEach(v => v.pause()); old.classList.add("out"); }
-    view.insertAdjacentHTML("beforeend", `<div class="ssend"><div class="fin">${esc(D.name)}</div><button class="chip go" data-sa>${I("again")}<span>再看一次</span></button></div>`);
+    view.insertAdjacentHTML("beforeend", `<div class="ssend"><div class="fin">${esc(D.name)}</div><button class="chip go" data-sa>${I("again")}<span>${TX("再看一次")}</span></button></div>`);
     if (audio) fade(audio, 0, () => audio.pause());
     el.classList.remove("bare");
   }
@@ -6027,7 +6118,7 @@ function highlights(){
   if (box.hidden) return;
   let row = box.querySelector(".hlr");
   if (!row) {
-    box.innerHTML = `<div class="hlh"><b>${I("heart")}大家最愛</b><span class="hla"><button class="rb" data-hlgo="-1" aria-label="往左" disabled>${I("l")}</button><button class="rb" data-hlgo="1" aria-label="往右">${I("r")}</button></span></div><div class="hlr"></div>`;
+    box.innerHTML = `<div class="hlh"><b>${I("heart")}${TX("大家最愛")}</b><span class="hla"><button class="rb" data-hlgo="-1" aria-label="${esc(TX("往左"))}" disabled>${I("l")}</button><button class="rb" data-hlgo="1" aria-label="${esc(TX("往右"))}">${I("r")}</button></span></div><div class="hlr"></div>`;
     row = box.querySelector(".hlr");
     dragX(row);
     row.addEventListener("scroll", () => hlArrows(row), {passive:true});
@@ -6123,7 +6214,7 @@ async function shareOne(p){
   if (!p) return;
   const url = `${location.origin}${BASE}#p=${encodeURIComponent(p.i)}`;
   if (typeof navigator.share === "function" && matchMedia("(pointer:coarse)").matches) {
-    const data = {title:D.name || "相簿分享", url};
+    const data = {title:D.name || TX("相簿分享"), url};
     if (!navigator.canShare || navigator.canShare(data)) {
       SHARING++;
       try { await navigator.share(data); return; }
@@ -6131,8 +6222,8 @@ async function shareOne(p){
       finally { setTimeout(() => { SHARING = Math.max(0, SHARING - 1); if (!document.hidden) shy(false); }, 300); }
     }
   }
-  if (await copyRaw(url)) return toast("已複製連結");
-  toast("無法複製連結");
+  if (await copyRaw(url)) return toast(TX("已複製連結"));
+  toast(TX("無法複製連結"));
 }
 let DEEP = 1;
 function deepLink(){
@@ -6263,8 +6354,8 @@ function smapGo(k, force){
   const d = k && pd(ps[0][0].x.dt), c = $(".smap .smc");
   if (c) {
     const n = dayNum(k);
-    const tag = `<i class="smtag num"><em aria-hidden="true"></em>${n ? `同步足跡・第 ${n} 天` : "同步足跡"}</i>`;
-    const wx = d ? wxTag(k) : "", txt = d ? `${tag}<b>${esc(fday(d, YR))}</b>${dayPlaces(k) ? `<span>${I("pin")}${esc(dayPlaces(k))}</span>` : ""}` : `${tag}<b>當日位置</b>`;
+    const tag = `<i class="smtag num"><em aria-hidden="true"></em>${esc(n ? `${TX("同步足跡")}・${TX("第 {n} 天", {n})}` : TX("同步足跡"))}</i>`;
+    const wx = d ? wxTag(k) : "", txt = d ? `${tag}<b>${esc(fday(d, YR))}</b>${dayPlaces(k) ? `<span>${I("pin")}${esc(dayPlaces(k))}</span>` : ""}` : `${tag}<b>${TX("當日位置")}</b>`;
     if (c.dataset.k !== k || !c.firstElementChild) {
       c.dataset.k = k;
       c.innerHTML = `<div class="smct">${txt}</div>${wx ? `<div class="smw">${wx}</div>` : ""}`;   // 展開、收起兩顆鈕拿掉（2026-12-11 使用者要求）；天氣單獨一欄放右邊，換天滑進來時不會跳
@@ -6417,13 +6508,13 @@ const gWb = man => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><
 /* 白平衡微調：相機上那張方格（松下、Canon 是 B↔A、M↕G；富士是紅、藍各偏多少） */
 function wbsHTML(w){
   const [hx, vy, k] = w, ab = k === "ab", sg = n => n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0";
-  const txt = ab ? [hx ? `${hx > 0 ? "A" : "B"}${Math.abs(hx)}` : "", vy ? `${vy > 0 ? "G" : "M"}${Math.abs(vy)}` : ""].filter(Boolean).join("・") : `紅 ${sg(hx)}・藍 ${sg(vy)}`;
-  const L = ab ? ["B", "A", "G", "M"] : ["青", "紅", "藍", "黃"], u = 40 / 18, cx = 30 + hx * u, cy = 30 - vy * u;
+  const txt = ab ? [hx ? `${hx > 0 ? "A" : "B"}${Math.abs(hx)}` : "", vy ? `${vy > 0 ? "G" : "M"}${Math.abs(vy)}` : ""].filter(Boolean).join("・") : `${TX("白平衡軸｜紅")} ${sg(hx)}・${TX("白平衡軸｜藍")} ${sg(vy)}`;
+  const L = ab ? ["B", "A", "G", "M"] : [TX("白平衡軸｜青"), TX("白平衡軸｜紅"), TX("白平衡軸｜藍"), TX("白平衡軸｜黃")], u = 40 / 18, cx = 30 + hx * u, cy = 30 - vy * u;
   let g = ""; for (let i = -9; i <= 9; i += 3) g += `<path d="M${30 + i * u} 10V50M10 ${30 + i * u}H50" class="wbg${i ? "" : " z"}"/>`;
-  return `<div class="wbs"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="10" y="10" width="40" height="40" rx="3" class="wbf${ab ? "" : " rb"}"/>${g}<text x="5" y="30" dy=".35em" class="wbl">${L[0]}</text><text x="55" y="30" dy=".35em" class="wbl">${L[1]}</text><text x="30" y="6" dy=".35em" class="wbl">${L[2]}</text><text x="30" y="56" dy=".35em" class="wbl">${L[3]}</text><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.2" class="wbd"/></svg><div><small>白平衡微調</small><b class="num">${txt}</b></div></div>`;
+  return `<div class="wbs"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="10" y="10" width="40" height="40" rx="3" class="wbf${ab ? "" : " rb"}"/>${g}<text x="5" y="30" dy=".35em" class="wbl">${L[0]}</text><text x="55" y="30" dy=".35em" class="wbl">${L[1]}</text><text x="30" y="6" dy=".35em" class="wbl">${L[2]}</text><text x="30" y="56" dy=".35em" class="wbl">${L[3]}</text><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.2" class="wbd"/></svg><div><small>${TX("白平衡微調")}</small><b class="num">${txt}</b></div></div>`;
 }
 /* 海拔：手機 GPS 高度誤差約正負 10～15 公尺，在海邊常記成 -4 這種略低於海平面的數字（2026-12-09 使用者回報）；0 到 -15 寫「海平面附近」，更低的（死海、死亡谷）照實寫 */
-const altTxt = a => a < 0 && a > -15 ? "海平面附近" : `${Math.round(a)} 公尺`;
+const altTxt = a => a < 0 && a > -15 ? TX("海平面附近") : TX("{n} 公尺", {n:Math.round(a)});
 const gMtn = `<svg class="gin" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19l6.5-10 4 6 2.5-3.5L22 19Z" class="gf"/></svg>`;
 // 多點共用一個圖層，不能每個框都壓暗一次背景。
 function multiAf(p){
@@ -6457,7 +6548,7 @@ function dofOf(p){
   return {k:"景深", t:f === Infinity ? `${dofM(n / 1e3, 1)}～∞` : dofR(n / 1e3, f / 1e3), s, n, f};
 }
 const dofN = (v, d) => v >= 10 ? String(Math.round(v)) : v.toFixed(d);
-const dofM = (v, u) => v < 1 ? `${Math.round(v * 100)} ${u ? "cm" : "公分"}` : `${dofN(v, 1)} ${u ? "m" : "公尺"}`;   // u：格子裡用短的單位（跟 mm、s 一樣）
+const dofM = (v, u) => v < 1 ? (u ? `${Math.round(v * 100)} cm` : TX("{n} 公分", {n:Math.round(v * 100)})) : (u ? `${dofN(v, 1)} m` : TX("{n} 公尺", {n:dofN(v, 1)}));   // u：格子裡用短的單位（跟 mm、s 一樣）
 const dofR = (a, b) => b < 1 ? `${Math.round(a * 100)}～${Math.round(b * 100)} cm` : `${dofN(a, b - a < .3 ? 2 : 1)}～${dofN(b, b - a < .3 ? 2 : 1)} m`;
 const dofX = d => { const R = d.s, X = v => v === Infinity ? 21.5 : 5 + 16.5 * v / (v + R); return [X(d.n), X(d.f), X(d.s)]; };   // 景深圖上近、遠、對焦三個位置（換張時照這三個位置慢慢移）
 const gDof = (d, P) => {                                     // 一條往前的距離線：清楚的那段亮起來，對焦的地方一條直線（離越遠壓得越扁）
@@ -6472,7 +6563,7 @@ function lvOf(p){
   return v > -8 && v < 22 ? v : null;
 }
 const AFZ = {"AF-S":"單次對焦", "AF-C":"連續對焦", "AF-F":"彈性對焦"};
-const LVN = [[14.5, "非常亮"], [12.5, "很亮"], [10.5, "明亮"], [8.5, "柔和"], [6.5, "偏暗"], [4.5, "暗"], [1.5, "很暗"], [-99, "極暗"]];
+const LVN = [[14.5, "亮度｜非常亮"], [12.5, "亮度｜很亮"], [10.5, "亮度｜明亮"], [8.5, "亮度｜柔和"], [6.5, "亮度｜偏暗"], [4.5, "亮度｜暗"], [1.5, "亮度｜很暗"], [-99, "亮度｜極暗"]];
 const lvName = v => LVN.find(r => v >= r[0])[1];
 const gLv = v => {                                           // 一條由暗到亮的尺（−2～16），左邊暗、右邊亮，三角形在尺下面指著現場的亮度（跟曝光尺一樣，不會碰到太陽）
   const x = 4 + Math.max(0, Math.min(1, (v + 2) / 18)) * 16;
@@ -6492,7 +6583,7 @@ const gShT = k => `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true">${
 const gShake = `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="6" width="14" height="12" rx="2.5" class="gf"/><circle cx="12" cy="12" r="3.2" class="gs"/><path d="M2.5 8.5l-1.2 3.5 1.2 3.5M21.5 8.5l1.2 3.5-1.2 3.5" class="gl"/></svg>`;
 /* 過曝／死黑：大圖畫到畫布上，紅、綠、藍任何一個到頂（≥ 253）算過曝，全部 ≤ 3 算死黑；在看的人的設備上算 */
 let ZEB = store.get("vsa-zb") === "1";
-const zbTxt = p => p._zb ? (p._zb[0] < .05 && p._zb[1] < .05 ? "沒有" : `${zbPct(p._zb[0])}／${zbPct(p._zb[1])}`) : "";
+const zbTxt = p => p._zb ? (p._zb[0] < .05 && p._zb[1] < .05 ? TX("沒有") : `${zbPct(p._zb[0])}／${zbPct(p._zb[1])}`) : "";
 const zbPct = v => v < .05 ? "0%" : `${v < 10 ? v.toFixed(1) : Math.round(v)}%`;
 function zbCalc(p, im){
   const k = Math.min(1, 720 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
@@ -6620,25 +6711,25 @@ function gamIn(pb, swap){                                   // 色域圖的顏�
 }
 function gamSvg(p){
   const G = p.gam; if (!G || !G.pts.length) return "";
-  const pc = Math.round(G.out * 100), tip = pc >= 1 ? `有 ${pc}% 的顏色超出一般螢幕範圍` : G.out > 0 ? "少數顏色超出一般螢幕範圍" : "顏色都在一般螢幕範圍內";
+  const pc = Math.round(G.out * 100), tip = pc >= 1 ? TX("有 {n}% 的顏色超出一般螢幕範圍", {n:pc}) : G.out > 0 ? TX("少數顏色超出一般螢幕範圍") : TX("顏色都在一般螢幕範圍內");
   return `<div class="igam"><svg viewBox="0 6 74 84" aria-hidden="true"><path d="${LOCD}" class="glc"/>
     <polygon points="${gTri([[.68, .32], [.265, .69], [.15, .06]])}" class="gp3"/><polygon points="${gTri([[.64, .33], [.3, .6], [.15, .06]])}" class="gsr"/>
     <defs><filter id="gblur" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1.3"/><feComponentTransfer><feFuncA type="linear" slope="2.2"/></feComponentTransfer></filter>
     <clipPath id="gclip"><path d="${LOCD}"/></clipPath></defs>
     <g class="gpts" clip-path="url(#gclip)" style="transform-origin:${GX(.3127)}px ${GY(.329)}px"><g filter="url(#gblur)">${G.pts.map(q => `<circle cx="${GX(q[0])}" cy="${GY(q[1])}" r="1.6" fill="color(display-p3 ${(q[2] / 255).toFixed(3)} ${(q[3] / 255).toFixed(3)} ${(q[4] / 255).toFixed(3)})"/>`).join("")}</g></g></svg>
-    <div class="igt"><small>色域</small><b>${tip}</b><span class="gk"><i class="k1"></i>一般螢幕<i class="k2"></i>P3</span>${scrNote(p)}</div></div>`;
+    <div class="igt"><small>${TX("色域")}</small><b>${tip}</b><span class="gk"><i class="k1"></i>${TX("一般螢幕")}<i class="k2"></i>P3</span>${scrNote(p)}</div></div>`;
 }
 function scrNote(p){                                         // 看的人的螢幕看不看得到：照瀏覽器回報的螢幕能力老實寫
   const wide = (p.gam && p.gam.out > .01) || /P3|Adobe|2020/.test(p.cs || ""), hdr = p.hdr && !isVid(p);
-  const t = hdr ? (matchMedia("(dynamic-range: high)").matches ? [1, "你的螢幕支援 HDR"] : [0, "你的螢幕不支援 HDR，目前顯示標準版"])
-    : wide ? (matchMedia("(color-gamut: p3)").matches ? [1, "你的螢幕看得到完整顏色"] : [0, "你的螢幕無法顯示全部顏色"]) : null;
+  const t = hdr ? (matchMedia("(dynamic-range: high)").matches ? [1, TX("你的螢幕支援 HDR")] : [0, TX("你的螢幕不支援 HDR，目前顯示標準版")])
+    : wide ? (matchMedia("(color-gamut: p3)").matches ? [1, TX("你的螢幕看得到完整顏色")] : [0, TX("你的螢幕無法顯示全部顏色")]) : null;
   return t ? `<span class="scr${t[0] ? "" : " no"}">${I(t[0] ? "ck" : "scr")}${t[1]}</span>` : "";
 }
 function histSvg(p){                                         // 亮度是灰色的山，紅綠藍三條線疊在上面（跟相機回放、Lightroom 一樣）
   const H = p.hist; if (!H) return "";
   const all = [].concat(...H.h).sort((a, b) => a - b), cap = Math.max(1, all[Math.floor(all.length * .985)]);   // 太尖的那幾格不要把其他壓扁
   const y = v => (40 - Math.min(1, v / cap) * 38).toFixed(1), pts = a => a.map((v, i) => `${(i * 160 / 63).toFixed(1)},${y(v)}`).join(" ");
-  const lo = H.lo > .02, tip = lo ? "暗部有一片全黑" : H.hi > .02 ? "亮部有一片過曝" : "";
+  const lo = H.lo > .02, tip = lo ? TX("暗部有一片全黑") : H.hi > .02 ? TX("亮部有一片過曝") : "";
   return `<div class="ihist"><svg viewBox="0 0 160 40" preserveAspectRatio="none" aria-hidden="true"><path d="M40 0v40M80 0v40M120 0v40" class="hg"/><g class="hdat" style="transform-origin:0 40px"><polygon points="0,40 ${pts(H.h[3])} 160,40" class="hl0"/>${["hr", "hgr", "hb"].map((c, k) => `<polyline points="${pts(H.h[k])}" class="${c}"/>`).join("")}</g></svg>${tip ? `<b class="ihl${lo ? "" : " hi"}">${tip}</b>` : ""}</div>`;
 }
 /* 顏色條每一段的寬度對齊螢幕的像素：寬度有小數時，每條縫看起來粗細不一 */
@@ -6691,7 +6782,7 @@ function gdist(a, b){ const r = Math.PI / 180, h = Math.sin((b[0] - a[0]) * r / 
 function nearHTML(p, defer = false){
   const ns = PH.map((q, k) => [q, k]).filter(([q]) => q !== p && q.g && !q.broken && phOk(q)).map(([q, k]) => [k, gdist(p.g, q.g)]).filter(x => x[1] <= 300).sort((a, b) => a[1] - b[1]);
   if (!ns.length) return "";
-  return `<div class="inear"><div class="inh"><b>在這附近拍的</b><span class="inm"><span class="num">${ns.length} 張</span><span class="ina" hidden><button class="rb" data-ingo="-1" aria-label="往左" disabled>${I("l")}</button><button class="rb" data-ingo="1" aria-label="往右">${I("r")}</button></span></span></div><div class="inr">${ns.slice(0, 16).map(([k, m]) => `<button class="inp" data-go="${k}" aria-label="第 ${k + 1} 張"><img alt="" draggable="false" ${defer ? "data-near-src" : "src"}="${src(PH[k], "s")}"><small class="num">${m < 15 ? "同一處" : `${Math.round(m / 10) * 10} 公尺`}</small></button>`).join("")}</div></div>`;
+  return `<div class="inear"><div class="inh"><b>${TX("在這附近拍的")}</b><span class="inm"><span class="num">${TX("{n} 張", {n:ns.length})}</span><span class="ina" hidden><button class="rb" data-ingo="-1" aria-label="${esc(TX("往左"))}" disabled>${I("l")}</button><button class="rb" data-ingo="1" aria-label="${esc(TX("往右"))}">${I("r")}</button></span></span></div><div class="inr">${ns.slice(0, 16).map(([k, m]) => `<button class="inp" data-go="${k}" aria-label="${esc(TX("第 {n} 張", {n:k + 1}))}"><img alt="" draggable="false" ${defer ? "data-near-src" : "src"}="${src(PH[k], "s")}"><small class="num">${m < 15 ? TX("同一處") : TX("{n} 公尺", {n:Math.round(m / 10) * 10})}</small></button>`).join("")}</div></div>`;
 }
 function nearArrows(r){
   const h = r.parentNode.querySelector(".ina"); if (!h) return;
@@ -6774,10 +6865,10 @@ function focusStats(p, st){
   };
   if (afp) {
     const label = ownGet({selected:"選取對焦區", area:"參考區域", subject:"主體區域"}, p.x.afkind) || "對焦點";
-    const value = p.x.afps ? `${p.x.afps.length} 點` : p.fm ? "可能跑焦" : p.fs >= 60 ? "清楚" : "標出位置";
+    const value = p.x.afps ? TX("{n} 點", {n:p.x.afps.length}) : p.fm ? "可能跑焦" : p.fs >= 60 ? "清楚" : "標出位置";
     add("afon", value, label);
   }
-  if (fcs?.length) add("faceson", `${fcs.length} 張臉`, "臉部偵測");
+  if (fcs?.length) add("faceson", TX("{n} 張臉", {n:fcs.length}), "臉部偵測");
 }
 function infoHTML(p, deferNear = false){
   const x = p.x, d = pd(x.dt), cam = camName(x), lens = lensName(x), ext = (p.n.split(".").pop() || "").toUpperCase().replace("JPG", "JPEG");
@@ -6788,12 +6879,12 @@ function infoHTML(p, deferNear = false){
   const hd = d && !p.o && !x.dtf && d.h != null ? gSun(d, p) : "";   // 太陽位置只放圖、在相機名稱那一排右邊（使用者說字太多；以前自己一排「太陽位置・UTC+08」，在卡片外面）      // 日期時間已經寫在最上面，這裡不重寫
   if (p.g) {
     const [lat, lon, alt, dir0] = p.g, dir = dir0 != null && Number.isFinite(Number(dir0)) ? Number(dir0) : null;
-    const nm = p.p ? p.p.n : "拍攝地點", sub = p.p && p.p.a ? p.p.a : `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+    const nm = p.p ? p.p.n : TX("拍攝地點"), sub = p.p && p.p.a ? p.p.a : `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
     const nearby = deferNear ? '<template data-near-slot></template>' : nearHTML(p, true);
     if (D.private) hm += !p.p ? (nearby ? `<div class="ibox">${nearby}</div>` : "") : `<div class="ibox"><div class="ipl"><span class="pi">${I("pin")}</span><span><b>${esc(nm)}</b><span>${esc(sub)}</span></span></div>${nearby}</div>`;   // 私人分享：不放外面的地圖、不連到地圖網站
     else {
     const mu = esc(mapUrl(lat, lon, nm, p.p && p.p.cc));
-    hm += `<div class="ibox"><a class="imap" href="${mu}"${mapTgt(p.p && p.p.cc)} aria-label="在地圖上打開">${dir != null ? `<span class="cone" style="transform:rotate(${dir}deg)"></span>` : ""}<span class="pin"></span><span class="attr">© Esri</span></a>
+    hm += `<div class="ibox"><a class="imap" href="${mu}"${mapTgt(p.p && p.p.cc)} aria-label="${esc(TX("在地圖上打開"))}">${dir != null ? `<span class="cone" style="transform:rotate(${dir}deg)"></span>` : ""}<span class="pin"></span><span class="attr">© Esri</span></a>
       <a class="ipl" href="${mu}"${mapTgt(p.p && p.p.cc)}><span class="pi">${I("pin")}</span><span><b>${esc(nm)}</b><span>${esc(sub)}</span></span><span class="go">${I("ext")}</span></a>${nearby}</div>`;
     }
   }
@@ -6803,20 +6894,20 @@ function infoHTML(p, deferNear = false){
     ["ISO", x.iso || "", x.iso ? gIso(x.iso) : "", "iso"], ["焦距", fe ? `${fe} mm` : "", f35 ? gFov(f35) : "", "fl"], ["曝光", x.ev != null ? `${x.ev > 0 ? "+" : x.ev < 0 ? "−" : ""}${+Math.abs(x.ev).toFixed(1)} EV` : "", x.ev != null ? gEv(x.ev) : "", "ev"]];
   const hasCells = cells.filter(c => c[1]);
   const vb = Number(x.vb), lit = !isVid(p) ? lightOf(p) : "";
-  const dim = [isVid(p) ? (p.vd ? `影片 ${dur(p.vd)}` : "影片") : "", isVid(p) && x.fps ? `${+x.fps.toFixed(2)} fps` : "", isVid(p) && Number.isFinite(vb) && vb > 0 ? `${vb >= 10 ? Math.round(vb) : +vb.toFixed(1)} Mbps` : "", pw && ph ? `${Math.round(pw)} × ${Math.round(ph)}` : "", p.sz ? size(p.sz) : ""].filter(Boolean).join("・");
+  const dim = [isVid(p) ? (p.vd ? TX("影片 {t}", {t:dur(p.vd)}) : TX("影片")) : "", isVid(p) && x.fps ? `${+x.fps.toFixed(2)} fps` : "", isVid(p) && Number.isFinite(vb) && vb > 0 ? `${vb >= 10 ? Math.round(vb) : +vb.toFixed(1)} Mbps` : "", pw && ph ? `${Math.round(pw)} × ${Math.round(ph)}` : "", p.sz ? size(p.sz) : ""].filter(Boolean).join("・");
   const exN = hasCells.length, exTop = exN <= 4 ? exN : Math.ceil(exN / 2);   // 4 格以內一排；5 格分為上 3（光圈／快門／ISO 曝光三要素）下 2（焦距／曝光），破萬 ISO 與高速快門絕不截斷成「...」
-  h += `<div class="ibox"><div class="icam"><div class="cam-head"><div class="cam-main"><div class="t">${cam && !isVid(p) ? `<button class="igear" data-gear="c:${esc(cam)}">${brandSvg(x)}<b>${esc(camRest(x, cam))}</b>${I("r")}</button>` : `<b>${esc(cam || (isVid(p) ? "影片" : "照片資訊"))}</b>`}${hd}</div>
+  h += `<div class="ibox"><div class="icam"><div class="cam-head"><div class="cam-main"><div class="t">${cam && !isVid(p) ? `<button class="igear" data-gear="c:${esc(cam)}">${brandSvg(x)}<b>${esc(camRest(x, cam))}</b>${I("r")}</button>` : `<b>${esc(cam || (isVid(p) ? TX("影片") : TX("照片資訊")))}</b>`}${hd}</div>
       ${lens ? `<div class="l"><button class="igear sm" data-gear="l:${esc(lens)}">${esc(lens)}</button></div>` : ""}${zh}</div></div>
-      <div class="l2 num">${pw && ph ? `<i class="gar" style="aspect-ratio:${pw} / ${ph}"></i>` : ""}<span>${esc(dim)}</span><span class="tgs"><span class="tag">${esc(ext)}</span>${p.rw && p.rw !== ext ? `<span class="tag">+${esc(p.rw)}</span>` : ""}${p.cs ? `<span class="tag">${esc(p.cs.replace("Display ", ""))}</span>` : ""}${isVid(p) && x.vc ? `<span class="tag">${esc(x.vc)}</span>` : ""}${isVid(p) && (x.gm || p.hdr) ? `<span class="tag hdr">${esc(x.gm || (p.hdr === "pq" ? "HDR PQ" : "HLG"))}</span>` : ""}${lit ? `<span class="tag ${lit === "黃金時刻" ? "gold" : "blue"}">${lit}</span>` : ""}${p.hdr && !isVid(p) ? `<span class="tag hdr" data-hdr-tag hidden>HDR</span>` : ""}</span></div></div>
-    ${exN ? `<div class="iex num">${hasCells.map(([k, v, g, gk], j) => `<div data-gk="${gk}" style="grid-column:span ${60 / (j < exTop ? exTop : exN - exTop)}"${j >= exTop ? " data-r2" : ""}>${g || SV(`<circle cx="16" cy="16" r="12" class="gt"/>`)}<b${String(v).length >= 9 ? ` class="sm"` : ""}>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>` : ""}\u0001one\u0001</div>`;
+      <div class="l2 num">${pw && ph ? `<i class="gar" style="aspect-ratio:${pw} / ${ph}"></i>` : ""}<span>${esc(dim)}</span><span class="tgs"><span class="tag">${esc(ext)}</span>${p.rw && p.rw !== ext ? `<span class="tag">+${esc(p.rw)}</span>` : ""}${p.cs ? `<span class="tag">${esc(p.cs.replace("Display ", ""))}</span>` : ""}${isVid(p) && x.vc ? `<span class="tag">${esc(x.vc)}</span>` : ""}${isVid(p) && (x.gm || p.hdr) ? `<span class="tag hdr">${esc(x.gm || (p.hdr === "pq" ? "HDR PQ" : "HLG"))}</span>` : ""}${lit ? `<span class="tag ${lit === "黃金時刻" ? "gold" : "blue"}">${esc(TX(lit))}</span>` : ""}${p.hdr && !isVid(p) ? `<span class="tag hdr" data-hdr-tag hidden>HDR</span>` : ""}</span></div></div>
+    ${exN ? `<div class="iex num">${hasCells.map(([k, v, g, gk], j) => `<div data-gk="${gk}" style="grid-column:span ${60 / (j < exTop ? exTop : exN - exTop)}"${j >= exTop ? " data-r2" : ""}>${g || SV(`<circle cx="16" cy="16" r="12" class="gt"/>`)}<b${String(v).length >= 9 ? ` class="sm"` : ""}>${esc(TXC(v))}</b><small>${esc(TX(k))}</small></div>`).join("")}</div>` : ""}\u0001one\u0001</div>`;
   h += hm;
   const ms = x.ms, msk = ms && Number.isFinite(Number(ms.k)) && Number(ms.k) > 0 ? Math.round(Number(ms.k)) : 0;
   if (ms && (ms.st || ms.lut || msk || ms.ws)) {
     const mono = /單色|ACROS|黑白|棕褐/.test(ms.st || "");
-    h += `<div class="ibox isty">${ms.st || ms.lut ? `<i class="${mono ? "mono" : ""}"></i><div><small>${esc(ms.sl || "風格")}</small><b>${esc(ms.st || ms.lut)}</b></div>${[...(ms.fx || []), ...(ms.st && ms.lut ? [`LUT ${ms.lut}`] : [])].map(t => `<span class="tag">${esc(t)}</span>`).join("")}` : ""}
-      ${msk ? `<div class="kel"><small>白平衡</small><div class="kh"><b class="num">${msk} K</b><span>${kWord(msk)}</span></div><span class="kbar"><span class="kg"></span><svg class="kt" aria-hidden="true">${KMK.map(([k]) => `<line x1="${kPos(k).toFixed(2)}%" x2="${kPos(k).toFixed(2)}%" y1="0" y2="11"/>`).join("")}</svg>${KMK.map(([k, t]) => `<em style="left:${kPos(k).toFixed(2)}%">${t}</em>`).join("")}<i style="left:${kPos(msk).toFixed(1)}%"></i></span></div>` : ""}${ms.ws ? wbsHTML(ms.ws) : ""}</div>`;
+    h += `<div class="ibox isty">${ms.st || ms.lut ? `<i class="${mono ? "mono" : ""}"></i><div><small>${esc(TX(ms.sl || "風格"))}</small><b>${esc(ms.st ? TXC(ms.st) : ms.lut)}</b></div>${[...(ms.fx || []), ...(ms.st && ms.lut ? [`LUT ${ms.lut}`] : [])].map(t => `<span class="tag">${esc(TXC(t))}</span>`).join("")}` : ""}
+      ${msk ? `<div class="kel"><small>${TX("白平衡")}</small><div class="kh"><b class="num">${msk} K</b><span>${kWord(msk)}</span></div><span class="kbar"><span class="kg"></span><svg class="kt" aria-hidden="true">${KMK.map(([k]) => `<line x1="${kPos(k).toFixed(2)}%" x2="${kPos(k).toFixed(2)}%" y1="0" y2="11"/>`).join("")}</svg>${KMK.map(([k, t]) => `<em style="left:${kPos(k).toFixed(2)}%">${esc(TX(t))}</em>`).join("")}<i style="left:${kPos(msk).toFixed(1)}%"></i></span></div>` : ""}${ms.ws ? wbsHTML(ms.ws) : ""}</div>`;
   }
-  if (!isVid(p)) h += `<div class="ibox ipal"><div class="ipw" data-pal aria-label="直方圖和主要顏色"><div class="ihist"><svg aria-hidden="true"></svg></div><div class="pbar wait"></div><div class="igam"><svg viewBox="0 6 74 84" aria-hidden="true"></svg></div></div><button class="ngb" data-ng aria-pressed="${!!NG}">${I("ng")}<span>中性灰背景</span><i class="sw"></i></button><button class="ngb" data-zb aria-pressed="${!!ZEB}">${I("zeb")}<span>過曝／死黑</span><small class="num" data-zbn>${ZEB ? zbTxt(p) : ""}</small><i class="sw"></i></button></div>`;
+  if (!isVid(p)) h += `<div class="ibox ipal"><div class="ipw" data-pal aria-label="${esc(TX("直方圖和主要顏色"))}"><div class="ihist"><svg aria-hidden="true"></svg></div><div class="pbar wait"></div><div class="igam"><svg viewBox="0 6 74 84" aria-hidden="true"></svg></div></div><button class="ngb" data-ng aria-pressed="${!!NG}">${I("ng")}<span>${TX("中性灰背景")}</span><i class="sw"></i></button><button class="ngb" data-zb aria-pressed="${!!ZEB}">${I("zeb")}<span>${TX("過曝／死黑")}</span><small class="num" data-zbn>${ZEB ? zbTxt(p) : ""}</small><i class="sw"></i></button></div>`;
   const kv = [];
   if (x.ln && !isPhone(x)) {
     const ls = lensStd(x.ln), lnFull = x.lmk && !ls.startsWith(x.lmk) ? `${x.lmk} ${ls}` : ls;
@@ -6824,11 +6915,11 @@ function infoHTML(p, deferNear = false){
   }
   if (fl && f35 && Math.round(fl) !== f35) kv.push(["實際焦距", `${+fl.toFixed(2)} mm`]);
   const dr = x.dr || {}, dnum = v => Number.isFinite(Number(v)) ? Number(v) : null;   // 空拍機：離起飛點、飛行速度、鏡頭角度（海拔在下面定位那行）
-  if (dnum(dr.ra) != null) kv.push(["飛行高度", `離起飛點 ${Math.round(dnum(dr.ra)).toLocaleString()} 公尺`]);
-  if (dnum(dr.sp) != null) kv.push(["飛行速度", dnum(dr.sp) < .5 ? "停在空中" : `時速 ${Math.round(dnum(dr.sp) * 3.6)} 公里`]);
-  if (dnum(dr.gp) != null) { const g = Math.round(dnum(dr.gp)); kv.push(["鏡頭角度", g <= -85 ? "正下方" : g < 0 ? `往下 ${-g}°` : g > 0 ? `往上 ${g}°` : "水平"]); }
+  if (dnum(dr.ra) != null) kv.push(["飛行高度", TX("離起飛點 {n} 公尺", {n:Math.round(dnum(dr.ra)).toLocaleString(LOC())})]);
+  if (dnum(dr.sp) != null) kv.push(["飛行速度", dnum(dr.sp) < .5 ? "停在空中" : TX("時速 {n} 公里", {n:Math.round(dnum(dr.sp) * 3.6)})]);
+  if (dnum(dr.gp) != null) { const g = Math.round(dnum(dr.gp)); kv.push(["鏡頭角度", g <= -85 ? "正下方" : g < 0 ? TX("往下 {n}°", {n:-g}) : g > 0 ? TX("往上 {n}°", {n:g}) : "水平"]); }
   if (x.dtc) { const [sh, , oz0] = x.dtc, m = Math.round(Math.abs(sh) / 60);   // 相機時間照手機調過（主機 alb_clock）
-    kv.push(["相機時間", [sh ? `相機${sh > 0 ? "慢" : "快"} ${m >= 60 ? `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ""}` : `${m} 分鐘`}` : "", oz0 && oz0 !== x.oz ? `相機設在 UTC${oz0.replace(":00", "")}` : ""].filter(Boolean).join("・") + "，已照手機調整"]); }
+    kv.push(["相機時間", [sh ? TX(sh > 0 ? "相機慢 {t}" : "相機快 {t}", {t:m >= 60 ? `${TX("{n} 小時", {n:Math.floor(m / 60)})}${m % 60 ? ` ${TX("{n} 分", {n:m % 60})}` : ""}` : TX("{n} 分鐘", {n:m})}) : "", oz0 && oz0 !== x.oz ? TX("相機設在 UTC{z}", {z:oz0.replace(":00", "")}) : ""].filter(Boolean).join("・") + TX("，已照手機調整")]); }
   if (x.fd && !isVid(p)) kv.push(["對焦距離", dofM(x.fd)]);
   if (ms?.af) kv.push(["對焦方式", ownGet(AFZ, ms.af) || ms.af]);
   if (ms?.sub) kv.push(["辨識模式", ms.sub]);
@@ -6848,23 +6939,24 @@ function infoHTML(p, deferNear = false){
   if (x.sc && SC[x.sc] && EPS[x.ep] !== x.sc) st.push([gScn(x.sc), SC[x.sc], "場景"]);
   focusStats(p, st);
   { const dof = dofOf(p); if (dof) st.push([gDof(dof), dof.t, dof.k, ` data-gk="dof"`]); }
-  { const lv = lvOf(p); if (lv != null) st.push([gLv(lv), lvName(lv), `光線 LV ${Math.round(lv)}`, ` data-gk="lv"`]); }
+  { const lv = lvOf(p); if (lv != null) st.push([gLv(lv), lvName(lv), TX("光線 LV {n}", {n:Math.round(lv)}), ` data-gk="lv"`]); }
   if (ms && ownGet(SHT, ms.sh) && !isVid(p)) st.push([gShT(ms.sh), ownGet(SHT, ms.sh), "快門方式"]);
-  { const sk = shakeOf(p); if (sk) st.push([gShake, "可能手震", `安全快門 1/${sk}`, ` class="warn"`]); }
+  { const sk = shakeOf(p); if (sk) st.push([gShake, "可能手震", TX("安全快門 1/{n}", {n:sk}), ` class="warn"`]); }
   { const c = STKOF.get(PH.indexOf(p)); if (c != null && STKB.has(c)) { const ev = STK.get(c).map(i => PH[i].x.ev).sort((a, b) => a - b);
-    kv.push(["包圍曝光", `${ev.length} 張・${ev.map(v => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(+v.toFixed(1))}`).join(" / ")} EV`]); } }
+    kv.push(["包圍曝光", `${TX("{n} 張", {n:ev.length})}・${ev.map(v => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(+v.toFixed(1))}`).join(" / ")} EV`]); } }
   if (p.g && p.g[2] != null && Number.isFinite(Number(p.g[2]))) kv.push(["海拔", altTxt(Number(p.g[2])), gMtn]);
-  if (p.g && p.g[3] != null && Number.isFinite(Number(p.g[3]))) { const d3 = Number(p.g[3]); kv.push(["拍攝方向", `${DIR8[((Math.round(d3 / 45) % 8) + 8) % 8]}・${Math.round(d3)}°`, gArrow(d3)]); }
-  if (p.g) { const co = `${p.g[0].toFixed(5)}, ${p.g[1].toFixed(5)}`; kv.push(["座標", co, `<i class="icp" aria-hidden="true">${I("copy")}</i>`, ` data-copy="${esc(co)}" role="button" tabindex="0" aria-label="複製座標 ${esc(co)}"`]); }
+  if (p.g && p.g[3] != null && Number.isFinite(Number(p.g[3]))) { const d3 = Number(p.g[3]); kv.push(["拍攝方向", `${TX(DIR8[((Math.round(d3 / 45) % 8) + 8) % 8])}・${Math.round(d3)}°`, gArrow(d3)]); }
+  if (p.g) { const co = `${p.g[0].toFixed(5)}, ${p.g[1].toFixed(5)}`; kv.push(["座標", co, `<i class="icp" aria-hidden="true">${I("copy")}</i>`, ` data-copy="${esc(co)}" role="button" tabindex="0" aria-label="${esc(TX("複製座標 {c}", {c:co}))}"`]); }
   if (x.sw) kv.push(["軟體", x.sw]);
-  if (st.length === 1) h = h.replace("\u0001one\u0001", `<div class="iset one">${st.map(([g, v, k, at]) => `<div${at || ""}>${g}<b${v.length > 8 ? ` class="sm"` : ""}>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>`);   // 只有一格：放進相機卡片，不另開一張
+  st.forEach(r => { r[1] = TXC(r[1]); r[2] = TX(r[2]); });   // 值、標籤都是中文原文（主機給的相機設定也是），畫的時候翻
+  if (st.length === 1) h = h.replace("\u0001one\u0001", `<div class="iset one">${st.map(([g, v, k, at]) => `<div${at || ""}>${g}<b${v.length > 8 ? ` class="sm"` : ""}>${esc(v)}</b><small>${esc(k)}</small></div>`).join("")}</div>`);   // 只有一格：放進相機卡片，不另開一張
   h = h.replace("\u0001one\u0001", "");
   if (st.length > 1) {                                       // 4 格以內一排；5 格以上分兩排、每排撐滿（不留空格）
     const n = st.length, top = n <= 4 ? n : Math.ceil(n / 2);
-    h += `<div class="ibox iset">${st.map(([g, v, k, at], j) => `<div${at || ""} style="grid-column:span ${60 / (j < top ? top : n - top)}"${j >= top ? " data-r2" : ""}>${g}<b${v.length > 8 ? ` class="sm"` : ""}>${esc(v)}</b><small>${k}</small></div>`).join("")}</div>`;   // 長的字（景深範圍）縮小一號、不換行：每格一樣高，換張時下面不會跳
+    h += `<div class="ibox iset">${st.map(([g, v, k, at], j) => `<div${at || ""} style="grid-column:span ${60 / (j < top ? top : n - top)}"${j >= top ? " data-r2" : ""}>${g}<b${v.length > 8 ? ` class="sm"` : ""}>${esc(v)}</b><small>${esc(k)}</small></div>`).join("")}</div>`;   // 長的字（景深範圍）縮小一號、不換行：每格一樣高，換張時下面不會跳
   }
-  if (kv.some(r => r[1])) h += `<div class="ibox ikv num">${kv.filter(r => r[1]).map(([k, v, g]) => `<div><span>${k}</span><b>${g || ""}${esc(v)}</b></div>`).join("")}</div>`;
-  if (D.dl) h += `<div class="idl"><a class="pr" href="${src(p, "o")}" download>${I("dl")}${D.dl > 1 ? (isVid(p) ? "下載影片" : "下載原圖") : "下載"}</a></div>`;
+  if (kv.some(r => r[1])) h += `<div class="ibox ikv num">${kv.filter(r => r[1]).map(([k, v, g]) => `<div><span>${esc(TX(k))}</span><b>${g || ""}${esc(TXC(v))}</b></div>`).join("")}</div>`;
+  if (D.dl) h += `<div class="idl"><a class="pr" href="${src(p, "o")}" download>${I("dl")}${D.dl > 1 ? (isVid(p) ? TX("下載影片") : TX("下載原圖")) : TX("下載")}</a></div>`;
   return h;
 }
 

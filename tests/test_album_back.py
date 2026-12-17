@@ -28,17 +28,17 @@ class AlbumBack(unittest.TestCase):
 
     def test_toast_checkmark_matches_texts(self):
         """做完的事打勾：判斷用的字要跟真的通知文字對得上（改字後「上傳完成」「已刪除」沒打勾過）"""
-        rx = re.search(r"const ok = /(.+?)/\.test\(t\);", JS)[1]
+        rx = re.search(r"const ok = /(.+?)/\.test\([tk]\);", JS)[1]
         pat = re.compile(rx)
         for t in ("上傳完成", "上傳完成，經管理員確認後就會顯示在相簿中", "已刪除", "已複製座標", "已複製連結", "開始下載 3 個檔案"):
             self.assertTrue(pat.search(t), t)
-            self.assertIn(t.split("，")[0].replace("3", "${n}") if "下載" in t else t.split("，")[0], JS)
+            self.assertIn(t.split("，")[0].replace("3", "{n}") if "下載" in t else t.split("，")[0], JS)
         for t in ("已上傳 2 個檔案，另有 1 個檔案過大", "刪除失敗，請稍後再試", "無法複製座標", "上傳失敗，請再試一次"):
             self.assertFalse(pat.search(t), t)
 
     def test_toast_cross_for_refusals(self):
         """明確拒絕的通知打叉（2026-12-11 使用者同意的清單）；出錯可以再試、提醒的維持 i"""
-        rx = re.compile(re.search(r"const no = /(.+?)/\.test\(t\);", JS)[1])
+        rx = re.compile(re.search(r"const no = /(.+?)/\.test\([tk]\);", JS)[1])
         PY = open(os.path.join(os.path.dirname(__file__), "..", "album.py"), encoding="utf-8").read()
         for t in ("上傳鎖定", "只能上傳照片和影片", "相簿已滿，無法再上傳", "你已達到上傳上限", "已達今日上傳上限，請明天再試",
                   "檔案太大（照片最多 50 MB、影片 500 MB）", "照片太大（最多 1 億像素）", "一次最多可選取 20 個檔案", "留言不能包含連結",

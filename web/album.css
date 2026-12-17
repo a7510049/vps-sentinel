@@ -586,14 +586,15 @@ html,body{touch-action:manipulation}   /* 可以兩指放大整頁（WCAG），�
 .whr{display:flex;gap:8px;overflow-x:auto;padding:12px var(--pad) 28px;margin:-10px 0 -22px}   /* 上下多留光暈的空間（左右能滑的那排會把超出的切掉），再用負的外距拉回原本的位置 */
 .who .chip{flex:none;position:relative;isolation:isolate;-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--s2);box-shadow:none}
 .who .chip,.who .chip::before{transition:opacity var(--t-mid) var(--ease),color var(--t-mid) var(--ease),transform var(--sp-fast)}
-.who .chip::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--p);opacity:0}   /* 選到的底色另外一層：切換時淡進淡出（漸層沒辦法直接變色） */
+.who .chip::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--wc);opacity:0}   /* 選到的底色另外一層：切換時淡進淡出 */
 .who .chip.on::before{opacity:1}
 .who .chip:active{transform:scale(.95)}
-.who .chip small{color:var(--tx3);font-weight:500}
-.who .chip.on{color:var(--on-p)}
-.who .chip.on svg,.who .chip.on small{color:var(--on-p)}
-.who .av{width:20px;height:20px;margin-left:-6px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:var(--fs-xs);font-weight:700;background:color-mix(in oklab,var(--p) 22%,var(--s3));color:var(--tx)}
-.who .chip.on .av{background:color-mix(in oklab,var(--on-p) 22%,transparent);color:var(--on-p)}
+.who .chip small{min-width:20px;padding:0 6px;border-radius:var(--r-pill);background:var(--glass2);color:var(--tx3);font-size:var(--fs-xs);font-weight:600;line-height:20px;text-align:center}   /* 張數：小標籤 */
+.who .chip.on{color:var(--on-wc)}
+.who .chip.on svg,.who .chip.on small{color:var(--on-wc)}
+.who .chip.on small{background:color-mix(in oklab,currentColor 14%,transparent)}
+.who .av{width:22px;height:22px;margin-left:-6px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:var(--fs-xs);font-weight:700;background:var(--av,var(--av-blue));color:#fff}   /* 朋友的頭像：照順序輪六色（album.js 的 whoBar） */
+.who .av.c2{--av:var(--av-pink)}.who .av.c3{--av:var(--av-teal)}.who .av.c4{--av:var(--av-purple)}.who .av.c5{--av:var(--av-sky)}.who .av.c6{--av:var(--av-indigo)}   /* 相鄰的差最多 */
 
 /* ── 選幾張一起下載：按住照片或按「選取」，右上角打勾、照片縮一點 ── */
 .ph{-webkit-user-select:none;user-select:none}
@@ -645,22 +646,20 @@ html,body{touch-action:manipulation}   /* 可以兩指放大整頁（WCAG），�
   --seed:var(--g2); --g1:#ffb36b; --g2:#ff5c86; --g3:#8b6cff; --on-g:#fff;
   --grad:linear-gradient(120deg,var(--g1),var(--g2) 52%,var(--g3));
   --glow:0 8px 26px -8px color-mix(in oklab,var(--g2) 70%,transparent);
+  --wc:color-mix(in oklab,var(--g2) 30%,var(--s2)); --on-wc:color-mix(in oklab,var(--g2) 28%,#fff);   /* 朋友分頁選到的那顆：封面色調暗的淡色底（跟主頁篩選鈕一樣，2026-12-17 使用者選的） */
+  --av-blue:linear-gradient(oklch(.64 .17 255),oklch(.53 .19 255)); --av-sky:linear-gradient(oklch(.62 .12 232),oklch(.52 .13 232)); --av-teal:linear-gradient(oklch(.6 .09 188),oklch(.5 .09 188));
+  --av-indigo:linear-gradient(oklch(.62 .18 277),oklch(.52 .2 277)); --av-purple:linear-gradient(oklch(.62 .19 308),oklch(.52 .21 308)); --av-pink:linear-gradient(oklch(.64 .19 353),oklch(.54 .21 353));   /* 跟主頁圖示同一組顏色，不用紅橘綠 */
   --bg:#0c0a0f; --s1:#16131b; --s2:#1f1b25; --s3:#2a2531; --on-p:#2b0613;
 }
 @media (prefers-color-scheme:light){:root:not([data-mode="dark"]){
   --bg:#fbf7f6; --s1:#fff; --s2:#f4eef0; --s3:#ebe2e6; --tx:#1a1418; --tx2:#4e4550; --tx3:#6a606c; --line:rgba(60,20,40,.09);
-  --p:color-mix(in oklab,var(--g2) 78%,#000); --on-p:#fff; --glow:0 8px 24px -8px color-mix(in oklab,var(--g2) 55%,transparent)}}
+  --p:color-mix(in oklab,var(--g2) 78%,#000); --on-p:#fff; --glow:0 8px 24px -8px color-mix(in oklab,var(--g2) 55%,transparent);
+  --wc:color-mix(in oklab,var(--g2) 24%,#fff); --on-wc:color-mix(in oklab,var(--g2) 50%,#000)}}
 
 /* 主要的鈕：漸層底 */
 .chip.go,.bar .chip.go{position:relative;overflow:hidden;background:var(--grad);color:var(--on-g);box-shadow:var(--glow)}
 .chip.go svg{color:var(--on-g)}
 .btn,.card .btn{background:var(--grad);color:var(--on-g);box-shadow:var(--glow)}
-
-/* 誰放的分頁：選到的是漸層 */
-.who .chip.on{color:var(--on-g)}
-.who .chip::before{background:var(--grad);box-shadow:var(--glow)}
-.who .chip.on svg,.who .chip.on small{color:var(--on-g)}
-.who .chip.on .av{background:rgba(255,255,255,.24);color:var(--on-g)}
 
 @keyframes memin{from{opacity:0;transform:translate3d(0,10px,0) scale(.96)}to{opacity:1;transform:none}}
 
@@ -1667,10 +1666,7 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   .ec-k svg:first-child,.hlh svg{transition:color 1.3s var(--ease)}
   .ec-route :is(path,circle){transition:stroke 1.3s var(--ease),fill 1.3s var(--ease)}
   .ec-bars i.hi,.who .av,.smap::after{transition:background-color 1.3s var(--ease)}
-  .who .chip.on::before{
-    background:linear-gradient(120deg,var(--g1),var(--g2) 52%,var(--g3));
-    transition:opacity var(--t-mid) var(--ease),transform var(--sp-fast),box-shadow 1.3s var(--ease),
-      --g1 1.3s var(--ease),--g2 1.3s var(--ease),--g3 1.3s var(--ease)}
+  .who .chip.on::before{transition:opacity var(--t-mid) var(--ease),transform var(--sp-fast),background-color 1.3s var(--ease)}
 }
 .deck[data-n="1"] .ec-vis{display:flex}
 .deck[data-n="1"] .ec-arr{margin-left:1px}
@@ -1781,6 +1777,11 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   .bar [data-find]{width:36px;padding:0;justify-content:center}
 }
 .kmenu hr{border:0;height:1px;background:var(--line);margin:4px 8px}
+.kmenu.lmenu{width:max-content}
+.kmenu.lmenu button{grid-template-columns:1fr auto 18px;white-space:nowrap}   /* 語言清單：不放圖示，母語名稱靠左；在密碼頁置中時不被擠窄 */
+.gate .card .glang{display:flex;align-items:center;gap:6px;width:fit-content;min-height:44px;margin:20px auto 0;padding:0 14px;border-radius:var(--r-pill);color:var(--tx2);font-size:var(--fs-s)}   /* 門口頁面的換語言：小小的、在最下面 */
+.gate .card .glang svg{width:16px;height:16px}
+@media (hover:hover) and (pointer:fine){.gate .card .glang:hover{color:var(--tx)}}
 .kmenu button:disabled{opacity:.35;pointer-events:none}
 
 /* 大圖一律為全黑暗房，按鈕與膠囊在手機／電腦皆維持一致的列毛玻璃與四周等寬細框 */

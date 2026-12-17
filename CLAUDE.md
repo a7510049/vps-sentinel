@@ -54,7 +54,7 @@ backup.py          每日備份、網頁還原（`bk_`、`rsw_` 開頭；.vsbk �
                    以上三個跟 fly.py 一樣用 include() 載入、共用同一組變數，位置照原本的順序（include 定義在 HERE 下面）；這三個出錯整個哨兵就起不來（安裝會自動換回舊版）
 notes.py           加密筆記（Joplin 同步，`note_` 開頭）：同樣用 include() 載入
 photo.py           照片的色彩描述檔（ICC）、自己拆 HEIC、HDR 增益圖（Apple → Ultra HDR／ISO 21496-1）、相機原始檔的內建預覽、製造商資料、ExifTool 補資料和自動更新（`pic_et_`）、朋友下載原圖蓋掉序號和擁有者姓名（`pic_priv_`）（`pic_` 開頭）：同樣用 include() 載入，在 album.py 前面
-album.py           相簿分享（`alb_` 開頭，include() 載入）；朋友的頁面是 web/album.html／css／js 和 album-sw.js
+album.py           相簿分享（`alb_` 開頭，include() 載入）；朋友的頁面是 web/album.html／css／js 和 album-sw.js；朋友頁的其他語言在 web/i18n/album-<語言>.json（細節在 docs/功能/相簿分享.md「多國語言」）
 adblock.py         擋廣告 DNS（AdGuard Home，`ab_` 開頭）：同樣用 include() 載入
 fly.py             機場起降、分享的後端；sentinel.py 用 include("fly.py") 載入到自己裡面，兩邊共用同一組變數（不是獨立模組）
 web/index.html     網頁骨架；/*@style.css*/ 和 /*@app.js*/ 兩個記號會在啟動時被換成對應檔案的內容

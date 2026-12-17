@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import unittest
 
-from test_album_daysum import ROOT, grab
+from test_album_daysum import ROOT, grab, i18n
 
 
 @unittest.skipUnless(shutil.which("node"), "沒有 node")
@@ -17,6 +17,7 @@ class CamName(unittest.TestCase):
         with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
             src = f.read()
         cls.js = "\n".join([
+            i18n(src),
             re.search(r"const MKS = \{.*?\};\n", src, re.S).group(0),
             "const ownGet = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : '';",
             re.search(r"const ROM = .*\n", src).group(0),

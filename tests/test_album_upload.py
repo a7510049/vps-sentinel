@@ -29,7 +29,8 @@ class Upload(unittest.TestCase):
         src = JS[JS.index("const UPS ="):JS.index("const upLim")].replace("const UPS", "var UPS")
         cases = [[1, {"只能上傳照片和影片": 1, "打不開這個檔案": 1}, False], [0, {"只能上傳照片和影片": 2}, False], [0, {"不是照片或影片": 1}, True], [2, {"只能上傳照片和影片": 3}, False],
                  [0, {"檔案太大（照片最多 50 MB、影片 500 MB）": 1}, True], [3, {"相簿已滿，無法再上傳": 2}, False], [1, {"檔案太大（照片最多 50 MB、影片 500 MB）": 2}, False], [0, {"打不開這個檔案": 1, "上傳失敗，請再試一次": 1}, False], [2, {}, False]]
-        js = src + "\nconst D = {up: 2};\nfor (const [ok, w, one] of " + json.dumps(cases, ensure_ascii=False) + ") console.log(upSum(ok, new Map(Object.entries(w)), one));"
+        from test_album_daysum import i18n
+        js = i18n(JS) + src + "\nconst D = {up: 2};\nfor (const [ok, w, one] of " + json.dumps(cases, ensure_ascii=False) + ") console.log(upSum(ok, new Map(Object.entries(w)), one));"
         out = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout.splitlines()
         self.assertEqual(out, ["已上傳 1 個檔案，另有 1 個檔案打不開，只能上傳照片和影片", "只能上傳照片和影片", "只能上傳照片和影片",
                                "已上傳 2 個檔案，只能上傳照片和影片", "檔案太大（照片最多 50 MB、影片 500 MB）", "已上傳 3 個檔案，另有 2 個檔案沒傳上去（相簿已滿，無法再上傳）",

@@ -1,0 +1,222 @@
+"""相簿的多國語言（web/album.js 的 TX()、web/i18n/album-<語言>.json）：
+album.js 裡每一句中文都要在語言檔裡有翻譯（不然換成英文時會冒出中文），主機傳給朋友看的訊息也是；
+語言檔要讀得進來、{n} 這種要對得上、新檔案要在版本指紋和安裝清單裡。只用 Python 內建模組。"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CJK = re.compile(r"[\u3040-\u30fa\u4e00-\u9fff\uac00-\ud7af]")
+
+# 不用翻的中文字串（每一條寫原因）
+ALLOW = {
+    "繁體中文": "語言清單裡各語言用自己的文字寫",
+    "日一二三四五六": "只在繁體中文的日期用（其他語言用 Intl）",
+    "清晨早上中午下午傍晚晚上深夜": "搜尋用的內部字表",
+    "市": "比對地名用（地名先維持中文）",
+    "相簿": "預先載入中文字型的樣字",
+    '.sqg[data-sg="顏色"]': "搜尋分組的內部代號",
+    '.sqg[data-sg="種類"],.sqg[data-sg="器材"]': "搜尋分組的內部代號",
+    "年": "只在繁體中文的日期用",
+    "上午": "只在繁體中文的時間用",
+    "剛剛": "只在繁體中文的「幾分鐘前」用",
+    " 秒": "把「秒」換成 s 的比對字",
+    # 主人「看過的設備」才看得到的瀏覽器名稱（朋友看不到）
+    "微信": "", "抖音／TikTok": "", "三星瀏覽器": "", "華為瀏覽器": "", "小米瀏覽器": "",
+    "OPPO 瀏覽器": "", "vivo 瀏覽器": "", "UC 瀏覽器": "", "QQ 瀏覽器": "",
+}
+# 樣板字串裡直接寫的中文：只准是繁體中文專用的日期寫法（其他語言走 Intl）
+ALLOW_TPL = {"年", "月", "日", "日－", "月－", "日 週", "至", "星期", " 週", "第", "天 第 ", " 天",
+             " 分鐘前", " 小時前", " 天前", "已於 ", " 月 ", " 日到期"}
+
+
+def tokens(src):
+    """找出 JS 的字串、樣板字串文字段（不含註解、正規表示式）：[(種類, 文字)]"""
+    i, n, out, stack, last, word = 0, len(src), [], [], "", ""
+    while i < n:
+        c = src[i]
+        if c in " \t\r\n":
+            i += 1
+            continue
+        if src.startswith("//", i):
+            j = src.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        if src.startswith("/*", i):
+            i = src.find("*/", i + 2) + 2
+            continue
+        if c in "\"'":
+            j = i + 1
+            while src[j] != c:
+                j += 2 if src[j] == "\\" else 1
+            out.append(("str", src[i + 1:j]))
+            i, last, word = j + 1, '"', ""
+            continue
+        if c == "`" or (c == "}" and stack and stack[-1] == 0):
+            if c == "}":
+                stack.pop()
+            j, buf = i + 1, []
+            while True:
+                ch = src[j]
+                if ch == "\\":
+                    buf.append(src[j:j + 2])
+                    j += 2
+                    continue
+                if ch == "`":
+                    out.append(("tpl", "".join(buf)))
+                    i, last = j + 1, '"'
+                    break
+                if src.startswith("${", j):
+                    out.append(("tpl", "".join(buf)))
+                    stack.append(0)
+                    i, last = j + 2, "("
+                    break
+                buf.append(ch)
+                j += 1
+            word = ""
+            continue
+        if c == "{" and stack:
+            stack[-1] += 1
+        if c == "}" and stack:
+            stack[-1] -= 1
+        if c == "/" and (last in "(,=:[!&|?{};+-*%<>~^" or word in ("return", "typeof", "case")):
+            j, cls = i + 1, False
+            while True:
+                ch = src[j]
+                if ch == "\\":
+                    j += 2
+                    continue
+                if ch == "[":
+                    cls = True
+                elif ch == "]":
+                    cls = False
+                elif ch == "/" and not cls:
+                    break
+                j += 1
+            j += 1
+            while j < n and src[j].isalpha():
+                j += 1
+            i, last, word = j, '"', ""
+            continue
+        m = re.match(r"[A-Za-z_$][\w$]*", src[i:i + 40])
+        if m:
+            word, last = m.group(), "a"
+            i += len(word)
+            continue
+        if c.isdigit():
+            i += len(re.match(r"[\d.eExXa-fA-F_]+", src[i:i + 40]).group())
+            last, word = "a", ""
+            continue
+        last, word = c, ""
+        i += 1
+    return out
+
+
+def langs():
+    d = os.path.join(ROOT, "web", "i18n")
+    return {f[6:-5]: os.path.join(d, f) for f in sorted(os.listdir(d)) if f.startswith("album-") and f.endswith(".json")}
+
+
+def load(p):
+    with open(p, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def read(*p):
+    with open(os.path.join(ROOT, *p), encoding="utf-8") as f:
+        return f.read()
+
+
+class AlbumI18n(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.src = read("web", "album.js")
+        cls.tok = tokens(cls.src)
+
+    def test_files_listed(self):
+        """語言檔要在版本指紋、安裝清單、主機送檔的表裡（不然更新判斷錯、主機上缺檔）"""
+        sen, ins, alb = read("sentinel.py"), read("install.sh"), read("album.py")
+        self.assertIn("web/i18n/album-*.json", ins)
+        for l in langs():
+            self.assertIn(f'"web/i18n/album-{l}.json"', sen, l)
+            self.assertIn(f'"{l}"', re.search(r"ALB_LANGS = .*", alb).group(0), l)
+            self.assertIn(f'["{l}"', self.src, f"LANGS 少了 {l}")
+        self.assertRegex(self.src, r'globe:ICONS\["globe"\]', "換語言的地球圖示要在相簿的圖示表 P 裡（不然畫出空白）")
+
+    def test_json_shape(self):
+        """值是字串，或照數量分的 {one, other}；{n} 這種原文有的，翻譯也要有"""
+        for l, p in langs().items():
+            for k, v in load(p).items():
+                vs = list(v.values()) if isinstance(v, dict) else [v]
+                if isinstance(v, dict):
+                    self.assertIn("other", v, f"{l}：{k}")
+                want = set(re.findall(r"\{(?:\w+|#)\}", k))
+                for s in vs:
+                    self.assertIsInstance(s, str, f"{l}：{k}")
+                    if s:                                       # 空字串是故意不寫（例如英文不用量詞「張」）
+                        self.assertEqual(set(re.findall(r"\{(?:\w+|#)\}", s)), want, f"{l}：{k} → {s}")
+
+    def test_every_string_translated(self):
+        """album.js 裡每一句中文都要在每個語言檔裡（新增畫面文字時記得加翻譯）"""
+        keys = sorted({t for k, t in self.tok if k == "str" and CJK.search(t) and t not in ALLOW})
+        self.assertGreater(len(keys), 300)
+        for l, p in langs().items():
+            tr = load(p)
+            miss = [k for k in keys if k not in tr]
+            self.assertEqual(miss, [], f"{l} 少了這些翻譯")
+
+    def test_no_inline_chinese_in_templates(self):
+        """樣板字串裡不能直接寫中文（要用 TX("…")），繁體中文專用的日期寫法例外"""
+        bad = sorted({t for k, t in self.tok if k == "tpl" and CJK.search(t) and t not in ALLOW_TPL})
+        self.assertEqual(bad, [])
+
+    def test_server_messages(self):
+        """主機傳給朋友看的訊息（message、error）也要有翻譯；f 字串裡填的數字用 {#}"""
+        alb = read("album.py")
+        msgs = set(re.findall(r'"(?:message|error)": ?"([^"]*[\u4e00-\u9fff][^"]*)"', alb))
+        for m in re.findall(r'"(?:message|error)": ?f"([^"]*[\u4e00-\u9fff][^"]*)"', alb):
+            msgs.add(re.sub(r"\{[^}]*\}", "{#}", m))
+        msgs.discard("檔案太大（{#}最多 {#} MB）")
+        msgs |= {"檔案太大（照片最多 {#} MB）", "檔案太大（影片最多 {#} MB）"}
+        self.assertGreater(len(msgs), 30)
+        for l, p in langs().items():
+            tr = load(p)
+            self.assertEqual(sorted(m for m in msgs if m not in tr), [], l)
+
+
+@unittest.skipUnless(shutil.which("node"), "沒有 node")
+class AlbumTX(unittest.TestCase):
+    """把 TX、TXC 拿出來用 node 跑：單複數、主機填好的數字、同一個字不同用途、相機設定一段一段翻"""
+
+    def run_js(self, body):
+        src = read("web", "album.js")
+        tx = re.search(r"const TX = \(s, v\) => \{.*?\n\};\n", src, re.S).group(0)
+        txc = re.search(r"const TXC = s => \{.*?\n\};\n", src, re.S).group(0)
+        js = "\n".join([
+            f"let TR = {read('web', 'i18n', 'album-en.json')};",
+            'let LANG = "en"; const PLR = new Intl.PluralRules("en"); const TXR = new Map();',
+            tx, txc, f"console.log(JSON.stringify({body}));"])
+        r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_tx(self):
+        got = self.run_js('[TX("{n} 張", {n:1}), TX("{n} 張", {n:5}), TX("{n} 張", {n:"<b>2</b>", c:2}),'
+                          ' TX("嘗試太多次，請 1 分鐘後再試"), TX("嘗試太多次，請 12 分鐘後再試"),'
+                          ' TX("白平衡刻度｜陰影"), TX("張"), TX("沒有這句"), TX("檔案太大（影片最多 500 MB）")]')
+        self.assertEqual(got, ["1 photo", "5 photos", "<b>2</b> photos",
+                               "Too many tries. Try again in 1 minute", "Too many tries. Try again in 12 minutes",
+                               "Shade", "", "沒有這句", "File too large (videos up to 500 MB)"])
+
+    def test_txc(self):
+        got = self.run_js('[TXC("粒子 弱・小"), TXC("動態範圍優化 等級 3"), TXC("亮部陰影 亮部 +1、陰影 -2"),'
+                          ' TXC("像素偏移高解析（4 張）"), TXC("自訂（以標準為基礎）"), TXC("ƒ2.8")]')
+        self.assertEqual(got, ["Grain: Weak, Small", "D-Range Optimizer Level 3", "Highlight/Shadow Highlights +1, Shadows -2",
+                               "Pixel Shift Multi Shooting (4 photos)", "Custom (based on Standard)", "ƒ2.8"])
+
+
+if __name__ == "__main__":
+    unittest.main()
