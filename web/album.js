@@ -33,9 +33,13 @@ function langAuto(){
 }
 let LANG = (() => { try { const v = localStorage.getItem(LANGK); if (v && langOk(v)) return v; } catch (e) {} return langAuto(); })();
 let TR = null, PLR = null, HZM = null;
-if (location.hash === "#lsw") {                               // 剛換完語言：開場只留底色、不跑開場動畫（album.css 的 #lsw:target、.lswin）；網址拿掉 #lsw
+if (document.documentElement.classList.contains("lswin") || /[?&]lsw=1(&|$)/.test(location.search)) {   // 剛換完語言：主機送頁面時就標好（album.py 的 alb_page，第一格就只留底色；舊主機沒標這裡補），網址的 lsw 拿掉
   document.documentElement.classList.add("lswin");
-  try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {}
+  try { const u = new URL(location.href); u.searchParams.delete("lsw"); history.replaceState(history.state, "", u.pathname + u.search + u.hash); } catch (e) {}
+  try {                                                       // 上一頁照封面調好的顏色接著用，底色才不會在換頁那一下變色（封面讀好會再算一次，一樣的顏色）
+    const g = JSON.parse(sessionStorage.getItem("vsa-lsw-g") || "null"); sessionStorage.removeItem("vsa-lsw-g");
+    if (Array.isArray(g)) g.forEach((c, i) => { if (typeof c === "string" && c && c.length < 80) document.documentElement.style.setProperty("--g" + (i + 1), c); });
+  } catch (e) {}
 }
 const TXR = new Map();
 const TX = (s, v) => {                                       // 同一個中文在不同地方要翻得不一樣時，原文寫成「用在哪｜原文」（例如「白平衡軸｜紅」）
@@ -142,15 +146,18 @@ function hzData(d){                                           // 主機給的相
 function langSet(l){
   if (!langOk(l) || l === LANG) return;
   try { localStorage.setItem(LANGK, l); } catch (e) {}
-  const go = () => { try { history.replaceState(history.state, "", location.pathname + location.search + "#lsw"); } catch (e) {} location.reload(); };   // #lsw：載入後不再跑開場動畫
+  const go = () => {                                         // 網址帶 lsw=1 重新打開：主機一開始就標好換語言，開場不跑、第一格只留底色
+    try { sessionStorage.setItem("vsa-lsw-g", JSON.stringify([1, 2, 3].map(i => document.documentElement.style.getPropertyValue("--g" + i)))); } catch (e) {}
+    const u = new URL(location.href); u.searchParams.set("lsw", "1"); u.hash = ""; location.replace(u.href);
+  };
   if (!anim()) return go();
-  // 換語言（2026-12-17 使用者選）：整頁淡成開場底色、寫新語言的名字，名字淡掉只剩底色才重新載入；載入後同樣的底色直接淡開到相簿，不再跑開場動畫
+  // 換語言（2026-12-17 使用者選）：整頁淡成開場底色、寫新語言的名字就重新載入；名字一路留到新的一頁相簿好了，才跟開場一起淡開（以前名字先淡掉，等載入時只剩底色、像黑掉一秒）
   // 不等動畫結束（照時間走），被打斷也照樣換
-  document.body.insertAdjacentHTML("beforeend", `<div class="lsw sm-fade-in" aria-hidden="true"><div>${I("globe")}<b lang="${l}">${esc(langName(l))}</b></div></div>`);
+  document.body.insertAdjacentHTML("beforeend", lswBox(l, " sm-fade-in"));
   const t = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sm-fast-02")) || 110;
-  setTimeout(() => { const w = $(".lsw>div"); if (w) w.classList.add("sm-fade-out"); }, t + 420);   // 名字停一下讓人看到，再淡掉
-  setTimeout(go, t * 2 + 440);
+  setTimeout(go, t + 60);
 }
+const lswBox = (l, c = "") => `<div class="lsw${c}" aria-hidden="true"><div>${I("globe")}<b lang="${esc(l)}">${esc(langName(l))}</b></div></div>`;   // 換語言那層：上一頁淡進來、新的一頁一開始就放在開場裡
 const LOC = () => LANG === "zh-Hant" ? "zh-TW" : LANG;
 const SEP = () => TX("・");                                   // 並列的分隔點：中文、日文「・」，其他語言「 · 」（語言檔的「・」）
 const SEED = () => LANG === "zh-Hant" || LANG === "en";          // LINE Seed TW（繁體字型）只給繁體、英文；簡體、日韓泰越用手機自己那個語言的字型
@@ -729,14 +736,16 @@ addEventListener("pageshow", e => {
   else checkAccess();
 });
 async function boot(){
-  await langLoad();
-  if (!/^[A-Za-z0-9]{10}$/.test(CODE)) return gate("lnkx", TX("連結錯誤"), "", TX("請確認網址是否正確"));
+  const lang = langLoad();                                    // 語言檔跟相簿資料同時抓（以前等語言檔回來才抓資料，多等一趟）；用到 TX 之前一定先等它
+  if (!/^[A-Za-z0-9]{10}$/.test(CODE)) { await lang; return gate("lnkx", TX("連結錯誤"), "", TX("請確認網址是否正確")); }
   let r;
   SWOK = await swOn();                                       // 不能在背景解開的瀏覽器（例如 LINE 裡面的）跟主機說一聲，照舊給一般圖片
   try { r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store", headers:previewHeaders}); MTAG = r.headers.get("ETag") || ""; }
   catch (e) {
+    await lang;
     if (navigator.onLine === false) { addEventListener("online", () => location.reload(), {once:true}); return gate("wifix", TX("網路中斷"), `<button type="button" class="btn" data-retry>${TX("再試一次")}</button>`, TX("連線恢復後會自動打開")); }
     return gate("plug", TX("無法連線"), `<button type="button" class="btn" data-retry>${TX("再試一次")}</button>`); }   // 瀏覽器不會說為什麼連不上，所以不寫原因
+  await lang;
   if (r.status === 429) { const x = await r.json().catch(() => ({}));   // 試了太多不存在的相簿網址：主機暫停這個來源
     return gate("ban", TX("異常行為"), "", TX("嘗試太多亂輸的網址，請 {n} 分鐘後再試", {n:x.block || 30})); }
   if (r.status === 401) { swClear(); const x = await r.json().catch(() => ({})); return askPw(!!x.pv); }   // pv：私人分享，門口寫「私人相簿」
@@ -7080,4 +7089,5 @@ function infoHTML(p, deferNear = false){
 }
 
 try { history.scrollRestoration = "manual"; } catch (e) {}   // 關大圖時會照返回的紀錄把頁面捲回打開時的位置：自己管，照片牆才停在看到的那張
+if (document.documentElement.classList.contains("lswin")) $("#spl")?.insertAdjacentHTML("beforeend", lswBox(LANG));   // 剛換完語言：上一頁的名字接著留在開場上（畫出第一格前就放好），相簿好了跟開場一起淡開
 boot();

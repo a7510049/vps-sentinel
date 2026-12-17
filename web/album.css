@@ -1498,11 +1498,11 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 #spl{position:fixed;inset:0;z-index:var(--z-spl);display:grid;place-items:center;overflow:hidden;background:var(--bg);color:var(--tx);
   opacity:1;transform:translate3d(0,0,0);will-change:opacity;transition:opacity var(--t-mid) var(--ease)}
 html:not(.splx) #spl{animation:splSafe var(--t-mid) 12s forwards}
-.lsw{position:fixed;inset:0;z-index:var(--z-spl);display:grid;place-items:center;background:var(--bg);color:var(--tx)}   /* 換語言：淡成開場底色寫新語言的名字，名字淡掉才重新載入（album.js 的 langSet；動畫用共用的 sm-fade-in／sm-fade-out） */
+.lsw{position:fixed;inset:0;z-index:var(--z-spl);display:grid;place-items:center;background:var(--bg);color:var(--tx)}   /* 換語言：淡成開場底色寫新語言的名字就重新載入，新的一頁一開始把同一層放進開場，好了跟開場一起淡開（album.js 的 langSet、lswBox；淡進來用共用的 sm-fade-in） */
 .lsw>div{display:grid;justify-items:center;gap:14px}
 .lsw>div>svg{width:clamp(40px,10vmin,56px);height:auto;opacity:.92}
-.lsw>div>b{font-size:var(--fs-l);font-weight:600;letter-spacing:.04em}
-#lsw:target~#spl>*,.lswin #spl>*{visibility:hidden}   /* 剛換完語言：開場只留底色（同上一頁最後的樣子），好了直接淡開，不再跑開場動畫 */
+.lsw>div>b{font-size:var(--fs-l);font-weight:600;letter-spacing:.04em;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif}   /* 名字用手機內建字型：前後兩頁的整頁字型不一樣、網路字型還沒到，重新載入時字才不會換一套 */
+.lswin #spl>:not(.lsw){visibility:hidden}   /* 剛換完語言：開場只留底色和新語言的名字（同上一頁最後的樣子），好了直接淡開，不再跑開場動畫 */
 @keyframes splSafe{to{opacity:0;visibility:hidden}}
 #spl>svg{grid-area:1/1}
 #spl .spl-detail{position:absolute;left:0;top:0;width:216px;overflow:hidden;pointer-events:none}
@@ -1511,7 +1511,7 @@ html:not(.splx) #spl{animation:splSafe var(--t-mid) 12s forwards}
 #spl .spl-detail .imap{height:50px}
 #spl .spl-detail .igam svg{width:118px;height:134px}
 #spl .spl-detail::after{content:"";position:absolute;inset:0;z-index:3;background:var(--bg);will-change:transform}
-#spl svg{width:clamp(54px,13vmin,72px);height:auto;overflow:visible;opacity:.92;animation:splIn var(--t-fast) var(--dec) both}
+#spl svg:not(:where(.lsw *)){width:clamp(54px,13vmin,72px);height:auto;overflow:visible;opacity:.92;animation:splIn var(--t-fast) var(--dec) both}
 @keyframes splIn{from{opacity:0;transform:scale(.94)}}
 html.splx #spl{opacity:0;pointer-events:none}
 /* 細線進度條：載入超過半秒才淡入顯示，平常快到看不見 */
