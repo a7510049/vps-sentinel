@@ -21,6 +21,15 @@ def grab(src, head):
     raise ValueError(head)
 
 
+def i18n(src):
+    """相簿的多國語言 TX()、TXC()、capFirst：照繁體中文跑（原文照樣回傳），抓 album.js 裡真的那份"""
+    return "\n".join([
+        'let LANG = "zh-Hant", TR = null, PLR = null; const TXR = new Map(), LOC = () => "zh-TW";',
+        re.search(r"const TX = \(s, v\) => \{.*?\n\};\n", src, re.S).group(0),
+        re.search(r"const TXC = s => \{.*?\n\};\n", src, re.S).group(0),
+        re.search(r"^const capFirst = .*$", src, re.M).group(0), ""])
+
+
 @unittest.skipUnless(shutil.which("node"), "沒有 node")
 class DaySum(unittest.TestCase):
     @classmethod
@@ -28,6 +37,7 @@ class DaySum(unittest.TestCase):
         with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
             src = f.read()
         cls.js = "\n".join([
+            i18n(src),
             re.search(r"const WD = .*\n", src).group(0),
             grab(src, "function pd(s)"),
             grab(src, "function gdist(a, b)"),
@@ -122,7 +132,8 @@ class DaySum(unittest.TestCase):
     def test_trip_header(self):
         """旅程標題「走了約幾公里」：胡志明飛曼谷那段不算（2026-12-03 使用者回報「走了約 849 公里」）"""
         with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
-            fn = grab(f.read(), "function route(el, pts, W, H)")
+            src = f.read()
+            fn = i18n(src) + grab(src, "function route(el, pts, W, H)")
         pts = [[10.7630, 106.6911], [10.7725, 106.6980], [13.6900, 100.7501], [13.7437, 100.4888]]
         code = (fn + "\nconst kmEl = {textContent: ''}, $ = q => q === '[data-km]' ? kmEl : null, el = {parentNode: {querySelectorAll: () => []}};"
                 f"\nroute(el, {json.dumps([{'x': 0, 'y': 0, 'g': g} for g in pts])}, 300, 300); process.stdout.write(kmEl.textContent);")
@@ -134,7 +145,7 @@ class DaySum(unittest.TestCase):
         """旅程地圖泡泡下的「第幾天」：胡志明待了三天要寫「第 1–3 天」，不能只寫最後一天（2026-12-03 使用者回報胡志明只寫「第 3 天」）"""
         with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
             src = f.read()
-        js = "\n".join([grab(src, "function route(el, pts, W, H)"), "let DAYN = null;", grab(src, "function dayNum(k)")])
+        js = "\n".join([i18n(src), grab(src, "function route(el, pts, W, H)"), "let DAYN = null;", grab(src, "function dayNum(k)")])
         rows = [("20260419", 50, [10.7630, 106.6911]), ("20260420", 50, [10.7700, 106.6950]), ("20260421", 50, [10.7725, 106.6980]),
                 ("20260422", 200, [13.7437, 100.4888]), ("20260423", 200, [13.7450, 100.4900]), ("20260425", 200, [13.6900, 100.7501])]
         ph = [{"x": {"dt": f"{d[:4]}:{d[4:6]}:{d[6:]} 10:00:00"}} for d, _, _ in rows]

@@ -1777,6 +1777,11 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
   .bar [data-find]{width:36px;padding:0;justify-content:center}
 }
 .kmenu hr{border:0;height:1px;background:var(--line);margin:4px 8px}
+.kmenu.lmenu{width:max-content}
+.kmenu.lmenu button{grid-template-columns:1fr auto 18px;white-space:nowrap}   /* 語言清單：不放圖示，母語名稱靠左；在密碼頁置中時不被擠窄 */
+.gate .card .glang{display:flex;align-items:center;gap:6px;width:fit-content;min-height:44px;margin:20px auto 0;padding:0 14px;border-radius:var(--r-pill);color:var(--tx2);font-size:var(--fs-s)}   /* 門口頁面的換語言：小小的、在最下面 */
+.gate .card .glang svg{width:16px;height:16px}
+@media (hover:hover) and (pointer:fine){.gate .card .glang:hover{color:var(--tx)}}
 .kmenu button:disabled{opacity:.35;pointer-events:none}
 
 /* 大圖一律為全黑暗房，按鈕與膠囊在手機／電腦皆維持一致的列毛玻璃與四周等寬細框 */

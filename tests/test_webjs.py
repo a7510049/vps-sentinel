@@ -71,7 +71,8 @@ class WebJs(unittest.TestCase):
             self.skipTest("沒有 node")
         with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
             src = f.read()
-        js = re.search(r"^const ownGet = .*?$", src, re.M).group(0)
+        from test_album_daysum import i18n
+        js = i18n(src) + re.search(r"^const ownGet = .*?$", src, re.M).group(0)
         js += re.search(r"^const gAf = .*?^};", src, re.M | re.S).group(0)
         js += re.search(r"^function focusStats\(.*?^}", src, re.M | re.S).group(0)
         js += """
@@ -110,7 +111,8 @@ class WebJs(unittest.TestCase):
         with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
             src = f.read()
         fn = lambda n: re.search(r"^function " + n + r"\(.*?^}\n", src, re.M | re.S).group(0)
-        js = "const I=()=>'',src=(p,k)=>'/i/'+p.i+'/'+k;" + re.search(r"^const phOk = .*$", src, re.M).group(0) + fn("gdist") + fn("nearHTML") + \
+        from test_album_daysum import i18n
+        js = i18n(src) + "const I=()=>'',esc=s=>s,src=(p,k)=>'/i/'+p.i+'/'+k;" + re.search(r"^const phOk = .*$", src, re.M).group(0) + fn("gdist") + fn("nearHTML") + \
              "const g=[25.08,121.23],PH=[{i:'a',g,q:'x'},{i:'b',g,q:'x'},{i:'c',g:[25.0801,121.23],q:''}];let D={prep:[1,3]};" \
              "const ids=()=>[...nearHTML(PH[0]).matchAll(/\\/i\\/(\\w)\\//g)].map(m=>m[1]);const out=[ids()];D={};out.push(ids());" \
              "console.log(JSON.stringify(out));"

@@ -5662,6 +5662,7 @@ def alb_send_part(h, total, read, ctype, extra=()):
     return True
 
 
+ALB_LANGS = {f"/a/i18n/{l}.json": f"web/i18n/album-{l}.json" for l in ("en",)}   # 相簿的語言檔：加語言要同時加 SRC_FILES、install.sh、album.js 的 LANGS
 ALB_FONTS = {"/a/seed-rg.woff2": "web/seed-rg.woff2", "/a/seed-bd.woff2": "web/seed-bd.woff2"}   # 相簿用的 LINE Seed TW（SIL OFL，常用字），主機自己給
 ALB_FONTB = {}
 
@@ -6008,6 +6009,9 @@ def alb_http(h, method):
     if path == "/a/sw.js" and method == "GET":         # 在看的人的瀏覽器裡解開加密的照片
         b, _ = alb_asset("web/album-sw.js")
         return (h.send(200, b, "text/javascript; charset=utf-8", etag=True) if b else h.send(404, '{"error":"找不到"}')) or True
+    if path in ALB_LANGS and method == "GET":          # 相簿的其他語言（web/i18n/album-<語言>.json，原文是繁體中文）
+        b, _ = alb_asset(ALB_LANGS[path])
+        return (h.send(200, b, "application/json; charset=utf-8", etag=True) if b else h.send(404, '{"error":"找不到"}')) or True
     if path in ALB_ICONS and method == "GET":
         b, ct = ALB_ICONS[path]
         return h.send(200, b, ct, cache=True) or True

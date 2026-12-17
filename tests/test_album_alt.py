@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import unittest
 
-from test_album_daysum import ROOT
+from test_album_daysum import ROOT, i18n
 
 
 @unittest.skipUnless(shutil.which("node"), "沒有 node")
@@ -15,7 +15,8 @@ class AltText(unittest.TestCase):
     def test_alt(self):
         """2026-12-09 使用者回報海拔 -4 公尺不對"""
         with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
-            js = re.search(r"const altTxt = .*\n", f.read()).group(0)
+            src = f.read()
+        js = i18n(src) + re.search(r"const altTxt = .*\n", src).group(0)
         vs = [-4, -0.4, -14.6, -15, -86, -430, 0, 3.6, 3776]
         out = subprocess.run(["node", "-e", js + f"process.stdout.write(JSON.stringify({json.dumps(vs)}.map(altTxt)));"],
                              capture_output=True, text=True, check=True, timeout=30).stdout

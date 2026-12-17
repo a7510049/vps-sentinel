@@ -128,6 +128,8 @@ const ICONS = {
   "file-video": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
   "file-zip": '<path d="M6 3h9l4 4v14H6z"/><path d="M11 6h1m-1 3h1m-1 3h1m-1.5 3h2v3h-2z"/>',
   "file-doc": '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7m-7 3h7m-7 3h4"/>',
+  // 語言（相簿換語言，2026-12-17 使用者同意新增）
+  "globe": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/>',
 };
 /* 一個圖示的 SVG（跟以前的 I() 同一種寫法，顏色跟著字色） */
 const icon = (n, cls) => `<svg${cls ? ` class="${cls}"` : ""} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ""}</svg>`;
