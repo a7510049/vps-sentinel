@@ -1970,7 +1970,7 @@ function bmenu(btn){                                          // 手機頂部列
     TCH ? `<button role="menuitem" data-zb="-1"${ZL <= 0 ? " disabled" : ""}>${I("zin")}<span>${TX("放大照片牆")}</span><small></small><i></i></button><button role="menuitem" data-zb="1"${ZL >= 3 ? " disabled" : ""}>${I("zout")}<span>${TX("縮小照片牆")}</span><small></small><i></i></button>` : ""
   ].filter(Boolean);
   if (ks.length >= 2 || KIND) rows.push(`<hr>`, ...[["", "全部種類", "stk", all], ...ks].map(([k, n, ic, c]) => `<button role="menuitemradio" aria-checked="${KIND === k}" data-kpick="${k}">${I(ic)}<span>${esc(TX(n))}</span><small class="num">${c}</small>${KIND === k ? I("ck") : "<i></i>"}</button>`));
-  rows.push(`<hr>`, `<button role="menuitem" data-lang aria-haspopup="menu">${I("globe")}<span>${TX("語言")}</span><small>${esc(langName(LANG))}</small><i></i></button>`);
+  rows.push(`<hr>`, `<button role="menuitem" data-lang aria-haspopup="menu" aria-label="${esc(TX("語言"))}：${esc(langName(LANG))}">${I("globe")}<span>${esc(langName(LANG))}</span><small></small><i></i></button>`);   // 直接寫現在的語言（2026-12-17 使用者要求）
   m.innerHTML = rows.join("");
   m.style.top = `${Math.round(r.bottom + 8)}px`; m.style.right = `${Math.round(innerWidth - r.right)}px`;
   showWallMenu(m, btn);
