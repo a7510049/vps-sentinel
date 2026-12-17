@@ -26,13 +26,13 @@ function langAuto(){
   for (const l of navigator.languages || [navigator.language || ""]) {
     const s = String(l).toLowerCase(), b = s.split("-")[0];
     if (/^zh-(tw|hk|mo)\b|^zh-hant/.test(s)) return "zh-Hant";
-    if (b === "zh") { if (langOk("zh-Hans")) return "zh-Hans"; continue; }   // 簡體還沒做：跟其他還沒做的語言一樣看下一個，都沒有就英文（2026-12-17 使用者要求）
+    if (b === "zh") return "zh-Hans";                         // 其他中文（大陸、新加坡）給簡體
     if (langOk(b)) return b;
   }
   return "en";
 }
 let LANG = (() => { try { const v = localStorage.getItem(LANGK); if (v && langOk(v)) return v; } catch (e) {} return langAuto(); })();
-let TR = null, PLR = null;
+let TR = null, PLR = null, HZM = null;
 const TXR = new Map();
 const TX = (s, v) => {                                       // 同一個中文在不同地方要翻得不一樣時，原文寫成「用在哪｜原文」（例如「白平衡軸｜紅」）
   if (typeof s !== "string") return String(s ?? "");          // 數字（ISO 400 這種）照原樣
@@ -58,11 +58,48 @@ const TXC = s => {
 };
 async function langLoad(){
   if (LANG !== "zh-Hant") {
-    try { const r = await fetch(`/a/i18n/${LANG}.json`, {credentials:"omit"}); if (r.ok) TR = await r.json(); } catch (e) {}
+    const get = async u => { try { const r = await fetch(u, {credentials:"omit"}); return r.ok ? await r.json() : null; } catch (e) { return null; } };
+    const [tr, hz] = await Promise.all([get(`/a/i18n/${LANG}.json`), LANG === "zh-Hans" ? get("/a/i18n/zh-Hans-t2s.json") : null]);
+    TR = tr;
+    if (hz && hz.t && hz.s) HZM = hzMake(hz);
     if (!TR) LANG = "zh-Hant";                                  // 語言檔拿不到：照原本的中文
   }
   try { PLR = new Intl.PluralRules(LANG); } catch (e) {}
   document.documentElement.lang = LANG;
+}
+/* 簡體中文：地名、相簿名稱、留言、朋友名字這些使用者的字也轉成簡體（主機給的字表，逐字轉再改回少數詞）；拿到資料就轉，畫面、搜尋、比對都用同一份 */
+function hzMake(hz){                                          // 主機給的字表 → 查表用的
+  const m = new Map(), s = [...hz.s], pl = new Map(hz.pl || []);
+  [...hz.t].forEach((c, k) => m.set(c, s[k]));
+  return {m, fix:hz.fix || [], pl, plr:pl.size ? new RegExp([...pl.keys()].sort((a, b) => b.length - a.length).join("|"), "g") : null};   // 地名一次比對、長的優先
+}
+const HZ = s => {
+  if (!HZM || typeof s !== "string" || !/[\u4e00-\u9fff]/.test(s)) return s;
+  let o = "";
+  for (const c of s) o += HZM.m.get(c) || c;
+  for (const [a, b] of HZM.fix) if (o.includes(a)) o = o.split(a).join(b);
+  return o;
+};
+const HZP = s => {                                            // 地名：台灣、大陸叫法不一樣的先換（雪梨→悉尼），再逐字轉
+  if (!HZM || typeof s !== "string") return s;
+  return HZ(HZM.plr ? s.replace(HZM.plr, a => HZM.pl.get(a)) : s);
+};
+const hzCm = cs => (cs || []).forEach(c => { c.n = HZ(c.n); c.s = HZ(c.s); });
+function hzData(d){                                           // 主機給的相簿資料：只轉使用者的字；相機設定（x）照原文，TXC 才查得到
+  if (!HZM || !d) return d;
+  d.name = HZ(d.name);
+  if (!d.demo) d.intro = HZ(d.intro);                         // 範例預覽的介紹是主機寫的，照語言檔翻
+  d.places = (d.places || []).map(HZP);
+  (d.mc || []).forEach(c => { c[2] = HZP(c[2]); });
+  hzCm(d.gb); hzCm(d.cm);
+  if (d.lkn) d.lkn = d.lkn.map(HZ);
+  (d.photos || []).forEach(p => {
+    if (p.p) { p.p.n = HZP(p.p.n); p.p.c = HZP(p.p.c); p.p.a = HZP(p.p.a); }
+    p.u = HZ(p.u); p.ub = HZ(p.ub);
+    hzCm(p.cm);
+    if (p.lkn) p.lkn = p.lkn.map(HZ);
+  });
+  return d;
 }
 function langSet(l){
   if (!langOk(l) || l === LANG) return;
@@ -668,7 +705,7 @@ async function boot(){
     if (r.status === 404 || r.status === 410) { swClear(); [NMK, "vsa-di-" + ALBUM_KEY].forEach(store.del); }   // 收回、過期：這台留下的名字與背景快取一起清掉
     if (x.exp > 0) { const d = new Date(x.exp * 1000); return gate("clock", TX("相簿已失效"), "", LANG === "zh-Hant" ? `已於 ${d.getMonth() + 1} 月 ${d.getDate()} 日到期` : TX("已於 {d} 到期", {d:d.toLocaleDateString(LOC(), {month:"short", day:"numeric"})})); }   // 過期的寫哪天到期；收回的、從來沒有的不分開說
     return gate("off", TX("相簿已銷毀"), "", TX("網址已收回或不存在")); }
-  D = await r.json();
+  D = hzData(await r.json());
   accessAt = performance.now();
   splStep();
   devInfo();
@@ -915,7 +952,7 @@ async function refresh(){                                  // 地名、首次轉
     if ([401, 403, 404, 410].includes(r.status)) return closeAccess();
     if (r.status === 304) return refSched();               // 沒變：主機只回一句，不用重畫
     if (!r.ok) return;
-    const d = await r.json();
+    const d = hzData(await r.json());
     if (d.access !== D.access) return closeAccess(true);
     if (accessEnded) return;
     if (document.hidden || performance.now() < refWake) { refPending = true; return; }
@@ -1000,7 +1037,7 @@ function askPw(pv){
   let inp;
   const f = gate(pv ? "prv" : "lock", pv ? TX("私人相簿") : TX("相簿已鎖定"), `<div class="pwbar"><input type="password" autocomplete="current-password" enterkeyhint="go" aria-label="${esc(TX("密碼"))}" placeholder=""><button type="submit" class="pwgo" aria-label="${esc(TX("打開相簿"))}">${I("r")}</button></div><div class="msg"></div>`, TX("請輸入密碼"), () => { if (inp && document.activeElement !== inp && matchMedia("(pointer:fine)").matches) inp.focus({preventScroll:true}); });
   inp = f.querySelector("input");
-  if (document.fonts && document.fonts.load) ["400", "700"].forEach(w => document.fonts.load(`${w} 16px "LINE Seed TW"`, "相簿").catch(() => {}));   // 打密碼時先把中文字型載好，解開後不用再等
+  if (document.fonts && document.fonts.load && LANG !== "zh-Hans") ["400", "700"].forEach(w => document.fonts.load(`${w} 16px "LINE Seed TW"`, "相簿").catch(() => {}));   // 打密碼時先把中文字型載好，解開後不用再等
   const g = $(".gate"), bar = f.querySelector(".pwbar"), btn = f.querySelector("button"), msg = f.querySelector(".msg");
   inp.addEventListener("input", () => { bar.classList.remove("err"); msg.textContent = ""; });
   f.addEventListener("submit", async e => {
@@ -2358,7 +2395,7 @@ function draw(){
   /* 等好再開：封面解好、中文字型到了、主執行緒閒下來才打開光圈（字型晚到整頁會重排，開場動畫會掉格）；最多等到打開網頁後 4 秒 */
   const cov = new Promise(r => { if (hi.complete && hi.naturalWidth) return r(); hi.addEventListener("load", r, {once:true}); hi.addEventListener("error", r, {once:true}); })
     .then(() => { if (hi.naturalWidth) { hok(); return hi.decode ? hi.decode().catch(() => {}) : 0; } }).then(splStep);
-  const fl = w => (document.fonts && document.fonts.load ? document.fonts.load(`${w} 16px "LINE Seed TW"`, D.name + "0") : Promise.resolve()).catch(() => {}).then(splStep);
+  const fl = w => (document.fonts && document.fonts.load && LANG !== "zh-Hans" ? document.fonts.load(`${w} 16px "LINE Seed TW"`, D.name + "0") : Promise.resolve()).catch(() => {}).then(splStep);
   const fwait = Promise.race([Promise.all([fl(400), fl(700)]), new Promise(r => setTimeout(r, 600))]);
   const idle = () => new Promise(r => window.requestIdleCallback ? requestIdleCallback(r, {timeout:300}) : setTimeout(r, 60)).then(splStep);
   Promise.race([Promise.all([cov, fwait, prepareDetails()]).then(idle), new Promise(r => setTimeout(r, Math.max(1000, 3500 - performance.now())))]).then(reveal);
@@ -5415,6 +5452,7 @@ async function talk(i, body){
     const r = await fetch(BASE + "/talk", {method:"POST", credentials:"same-origin", headers:{...previewHeaders, "Content-Type":"application/json"}, body:JSON.stringify({i:p.i, ...body})});
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { toast(TX(d.message || "送出失敗，請稍後再試")); return false; }
+    hzData(d);
     Object.assign(p, {lk:d.lk, me:d.me, cm:d.cm, rx:d.rx || {}, mr:d.mr || "", lkn:d.lkn || []});
     p._st = "";
     const k = PH.indexOf(p);
@@ -5492,7 +5530,7 @@ async function gbPost(body){
     const r = await fetch(BASE + "/talk", {method:"POST", credentials:"same-origin", headers:{...previewHeaders, "Content-Type":"application/json"}, body:JSON.stringify({i:GB, ...body})});
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { toast(TX(d.message || "送出失敗，請稍後再試")); return false; }
-    D.gb = d.cm || []; return true;
+    D.gb = hzData(d).cm || []; return true;
   } catch (e) { toast(TX("無法連線，請稍後再試")); return false; }
 }
 document.addEventListener("submit", e => {
@@ -5861,7 +5899,7 @@ async function reload(){
     const r = await fetch(BASE + "/m" + (SWOK ? "" : "?pl=1"), {credentials:"same-origin", cache:"no-store", headers:previewHeaders});
     if ([401, 403, 404, 410].includes(r.status)) return closeAccess();
     if (!r.ok) return;
-    d = await r.json();
+    d = hzData(await r.json());
   } catch (e) { return; }
   if (d.access !== D.access) return closeAccess(true);
   if (LB || SS) return setTimeout(reload, 1500);
