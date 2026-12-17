@@ -57,7 +57,10 @@ const TXC = s => {
   if (!TR || !/[\u4e00-\u9fff]/.test(s)) return s;
   const w = TX(s); if (w !== s) return w;
   const m = /^自訂（以(.+)為基礎）$/.exec(s); if (m) return TX("自訂（以{s}為基礎）", {s:TXC(m[1])});
-  s = s.replace(/(\d+) 張/g, (_, n) => TX("{n} 張", {n})).replace(/[\u4e00-\u9fff]+/g, c => TX(c));
+  const has = x => Object.prototype.hasOwnProperty.call(TR, x);
+  const bit = x => has(x) ? TX(x) : x.replace(/(\d+) 張/g, (_, n) => TX("{n} 張", {n})).replace(/[\u4e00-\u9fff]+/g, c => TX(c));
+  const b = /^(.+?)(（[^（）]+）)$/.exec(s);                     // 「鳥（眼）」「即時 B 快門（5 張）」：前面整段查得到就整段翻，括號另外翻
+  s = b && has(b[1]) ? TX(b[1]) + bit(b[2]) : bit(s);
   return LANG.startsWith("zh") || LANG === "ja" ? s : s.replace(/、/g, ", ").replace(/（/g, " (").replace(/）/g, ")").replace(/\s{2,}/g, " ").trim();   // 簡體照樣用中文標點
 };
 async function langLoad(){

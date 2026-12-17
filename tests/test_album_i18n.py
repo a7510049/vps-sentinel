@@ -291,6 +291,18 @@ class AlbumTX(unittest.TestCase):
         self.assertEqual(got, ["Grain: Weak, Small", "D-Range Optimizer Level 3", "Highlight/Shadow Highlights +1, Shadows -2",
                                "Pixel Shift Multi Shooting (4 photos)", "Custom (based on Standard)", "ƒ2.8"])
 
+    def test_txc_paren(self):
+        """後面接括號的（相機抓到眼睛、即時 B 快門拍了幾張）：前面整段查、括號另外查，不能留下中文字"""
+        want = {"en": ["People (eye)", "Birds (eye)", "Live Bulb (5 photos)"],
+                "ja": ["人物（瞳）", "鳥（瞳）", "ライブバルブ（5 枚）"],
+                "ko": ["인물(눈)", "새(눈)", "라이브 벌브 (5장)"],
+                "th": ["คน (ตา)", "นก (ตา)", "ไลฟ์บัลบ์ (5 ภาพ)"],
+                "vi": ["Người (mắt)", "Chim (mắt)", "Phơi sáng lâu trực tiếp (5 ảnh)"],
+                "zh-Hans": ["人物（眼）", "鸟（眼）", "实时 B 快门（5 张）"]}
+        for lang, exp in want.items():
+            with self.subTest(lang=lang):
+                self.assertEqual(self.run_js('[TXC("人（眼）"), TXC("鳥（眼）"), TXC("即時 B 快門（5 張）")]', lang), exp)
+
     def test_other_language_places(self):
         """其他語言（英文）：地點只寫瀏覽器內建的國名，中文景點、地址、城市、地圖上的中文城市名都拿掉；不知道國家的當沒有地點；簡體、繁體不受影響"""
         src = read("web", "album.js")
