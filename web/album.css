@@ -21,6 +21,7 @@
 }
 :root:lang(zh-Hans){--font:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif}   /* LINE Seed TW 沒有簡體字：簡體整頁用手機的簡體字型，不然同一句話混兩種字 */
 :root:lang(ja){--font:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif}   /* 日文：漢字照日本的字形 */
+:root:lang(ko){word-break:keep-all}   /* 韓文只在詞和詞之間換行（韓國網頁的習慣，不從「표시할」中間斷開）；一個詞比一行還長時照 body 的 overflow-wrap:anywhere 斷開，不會超出畫面 */
 :root:lang(ko){--font:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
 :root:lang(th){--font:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif}
 :root:lang(vi){--font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",sans-serif}   /* 越南文：英數字型沒有越南文的字母，整句用手機的字型，不然同一個字混兩套 */
@@ -1352,7 +1353,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .igt{flex:0 1 186px;min-width:0;line-height:1.35}
 .igt small,.kel small{display:block;font-size:var(--fs-2xs);font-weight:600;color:var(--tx3);letter-spacing:.05em}
 .igt b{display:block;font-size:var(--fs-s);font-weight:700;margin:2px 0 6px}
-.gk{display:flex;align-items:center;gap:5px;font-size:var(--fs-xs);color:var(--tx3)}
+.gk{display:flex;align-items:center;gap:5px;font-size:var(--fs-xs);color:var(--tx3);overflow-wrap:normal}   /* 只在空格換行：擠的時候「P3」不會被拆成兩行 */
 .gk i{width:14px;height:0;border-top:1.5px solid var(--tx2);margin-left:6px}
 .gk i:first-child{margin-left:0}
 .gk i.k2{border-top:1.5px dashed var(--p)}
