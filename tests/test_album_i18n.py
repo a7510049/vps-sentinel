@@ -230,6 +230,12 @@ class AlbumI18n(unittest.TestCase):
             self.assertEqual(bad, {}, l)
         self.assertEqual(load(langs()["th"])["{n} 放的"], "เพิ่มโดย {n}")   # 泰文照「由誰新增」的字序，不照中文「誰放的」
 
+    def test_line_breaks(self):
+        """換行（2026-12-18 使用者要求）：韓文只在詞和詞之間換行（不從「표시할」中間斷開）；色域圖說明那排只在空格換行（「P3」不被拆成兩行）"""
+        css = read("web", "album.css")
+        self.assertTrue(re.search(r":root:lang\(ko\)\{[^}]*word-break:keep-all", css), "韓文要 word-break:keep-all")
+        self.assertTrue(re.search(r"\n\.gk\{[^}]*overflow-wrap:normal", css), "色域圖說明那排要 overflow-wrap:normal")
+
     def test_no_inline_chinese_in_templates(self):
         """樣板字串裡不能直接寫中文（要用 TX("…")），繁體中文專用的日期寫法例外"""
         bad = sorted({t for k, t in self.tok if k == "tpl" and CJK.search(t) and t not in ALLOW_TPL})
