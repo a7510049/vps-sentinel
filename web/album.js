@@ -1597,8 +1597,8 @@ function srchText(p){
   t.push(camName(p.x), lensName(p.x), ms.st || "", ms.lut || "", (ms.fx || []).join(" "), p.cs || "", p.hdr ? "hdr" : "", p.rw ? `raw ${p.rw}` : "");
   t.push(isVid(p) ? "影片" : p.gf ? "gif" : p.lv ? "原況" : "", p.w > p.h * 1.1 ? "橫" : p.h > p.w * 1.1 ? "直" : "方", p.lk ? "愛心" : "", p.ub || "", (p._co || []).join(" "), p.n);
   if (TR) {                                                    // 其他語言：中文標籤也放一份翻好的（打 golden hour、red 也找得到）；地名、檔名不翻
-    const tag = [L, L === "黃金時刻" ? (s.am ? "日出" : "日落") : "", s && s.a <= -6 ? "夜景" : "", d && !p.x.dtd ? TOD(d.h) : "", isVid(p) ? "影片" : p.lv ? "原況" : "", p.w > p.h * 1.1 ? "橫" : p.h > p.w * 1.1 ? "直" : "方", p.lk ? "愛心" : "", ms.st || "", ...(p._co || [])];
-    t.push(...tag.filter(Boolean).map(w => TX(w)), d ? `${fday(d, true)} ${fmonth(d)}` : "", d && dayNum(d.k) ? TX("第 {n} 天", {n:dayNum(d.k)}) : "");
+    const tag = [L, L === "黃金時刻" ? (s.am ? "日出" : "日落") : "", s && s.a <= -6 ? "夜景" : "", d && !p.x.dtd ? TOD(d.h) : "", isVid(p) ? "影片" : p.lv ? "原況" : "", p.w > p.h * 1.1 ? "橫" : p.h > p.w * 1.1 ? "直" : "方", p.lk ? "愛心" : "", ...(p._co || [])];
+    t.push(...tag.filter(Boolean).map(w => TX(w)), TXC(ms.st), d ? `${fday(d, true)} ${fmonth(d)}` : "", d && dayNum(d.k) ? TX("第 {n} 天", {n:dayNum(d.k)}) : "");
   }
   return p._st = HZ(t.join(" ")).toLowerCase();
 }
@@ -1655,11 +1655,11 @@ function srchSugg(){                                         // 建議：這本�
   add("天氣", ["晴", "多雲", "陰", "雨", "雪", "霧"]);
   add("顏色", [...COLS.map(c => c[0]), "黑白"]);
   add("種類", ["影片", "原況", "hdr", "raw", "直", "橫", "愛心"]);
-  add("器材", [...top(p => camName(p.x), 4).map(x => x[0]), ...top(p => (p.x.ms || {}).st, 4).map(x => x[0])]);
+  add("器材", [...top(p => camName(p.x), 4).map(x => x[0]), ...top(p => (p.x.ms || {}).st, 4).map(x => TXC(x[0]))]);   // 相機名照原樣；照片風格（「標準」「鮮豔」）是相機設定，跟照片資訊一樣翻
   return out;
 }
 const SQL = {hdr:"HDR", raw:"RAW", gif:"GIF"};
-function sqChip(q, n, dot, tr){                              // tr：這組是固定的標籤（光線、天氣…），要翻；地點、器材是照片裡的名字，不翻
+function sqChip(q, n, dot, tr){                              // tr：這組是固定的標籤（光線、天氣…），要翻；地點、器材是照片裡的名字，不翻（器材裡的照片風格在 srchSugg 就翻好了）
   const c = COLS.find(x => x[0] === q), lb = ownGet(SQL, q) || (tr ? TX(q) : q), nt = TX("{n} 張", {n});
   if (dot) return `<button class="chip dot" data-sq="${esc(TR ? TX(q) : q)}" aria-label="${esc(lb)}${SEP()}${esc(nt)}" title="${esc(lb)}${SEP()}${esc(nt)}">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : `<i class="cdot bw"></i>`}</button>`;   // 顏色那組只放圓點（學照片 App）
   return `<button class="chip" data-sq="${esc(TR && tr ? TX(q) : q)}">${c ? `<i class="cdot" style="background:${c[2]}"></i>` : q === "黑白" ? `<i class="cdot bw"></i>` : ""}<span>${esc(lb)}</span><small class="num">${n}</small></button>`;
