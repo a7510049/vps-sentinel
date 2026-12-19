@@ -20,7 +20,6 @@ ALLOW = {
     "日一二三四五六": "只在繁體中文的日期用（其他語言用 Intl）",
     "清晨早上中午下午傍晚晚上深夜": "搜尋用的內部字表",
     "市": "比對地名用（地名先維持中文）",
-    "相簿": "預先載入中文字型的樣字",
     '.sqg[data-sg="顏色"]': "搜尋分組的內部代號",
     '.sqg[data-sg="種類"],.sqg[data-sg="器材"]': "搜尋分組的內部代號",
     "年": "只在繁體中文的日期用",
@@ -170,6 +169,11 @@ class AlbumI18n(unittest.TestCase):
             tr = load(p)
             miss = [k for k in keys if k not in tr]
             self.assertEqual(miss, [], f"{l} 少了這些翻譯")
+
+    def test_allow_not_shown(self):
+        """不用翻的字不能拿去 TX() 顯示：以前「相簿」當字型樣字放進 ALLOW，朋友分頁那排的「相簿」也跟著沒翻（2026-12-19 使用者回報）"""
+        bad = [k for k in ALLOW if re.search(r"\bTX\(\s*" + re.escape(json.dumps(k, ensure_ascii=False)), self.src)]
+        self.assertEqual(bad, [], "這些字在畫面上會顯示，要從 ALLOW 拿掉、加進每個語言檔")
 
     def test_same_keys(self):
         """每個語言檔的句子都一樣多（新增翻譯時每種語言都要加）"""
@@ -398,6 +402,37 @@ class AlbumTX(unittest.TestCase):
         """簡體一段一段翻時照樣用中文的標點（、（））"""
         got = self.run_js('[TXC("亮部陰影 亮部 +1、陰影 -2"), TXC("像素偏移高解析（4 張）"), TX("{n} 張", {n:3}), TX("白平衡刻度｜燈泡")]', "zh-Hans")
         self.assertEqual(got, ["亮部阴影 亮部 +1、阴影 -2", "像素偏移多重拍摄（4 张）", "3 张", "白炽灯"])
+
+    def test_search_style(self):
+        """搜尋建議「器材」那組的照片風格（相機記下的「標準」「鮮豔」）要翻成那個語言，點了用翻好的字也找得到；
+        相機名稱照原樣（2026-12-19 使用者回報英文、韓文、泰文、越南文的建議寫著中文「標準」）"""
+        src = read("web", "album.js")
+        grab = lambda pat: re.search(pat, src, re.M | re.S).group(0)
+        fns = [grab(r"^const TX = \(s, v\) => \{.*?\n\};\n"), grab(r"^const TXC = s => \{.*?\n\};\n"), grab(r"^const COLS = .*?\n"),
+               grab(r"^const sqTerms = .*?\n"), grab(r"^const sqHit = .*?\n"), grab(r"^function srchText\(p\)\{.*?\n\}\n"),
+               grab(r"^function srchSugg\(\)\{.*?\n\}\n"), grab(r"^const SQL = .*?\n"), grab(r"^function sqChip\(.*?\n\}\n")]
+        stub = ('const esc = s => String(s ?? ""), ownGet = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : "", SEP = () => " · ";'
+                'const HZ = s => s, synGet = () => "", pd = () => null, lightOf = () => "", sunAlt = () => null, isVid = () => false;'
+                'const camName = x => x.md || "", lensName = () => "", TOD = () => "", dayNum = () => 0, dayWx = () => "", WD = "", fday = () => "", fmonth = () => "";'
+                'const WHO = ""; const ALL = [["Z8", "標準"], ["Z8", "標準"], ["R5", "鮮豔"], ["R5", ""], ["R5", ""]]'
+                '.map(([md, st], k) => ({n:`p${k}.jpg`, w:3, h:2, x:{md, dtf:1, ms:st ? {st} : {}}}));')
+        run = ('const g = (srchSugg().find(([k]) => k === "器材") || [0, []])[1];'
+               'const st = g.filter(([q]) => !/^(Z8|R5)$/.test(q));'
+               'console.log(JSON.stringify([st, st.map(([q, n]) => sqChip(q, n, false, false)), st.map(([q]) => ALL.filter(p => sqHit(p, sqTerms(q))).length)]));')
+        want = {"en": ["Standard", "Vivid"], "ja": ["標準", "ビビッド"], "ko": ["표준", "비비드"], "th": ["มาตรฐาน", "สีสด"], "vi": ["Tiêu chuẩn", "Rực rỡ"],
+                "zh-Hans": ["标准", "鲜艳"], "zh-Hant": ["標準", "鮮豔"]}
+        for lang, (a, b) in want.items():
+            with self.subTest(lang=lang):
+                tr = "null" if lang == "zh-Hant" else read("web", "i18n", f"album-{lang}.json")
+                js = "\n".join([f"let TR = {tr};", f'let LANG = "{lang}"; const PLR = new Intl.PluralRules("{lang}"); const TXR = new Map();', stub, *fns, run])
+                r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                st, chips, hits = json.loads(r.stdout)
+                self.assertEqual(st, [[a, 2], [b, 1]])                                   # 翻好的字、幾張
+                for q, h in zip((a, b), chips):
+                    self.assertIn(f'data-sq="{q}"', h)                                  # 點了搜尋框放翻好的字
+                    self.assertIn(f"<span>{q}</span>", h)
+                self.assertEqual(hits, [2, 1])                                          # 用翻好的字找得到同樣幾張
 
 
 if __name__ == "__main__":
