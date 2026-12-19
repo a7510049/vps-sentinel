@@ -20,7 +20,6 @@ ALLOW = {
     "日一二三四五六": "只在繁體中文的日期用（其他語言用 Intl）",
     "清晨早上中午下午傍晚晚上深夜": "搜尋用的內部字表",
     "市": "比對地名用（地名先維持中文）",
-    "相簿": "預先載入中文字型的樣字",
     '.sqg[data-sg="顏色"]': "搜尋分組的內部代號",
     '.sqg[data-sg="種類"],.sqg[data-sg="器材"]': "搜尋分組的內部代號",
     "年": "只在繁體中文的日期用",
@@ -170,6 +169,11 @@ class AlbumI18n(unittest.TestCase):
             tr = load(p)
             miss = [k for k in keys if k not in tr]
             self.assertEqual(miss, [], f"{l} 少了這些翻譯")
+
+    def test_allow_not_shown(self):
+        """不用翻的字不能拿去 TX() 顯示：以前「相簿」當字型樣字放進 ALLOW，朋友分頁那排的「相簿」也跟著沒翻（2026-12-19 使用者回報）"""
+        bad = [k for k in ALLOW if re.search(r"\bTX\(\s*" + re.escape(json.dumps(k, ensure_ascii=False)), self.src)]
+        self.assertEqual(bad, [], "這些字在畫面上會顯示，要從 ALLOW 拿掉、加進每個語言檔")
 
     def test_same_keys(self):
         """每個語言檔的句子都一樣多（新增翻譯時每種語言都要加）"""
