@@ -333,7 +333,7 @@ class PhotoUnit(unittest.TestCase):
         make = mock.Mock(side_effect=[False, OSError("busy")])
         with tempfile.TemporaryDirectory() as root, mock.patch.dict(
             P, ALB_CACHE=root, ALB_GEN=threading.Lock(), ALB_CPU=4, ALB={"req": 0}, ALB_CV_RETRY={}, time=clock,
-            alb_all=lambda: {"a": {}}, alb_ckey=lambda *a: "test", alb_make=make, sec_write=lambda f, b: Path(f).write_bytes(b)
+            alb_all=lambda: {"a": {}}, alb_small_wait=lambda aid: None, alb_ckey=lambda *a: "test", alb_make=make, sec_write=lambda f, b: Path(f).write_bytes(b)
         ):
             for key in ("s", "l", "x", "c4"):
                 Path(root, "test-" + key + ".jpg").write_bytes(b"old")
@@ -625,6 +625,12 @@ class PhotoUnit(unittest.TestCase):
         self.assertEqual((c["dt"], c["oz"], c["dtc"]), ("2026:05:01 10:10:00", "+09:00", [0, "2026:05:01 09:10:00", "+08:00"]))
         out = G["alb_clock"]([ph("p1", "2026:05:01 10:00:00", "00ff00ff00ff00ff"), cam("c1", "2026:05:01 09:56:40", "00ff00ff00ff00fe")])
         self.assertNotIn("dtc", out[1]["x"] if out[1]["i"] == "c1" else out[0]["x"])   # 只有一組：不調
+        # 站在同一個位置拍很多張（煙火、演唱會）：每一對都很像，以前每一對又跟其他每一對比，260 張就要 10 秒，而且每次打開都重算
+        many = [ph(f"p{k}", f"2026:05:01 19:{k:02d}:00", "00ff00ff00ff00ff") for k in range(60)] + \
+               [cam(f"c{k}", f"2026:05:01 19:{k // 4:02d}:{k % 4 * 15:02d}", "00ff00ff00ff00ff") for k in range(200)]
+        t0 = time.perf_counter()
+        self.assertEqual(len(G["alb_clock"](many)), 260)
+        self.assertLess(time.perf_counter() - t0, 3)
 
     def test_gps_timezone(self):
         """沒寫時區的照片（很多相機）：用定位附帶的世界標準時間算出時區，差 5 分鐘內才算"""

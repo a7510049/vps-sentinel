@@ -4,6 +4,7 @@ import http.client
 import io
 import json
 import os
+import re
 import shutil
 import struct
 import sys
@@ -153,6 +154,12 @@ class Album(Server):
         for u, ct in (("/a/icon.svg", "image/svg+xml"), ("/a/icon-180.png", "image/png"), ("/a/icon-512.png", "image/png")):
             s2, b2, h2 = self.req("GET", u)
             self.assertEqual((s2, h2.get("Content-Type", "").split(";")[0]), (200, ct))
+        s2, css, _ = self.req("GET", "/a/album.css")                                    # 中文字型切成小塊：樣式裡寫哪些字在哪一塊，一塊一個網址
+        fonts = re.findall(r"url\((/a/seed-[^)]+)\)", css.decode())
+        self.assertGreater(len(fonts), 100)
+        s2, b2, h2 = self.req("GET", fonts[0])
+        self.assertEqual((s2, h2.get("Content-Type"), b2[:4], h2.get("Cache-Control")), (200, "font/woff2", b"wOF2", "max-age=2592000"))
+        self.assertEqual(self.req("GET", "/a/seed-rg-9999.woff2")[0], 404)
         s, b, _ = self.req("GET", f"/a/{code}/m")
         m = json.loads(b)
         self.assertEqual(m["name"], "台北一日遊")

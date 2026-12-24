@@ -66,7 +66,7 @@ web/nav.js         導覽（`STK` 現在在哪一頁、瀏覽紀錄、浮層）�
 web/motion.js      哨站動態（2026-12-03 主畫面的裝飾動畫先拿掉，現在是空的）；之後新增的主畫面動態只放這個檔案和 web/motion.css
 web/motion.css     哨站動態的樣式（現在是空的）；接在 style.css 後面；不要用 `@starting-style`（搬位置會重播）
 web/font.woff2     英數字型（Plus Jakarta Sans 拉丁字母那份，SIL OFL；主機給 /font.woff2，不用等 Google）
-web/seed-rg.woff2、seed-bd.woff2  相簿用的中文字型（LINE Seed TW，SIL OFL；主機給 /a/seed-rg.woff2）
+web/seed.txt、seed-rg.bin、seed-bd.bin  相簿用的中文字型（LINE Seed TW，SIL OFL）切成小塊：哪些字在哪一塊、一般、粗體；主機一塊一個網址給（/a/seed-rg-0.woff2，album.py 的 `alb_seed`），瀏覽器只抓用得到的；tools/seed_split.py 產生
 web/fly.css        機場起降的樣式（從 style.css 搬出來，style.css 裡的 /*@fly.css*/ 在啟動時換成這個檔案；style_check 會放回原位置一起檢查；SRC_FILES、install.sh 都有）
 web/fly.js         機場起降、整頁雷達、分享的畫面（主機另外給 /fly.js；app.js 一定要先有的 FLYS、SHARE、flyHM 放在 app.js；style_check、test_webjs 會跟 app.js 一起檢查）
 DESIGN.md          美術設計規範
@@ -88,6 +88,7 @@ MOTION_SPEC.md、SKILL_ROUTING.md  動態效果規範、外部動畫技能調用
 design-system/     動態效果的數值（Carbon）、核准類別、鎖定檔（不能改）
 tools/motion-baseline.json 動態效果筆數基準（只准往下調，見「動態效果規範」）；遷移清單 docs/動態效果遷移清單.md；外部技能審查 .claude/skills/UPSTREAM.md
 tools/terrain.py      產生 data/terrain.bin（AWS 上公開的地形圖塊，0.01 度一格、16 公尺一級）
+tools/seed_split.py   把相簿的中文字型切成小塊（產生 web/seed.txt、seed-rg.bin、seed-bd.bin；要 fonttools、brotli，開發時才跑）
 tools/airports_zh.py  幫 data/airports.tsv 補中文城市名（維基數據，連不到，要在 GitHub Actions 上跑）
 tools/fly_db_audit.py 用真實飛機訊號核對航空公司表、機型表，列出對不上的（跟 fly_audit 一起在 fly-audit 跑）
 tools/fly_perf.py     量機場起降會不會拖慢監控（GitHub Actions 手動執行 fly-perf，ARM 主機；2026-11-13 量的：整個程式處理器 1%、監控定時工作最多晚 7 毫秒，不用搬成獨立程式）
