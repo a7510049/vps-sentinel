@@ -613,6 +613,50 @@ function afterSpl(fn){                                        // 畫面外的東
   const go = () => (window.requestIdleCallback ? requestIdleCallback(fn, {timeout:600}) : setTimeout(fn, 60));
   document.getElementById("spl") ? SPLQ.push(go) : go();
 }
+/* 開場時封面還沒抓到：牆上的小圖先不抓（以前幾十張一起搶，封面會糊好幾秒）。封面好了小圖三張接力，好一張放下一張：線路不會空著，打開那一刻手機也不會一次忙一堆；
+   開場收掉就全部放行，封面抓不到、開始往下捲、等太久也是 */
+let HOLDQ = null;
+function holdOn(hi){
+  HOLDQ = null;
+  if (!PIO || hi.complete || !(document.getElementById("spl") || $(".gate.out"))) return;
+  HOLDQ = [];
+  const next = () => {
+    const el = HOLDQ && HOLDQ.shift(); if (!el) return;
+    const im = el.querySelector(".hi");
+    im.addEventListener("load", next, {once:true}); im.addEventListener("error", next, {once:true});
+    PIO.observe(el);
+  };
+  hi.addEventListener("load", () => {
+    if (!document.getElementById("spl")) return holdGo();      // 開場已經收掉（或剛輸入完密碼）
+    next(); next(); next();
+    SPLQ.push(holdGo);
+  }, {once:true});
+  hi.addEventListener("error", holdGo, {once:true});
+  addEventListener("scroll", holdGo, {once:true, passive:true});
+  setTimeout(holdGo, 4000);
+}
+function holdGo(){
+  const q = HOLDQ;
+  HOLDQ = null;
+  if (q) q.forEach(el => PIO.observe(el));
+}
+/* 中文字型切成很多小塊，用到才抓。開場收掉後先把這本會用到的（介面、地名、名字、留言）抓好，到齊才一次換上：
+   之後打開資訊、地圖時，字才不會先用手機的字型再變一次；一塊一塊換的話，每塊整頁的字都要重排，剛打開就滑會卡。
+   q 是小縮圖、mc 是地圖上全部城市的名字（打開地圖才看得到，多 700 KB），不先載 */
+async function seedWarm(){
+  if (!SEED() || !document.fonts || navigator.connection?.saveData) return;   // 開省流量：看到才載
+  const fam = "LINE Seed TW", ui = LANG === "en" ? "" : getComputedStyle(document.documentElement).getPropertyValue("--seed-ui");
+  const tx = new Set((JSON.stringify(D, (k, v) => k === "q" || k === "mc" ? undefined : v) + ui).match(/[\u3000-\uffef]/g));
+  const get = (r, k) => r.style ? r.style.getPropertyValue(k) : "";
+  const used = r => { for (const x of get(r, "unicode-range").split(",")){ const [a, b = a] = x.trim().slice(2).split("-").map(n => parseInt(n, 16)); for (let i = a; i <= b; i++) if (tx.has(String.fromCharCode(i))) return String.fromCharCode(i); } };   // 這塊有哪個字用得到
+  const todo = [...document.styleSheets].flatMap(s => [...s.cssRules]).filter(r => {
+    const c = get(r, "font-family").includes(fam) && used(r);
+    return c && !document.fonts.check(`${get(r, "font-weight").split(" ")[0]} 16px "${fam}"`, c);   // 開場已經載好的不用；粗細寫的是「100 549」這種一段，拿前面那個去問
+  });
+  const got = [], one = async r => new FontFace(fam, await (await fetch(get(r, "src").match(/url\("?([^")]+)/)[1], {priority:"low"})).arrayBuffer(), {weight:get(r, "font-weight"), unicodeRange:get(r, "unicode-range")}).load();
+  try { await Promise.all([0, 1, 2].map(async () => { for (let r; r = todo.shift();) got.push(await one(r)); })); } catch (e) { return; }   // 斷線：看到才載
+  afterSpl(() => got.forEach(f => document.fonts.add(f)));
+}
 // 一般分享的桌面開場先畫一次儀表和刻度漸層。只用固定圖形，不讀相片或開啟面板。
 function prepareDetails(){
   const spl = document.getElementById("spl");
@@ -636,7 +680,7 @@ function prepareDetails(){
   // 日照遮罩、地圖光帶和色域濾鏡第一次繪製較慢。只畫固定樣本，不呼叫 tiles 或讀取定位。
   sample.innerHTML = gSun({h:9, mi:0}) + '<div class="imap tld"><span class="pin"></span></div>'
     + gamSvg({gam:{pts:[[.33,.33,80,90,100]], out:0}})
-    + gIris(4) + gShut(.01) + gIso(100) + gFov(40) + gEv(0)
+    + gIris(4) + gShut([1, 100]) + gIso(100) + gFov(40) + gEv(0)
     + '<div class="izr"><div class="zrg"></div></div><div class="gcam"><span class="gbr"><i></i></span></div>';
   spl.append(sample);
   return new Promise(resolve => {
@@ -2391,7 +2435,7 @@ function heroReel(cover){
   const onVis = () => { if (document.hidden) clearTimeout(timer); else arm(); };
   document.addEventListener("visibilitychange", onVis);
   HEROSTOP = () => { dead = true; clearTimeout(timer); if (io) io.disconnect(); document.removeEventListener("visibilitychange", onVis); };
-  pre(1);
+  setTimeout(() => { if (!dead && !idx) pre(1); }, 2000);   // 5.8 秒後才換：先讓牆上的照片抓
   arm();
 }
 function draw(){
@@ -2453,8 +2497,8 @@ function draw(){
   /* 等好再開：封面解好、中文字型到了、主執行緒閒下來才打開光圈（字型晚到整頁會重排，開場動畫會掉格）；最多等到打開網頁後 4 秒 */
   const cov = new Promise(r => { if (hi.complete && hi.naturalWidth) return r(); hi.addEventListener("load", r, {once:true}); hi.addEventListener("error", r, {once:true}); })
     .then(() => { if (hi.naturalWidth) { hok(); return hi.decode ? hi.decode().catch(() => {}) : 0; } }).then(splStep);
-  const fl = w => (document.fonts && document.fonts.load && SEED() ? document.fonts.load(`${w} 16px "LINE Seed TW"`, D.name + "0") : Promise.resolve()).catch(() => {}).then(splStep);
-  const fwait = Promise.race([Promise.all([fl(400), fl(700)]), new Promise(r => setTimeout(r, 600))]);
+  const fl = (w, s) => (document.fonts && document.fonts.load && SEED() ? document.fonts.load(`${w} 16px "LINE Seed TW"`, [...$(".hero .htxt").querySelectorAll(s)].map(e => e.textContent).join("") + "0") : Promise.resolve()).catch(() => {}).then(splStep);   // 只等封面上看得到的字
+  const fwait = Promise.race([Promise.all([fl(400, ".hintro"), fl(700, "h1,.hsub")]), new Promise(r => setTimeout(r, 600))]);
   const idle = () => new Promise(r => window.requestIdleCallback ? requestIdleCallback(r, {timeout:300}) : setTimeout(r, 60)).then(splStep);
   Promise.race([Promise.all([cov, fwait, prepareDetails()]).then(idle), new Promise(r => setTimeout(r, Math.max(1000, 3500 - performance.now())))]).then(reveal);
   zbSync(); tint(cover); heroAmb(cover); flagFix($(".hero"));
@@ -2462,6 +2506,7 @@ function draw(){
   if (D.wmo) document.documentElement.style.setProperty("--wm", JSON.stringify(D.wmo));
   document.documentElement.classList.toggle("wmo", !!D.wmo);
   stackCalc();
+  holdOn(hi);
   TILES = PH.map((p, i) => tile(p, i));
   whoBar();
   deckSync();
@@ -2472,6 +2517,7 @@ function draw(){
   wallWatch();
   if (FIND) afterSpl(warmHue);
   prepSync(); afterSpl(() => { gbook(); finMarq(); if (FIND) afterSpl(colorsAll); });   // 要往下捲才看得到的，開場跑完再畫；搜尋的「顏色」建議也先在閒下來時算好（只看內建的小縮圖，很快），打開搜尋時已經在，不會後來才塞進去讓框突然長高
+  afterSpl(() => setTimeout(seedWarm, 2000));                 // 牆上的照片先抓
   smapWatch();
   onScroll();
   deepLink();
@@ -3101,7 +3147,7 @@ function tile(p, i){
   const el = document.createElement("button");
   el.className = p.q || p.ready ? "ph" : "ph wt"; el.dataset.i = i; el.setAttribute("aria-label", p.n.split("/").pop());   // wt：主機還在做小圖，先跑一道光
   TM.set(p.i, el);
-  const eager = i < 24 || !PIO, u = src(p, "s");
+  const eager = (i < 24 && !HOLDQ) || !PIO, u = src(p, "s");
   const attr = eager ? `loading="eager"${i < 4 ? ' fetchpriority="high"' : ""} src="${u}"` : `data-src="${u}"`;
   phTint(el, p);
   const hover = hvTxt(p);
@@ -3124,7 +3170,7 @@ function tile(p, i){
     p.broken = 1; el.classList.remove("wt"); if (PIO) PIO.unobserve(el); if (SIO) SIO.unobserve(el); if (FIO) FIO.unobserve(el); hi.remove(); el.insertAdjacentHTML("beforeend", `<span class="nope">${I("off")}</span>`);
   });
   if (IO) IO.observe(el); else el.classList.add("in");
-  if (PIO && !eager) PIO.observe(el);
+  if (PIO && !eager) { if (HOLDQ) HOLDQ.push(el); else PIO.observe(el); }
   if (SIO) SIO.observe(el);
   return el;
 }
@@ -6692,7 +6738,7 @@ function lvOf(p){
 }
 const AFZ = {"AF-S":"單次對焦", "AF-C":"連續對焦", "AF-F":"彈性對焦"};
 const LVN = [[14.5, "亮度｜非常亮"], [12.5, "亮度｜很亮"], [10.5, "亮度｜明亮"], [8.5, "亮度｜柔和"], [6.5, "亮度｜偏暗"], [4.5, "亮度｜暗"], [1.5, "亮度｜很暗"], [-99, "亮度｜極暗"]];
-const lvName = v => LVN.find(r => v >= r[0])[1];
+const lvName = v => TX(LVN.find(r => v >= r[0])[1]);   // 拿掉前面的「亮度｜」（給翻譯分辨用的）
 const gLv = v => {                                           // 一條由暗到亮的尺（−2～16），左邊暗、右邊亮，三角形在尺下面指著現場的亮度（跟曝光尺一樣，不會碰到太陽）
   const x = 4 + Math.max(0, Math.min(1, (v + 2) / 18)) * 16;
   return `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="6.5" r="2.8" class="gs"/><circle cx="17" cy="6.5" r="3" class="gd"/><path d="M17 .8v1.4M17 10.8v1.4M11.3 6.5h1.4M21.3 6.5h1.4" class="gs"/><rect x="2.5" y="14" width="19" height="3.6" rx="1.8" class="gf"/><path d="M${x.toFixed(1)} 18.6l2.2 3.6h-4.4Z" class="gd"/></svg>`;

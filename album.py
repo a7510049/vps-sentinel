@@ -68,8 +68,8 @@ ALB_HITS = {}                                                     # 來源 → [
 ALB_PWALL = {}                                                    # 相簿 → {"t": [輸錯的時間…], "until": 暫停到什麼時候}
 ALB_PW_SEM = threading.BoundedSemaphore(2)                        # 算密碼很吃處理器：同時最多兩個在算，其他的請稍後再試
 ALB_CPU = os.cpu_count() or 1
-ALB = {"d": None, "q": [], "again": set(), "ff": None, "geo_t": 0, "talk": None, "tpost": {}, "rx_t": {}, "di_t": {},
-       "upev": {}, "upfl": {}, "idx": {}, "qcache": {}, "assets": {}, "ap": None, "req": 0, "procs": set(), "gc_t": 0, "vwant": set()}
+ALB = {"d": None, "q": [], "sm": [], "again": set(), "ff": None, "geo_t": 0, "talk": None, "tpost": {}, "rx_t": {}, "di_t": {},
+       "upev": {}, "upfl": {}, "idx": {}, "qcache": {}, "assets": {}, "seed": None, "ap": None, "req": 0, "procs": set(), "gc_t": 0, "vwant": set()}
 
 
 def alb_jobs(cpu, ram):
@@ -186,8 +186,8 @@ def alb_kill(aid):
     """收回相簿時立刻中止正在為這本轉檔的 ffmpeg 行程，並移出待辦佇列"""
     with ALB_LOCK:
         ALB["again"].discard(aid)
-        if len(ALB["q"]) > 1:
-            ALB["q"][1:] = [x for x in ALB["q"][1:] if x != aid]
+        for k in ("q", "sm"):
+            ALB[k][1:] = [x for x in ALB[k][1:] if x != aid]
         victims = [pr for a0, pr in ALB["procs"] if a0 == aid]
     for pr in victims:
         try:
@@ -3893,11 +3893,17 @@ def alb_unbad(a, idx):
         except OSError:
             pass
     log(f"相簿「{a.get('name', '')}」有 {len(redo)} 張之前做不出小圖，現在有 ffmpeg 了，重做")
+    return True
 
 
-def alb_kick(aid):
-    """背景把這本的照片都先做好（還有查地名）"""
+def alb_kick(aid, small=True):
+    """背景把這本的照片都先做好（還有查地名）。小圖自己排一條（alb_small_worker），每一本先做完；慢的（地名、天氣、影片）排另一條（alb_worker）
+    以前一本全部做完才輪到下一本：第一本在查幾百個地名、轉影片時，第二本連小圖都沒有。small=False：小圖都有了，只補慢的"""
     with ALB_LOCK:
+        if small and aid not in ALB["sm"][1:]:         # 最前面那本正在做：再排一次，做完看有沒有新放的
+            ALB["sm"].append(aid)
+            if len(ALB["sm"]) == 1:
+                threading.Thread(target=alb_small_worker, daemon=True).start()
         if aid in ALB["q"]:
             if ALB["q"] and ALB["q"][0] == aid:        # 正在跑這本時又來新的事（上傳、改浮水印）：跑完再補跑一次
                 ALB["again"].add(aid)
@@ -3908,6 +3914,67 @@ def alb_kick(aid):
     threading.Thread(target=alb_worker, daemon=True).start()
 
 
+def alb_small_worker():
+    while True:
+        with ALB_LOCK:
+            aid = ALB["sm"][0]
+        try:
+            a = alb_all().get(aid)
+            if a:
+                alb_small(a)
+        except Exception as e:  # noqa: BLE001  相簿出錯不影響監控
+            log(f"相簿小圖做不出來（{str(e)[:120]}）")
+        with ALB_LOCK:
+            ALB["sm"].pop(0)
+            if not ALB["sm"]:                          # 跟拿掉同一把鎖：之後再排進來的會另開一個
+                return
+
+
+def alb_small_wait(aid):
+    """吃處理器的工作（影片、補分數、重做舊圖）先讓：等每一本的小圖都做完再接著做"""
+    while ALB["sm"] and aid in alb_all():
+        time.sleep(0.1)
+
+
+def alb_small(a):
+    """把這本還沒做的小圖、大圖都做完"""
+    aid = a["id"]
+    idx = alb_index(a)
+    alb_unbad(a, idx)
+    ph = idx.get("ph") or {}
+    order = list(idx.get("order", []))
+    cov = next((pid for pid in order if ph[pid]["w"] > ph[pid]["h"] * 1.15 and not ph[pid].get("bad") and not alb_other(ph[pid])), None)
+    if cov and cov != order[0]:
+        order.remove(cov)
+        order.insert(0, cov)
+    todo = iter([pid for pid in order if not ph[pid].get("bad") and not os.path.exists(alb_cfile(alb_ckey(a, pid, ph[pid]), "s"))])
+    nxt = threading.Lock()
+
+    def one():                                         # 幾條一起做（核心多的機器火力全開），照順序一張一張拿
+        while aid in alb_all():
+            with nxt:
+                pid = next(todo, None)
+            if pid is None:
+                return
+            m = ph[pid]
+            for _ in range(40):                        # 朋友正在等的先做
+                if not ALB["req"]:
+                    break
+                time.sleep(0.05)
+            with ALB_GEN:
+                ok = os.path.exists(alb_cfile(alb_ckey(a, pid, m), "s")) or alb_make(a, pid, m)
+            if not ok and aid in alb_all():
+                alb_mark_bad(a, pid)
+            if ALB_CPU <= 2:
+                time.sleep(0.08)
+    ths = [threading.Thread(target=one, daemon=True) for _ in range(ALB_JOBS - 1)]
+    for t in ths:
+        t.start()
+    one()
+    for t in ths:
+        t.join()
+
+
 def alb_worker():
     while True:
         with ALB_LOCK:
@@ -3916,49 +3983,21 @@ def alb_worker():
             aid = ALB["q"][0]
             ALB["again"].discard(aid)
         try:
+            alb_small_wait(aid)
             a = alb_all().get(aid)
             if a:
                 idx = alb_index(a)
-                alb_unbad(a, idx)
-                ph = idx.get("ph") or {}
-                order = list(idx.get("order", []))
-                cov = next((pid for pid in order if ph[pid]["w"] > ph[pid]["h"] * 1.15 and not ph[pid].get("bad") and not alb_other(ph[pid])), None)
-                if cov and cov != order[0]:
-                    order.remove(cov)
-                    order.insert(0, cov)
-                todo = iter([pid for pid in order if not ph[pid].get("bad") and not os.path.exists(alb_cfile(alb_ckey(a, pid, ph[pid]), "s"))])
+                if alb_unbad(a, idx):                  # 有要重做的：小圖再排一次
+                    alb_kick(aid)
                 nxt = threading.Lock()
-
-                def one():                             # 幾條一起做（核心多的機器火力全開），照順序一張一張拿
-                    while aid in alb_all():
-                        with nxt:
-                            pid = next(todo, None)
-                        if pid is None:
-                            return
-                        m = ph[pid]
-                        for _ in range(40):            # 朋友正在等的先做
-                            if not ALB["req"]:
-                                break
-                            time.sleep(0.05)
-                        with ALB_GEN:
-                            ok = os.path.exists(alb_cfile(alb_ckey(a, pid, m), "s")) or alb_make(a, pid, m)
-                        if not ok and aid in alb_all():
-                            alb_mark_bad(a, pid)
-                        if ALB_CPU <= 2:
-                            time.sleep(0.08)
-                ths = [threading.Thread(target=one, daemon=True) for _ in range(ALB_JOBS - 1)]
-                for t in ths:
-                    t.start()
-                one()
-                for t in ths:
-                    t.join()
                 for pid in idx.get("order", []):        # 以前做好的小圖：補算分數、指紋
                     if aid not in alb_all():
                         break
+                    alb_small_wait(aid)
                     m = idx["ph"][pid]
                     if os.path.exists(alb_cfile(alb_ckey(a, pid, m), "s")):
                         alb_qa_make(a, pid, m)
-                if a.get("loc") and not a.get("private") and aid in alb_all():   # 私人分享不問地名、天氣伺服器
+                if a.get("loc") and not a.get("private") and aid in alb_all():   # 私人分享不問地名、天氣伺服器；問地名只是在等別人回，不用讓小圖
                     hid = alb_hid(a)
                     for pid in idx.get("order", []):
                         if aid not in alb_all():
@@ -3976,6 +4015,7 @@ def alb_worker():
                 raw = alb_raw_ok(a)
 
                 def vone(pid, solo=False):             # 照片都好了再弄影片：手機能直接播的給原檔（不重新轉），播不了的才轉
+                    alb_small_wait(aid)
                     m = idx["ph"][pid]
                     kind = "v" if m.get("vid") else "m"
                     rk, ck = "r" if kind == "v" else "n", alb_ckey(a, pid, m)
@@ -4011,7 +4051,7 @@ def alb_worker():
                         vone(pid)
                 alb_cv_redo(a, aid, idx)
         except Exception as e:  # noqa: BLE001  相簿出錯不影響監控
-            log(f"相簿小圖做不出來（{str(e)[:120]}）")
+            log(f"相簿的地名、影片沒做完（{str(e)[:120]}）")
         with ALB_LOCK:
             ALB["q"].pop(0)
             if aid in ALB["again"]:
@@ -4038,6 +4078,7 @@ def alb_cv_redo(a, aid, idx):
             if n >= 20 and len(ALB["q"]) > 1:
                 ALB["again"].add(aid)
                 break
+        alb_small_wait(aid)
         for _ in range(40):
             if not ALB["req"]:
                 break
@@ -5296,15 +5337,16 @@ def alb_asset(rel):
     }
     parts = [*prefixes.get(rel, ()), rel]
     fps = [os.path.join(HERE, x) for x in parts]
+    seed = alb_seed()[0] if rel == "web/album.css" else b""     # 中文字型每一塊的樣式
     try:
-        mt = tuple(os.stat(fp).st_mtime_ns for fp in fps)
+        mt = (seed, *(os.stat(fp).st_mtime_ns for fp in fps))
     except OSError:
         return b"", ""
     cur = ALB["assets"].get(rel)
     if cur and cur[0] == mt:
         return cur[1], cur[2]
     try:
-        bs = []
+        bs = [seed] if seed else []
         for fp in fps:
             with open(fp, "rb") as f:
                 bs.append(f.read())
@@ -5486,7 +5528,7 @@ def alb_manifest(a, th=""):
     rdy = 1 if not tot_n else round(done_n / tot_n, 2)
     pl_miss = any("g" in x and "p" not in x and time.time() - ALB_WXF.get(f"p{x['g'][0]:.3f},{x['g'][1]:.3f}", 0) >= 3600 for x in out)
     if rdy < 1 or vdone < vtot or qa_miss or cv_miss or (a["loc"] and not a.get("private") and (old_pl or wx_miss or pl_miss)):
-        alb_kick(a["id"])
+        alb_kick(a["id"], rdy < 1)
     wmo = a.get("wm") if a.get("wm") and not wm_bake else ""
     res = {"ok": True, "name": a["name"], "photos": out, "dl": alb_dl(a), "loc": a["loc"], "exp": a["exp"], "es": a.get("es") or a.get("t0", 0), "wmo": wmo, "wx": wx, "intro": a.get("intro", ""), "gb": talk.get(ALB_GB, {}).get("cm", []) if a.get("talk", True) else [],
            "private": bool(a.get("private")), "protected": bool(a.get("pw") or a.get("private")), "access": a.get("access_rev", ""),
@@ -5559,7 +5601,10 @@ def alb_clock(out):
                     pairs.append((ks[j] - c, it["i"], r["i"]))
         sh = 0
         if len(pairs) >= 2:
-            best = max((sorted(q for q in pairs if abs(q[0] - p[0]) <= 60) for p in pairs), key=len)
+            srt = sorted(pairs)                        # 排好再找每一組前後一分鐘內有幾組（以前每組都跟全部比一次，同一個位置拍很多張時清單要等好幾秒）
+            ds = [q[0] for q in srt]
+            lo, hi = max(((bisect.bisect_left(ds, p[0] - 60), bisect.bisect_right(ds, p[0] + 60)) for p in pairs), key=lambda r: r[1] - r[0])
+            best = srt[lo:hi]
             if len(best) >= 2 and len({q[1] for q in best}) >= 2 and len({q[2] for q in best}) >= 2 and len(best) >= .6 * len(pairs):
                 sh = int(round((best[(len(best) - 1) // 2][0] + best[len(best) // 2][0]) / 2))   # 中位數
                 sh = sh if abs(sh) >= 60 else 0
@@ -5720,8 +5765,34 @@ def alb_t2s_json():
         pl = sorted((x.split("|") for x in ALB_T2S_PLACE.split()), key=lambda x: -len(x[0]))   # 長的先換（「阿拉伯聯合大公國」比「阿拉伯」先）
         _ALB_T2S = json.dumps({"t": ks, "s": "".join(m[k] for k in ks), "fix": [list(x) for x in ALB_T2S_FIX], "pl": pl}, ensure_ascii=False).encode()
     return _ALB_T2S
-ALB_FONTS = {"/a/seed-rg.woff2": "web/seed-rg.woff2", "/a/seed-bd.woff2": "web/seed-bd.woff2"}   # 相簿用的 LINE Seed TW（SIL OFL，常用字），主機自己給
-ALB_FONTB = {}
+ALB_SEED = ("web/seed.txt", "web/seed-rg.bin", "web/seed-bd.bin", "web/album.js")   # 相簿用的 LINE Seed TW（SIL OFL，常用字），切成小塊主機自己給（tools/seed_split.py 產生）
+
+
+def alb_seed():
+    """中文字型：回傳（每一塊的樣式、{網址: 那一塊}）。樣式裡寫了哪些字在哪一塊，瀏覽器只抓畫面上用得到的（以前兩個檔共 2.1 MB，第一次打開都在等它）"""
+    fps = [os.path.join(HERE, x) for x in ALB_SEED]
+    try:
+        mt = tuple(os.stat(fp).st_mtime_ns for fp in fps)
+        if ALB["seed"] and ALB["seed"][0] == mt:
+            return ALB["seed"][1:]
+        bs = []
+        for fp in fps:
+            with open(fp, "rb") as f:
+                bs.append(f.read())
+    except OSError:
+        return b"", {}                                  # 檔案不見：用手機自己的字型，網頁照開
+    v = hashlib.sha256(b"".join(bs[:3])).hexdigest()[:10]
+    js = re.sub(r"(?m)(^|\s)//\s.*$|/\*(?s:.*?)\*/", "", bs[3].decode("utf-8", "replace"))
+    ui = "".join(sorted(set(re.findall(r"[\u4e00-\u9fff]", js))))      # 介面用到的字：網頁開場後閒下來先載好（album.js 的 seedWarm）
+    css, files, at = [f':root{{--seed-ui:"{ui}"}}'], {}, [0, 0]
+    for i, rng in enumerate(bs[0].decode("ascii", "replace").split()):
+        for k, (w, wt) in enumerate((("rg", "100 549"), ("bd", "550 900"))):
+            n = int.from_bytes(bs[k + 1][at[k] + 8:at[k] + 12], "big")     # 每一塊開頭自己寫了長度
+            files[f"/a/seed-{w}-{i}.woff2"] = bs[k + 1][at[k]:at[k] + n]
+            at[k] += n
+            css.append(f'@font-face{{font-family:"LINE Seed TW";font-weight:{wt};font-display:swap;src:url(/a/seed-{w}-{i}.woff2?v={v}) format("woff2");unicode-range:{rng}}}')
+    ALB["seed"] = (mt, "\n".join(css).encode(), files)
+    return ALB["seed"][1:]
 
 
 def _alb_zip_dt(mt):
@@ -6048,14 +6119,8 @@ def alb_demo_manifest(a, th, d):
 def alb_http(h, method):
     """/a/十碼 開頭的網址；回傳 True 表示處理好了"""
     path = urllib.parse.urlsplit(h.path).path
-    if path in ALB_FONTS and method == "GET":
-        if path not in ALB_FONTB:
-            try:
-                with open(os.path.join(HERE, ALB_FONTS[path]), "rb") as fh:
-                    ALB_FONTB[path] = fh.read()
-            except OSError:
-                ALB_FONTB[path] = b""
-        b = ALB_FONTB[path]
+    if path.startswith("/a/seed-") and method == "GET":         # 中文字型的一塊
+        b = alb_seed()[1].get(path)
         return (h.send(200, b, "font/woff2", cache=30 * 86400) if b else h.send(404, '{"error":"找不到"}')) or True
     if path == "/a/album.css" and method == "GET":
         b, _ = alb_asset("web/album.css")
