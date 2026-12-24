@@ -680,7 +680,7 @@ function prepareDetails(){
   // 日照遮罩、地圖光帶和色域濾鏡第一次繪製較慢。只畫固定樣本，不呼叫 tiles 或讀取定位。
   sample.innerHTML = gSun({h:9, mi:0}) + '<div class="imap tld"><span class="pin"></span></div>'
     + gamSvg({gam:{pts:[[.33,.33,80,90,100]], out:0}})
-    + gIris(4) + gShut(.01) + gIso(100) + gFov(40) + gEv(0)
+    + gIris(4) + gShut([1, 100]) + gIso(100) + gFov(40) + gEv(0)
     + '<div class="izr"><div class="zrg"></div></div><div class="gcam"><span class="gbr"><i></i></span></div>';
   spl.append(sample);
   return new Promise(resolve => {
@@ -6738,7 +6738,7 @@ function lvOf(p){
 }
 const AFZ = {"AF-S":"單次對焦", "AF-C":"連續對焦", "AF-F":"彈性對焦"};
 const LVN = [[14.5, "亮度｜非常亮"], [12.5, "亮度｜很亮"], [10.5, "亮度｜明亮"], [8.5, "亮度｜柔和"], [6.5, "亮度｜偏暗"], [4.5, "亮度｜暗"], [1.5, "亮度｜很暗"], [-99, "亮度｜極暗"]];
-const lvName = v => LVN.find(r => v >= r[0])[1];
+const lvName = v => TX(LVN.find(r => v >= r[0])[1]);   // 拿掉前面的「亮度｜」（給翻譯分辨用的）
 const gLv = v => {                                           // 一條由暗到亮的尺（−2～16），左邊暗、右邊亮，三角形在尺下面指著現場的亮度（跟曝光尺一樣，不會碰到太陽）
   const x = 4 + Math.max(0, Math.min(1, (v + 2) / 18)) * 16;
   return `<svg class="gin gb" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="6.5" r="2.8" class="gs"/><circle cx="17" cy="6.5" r="3" class="gd"/><path d="M17 .8v1.4M17 10.8v1.4M11.3 6.5h1.4M21.3 6.5h1.4" class="gs"/><rect x="2.5" y="14" width="19" height="3.6" rx="1.8" class="gf"/><path d="M${x.toFixed(1)} 18.6l2.2 3.6h-4.4Z" class="gd"/></svg>`;

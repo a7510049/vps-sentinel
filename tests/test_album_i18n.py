@@ -268,7 +268,7 @@ class AlbumTX(unittest.TestCase):
         tx = re.search(r"const TX = \(s, v\) => \{.*?\n\};\n", src, re.S).group(0)
         txc = re.search(r"const TXC = s => \{.*?\n\};\n", src, re.S).group(0)
         js = "\n".join([
-            f"let TR = {read('web', 'i18n', f'album-{lang}.json')};",
+            f"let TR = {'null' if lang == 'zh-Hant' else read('web', 'i18n', f'album-{lang}.json')};",
             f'let LANG = "{lang}"; const PLR = new Intl.PluralRules("{lang}"); const TXR = new Map();',
             tx, txc, f"console.log(JSON.stringify({body}));"])
         r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
@@ -314,6 +314,19 @@ class AlbumTX(unittest.TestCase):
                           ' TXC("像素偏移高解析（4 張）"), TXC("自訂（以標準為基礎）"), TXC("ƒ2.8")]')
         self.assertEqual(got, ["Grain: Weak, Small", "D-Range Optimizer Level 3", "Highlight/Shadow Highlights +1, Shadows -2",
                                "Pixel Shift Multi Shooting (4 photos)", "Custom (based on Standard)", "ƒ2.8"])
+
+    def test_txc_light(self):
+        """照片資訊的「光線」：「亮度｜偏暗」只寫「偏暗」（「用在哪｜」是給翻譯分辨用的，以前繁體中文會整段寫出來）"""
+        src = read("web", "album.js")
+        fn = re.search(r"^const LVN = .*?\n^const lvName = .*?\n", src, re.M | re.S).group(0)
+        body = f"(() => {{ {fn} return [15, 13, 11, 9, 7, 5, 2, -3].map(v => TXC(lvName(v))); }})()"
+        zh = ["非常亮", "很亮", "明亮", "柔和", "偏暗", "暗", "很暗", "極暗"]
+        self.assertEqual(self.run_js(body, "zh-Hant"), zh)
+        for lang in ("en", "ja", "ko", "th", "vi", "zh-Hans"):
+            with self.subTest(lang=lang):
+                d = json.loads(read("web", "i18n", f"album-{lang}.json"))
+                self.assertEqual(self.run_js(body, lang), [d["亮度｜" + x] for x in zh])
+        self.assertEqual(self.run_js('TXC("LUT 夜景｜冷色")', "zh-Hant"), "LUT 夜景｜冷色")       # LUT、軟體名稱是照片裡寫的，不能切掉
 
     def test_txc_paren(self):
         """後面接括號的（相機抓到眼睛、即時 B 快門拍了幾張）：前面整段查、括號另外查，不能留下中文字"""

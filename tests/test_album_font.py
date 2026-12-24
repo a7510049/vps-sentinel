@@ -106,6 +106,16 @@ class Opening(unittest.TestCase):
         self.assertEqual((r["late"], r["gate"]), (al, al))
         self.assertLessEqual(r["ms"], 4000)
 
+    def test_sample_draws(self):
+        """電腦開場先畫一次的光圈、快門這些小圖：數字都要算得出來（以前快門給錯格式，每次打開背景都有一個畫圖錯誤）"""
+        with open(os.path.join(ROOT, "web", "album.js"), encoding="utf-8") as f:
+            src = f.read()
+        call = re.search(r"\+ (gIris\(.*)\n", js("prepareDetails")).group(1)
+        const = "".join(re.search(rf"^const {n} = .*\n", src, re.M).group(0) for n in ("lg", "SV"))
+        r = node(const + "let FVID = 0;" + js("gIris", "gShut", "gIso", "gFov", "gEv") + f"console.log(JSON.stringify({call}));")
+        self.assertEqual(r.count("<svg"), 5)
+        self.assertNotRegex(r, "NaN|undefined")
+
     def test_photos_before_extras(self):
         """牆上的照片先抓：輪播的下一張封面（5.8 秒後才換）、先載的字都晚 2 秒，不跟照片搶線路"""
         self.assertIn("setTimeout(() => { if (!dead && !idx) pre(1); }, 2000);", js("heroReel"))
