@@ -2062,10 +2062,14 @@ function kindBtn(){
   b.hidden = kindsHere().length < 2 && !KIND; b.classList.toggle("on", !!KIND);
 }
 // 滑動、捏合不一定產生 click。選單開著時就先聽操作起點，不攔截原本的手勢。
+// 唯一例外是「點照片」：那一下是拿來關選單的（MTAP），不能順便打開照片、收起大圖的按鈕。
+let MTAP = false;
 function watchMenu(menu, trigger, close){
   const ctl = new AbortController(), opts = {signal:ctl.signal, capture:true, passive:true};
   const away = e => {
-    if (!menu.contains(e.target) && !trigger.contains(e.target)) close();
+    if (menu.contains(e.target) || trigger.contains(e.target)) return;
+    if (e.type === "pointerdown") MTAP = true;
+    close();
   };
   for (const type of ["pointerdown", "click", "focusin"]) document.addEventListener(type, away, opts);
   document.addEventListener("wheel", e => { if (!menu.contains(e.target)) close(); }, opts);
@@ -3481,12 +3485,13 @@ function shyBlock(on){
 addEventListener("dragstart", e => { if (e.target.tagName === "IMG") e.preventDefault(); });
 {                                                            // 點照片自己判斷：往下滑關掉大圖後，手機有時不送 click，要等一下才點得開
   let pt = null;                                             // 按住不放：進入選取（可以下載的相簿）
-  document.addEventListener("pointerdown", e => { const t = e.isPrimary && e.button === 0 && e.target.closest(".ph"); clearTimeout(pt && pt.lp);
+  document.addEventListener("pointerdown", e => { if (e.isPrimary) MTAP = false;   // 每一下重新算；這個比 watchMenu 先跑，選單開著時接著會被設成 true
+    const t = e.isPrimary && e.button === 0 && e.target.closest(".ph"); clearTimeout(pt && pt.lp);
     pt = t ? {t, x:e.clientX, y:e.clientY, at:performance.now()} : null;
     if (pt && D.dl && !SEL.on) { const q = pt; q.lp = setTimeout(() => { if (pt === q) { q.done = 1; selOn(+q.t.dataset.i); } }, 450); } }, true);
   document.addEventListener("pointermove", e => { if (pt && Math.hypot(e.clientX - pt.x, e.clientY - pt.y) >= 10) clearTimeout(pt.lp); }, true);
   document.addEventListener("pointerup", e => { const q = pt; pt = null; if (!q) return; clearTimeout(q.lp);
-    if (q.done || e.target.closest(".ph") !== q.t || Math.hypot(e.clientX - q.x, e.clientY - q.y) >= 10) return;
+    if (q.done || MTAP || e.target.closest(".ph") !== q.t || Math.hypot(e.clientX - q.x, e.clientY - q.y) >= 10) return;
     if (SEL.on) return selFlip(+q.t.dataset.i);
     if (performance.now() - q.at >= 500) return;
     const si = +q.t.dataset.i;
@@ -3503,7 +3508,7 @@ document.addEventListener("click", e => {
   if (e.target.closest("[data-clrflt]")) { CITY = ""; GEAR = ""; KIND = ""; SQ = ""; HUE = 0; if (OV) lbBack(OV, "jump"); return whoSet(WHO, true); }
   const t = e.target.closest(".ph");
   if (t && SEL.on) { if (!e.detail) selFlip(+t.dataset.i); return; }   // 鍵盤按的才在這裡切換（手指、滑鼠在 pointerup）
-  if (t && performance.now() - STKT < 600) return;
+  if (t && (performance.now() - STKT < 600 || MTAP && e.detail)) return;
   if (t && stkTap(+t.dataset.i, e.target)) return e.detail ? undefined : stackToggle(+t.dataset.i);   // 滑鼠、手指在 pointerup 已經處理
   if (t && notReady(t)) return toast(TX("照片處理中，請稍候"));
   if (t) return openLb(+t.dataset.i);
@@ -5263,7 +5268,7 @@ function openLb(i, from){
       }
       return clampZoom();
     }
-    if (!type && dt < 350) {                                   // 點一下：開關上下的按鈕；滑鼠點兩下縮放、手機點兩下愛心
+    if (!type && dt < 350 && !MTAP) {                          // 點一下：開關上下的按鈕；滑鼠點兩下縮放、手機點兩下愛心
       const now = performance.now();
       if (now - lastTap < 230) { clearTimeout(tapT); lastTap = 0; return e.pointerType === "mouse" || S.z.s > 1.02 || !D.talk || PH[S.i].broken ? dbl(e.clientX, e.clientY) : heartAt(e.clientX, e.clientY); }
       lastTap = now;

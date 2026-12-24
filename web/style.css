@@ -281,6 +281,8 @@ html.lost .view>:not(.hbanner,.dhome,.mtop){filter:opacity(.55) saturate(.45)}
 
 /* 設定列右邊的勾或數字 */
 .li .lab small:empty{display:none}
+/* 短說明、小按鈕的字換行時每行差不多長，不會剩一個字掉到下一行（行數不變，高度不會動） */
+.li .lab small,.form small,.form .seg button,.tbx :is(.tdesc,small),.bkat small,.ntpts span,.ntst span{text-wrap:balance}
 .stb{flex:none;display:grid;place-items:center;min-width:24px;height:24px;padding:0 8px;border-radius:var(--r-pill);background:var(--pf);color:var(--on-p);font-size:var(--fs-s);font-weight:500;font-variant-numeric:tabular-nums}
 .stb.warn{background:var(--warn);color:var(--on-warn)}
 .stb:not(.n){padding:0}
@@ -608,6 +610,8 @@ button.li.prs,a.li.prs{background:var(--hov)}
 .bkdots i.bad{background:var(--bad)}
 .tfoot .bkdots+.thint{margin-left:auto}
 @media (max-width:440px){.tfoot .bkdots+.thint{display:none}}
+.tbx[data-bk] .tfoot{container-type:inline-size}
+@container (max-width:155px){.tfoot .bkdots+.thint{display:none}}   /* 平板的左欄跟手機一樣窄：看格子自己的寬度，放不下就不放（七個點 93＋字 50） */
 @media (hover:hover){.tbx:hover,.hcard:hover,.trf:hover{background:color-mix(in srgb,var(--card),var(--tx3) 6%)}}
 .tbx.prs,.hcard.prs,.trf.prs{background:color-mix(in srgb,var(--card),var(--tx3) 10%)}
 .lkz.s{font-size:var(--fs-s)} .lkz.m{font-size:var(--fs-xl)} .lkz.l{font-size:var(--fs-3xl)}
@@ -698,7 +702,7 @@ body:has(.dash.d) .fwrap{max-width:var(--pw)}
 .sbi>span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (hover:hover){.sbi:not(.on):hover{background:var(--hov);color:var(--tx)}}
 .sbi:focus-visible{outline:2px solid var(--p);outline-offset:-2px}
-.sbv{padding-top:8px;font-size:var(--fs-xs);color:var(--tx3);text-align:center}
+.sbv{padding-top:8px;font-size:var(--fs-xs);color:var(--tx3);text-align:center;word-break:keep-all}   /* 「12/24 同步」放不下時從空格換行，不拆開「同步」 */
 .sbt,.sbi>span{display:none}
 .sbh{justify-content:center;padding:0 0 8px}
 .sbi{justify-content:center;padding:0}
@@ -834,14 +838,15 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 .fpill{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px 0 14px;border-radius:var(--r-pill);background:var(--pc);color:var(--on-pc);font-size:var(--fs-m);font-weight:500}
 .fpill svg{width:16px;height:16px}
 /* 紀錄：日期是置中的小膠囊（Telegram 的日期提示，捲動時停在上面），每一筆是泡泡 */
-.tl{display:flex;flex-direction:column;gap:10px}
+.tl,.tlday{display:flex;flex-direction:column;gap:10px}
+.tlday+.tlday{margin-top:20px}   /* 換一天多空一點（日期自己的上距只有放在一起時才有，見 .day） */
 .svc{display:flex;justify-content:center;padding:4px 0}
 .svc>span{padding:4px 12px;border-radius:var(--r-pill);background:var(--act);color:var(--tx2);font-size:var(--fs-s);font-weight:500}
-.tl>.svc.day{position:sticky;top:8px;z-index:1}
-.tl>.svc.day>span{background:color-mix(in srgb,var(--bg) 70%,var(--tx3) 30%);color:var(--s1)}
-[data-mode="dark"] .tl>.svc.day>span{background:color-mix(in srgb,var(--s1) 85%,var(--tx) 15%);color:var(--tx)}
-.tl>.ev.eb{display:flex;align-items:flex-end;gap:8px;width:auto;max-width:100%;padding:0;background:none;border-radius:0;box-shadow:none}
-.tl>.ev.eb::before{display:none}
+.tlday>.svc.day{position:sticky;top:8px;z-index:1}   /* 只在自己那一天的範圍裡黏著，隔天的日期上來就把它頂走 */
+.tlday>.svc.day>span{background:color-mix(in srgb,var(--bg) 70%,var(--tx3) 30%);color:var(--tx2)}   /* 以前是白字，淺灰底上只有 1.66:1 看不清楚；tests/test_colors.py 會量 */
+[data-mode="dark"] .tlday>.svc.day>span{background:color-mix(in srgb,var(--s1) 85%,var(--tx) 15%);color:var(--tx)}
+.tlday>.ev.eb{display:flex;align-items:flex-end;gap:8px;width:auto;max-width:100%;padding:0;background:none;border-radius:0;box-shadow:none}
+.tlday>.ev.eb::before{display:none}
 .eb>.cav,.eb>.eba{width:34px;height:34px;font-size:var(--fs-s)}
 .eb>.cav img.flag{width:34px;height:34px}
 .eb>.cav .cdot{display:none}
@@ -850,12 +855,12 @@ a.crow{text-decoration:none;color:inherit}   /* 雲端硬碟那列是連結（�
 /* 一則紀錄＝Telegram 的對話泡泡：同一台連著說的疊在一起（中間 2、組跟組 8），名字寫在第一則、頭像和左下的尾巴在最後一則；
    開頭是狀態表情符號（🔴🟠✅ℹ️…，跟 Telegram 通知一樣），時間跟在最後一行右下角 */
 .ebb{position:relative;min-width:0;max-width:min(560px,calc(100% - 8px));padding:6px 10px 6px 12px;border-radius:var(--r-lg);background:var(--s1);box-shadow:0 1px 1px rgba(16,16,16,.08)}
-.tl>.ev.eb:not(.top){margin-top:-8px}
-.tl>.ev.eb:not(.top) .ebb{border-top-left-radius:var(--r-xs)}
-.tl>.ev.eb:not(.bot) .ebb{border-bottom-left-radius:var(--r-xs)}
-.tl>.ev.eb.bot .ebb{border-bottom-left-radius:0;margin-left:6px}
-.tl>.ev.eb:not(.bot) .ebb{margin-left:6px}
-.tl>.ev.eb.bot .ebb::after{content:"";position:absolute;left:-7px;bottom:0;width:8px;height:12px;background:inherit;-webkit-mask:radial-gradient(circle at 0 0,transparent 11.5px,#000 12px);mask:radial-gradient(circle at 0 0,transparent 11.5px,#000 12px)}
+.tlday>.ev.eb:not(.top){margin-top:-8px}
+.tlday>.ev.eb:not(.top) .ebb{border-top-left-radius:var(--r-xs)}
+.tlday>.ev.eb:not(.bot) .ebb{border-bottom-left-radius:var(--r-xs)}
+.tlday>.ev.eb.bot .ebb{border-bottom-left-radius:0;margin-left:6px}
+.tlday>.ev.eb:not(.bot) .ebb{margin-left:6px}
+.tlday>.ev.eb.bot .ebb::after{content:"";position:absolute;left:-7px;bottom:0;width:8px;height:12px;background:inherit;-webkit-mask:radial-gradient(circle at 0 0,transparent 11.5px,#000 12px);mask:radial-gradient(circle at 0 0,transparent 11.5px,#000 12px)}
 .ebn{font-size:var(--fs-m);font-weight:600;color:var(--p);margin-bottom:1px}
 .ebn .eh{color:inherit;margin:0}
 .ebt{font-size:var(--fs-l);line-height:1.35;overflow-wrap:anywhere}
@@ -1074,7 +1079,8 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .swpane.off,.bkpane.off{display:none}
 .bksum{gap:12px}
 .bksum .ntst{margin:0}
-.bkcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.bkcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;container-type:inline-size}
+@container (max-width:330px){.bkm{display:none}}   /* 手機一格約 38px，放不下「12/24」：只寫幾號 */
 .bkday{display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 2px;border-radius:var(--r-sm);background:var(--s1);border:1px solid var(--line)}
 .bkday i{width:9px;height:9px;border-radius:var(--r-pill);background:var(--s4)}
 .bkday.ok i{background:var(--ok)}.bkday.bad i{background:var(--bad)}
@@ -1282,6 +1288,8 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .ppkeys svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .pindlg2 .pplinks{display:flex;justify-content:center;gap:18px;margin-top:4px;flex-wrap:wrap}
 .pindlg2 .msg{min-height:20px;margin-top:10px;text-align:center}
+.pindlg2>h3{padding-left:36px}   /* 右邊留了 × 的位置，左邊也留一樣多，標題才在正中間 */
+@media (pointer:coarse){.pindlg2>h3{padding-left:42px}}
 
 /* 設定裡的版本、更新數量小標籤；防回收的處理器長條（直線是門檻） */
 .vbs{display:inline-flex;gap:6px;vertical-align:middle;margin:2px 0}
@@ -1711,7 +1719,7 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .hlt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .hlt b{font-size:var(--fs-m);font-weight:600;color:var(--on-okc)}
 .hlth.warn .hlt b{color:var(--on-warnc)}.hlth.bad .hlt b{color:var(--on-badc)}
-.hlt small{font-size:var(--fs-xs);color:var(--tx2)}
+.hlt small{font-size:var(--fs-xs);color:var(--tx2);font-variant-numeric:tabular-nums}   /* 「上次更新」每 5 秒換一次：數字等寬，不會一下一行、一下兩行 */
 .hlr{flex:none;display:flex;flex-direction:column;align-items:flex-end}
 .hlr b{font-size:var(--fs-xl);font-weight:700;line-height:1.1}
 .hlr em{font-style:normal;font-size:var(--fs-s);font-weight:500;color:var(--tx3)}
@@ -1740,7 +1748,10 @@ textarea.field{height:auto;padding:12px 16px;resize:none}
 .ovkk small{display:flex;align-items:center;gap:4px;font-size:var(--fs-xs);color:var(--tx3);white-space:nowrap}
 .ovkk small svg{flex:none;width:14px;height:14px}
 .ovkk b{font-size:var(--fs-xl);font-weight:600;line-height:1.2;white-space:nowrap}
-.ovkk em{font-style:normal;font-size:var(--fs-xs);color:var(--tx3)}   /* 窄的時候「上傳 132 KB/s」換行，不切掉 */
+.ovkk em{font-style:normal;font-size:var(--fs-xs);color:var(--tx3);white-space:nowrap}   /* 一律一行：換行的話網速每 5 秒一變，整張卡就跟著變高變矮 */
+.ovkk b em{font-weight:500}
+.ovkk em>span{display:flex;align-items:center;gap:2px}
+.ovkk em svg{flex:none;width:12px;height:12px}
 .ovq{margin:0;padding-top:12px;border-top:var(--hair) solid var(--div);font-size:var(--fs-s);color:var(--tx3);text-align:center}
 /* 一段的標題（我的主機、常用工具、所有工具）：右邊「全部」「編輯」 */
 .hsec{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:14px 32px 2px}   /* 段落標題跟卡片裡的東西同一條線（32），卡片邊在 16（對齊鐵律） */

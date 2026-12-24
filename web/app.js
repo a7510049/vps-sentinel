@@ -872,14 +872,15 @@ function homeCard(list){
   const tr = list.filter(s => s.traffic), used = tr.reduce((a, s) => a + (s.traffic.used || 0), 0), pj = tr.reduce((a, s) => a + (s.traffic.projected || 0), 0);
   const ua = upAvg(list.flatMap(s => (s.up30 || []).filter(x => x != null))), hi = hello();
   const wx = PREF.show.weather && WX ? WX : null;
-  const tile = (k, ic, lab, v, foot) => `<div class="ovk${k}" data-key="ok:${k}"><small>${I(ic)}${lab}</small><b class="num" data-x>${v}</b><em data-x>${foot}</em></div>`;
+  const sz = b => size(/^\d{4}/.test(size(b)) ? b * 1.025 : b);   // 1000～1023 KB 寫成 1.0 MB：四位數放不下
+  const tile = (k, ic, lab, v, foot) => `<div class="ovk${k}" data-key="ok:${k}"><small>${I(ic)}${lab}</small><b class="num" data-x>${String(v).replace(/^([\d.]+)(\s*)(\D.*)$/, "$1<em>$2$3</em>")}</b><em data-x>${foot}</em></div>`;   // 單位小一號：網速三位數也放得下、不壓到隔壁格
   return `<section class="ovc ${lv}" data-key="ovc">`
     + `<div class="ovh"><span class="ovg"><b data-x>${hi.hi}</b><small data-x>${hi.date}</small></span>`
     + (wx ? `<span class="ovwx" data-key="ovwx"><i aria-hidden="true">${wx.icon}</i><b class="num" data-x>${wx.t}°</b></span>` : "") + `</div>`
     + (wx ? `<p class="ovtip" data-key="ovtip" data-x>${wx.place ? `<span class="ovpl">${I("mpin")}${esc(wx.place)}</span>・` : ""}${esc(wx.word)}${wx.tip ? `・${esc(wx.tip)}` : ""}</p>` : "")
     + `<div class="ovs" data-key="ovs"${go}><i class="hld"></i><span class="hlt"><b data-x>${t}</b>${sub ? `<small data-x>${esc(sub)}</small>` : ""}</span>`
     + `<span class="hlr"><b class="num" data-x>${LOST ? "—" : on}<em>／${n}</em></b><small>台在線</small></span>${first ? CHEV : ""}</div>`
-    + `<div class="ovkk">${tile("d", "down", "下載", rate(rx), `上傳 ${rate(tx)}`)}${tr.length ? tile("m", "month", "本月流量", size(used), pj ? `預估 ${size(pj)}` : "　") : ""}${ua != null ? tile("u", "trend", "可用率", upPct(ua), "近 30 天") : ""}</div>`
+    + `<div class="ovkk">${tile("d", "down", "下載", sz(rx) + "/s", `<span class="num" title="上傳">${I("up")}${sz(tx)}/s</span>`)}${tr.length ? tile("m", "month", "本月流量", sz(used), pj ? `預估 ${sz(pj)}` : "　") : ""}${ua != null ? tile("u", "trend", "可用率", upPct(ua), "近 30 天") : ""}</div>`
     + (hi.quote ? `<p class="ovq" data-key="ovq" data-x>${esc(hi.quote)}</p>` : "") + `</section>`;
 }
 const tgBan = list => list.some(x => !x.node && x.tg_off) ? `<button class="lban" data-tg data-key="ban:tg">${I("bell")}<span><b>Telegram 通知還沒設定</b><small>出事不會通知你</small></span>${CHEV}</button>` : "";
@@ -1005,13 +1006,14 @@ function tlAway(sc){ const s = sc.closest("[data-scr]"); if (s) s.classList.togg
 /* 紀錄：照日期分段，每一筆是一個泡泡（哪一台說的、說了什麼、幾點） */
 function timeline(ev, many){
   if (!ev.length) return `<div class="svc" data-key="none"><span>目前沒有事件</span></div>`;
-  let h = "", day = "";
+  let h = "", day = "";   // 一天一組：日期只黏在自己那組上面，捲到隔天就被頂走，不會兩個疊在一起；代號用日期（過了午夜「今天」變「昨天」只換字）
   const who = e => evMany(e) ? "*" + e.k : e.k, sameAs = (a, b) => !!a && !!b && who(a) === who(b) && dayOf(a.t) === dayOf(b.t);
   ev.forEach((e, i) => {
-    const d = dayOf(e.t); if (d !== day) { day = d; h += `<div class="svc day" data-key="d:${d}"><span>${d}</span></div>`; }
+    const d = new Date(e.t * 1000).toDateString();
+    if (d !== day) { h += `${day ? "</section>" : ""}<section class="tlday" data-key="g:${d}" data-keyed><div class="svc day" data-key="d"><span>${dayOf(e.t)}</span></div>`; day = d; }
     h += evBubble(e, many, !sameAs(ev[i - 1], e), !sameAs(e, ev[i + 1]));   // 同一台連著說的：名字只寫第一則、頭像和尾巴只在最後一則（Telegram 的訊息分組）
   });
-  return `<div class="tl" data-key="tl" data-keyed>${h}</div>`;
+  return `<div class="tl" data-key="tl" data-keyed>${h}</section></div>`;
 }
 /* 每一則前面的表情符號：跟 Telegram 通知同一套（sentinel.py 的 ev_line），代替以前的圓形小圖示 */
 function evEmo(e){
@@ -3794,7 +3796,7 @@ async function addHostModal(){
   v.innerHTML = `<div class="dialog">${IC("link","big")}<h3>新增主機</h3>
     <p>貼上新主機的配對暗號</p>
     <div class="form"><textarea class="field pfield" data-k="code" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="VS-…"></textarea>
-      <small>新主機裝好時會顯示，也能在它的「設定 → 配對暗號」產生</small><div class="msg"></div></div>
+      <small>裝好時會顯示，或到它的「設定 → 主機維護 → 配對暗號」</small><div class="msg"></div></div>
     <div class="btns"><button class="ubtn" data-go>連接</button></div></div>`;
   $("#layer").appendChild(v);
   const inp = v.querySelector("textarea"), msg = v.querySelector(".msg"), go = v.querySelector("[data-go]");
@@ -3895,7 +3897,7 @@ function bkCalHTML(d){
   return `<div class="bkcal">${Array.from({length:7}, (_, n) => {
     const dt = new Date(Date.now() - (6 - n) * 864e5), k = dt.toDateString();
     const c = k === bad && !has.has(k) ? "bad" : has.has(k) ? "ok" : "";
-    const lb = n === 6 ? "今天" : `${dt.getMonth() + 1}/${dt.getDate()}`;
+    const lb = n === 6 ? "今天" : `<span class="bkm">${dt.getMonth() + 1}/</span>${dt.getDate()}`;   // 手機一格放不下月份，只寫幾號
     return `<div class="bkday ${c}"><i></i><small class="num">${lb}</small></div>`;
   }).join("")}</div>`;
 }

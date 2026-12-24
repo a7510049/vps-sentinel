@@ -191,6 +191,51 @@ class WebJs(unittest.TestCase):
         r = json.loads(subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout)
         self.assertEqual(r, [["b"], ["b", "c"]])
 
+    def test_log_groups_by_day(self):
+        """紀錄一天一組，日期放在自己那組裡：黏在上面時會被隔天的頂走。以前全部放同一層，兩個日期疊在一起、舊的從後面露出兩邊。"""
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("沒有 node")
+        with open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8") as f:
+            src = f.read()
+        day = src[src.index("const dayOf = "):src.index("/* 連不上：最後連上的時間")]
+        js = day + src[src.index("function timeline("):src.index("/* 每一則前面的表情符號")]
+        subprocess.run([node, "-e", js + """
+            const assert = require("node:assert/strict");
+            const evMany = () => false, evBubble = e => `<div class="ev" data-key="${e.k}">${e.t}</div>`;
+            const now = Date.now() / 1000, d = 86400, ev = [now - 3 * d, now - 3 * d + 60, now - d, now].map((t, i) => ({t, k:"a" + i}));
+            const h = timeline(ev, true), groups = h.split('<section class="tlday"').slice(1);
+            assert.equal(groups.length, 3);
+            assert.deepEqual(groups.map(g => (g.match(/class="ev"/g) || []).length), [2, 1, 1]);
+            for (const g of groups) { assert.equal((g.match(/class="svc day"/g) || []).length, 1); assert.ok(g.trim().replace(/<\\/div>$/, "").trim().endsWith("</section>")); }
+            assert.deepEqual(groups.map(g => /<span>(.*?)<\\/span>/.exec(g)[1]).slice(1), ["昨天", "今天"]);
+            // 代號用日期、不用「今天」：過了午夜只換字，那一組不會整組重畫
+            const keys = groups.map(g => /data-key="(.*?)"/.exec(g)[1]);
+            assert.equal(new Set(keys).size, 3);
+            assert.ok(keys.every(k => !/今天|昨天/.test(k)), keys.join());
+            assert.ok(groups.every(g => /^[^>]*data-keyed/.test(g)));
+            assert.match(timeline([], true), /目前沒有事件/);
+        """], check=True)
+
+    def test_paths_in_text_exist(self):
+        """文字裡寫的「設定 → …」「工具 → …」要是現在真的有的地方（設定改成分類後，好幾處還寫舊的位置）。"""
+        with open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8") as f:
+            app = f.read()
+        cats = re.findall(r'\w+:\["([^"]+)"', re.search(r"const SETP = \{(.*?)\};", app).group(1))
+        self.assertGreaterEqual(len(cats), 4)
+        tools = re.findall(r'\bit\("[a-z]+", "[^"]+", "([^"]+)"', app)
+        self.assertIn("每日備份", tools)
+        bad = []
+        for n in ("web/app.js", "web/fly.js", "web/pin.js", "sentinel.py", "pair.py", "download.py", "guard.py", "backup.py", "notes.py", "album.py", "adblock.py", "fly.py", "cloud.sh", "install.sh", "README.md"):
+            with open(os.path.join(ROOT, n), encoding="utf-8") as f:
+                for i, line in enumerate(f, 1):
+                    for root, sub in re.findall(r"(設定|工具) → ([^ 」』）)」，。：\"'<]+)", line):
+                        if sub not in (cats if root == "設定" else tools):
+                            bad.append(f"{n}:{i} {root} → {sub}")
+        self.assertEqual(bad, [])
+
     def test_ios_tap_delegation(self):
         """iPhone 點到不是按鈕的東西（標題列、IP）：document 上的 click 委派收不到，body 下每個區塊要掛一個空的點擊監聽。"""
         for name in ("app.js", "album.js"):
