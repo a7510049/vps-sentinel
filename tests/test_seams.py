@@ -85,6 +85,11 @@ class Frame(unittest.TestCase):
         line = {rules(s).get("box-shadow") for s in (":root .tbar.pagebar", ".fchipbar", ".pinb")}
         self.assertEqual(line, {"0 var(--hair) 0 var(--line)"}, "三種底線要用同一種畫法，粗細、顏色才一樣")
 
+    def test_side_by_side_charts_same_height(self):
+        """並排的兩張圖一樣高：樣式寫的高度要跟 app.js 處理器那張一樣（以前網路那張矮 40，底線對不上；畫面 ui_e2e 的 D02 量）"""
+        h = re.search(r'name:"記憶體"\}\], \{max:100, .*?h: ph \? \d+ : (\d+)\}', JS).group(1)
+        self.assertTrue(f'[data-key="cp"]+[data-key="np"] :is(.chart,.wait){{height:{h}px!important}}' in CSS, h)
+
 
 class Rows(unittest.TestCase):
     def test_issue_chips_on_card_edge(self):

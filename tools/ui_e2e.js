@@ -499,6 +499,9 @@ async function deskFlow(o, engine, size, url){
     for (const w of [1366, 1440, 1680]) {   // 常見的筆電、螢幕：圖表並排，卡片左右都離邊 16，右邊不空一條
       await p.setViewportSize({width: w, height: 900}); await settle(p); const f = await fill();
       ok("D02", `${w} 寬：圖表並排、卡片填滿右欄`, await beside(cp, np) && f[0] === 16 && f[1] === 16 && await noOverflow(), f.join("、"));
+      const g = await p.evaluate(() => { const c = [...document.querySelectorAll(".dcol .hbx")].find(e => e.offsetWidth), r = k => { const e = c.querySelector(`[data-key="${k}"] .cbox`); return e && e.getBoundingClientRect(); };
+        return [["cp", "np"], ["io", "ld"]].filter(x => x.every(r)).flatMap(([a, b]) => [r(a).top - r(b).top, r(a).bottom - r(b).bottom]).map(v => Math.round(v * 10) / 10); });
+      ok("D02", `${w} 寬：並排的圖上下緣同一條線`, g.length >= 2 && g.every(v => Math.abs(v) <= 1), g.join("、"));
     }
     const f0 = await fill(); await p.click(".dcol [data-expall]"); await settle(p); const f1 = await fill();
     ok("D02", "全部收起：卡片寬度不變", f0.join() === f1.join(), `${f0} → ${f1}`);

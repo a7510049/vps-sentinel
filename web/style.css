@@ -1681,6 +1681,9 @@ ul.chg{margin:4px 0 0;padding-left:16px;font-size:var(--fs-xs);color:var(--tx3);
   .dash.d.side .host-monitor .cgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .dash.d.side .host-monitor .cgrid>:is([data-key="cp"],[data-key="np"]){grid-column:1/-1}
   .dash.d.side .host-monitor .cgrid:has(>[data-key="cp"]+[data-key="np"])>:is([data-key="cp"],[data-key="np"]){grid-column:auto}
+  /* 並排的兩張圖上下緣、格線都同一條線：網路那張跟處理器那張一樣高（app.js 的 h: 160，標題那排 32） */
+  .dash.d.side .host-monitor [data-key="cp"]+[data-key="np"] :is(.chart,.wait){height:160px!important}
+  .dash.d.side .host-monitor [data-key="cp"]+[data-key="np"] .nets{min-height:32px}
   .dash.d.side .dcol>.scr:has(>.host-monitor)>.tbar{padding-right:max(1px,calc(100cqi - 1559px))}   /* 螢幕更寬、卡片停在 1560 時：標題列右邊的鈕跟卡片右邊同一條線 */
 }
 @container desktop-workspace (min-width:1300px){
