@@ -668,8 +668,8 @@ async function slowFlow(br, engine, size, theme, url){
   }
   await p.unroute(/\/api\/(backup|download|notes|album|adblock)(\?|$)/); await p.route(/\/api\/notes(\?|$)/, async r => { await wait(600); await r.fulfill({json: {ok: false, message: "連不到這台主機"}}).catch(() => {}); });
   await p.reload(); await p.waitForSelector('[data-tab="tools"]', {timeout: 20000}); await settle(p); await tap(p, '[data-tab="tools"]', phone); await tap(p, ".scr:not(.gone) .tbx[data-notes]", phone); await p.waitForFunction(() => /連不到/.test((document.querySelector("#layer .dialog .msg") || {}).textContent), null, {timeout: 8000}); await p.waitForTimeout(300);
-  const bad = await p.evaluate(() => { const d = document.querySelector("#layer .dialog"), m = d.querySelector(".msg").getBoundingClientRect(), s = d.querySelector(".abjob").getBoundingClientRect(); return {h: d.offsetHeight, gap: Math.round(m.top - s.bottom)}; });
-  ok("U06", "讀不到：視窗縮回小的，原因看得到、不在一大塊空白下面", bad.h <= 260 && bad.gap <= 20, JSON.stringify(bad));
+  const bad = await p.evaluate(() => { const d = document.querySelector("#layer .dialog"), m = d.querySelector(".msg").getBoundingClientRect(), s = d.querySelector(".abjob"); return {h: d.offsetHeight, gap: Math.round(m.top - d.querySelector(".thead").getBoundingClientRect().bottom), spin: !!(s && s.offsetHeight)}; });
+  ok("U06", "讀不到：視窗縮回小的，原因就在標題下面，圈圈不再轉", bad.h <= 200 && bad.gap <= 30 && !bad.spin, JSON.stringify(bad));
   ok("RUN", "主控台沒有錯誤", !o.errs.length, o.errs.join(" | ").slice(0, 300));
   await o.ctx.close();
 }

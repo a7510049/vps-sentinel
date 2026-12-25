@@ -1529,6 +1529,7 @@ ul.chg{margin:4px 0 0;padding-left:16px;font-size:var(--fs-xs);color:var(--tx3);
 .abjob{display:flex;align-items:center;justify-content:center;gap:10px;padding:18px;color:var(--tx2);font-size:var(--fs-m)}
 .tdlg .form>:has(>.abjob:only-child){flex:1 0 auto;max-height:none}   /* 讀得慢：視窗先留好高度（mountLate），「讀取中」在中間 */
 .tdlg .form>*>.abjob:only-child{flex:1}
+.tdlg .form:has(>.msg:not(:empty))>*>.abjob:only-child{display:none}   /* 讀不到、寫了原因：圈圈收掉 */
 /* ═════════ 介面：只有一套（2026-12-03 使用者要求電腦手機一樣，照 Telegram for Android；數值出處見 DESIGN.md 第 15 節）。螢幕寬度只決定幾欄，不准再分平台寫 ═════════ */
 /* 共用：分頁列（Android 的主機／紀錄／設定）、設定那一層、主選單側欄 */
 .tabbar{position:absolute;z-index:2;display:flex}

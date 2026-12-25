@@ -605,7 +605,7 @@ function tDays(t){
   const v = x => ({out: x.tx, in: x.rx, max: Math.max(x.rx, x.tx)})[t.count] ?? x.rx + x.tx, mx = Math.max(1, ...d.map(v));
   const bars = Array.from({length: n}, (_, i) => { const x = d[i];
     return x ? `<i class="${i === d.length - 1 ? "td" : ""}" style="--h:${Math.max(2, v(x) / mx * 100).toFixed(1)}%" title="${esc(x.d)}・${size(v(x))}"></i>` : `<i class="fu"></i>`; }).join("");
-  return `<div class="tdays" data-key="tdays">${bars}</div><div class="tdx" data-key="tdx"><span>${esc(d[0].d)}</span><span>${n - d.length} 天後重置</span></div>`;
+  return `<div class="tdays" data-key="tdays">${bars}</div><div class="tdx" data-key="tdx"><span>${esc(d[0].d)}</span><span>${t.days_left} 天後重置</span></div>`;
 }
 /* 磁碟讀寫、負載與連線：兩張小曲線（負載和連線各自照自己的最大值畫，提示框寫原本的數字） */
 const lastOf = a => a && a.length ? +a[a.length - 1] || 0 : 0;

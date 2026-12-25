@@ -43,6 +43,11 @@ class ToolDialogs(unittest.TestCase):
         css = open(os.path.join(ROOT, "web", "style.css"), encoding="utf-8").read()
         self.assertIn(".tdlg .form>:has(>.abjob:only-child)", css, "「讀取中」要在留好的高度中間")
 
+    def test_error_stops_spinner(self):
+        """讀不到、寫了原因：「讀取中」的圈圈要收掉，不然看起來還在讀（畫面 ui_e2e 的 U06 量）。"""
+        css = open(os.path.join(ROOT, "web", "style.css"), encoding="utf-8").read()
+        self.assertTrue(".tdlg .form:has(>.msg:not(:empty))>*>.abjob:only-child{display:none}" in css, "寫了原因就不要再轉圈圈")
+
     def test_one_solid_button_at_bottom(self):
         """實心按鈕（不是 sm、不是 ghost）只能在最下面的按鈕列。"""
         for t, b in self.parts.items():

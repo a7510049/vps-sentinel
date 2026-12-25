@@ -219,6 +219,26 @@ class WebJs(unittest.TestCase):
             assert.match(timeline([], true), /目前沒有事件/);
         """], check=True)
 
+    def test_traffic_reset_days_agree(self):
+        """本月流量同一張卡有兩處寫「幾天後重置」，要一樣（以前下面那行沒算今天，永遠少一天）。"""
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("沒有 node")
+        with open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8") as f:
+            src = f.read()
+        js = src[src.index("function tBar("):src.index("/* 本月流量：點了開流量設定 */")] + src[src.index("function tDays("):src.index("/* 磁碟讀寫、負載與連線")]
+        subprocess.run([node, "-e", js + """
+            const assert = require("node:assert/strict"), I = () => "", wave = () => "", tier = () => "", size = String, esc = String;
+            const days = h => [...h.replace(/<[^>]*>/g, " ").matchAll(/(\\d+)\\s*天/g)].map(m => +m[1]);
+            const cyc = (used, left) => ({reset_day: 1, days_left: left, cycle_days: 31, count: "both", daily: Array.from({length: used}, (_, i) => ({d: `12/${i + 1}`, rx: 1, tx: 1}))});
+            for (const limit of [0, 1000]) for (const [used, left] of [[25, 7], [31, 1], [2, 30]]) {   // 12/25 → 1/1 還有 7 天；最後一天寫 1 天，不是 0 天
+              const t = {...cyc(used, left), limit, pct: 10};
+              assert.deepEqual([days(tBar(t)), days(tDays(t))], [[left], [left]]);
+            }
+        """], check=True)
+
     def test_balance_keeps_nowrap(self):
         """平均換行只能寫 text-wrap-style：寫 text-wrap 會連「不換行」一起重設，整頁雷達清單的「262 公尺」就斷成「262 公／尺」。"""
         for n in ("style.css", "fly.css"):
