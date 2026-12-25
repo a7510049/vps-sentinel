@@ -351,7 +351,20 @@ async function phoneFlow(o, engine, url){
     await tap(p, '[data-tab="home"]', true); await settle(p);
     s = await look(p); ok("U04", "回到主機分頁", s.title === HOME, s.title);
   }
+  if (want("U07")) await barFlow(p);
   if (want("U05")) await narrowFlow(p, url);
+}
+/* 手機瀏覽器最上面那條的顏色（theme-color）要跟這一頁最上面同色，交界才看不出來：真的拍畫面最上面那一點來比 */
+async function barDiff(p){
+  const b = (await p.screenshot({clip: {x: 3, y: 1, width: 1, height: 1}})).toString("base64");
+  return p.evaluate(async b => { const i = new Image(); i.src = "data:image/png;base64," + b; await i.decode(); const c = document.createElement("canvas").getContext("2d"), rd = () => [...c.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    c.drawImage(i, 0, 0, 1, 1); const pic = rd(); c.fillStyle = document.querySelector('meta[name="theme-color"]').content; c.fillRect(0, 0, 1, 1); const bar = rd(); const d = Math.max(...pic.map((v, k) => Math.abs(v - bar[k]))); return d > 3 ? `差 ${d}（畫面 ${pic}、瀏覽器列 ${bar}）` : ""; }, b);
+}
+async function barFlow(p){
+  const bad = [], go = async (nm, sel) => { if (sel) { await tap(p, sel, true); await settle(p); } const r = await barDiff(p); if (r) bad.push(`${nm} ${r}`); };
+  await go("主機", '[data-tab="home"]'); await go("工具", '[data-tab="tools"]'); await go("紀錄", '[data-tab="all"]'); await go("設定", '[data-tab="set"]'); await go("外觀", '.scr:not(.gone) [data-go="set:look"]');
+  await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p); await go("回到主機", '[data-tab="home"]');
+  ok("U07", "瀏覽器最上面那條跟每一頁最上面同一個顏色（看不出接縫）", !bad.length, bad.join("、"));
 }
 /* 窄手機（360 寬，最常見的安卓寬度）的小地方：都量看得到的字和框，不看程式 */
 async function narrowFlow(p, url){
@@ -698,6 +711,10 @@ async function boardFlow(o, phone, size){
   await p.reload(); await p.waitForSelector(".ovc", {timeout: 20000}); await settle(p);   // 天氣開頁時就問過一次定位：WebKit 記成拒絕，要重新整理才會用剛給的權限
   await tap(p, '[data-tab="tools"]', phone); await settle(p); await tap(p, ".tbx[data-fly]", phone);
   await p.waitForFunction(() => document.querySelectorAll("#fly .fr[data-id]:not([hidden])").length >= 7 && !document.querySelector("#fly .fsplash"), null, {timeout: 20000});
+  if (phone) {   // 瀏覽器最上面那條：看板跟底色一樣，整頁雷達一律深色（跟網頁的深淺無關）
+    const a = await barDiff(p); await p.evaluate(() => fradOpen()); await p.waitForTimeout(900); const b = await barDiff(p); await p.goBack(); await p.waitForTimeout(700); const c = await barDiff(p);
+    ok("B01", "看板、整頁雷達：瀏覽器最上面那條跟畫面最上面同一個顏色", !a && !b && !c, `看板${a}、雷達${b}、回來${c}`);
+  }
   for (const w of phone ? [390, 360] : [SIZEV[size].width]) {
     if (phone) await p.setViewportSize({width: w, height: 844});
     for (const [k, nm, n] of [["arr", "抵達", 7], ["dep", "出發", 4]]) {

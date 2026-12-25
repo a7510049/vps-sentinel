@@ -79,11 +79,18 @@ function applyPrefs(){
   const h = document.documentElement, dark = PREF.theme === "dark" || (PREF.theme === "auto" && DARKQ.matches);
   h.dataset.mode = dark ? "dark" : "light"; h.dataset.accent = PREF.accent; h.dataset.tone = PREF.tone; h.dataset.motion = PREF.motion ? "on" : "off";
   h.style.setProperty("--zoom", {s:.92, m:1, l:1.1}[PREF.size] || 1);
-  let tc = dark ? "#1a1c20" : "#ffffff";                                           // 算不出來時的備用色
-  try {                                                                            // 瀏覽器網址列的顏色：跟畫面上的底色一樣（OKLCH 要先畫到 1 像素的小畫布上才拿得到 sRGB）
-    const c = document.createElement("canvas").getContext("2d", {willReadFrequently:true}), o = document.createElement("i"); o.style.background = "var(--s1)";
-    h.appendChild(o); c.fillStyle = "#000"; c.fillStyle = getComputedStyle(o).backgroundColor; o.remove(); c.fillRect(0, 0, 1, 1);
-    const d = c.getImageData(0, 0, 1, 1).data; tc = "#" + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, "0")).join("");
+  barTint();
+}
+/* 手機瀏覽器最上面那條的顏色：跟這一頁最上面一樣，交界才看不出接縫。換頁、換主題才重算（OKLCH 要先畫到 1 像素的小畫布上才拿得到 sRGB；標題列半透明，先畫底色再疊上去） */
+let BARK = "";
+function barTint(){
+  const h = document.documentElement, b = document.querySelector("#frad") || document.querySelector("#fly") || document.querySelector("#app .scr:not(.gone,.under)>.tbar");
+  const k = [h.dataset.mode, PREF.accent, PREF.tone, b && (b.id || b.className)].join("/"); if (k === BARK) return; BARK = k;
+  let tc = h.dataset.mode === "dark" ? "#0b0d11" : "#f2f5f9";                       // 算不出來時的備用色
+  try {
+    const c = document.createElement("canvas").getContext("2d", {willReadFrequently:true});
+    for (const e of [h, b]) if (e) { c.fillStyle = getComputedStyle(e).backgroundColor; c.fillRect(0, 0, 1, 1); }
+    const d = c.getImageData(0, 0, 1, 1).data; if (d[3]) tc = "#" + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, "0")).join("");
   } catch(e) {}
   document.querySelector('meta[name="theme-color"]').content = tc;
 }
@@ -2353,7 +2360,7 @@ function render(list){
   navFix();                                       // 主機被移除了：那一層拿掉
   const tl0 = [...document.querySelectorAll("#app .mscroll.tlb")].map(sc => [sc, sc.scrollHeight - sc.scrollTop - sc.clientHeight < 48]);   // 紀錄停在最新的：新的來了照樣停在最下面
   paint(shell(list, lastStatusTime));
-  tbhSync();
+  tbhSync(); barTint();
   tlStick(tl0); logSelSync();
   if (TIPX) drawTip(...TIPX);
   loadStatus();

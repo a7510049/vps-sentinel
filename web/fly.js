@@ -1646,7 +1646,7 @@ function flyOpen(btn){
   if (canAnim()) f.classList.add("pre");
   flyStuck(f);
   if (!SHARE) hMark({fly:1});          // 分享連結只有這一頁，不能返回
-  document.documentElement.classList.add("lock");
+  document.documentElement.classList.add("lock"); barTint();
   setTimeout(() => { if (f.isConnected && !f._bye) document.documentElement.classList.add("flyon"); }, T.mid + 120);   // 滑入完才藏底層
   f._rv = radarView(f.querySelector(".rcv"), false); f._rv.range = flyR(); flyZoom(f, false);   // 雷達先建好：下面用現成資料畫的時候，底圖才放得上去
   if (FLYD && FLYD.ap && FLYD.ap.code === FLYS.ap && !FLYD.loading) {   // 已有快取資料：先在不可見首幀排好看板與雷達，再由 GPU 順順滑入
@@ -1676,7 +1676,7 @@ function flyShut(){
   f._ro = f._so = f._io = null;
   document.documentElement.classList.remove("flyon");
   let done = 0;
-  const end = () => { if (done) return; done = 1; f.remove(); if (!DET && !$("#fly")) document.documentElement.classList.remove("lock"); };   // 已經又打開了：不要把新的那個的鎖拿掉
+  const end = () => { if (done) return; done = 1; f.remove(); barTint(); if (!DET && !$("#fly")) document.documentElement.classList.remove("lock"); };   // 已經又打開了：不要把新的那個的鎖拿掉
   if (!canAnim()) return end();
   requestAnimationFrame(() => {                         // 先讓底層主頁重繪完成再淡出，關閉不閃爍
     f.addEventListener("transitionend", e => { if (e.target === f && e.propertyName === "opacity") end(); });
@@ -1883,7 +1883,7 @@ function fradOpen(){
     <div class="frzm"><button class="icbtn${flyLayOn() ? " on" : ""}" data-rtrk title="圖層">${I("layers")}</button><button class="icbtn" data-rz="1" title="放大">${I("plus")}</button><button class="icbtn" data-rz="-1" title="縮小">${I("minus")}</button></div>
     <div class="frcard" hidden></div></div>
     <div class="frlist"><button class="frlh" data-rlist><span class="grow"></span><span class="chv">${I("chev")}</span></button><div class="frli"></div></div>`;
-  document.body.appendChild(v);
+  document.body.appendChild(v); barTint();
   hMark({fly:1, frad:1});
   const cv = v.querySelector("canvas"), rv = radarView(cv, true);
   FRAD = {v, rv, sel:"", ro:null}; rv.rwd = f._rv.rwd; rv.onseq = fradList;
@@ -1903,7 +1903,7 @@ function fradShut(){
   if (F.ro) { F.ro.disconnect(); F.ro = null; }
   const f = $("#fly"), v = F.v;
   let done = 0;
-  const end = () => { if (done) return; done = 1; F.rv.stop(); v.remove(); };
+  const end = () => { if (done) return; done = 1; F.rv.stop(); v.remove(); barTint(); };
   if (f && f._rv) { f._rv.hide(false); f._rv.draw(performance.now()); }   // 關閉前先同步重繪小雷達
   if (!canAnim()) return end();
   requestAnimationFrame(() => {                               // 等底層小雷達繪製完成再淡出，關閉零閃爍
@@ -2288,5 +2288,5 @@ function shareGone(msg){
   if (FRAD) { if (FRAD.ro) FRAD.ro.disconnect(); FRAD.rv.stop(); FRAD.v.remove(); FRAD = null; }
   document.documentElement.classList.remove("lock", "flyon");
   $("#app").innerHTML = `<div class="sgone"><span class="ico fly">${I("plane")}</span><b>${esc(msg)}</b><span class="sub">請朋友再分享一次</span></div>`;
-  endSplash();
+  barTint(); endSplash();
 }

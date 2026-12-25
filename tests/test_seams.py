@@ -208,6 +208,33 @@ class Scrolled(unittest.TestCase):
         self.assertEqual(fill.get("background", "").count("/3px 11px"), 4, "四個角都要補")
 
 
+class BrowserBar(unittest.TestCase):
+    """手機瀏覽器最上面那條的顏色：以前固定用卡片的顏色，主機頁、機場起降的頂端是灰底，交界看得到一條（雷達是深藍地圖上面一條白的）"""
+
+    def test_follows_page(self):
+        body = fn("barTint")
+        self.assertRegex(body, r'querySelector\("#frad"\) \|\| document\.querySelector\("#fly"\) \|\| document\.querySelector\("#app \.scr:not\(\.gone,\.under\)>\.tbar"\)')
+        self.assertIn("if (k === BARK) return;", body, "同一頁不用每 5 秒重算")
+        self.assertIn("barTint()", fn("render"))
+        self.assertIn("barTint()", fn("applyPrefs"))
+        fly = rd("web/fly.js")
+        for name in ("flyOpen", "flyShut", "fradOpen", "fradShut", "shareGone"):
+            m = re.search(r"^function " + name + r"\(.*?^\}", fly, re.S | re.M)
+            self.assertIn("barTint()", m.group(0), name)
+
+    def test_first_moment(self):
+        """網頁剛打開、程式還沒跑：深色、淺色各先寫死跟底色一樣的顏色（以前一律深灰，淺色模式會先閃一條深的）"""
+        import test_colors as c
+        html = rd("web/index.html")
+        first = {"dark": re.search(r'<meta name="theme-color" content="(#\w{6})">', html).group(1),
+                 "light": re.search(r"if \(!dark\) document\.querySelector\('meta\[name=\"theme-color\"\]'\)\.content = \"(#\w{6})\"", html).group(1)}
+        for mode, got in first.items():
+            env = {**c.ROOT, **c.TONES["soft"], **c.ACCENTS["blue"], **c.MODES[mode]}
+            want = [round(255 * (12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055)) for v in c.color_of("bg", env, env)]
+            have = [int(got[i:i + 2], 16) for i in (1, 3, 5)]
+            self.assertLessEqual(max(abs(a - b) for a, b in zip(want, have)), 1, f"{mode} {got} {want}")
+
+
 class SharedNames(unittest.TestCase):
     def test_header_class_only_for_header(self):
         """標題列的 .tbar 只給標題列用：流量條以前也叫 .tbar，被撐成 56 高、月底的斜線飄在上面、今天那條線貫穿整張卡"""
