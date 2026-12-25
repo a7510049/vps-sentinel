@@ -1462,6 +1462,7 @@ function zoomWall(z, fx, fy, pre){                            // 換大小：每
 }
 /* 這天一句話：早上在哪、下午到哪（搭飛機寫「飛到」）、走了幾公里（照拍照的時間和地點自動寫；飛機、長途車那段不算） */
 const FLY_ONLY = new Set(["TW", "JP", "PH", "LK", "MV", "NZ", "AU", "IS"]);    // 出國只能搭飛機的島（坐船的少，不算）
+const THE_CC = /^(United |Philippines$|Netherlands$|Maldives$|Bahamas$|Gambia$|Seychelles$)|(Republic|Islands)$/;   // 英文句子裡要加 the 的國名（in the Philippines）
 const sumWrap = s => s.split(TX("，")).map(t => `<em>${esc(t)}</em>`).join(TX("，"));   // 一句話要換行時只斷在逗號，不會把「4.2 公里」拆開
 function daySum(k, list){
   const src = list ? list.map(i => PH[i]) : PH;
@@ -1484,12 +1485,13 @@ function daySum(k, list){
   const parts = [];
   let last = "", lastC = "", ls = -1, spots = 0;
   const bare = n => cityOf[n] && (n === cityOf[n] || n === cityOf[n] + "市");   // 名稱只是城市（沒認出景點）
+  const the = n => LANG === "en" && THE_CC.test(n) ? "the " + n : n;
   by.forEach((o, s) => {
     const ns = Object.keys(o).sort((a, b) => o[b] - o[a]);
     const n = ns.find(n => !bare(n)) || ns[0]; if (!n || n === last) return;
     const flew = [...fly].some(x => x > ls && x <= s);
     if (bare(n) && cityOf[n] === lastC && !flew) return;        // 「早上在胡志明，中午到胡志明市，晚上到胡志明」：還在同一個城市就不寫
-    parts.push(TX(SGW[s][parts.length ? (flew ? 2 : 1) : 0], {p:n})); last = n; lastC = cityOf[n] || n; ls = s; if (!bare(n)) spots++;
+    parts.push(TX(SGW[s][parts.length ? (flew ? 2 : 1) : 0], {p:the(n)})); last = n; lastC = cityOf[n] || n; ls = s; if (!bare(n)) spots++;
   });
   const kn = m < 10000 ? (m / 1000).toFixed(1).replace(/\.0$/, "") : Math.round(m / 1000);
   const km = m >= 1000 ? (m < 30000 && !car ? TX("走了 {n} 公里", {n:kn}) : TX("移動了 {n} 公里", {n:kn})) : "";
@@ -1640,6 +1642,7 @@ function srchText(p){
   if (s && s.a <= -6) t.push("夜景");
   t.push(camName(p.x), lensName(p.x), ms.st || "", ms.lut || "", (ms.fx || []).join(" "), p.cs || "", p.hdr ? "hdr" : "", p.rw ? `raw ${p.rw}` : "");
   t.push(isVid(p) ? "影片" : p.gf ? "gif" : p.lv ? "原況" : "", p.w > p.h * 1.1 ? "橫" : p.h > p.w * 1.1 ? "直" : "方", p.lk ? "愛心" : "", p.ub || "", (p._co || []).join(" "), p.n);
+  const w = TR && d && D.wx && D.wx[d.k]; if (w) t.push(WXN[wxIco(w[0])]);   // 上面的天氣已經翻過：中文也放一份，搜尋建議才數得到
   if (TR) {                                                    // 其他語言：中文標籤也放一份翻好的（打 golden hour、red 也找得到）；地名、檔名不翻
     const tag = [L, L === "黃金時刻" ? (s.am ? "日出" : "日落") : "", s && s.a <= -6 ? "夜景" : "", d && !p.x.dtd ? TOD(d.h) : "", isVid(p) ? "影片" : p.lv ? "原況" : "", p.w > p.h * 1.1 ? "橫" : p.h > p.w * 1.1 ? "直" : "方", p.lk ? "愛心" : "", ...(p._co || [])];
     t.push(...tag.filter(Boolean).map(w => TX(w)), TXC(ms.st), d ? `${fday(d, true)} ${fmonth(d)}` : "", d && dayNum(d.k) ? TX("第 {n} 天", {n:dayNum(d.k)}) : "");
@@ -1691,7 +1694,8 @@ function srchSugg(){                                         // 建議：這本�
     return base.reduce((n, p) => n + Number(sqHit(p, terms)), 0);
   };
   const top = (f, n) => { const c = Object.create(null); base.forEach(p => { const v = f(p); if (v) c[v] = (c[v] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, n); };
-  const add = (g, list) => { const l = list.map(x => Array.isArray(x) ? x : [x, cnt(x)]).filter(x => x[1] > 0 && x[1] < base.length); if (l.length) out.push([g, l]); };
+  const num = q => { const n = cnt(q); return n && TR ? cnt(TX(q)) : n; };   // 其他語言點下去是用翻好的字找：寫的張數照那個算
+  const add = (g, list) => { const l = list.map(x => Array.isArray(x) ? x : [x, num(x)]).filter(x => x[1] > 0 && x[1] < base.length); if (l.length) out.push([g, l]); };
   const cs = top(p => p.p && p.p.c, 8);
   add("地點", cs.length > 1 ? cs : top(p => p.p && p.p.n, 8));
   add("光線", ["黃金時刻", "日出", "日落", "藍調時刻", "夜景"]);
@@ -2009,14 +2013,14 @@ function stats(){
   const box = $(".stats"); if (!box) return;
   const days = new Set(), pl = new Set(), ct = new Set(), cc = new Set(), PS = ALL.filter(p => !p.u && !p.o);   // 總覽永遠顯示整本相簿，不隨鏡頭／篩選變動
   PS.forEach(p => { const d = pd(p.x.dt); if (d) days.add(d.k); if (p.p) { pl.add(p.p.n); if (cityKey(p)) ct.add(cityKey(p)); if (p.p.cc) cc.add(p.p.cc); } });
-  const many = ct.size > 1;
+  const many = ct.size > 1, fo = !LANG.startsWith("zh");        // 其他語言的城市就是國家：跟「地區」同一個數字，只留一格寫國家
   const v = PS.filter(isVid).length;
   const it = [
     [PS.length - v, "照片", "張", "ph"],
     [v, "影片", "段", "vd"],
     [days.size, "天數", "天", "dy"],
-    [D.loc && cc.size > 1 ? cc.size : 0, "地區", "個", "cc"],
-    [D.loc ? (many ? ct.size : pl.size) : 0, many ? "城市" : "地點", "個", "pl"]
+    [D.loc && cc.size > 1 ? cc.size : 0, fo ? "城市" : "地區", "個", "cc"],
+    [D.loc && !fo ? (many ? ct.size : pl.size) : 0, many ? "城市" : "地點", "個", "pl"]
   ].filter(x => x[0] > 0);
   box.hidden = !!WHO || it.length < 2;
   const per = {}; PS.forEach(p => { const d = pd(p.x.dt); if (d) per[d.k] = (per[d.k] || 0) + 1; });

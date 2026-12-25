@@ -234,6 +234,69 @@ class AlbumI18n(unittest.TestCase):
             self.assertEqual(bad, {}, l)
         self.assertEqual(load(langs()["th"])["{n} 放的"], "เพิ่มโดย {n}")   # 泰文照「由誰新增」的字序，不照中文「誰放的」
 
+    def test_meaning(self):
+        """2026-12-25 逐句對過的錯，不能再出現：愛心「等 {n} 人」的 n 是總人數（以前其他語言寫成「另外 {n} 人」）、「等 {n} 地」在其他語言算的是國家、
+        「連線已過期」不是連結過期、韓文「走了」不能寫成「步」、泰文白平衡的陰影不是室內、越南文的外觀不是操作介面"""
+        d = {l: load(p) for l, p in langs().items()}
+        self.assertEqual({l: t[" 等 {n} 人"] for l, t in d.items()}, {
+            "en": " & others ({n})", "zh-Hans": " 等 {n} 人", "ja": " など {n} 人", "ko": " 등 {n}명", "th": " รวม {n} คน", "vi": ", tổng {n} người"})
+        self.assertIn("countries", d["en"][" 等 {n} 地"])
+        self.assertNotIn("链接", d["zh-Hans"]["連線已過期，請重新開啟相簿再試一次"])
+        self.assertNotIn("걸음", d["ko"]["走了 {n} 公里"])
+        self.assertNotIn("ในร่ม", d["th"]["白平衡刻度｜陰影"] + d["th"]["接近陰影"])
+        self.assertNotIn("Giao diện", d["vi"]["創意外觀"])
+
+    def test_simplified_wording(self):
+        """簡體用大陸的說法：文件夹、管理员、发送、橙色、竖、渐变、B 门（不是字轉過去就好）"""
+        trap = ["数据夹", "庞克", "B 快门", "管理者", "放行", "送出", "橘", "渐层", "清掉", "影棚人像 加强"]
+        bad = {k: w for k, v in load(langs()["zh-Hans"]).items() for w in trap if w in v}
+        self.assertEqual(bad, {})
+
+    def test_camera_names(self):
+        """相機設定照各家說明書的叫法（OM／Olympus、Ricoh、Sigma、Canon、Sony、Nikon 的線上說明書；來源寫在 docs/功能/相簿分享.md）"""
+        d = {l: load(p) for l, p in langs().items()}
+        for l, t in d.items():
+            self.assertNotEqual(t["影像控制"], t["優化校準"], f"{l}：Ricoh 的影像控制不是 Nikon 的優化校準")
+            self.assertNotIn(t["即時底片"].split(" ")[0], ("Live", "实时胶片", "ライブフィルム", "라이브", "ไลฟ์ฟิล์ม"), f"{l}：Instant Film 是拍立得底片，不是即時")
+        want = {"en": {"豔麗": "Radiant", "紮實": "Solid", "粗顆粒": "Grainy", "柔光": "Light Tone", "線條": "Key Line", "粉藍": "Powder Blue"},
+                "ja": {"即時底片": "ネオノスタルジー", "柔焦": "ファンタジックフォーカス", "淡雅色彩": "デイドリーム", "針孔": "トイフォト", "線條": "リーニュクレール",
+                       "細緻": "ディテール重視", "負片": "ネガフィルム調", "高反差黑白": "ハイコントラスト白黒", "粉藍": "パウダーブルー"},
+                "ko": {"即時底片": "인스턴트 필름", "動態範圍優化": "D레인지 최적화", "點測光": "스팟 측광", "柔光": "라이트 톤"},
+                "th": {"即時底片": "ฟิล์มอินสแตนท์", "細緻": "เน้นรายละเอียด", "線條": "คีย์ไลน์"},
+                "vi": {"細緻": "Chi tiết nhỏ", "評價測光": "Toàn khung"},
+                "zh-Hans": {"即時底片": "一次成像照片", "忠實": "可靠设置", "細緻": "精致细节", "像素偏移高解析": "像素转换多重拍摄"}}
+        for l, w in want.items():
+            self.assertEqual({k: d[l][k] for k in w}, w, l)
+
+    def test_info_cells(self):
+        """照片資訊的小格子：值不重複寫下面的標籤（「測光」那格寫「Điểm」，不寫「Đo sáng điểm」），
+        對焦點那格是按鈕、寫動作（以前寫成「已標出的位置」），中文以外可以寫兩行、不截成「Aperture…」（2026-12-25）"""
+        d = {l: load(p) for l, p in langs().items()}
+        for l in ("en", "th", "vi"):                                       # 日、韓、簡中的「評価測光」是相機選單上的一個詞，不拆
+            for k in ("平均測光", "中央重點測光", "點測光", "多點測光", "評價測光", "局部測光"):
+                self.assertNotIn(d[l]["測光"].lower(), d[l][k].lower(), f"{l}：{k}")
+        self.assertEqual({l: t["標出位置"] for l, t in d.items()},
+                         {"en": "Show on photo", "zh-Hans": "标出位置", "ja": "位置を表示", "ko": "위치 표시", "th": "แสดงตำแหน่ง", "vi": "Hiện vị trí"})
+        for l, t in d.items():                                              # 選照片時下面那一列：字跟旁邊的按鈕擠在一排，太長會疊在一起（390 寬量過）
+            self.assertLessEqual(len(t["點照片來選"]), 13, l)
+            self.assertLessEqual(len(t["全選"]), 12, l)
+            self.assertLessEqual(len(t["取消全選"]), 9, l)
+        self.assertRegex(read("web", "album.css"), r":root:not\(:lang\(zh\)\) \.iset b\{[^}]*white-space:normal")
+
+    def test_countries_once(self):
+        """統計頁：其他語言的城市就是國家，「地區 2」「國家 2」同一個數字不寫兩次，只留國家那格（2026-12-25）"""
+        fn = re.search(r"^function stats\(\)\{.*?\n\}\n", self.src, re.M | re.S).group(0)
+        cells = re.search(r"const it = (\[.*?\])\.filter", fn, re.S).group(1)
+        js = ('const PS = [1, 2, 3], v = 0, D = {loc:1}, days = new Set([1]), cc = new Set([1, 2]), ct = new Set([1, 2]), pl = new Set([1, 2, 3]), out = {};'
+              f'for (const LANG of ["zh-Hant", "zh-Hans", "en", "th"]) {{ const many = true, fo = {re.search(r"fo = ([^;]*);", fn).group(1)};'
+              f' out[LANG] = {cells}.filter(x => x[0] > 0).map(x => x[1]); }} console.log(JSON.stringify(out));')
+        if not shutil.which("node"):
+            self.skipTest("沒有 node")
+        r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        zh, fo = ["照片", "天數", "地區", "城市"], ["照片", "天數", "城市"]
+        self.assertEqual(json.loads(r.stdout), {"zh-Hant": zh, "zh-Hans": zh, "en": fo, "th": fo})
+
     def test_line_breaks(self):
         """換行（2026-12-18 使用者要求）：韓文只在詞和詞之間換行（不從「표시할」中間斷開）；色域圖說明那排只在空格換行（「P3」不被拆成兩行）"""
         css = read("web", "album.css")
@@ -335,7 +398,7 @@ class AlbumTX(unittest.TestCase):
                 "ko": ["인물(눈)", "새(눈)", "라이브 벌브 (5장)"],
                 "th": ["คน (ตา)", "นก (ตา)", "ไลฟ์บัลบ์ (5 ภาพ)"],
                 "vi": ["Người (mắt)", "Chim (mắt)", "Phơi sáng lâu trực tiếp (5 ảnh)"],
-                "zh-Hans": ["人物（眼）", "鸟（眼）", "实时 B 快门（5 张）"]}
+                "zh-Hans": ["人物（眼）", "鸟（眼）", "实时 B 门（5 张）"]}
         for lang, exp in want.items():
             with self.subTest(lang=lang):
                 self.assertEqual(self.run_js('[TXC("人（眼）"), TXC("鳥（眼）"), TXC("即時 B 快門（5 張）")]', lang), exp)
@@ -414,7 +477,7 @@ class AlbumTX(unittest.TestCase):
     def test_txc_simplified(self):
         """簡體一段一段翻時照樣用中文的標點（、（））"""
         got = self.run_js('[TXC("亮部陰影 亮部 +1、陰影 -2"), TXC("像素偏移高解析（4 張）"), TX("{n} 張", {n:3}), TX("白平衡刻度｜燈泡")]', "zh-Hans")
-        self.assertEqual(got, ["亮部阴影 亮部 +1、阴影 -2", "像素偏移多重拍摄（4 张）", "3 张", "白炽灯"])
+        self.assertEqual(got, ["亮部阴影 亮部 +1、阴影 -2", "像素转换多重拍摄（4 张）", "3 张", "白炽灯"])
 
     def test_search_style(self):
         """搜尋建議「器材」那組的照片風格（相機記下的「標準」「鮮豔」）要翻成那個語言，點了用翻好的字也找得到；
@@ -446,6 +509,28 @@ class AlbumTX(unittest.TestCase):
                     self.assertIn(f'data-sq="{q}"', h)                                  # 點了搜尋框放翻好的字
                     self.assertIn(f"<span>{q}</span>", h)
                 self.assertEqual(hits, [2, 1])                                          # 用翻好的字找得到同樣幾張
+
+    def test_search_weather(self):
+        """搜尋建議的「天氣」那組每種語言都要有（2026-12-25：天氣翻成當地文字後，清單還用中文「晴」去數、數到 0 張，英、韓、泰、越整組不見）；點了用翻好的字也找得到；
+        每一個建議寫的張數就是點下去看到的張數（日文「夜」也包含「夜景」，以前寫 30 張、點下去 45 張）"""
+        src = read("web", "album.js")
+        grab = lambda pat: re.search(pat, src, re.M | re.S).group(0)
+        fns = [grab(r"^const TX = \(s, v\) => \{.*?\n\};\n"), grab(r"^const TXC = s => \{.*?\n\};\n"), grab(r"^const COLS = .*?\n"),
+               grab(r"^const sqTerms = .*?\n"), grab(r"^const sqHit = .*?\n"), grab(r"^function srchText\(p\)\{.*?\n\}\n"), grab(r"^function srchSugg\(\)\{.*?\n\}\n"),
+               grab(r"^function wxIco\(c\)\{.*?\}\n"), grab(r"^const WXN = .*?\n"), grab(r"^function dayWx\(d\)\{.*?\}\n")]
+        stub = ('const ownGet = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : "", D = {wx:{a:[0, 20, 10], b:[61, 20, 10], c:[73, 1, -5]}};'
+                'const HZ = s => s, synGet = () => "", lightOf = () => "", sunAlt = p => p.x.dt === "b" ? {a:-10} : null, isVid = () => false;'
+                'const pd = k => ({k, y:2026, mo:4, d:1, wd:0, h:k === "a" ? 20 : 12}), TOD = h => h === 20 ? "晚上" : "中午", camName = () => "", lensName = () => "", dayNum = () => 0, WD = "日", fday = () => "", fmonth = () => "";'
+                'const WHO = "", ALL = ["a", "a", "b", "c"].map((dt, k) => ({n:`p${k}.jpg`, w:3, h:2, x:{dt, ms:{}}}));')
+        run = ('const g = srchSugg(), hit = q => ALL.filter(p => sqHit(p, sqTerms(TX(q)))).length;'
+               'console.log(JSON.stringify([(g.find(([k]) => k === "天氣") || [0, []])[1], g.flatMap(([, l]) => l.filter(([q, n]) => hit(q) !== n))]));')
+        for lang in ["zh-Hant", *langs()]:
+            with self.subTest(lang=lang):
+                tr = "null" if lang == "zh-Hant" else read("web", "i18n", f"album-{lang}.json")
+                js = "\n".join([f"let TR = {tr};", f'let LANG = "{lang}"; const PLR = new Intl.PluralRules("{lang}"); const TXR = new Map();', stub, *fns, run])
+                r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(json.loads(r.stdout), [[["晴", 2], ["雨", 1], ["雪", 1]], []])
 
 
 if __name__ == "__main__":

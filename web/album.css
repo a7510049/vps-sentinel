@@ -822,6 +822,10 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .iset.one .gin.gb{margin-bottom:5px}
 .iset b{display:block;font-size:var(--fs-s);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:20px}
 .iset b.sm{font-size:var(--fs-xs);letter-spacing:-.02em}
+/* 中文以外的字比較長（Aperture priority）：可以寫兩行，每格都留兩行高，換張時下面不會跳 */
+:root:not(:lang(zh)) .iset b{height:32px;align-content:center;font-size:var(--fs-xs);letter-spacing:-.02em;line-height:16px;white-space:normal;text-wrap:balance}
+:root:not(:lang(zh)) .iset div{padding-inline:4px}
+:root:not(:lang(zh)) .iset small{text-wrap:balance}
 .iset small{display:block;font-size:var(--fs-2xs);font-weight:600;color:var(--tx3);letter-spacing:.05em;margin-top:2px}
 .gin .gdial{fill:none;stroke:color-mix(in oklab,var(--g2) 56%,var(--tx3));stroke-width:1.45;stroke-dasharray:1.84 2.2441;stroke-dashoffset:.92;stroke-linecap:round}   /* 圓周 2π×10.4 剛好切 16 段、每段的中心落在上下左右：左右上下都對稱，接縫不會擠在一起 */
 .gin .gtx{fill:var(--on-g);font:800 9.5px/1 var(--font)}
@@ -2026,6 +2030,7 @@ html.hero-off .hero .cv .hi{transition:none}
   .selb b{min-width:0;padding-right:2px}
   .selb .chip{padding:0 10px}
 }
+@media (max-width:400px){:root:not(:lang(zh)) .selb b{min-width:0;font-size:var(--fs-s)}}   /* 中文以外的字比較長：窄手機小一號，不壓到「全選」 */
 
 /* ── 頂部極簡貼頂單行細條（底部全清空，讓照片滿版呈現） ── */
 .bar{top:0;left:0;right:0;border-radius:0;padding:calc(env(safe-area-inset-top) + 6px) max(var(--pad),env(safe-area-inset-right)) 6px max(var(--pad),env(safe-area-inset-left));min-height:calc(env(safe-area-inset-top) + 48px);
