@@ -42,18 +42,23 @@ class DaySum(unittest.TestCase):
             grab(src, "function pd(s)"),
             grab(src, "function gdist(a, b)"),
             re.search(r"const FLY_ONLY = .*\n", src).group(0),
+            re.search(r"const THE_CC = .*\n", src).group(0),
             re.search(r"const sumWrap = .*\n", src).group(0),
             grab(src, "function daySum(k, list)"),
             "const esc = s => s;",
         ])
 
-    def say(self, rows, city=None):
-        """rows：(時間, 地點名稱, 緯度, 經度[, 國家[, 在機場裡]])；city：地點名稱 → 城市"""
+    def say(self, rows, city=None, lang=None):
+        """rows：(時間, 地點名稱, 緯度, 經度[, 國家[, 在機場裡]])；city：地點名稱 → 城市；lang：用哪個語言檔"""
         city = city or {}
         ph = [{"x": {"dt": f"2026:04:18 {r[0]}:00"}, "p": {"n": r[1], "cc": r[4] if len(r) > 4 else "TW", **({"ap": 1} if len(r) > 5 else {}),
                                                          **({"c": city[r[1]]} if r[1] in city else {})},
                "g": [r[2], r[3]]} for r in rows]
-        code = self.js + f"\nconst PH = {json.dumps(ph, ensure_ascii=False)};\nprocess.stdout.write(daySum('20260418'));"
+        tr = ""
+        if lang:
+            with open(os.path.join(ROOT, "web", "i18n", f"album-{lang}.json"), encoding="utf-8") as f:
+                tr = f'\nLANG = "{lang}"; PLR = new Intl.PluralRules(LANG); TR = {f.read()};'
+        code = self.js + tr + f"\nconst PH = {json.dumps(ph, ensure_ascii=False)};\nprocess.stdout.write(daySum('20260418'));"
         return subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True, timeout=30).stdout
 
     def test_flight(self):
@@ -95,6 +100,21 @@ class DaySum(unittest.TestCase):
         rows = [("09:00", "中正紀念堂", 25.0347, 121.5218), ("09:30", "中正紀念堂", 25.0350, 121.5220),
                 ("15:00", "台北101", 25.0336, 121.5648), ("16:00", "台北101", 25.0340, 121.5650)]
         self.assertEqual(self.say(rows), "早上在中正紀念堂，下午到台北101，走了 4.4 公里")
+
+    def test_other_languages(self):
+        """其他語言（2026-12-25）：「到」「飛到」是人已經在那裡拍照，英文不能寫成 heading to（還在路上）；英文的菲律賓、美國前面要有 the；泰文晚上是 ค่ำ 不是傍晚的 เย็น"""
+        rows = [("08:00", "{0}", 14.5086, 121.0194, "PH", 1), ("08:30", "{0}", 14.5090, 121.0200, "PH", 1),
+                ("19:00", "{1}", 40.6413, -73.7781, "US"), ("20:00", "{1}", 40.6416, -73.7785, "US")]
+        for lang, a, b, want in (("en", "Philippines", "United States", "Morning in the Philippines, flew to the United States in the evening"),
+                                 ("ja", "フィリピン", "アメリカ合衆国", "朝はフィリピン、夜の便でアメリカ合衆国へ"),
+                                 ("ko", "필리핀", "미국", "아침엔 필리핀, 저녁 비행기로 미국 도착"),
+                                 ("th", "ฟิลิปปินส์", "สหรัฐอเมริกา", "เช้าที่ฟิลิปปินส์ ค่ำบินไปสหรัฐอเมริกา"),
+                                 ("vi", "Philippines", "Hoa Kỳ", "Sáng ở Philippines, tối bay đến Hoa Kỳ")):
+            with self.subTest(lang=lang):
+                self.assertEqual(self.say([(r[0], r[1].format(a, b), *r[2:]) for r in rows], lang=lang), want)
+        self.assertIn("arrived in Japan in the afternoon", self.say([
+            ("08:00", "South Korea", 35.1, 129.0, "KR"), ("08:30", "South Korea", 35.1, 129.001, "KR"),
+            ("15:00", "Japan", 34.3, 129.3, "JP"), ("16:00", "Japan", 34.3, 129.301, "JP")], lang="en"))
 
     def test_drive(self):
         """開車、坐車一天跑一兩百公里：照舊寫「移動了」"""
