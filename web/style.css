@@ -1684,9 +1684,9 @@ ul.chg{margin:4px 0 0;padding-left:16px;font-size:var(--fs-xs);color:var(--tx3);
   /* 並排的兩張圖上下緣、格線都同一條線：網路那張跟處理器那張一樣高（app.js 的 h: 160，標題那排 32） */
   .dash.d.side .host-monitor [data-key="cp"]+[data-key="np"] :is(.chart,.wait){height:160px!important}
   .dash.d.side .host-monitor [data-key="cp"]+[data-key="np"] .nets{min-height:32px}
-  @media (pointer:coarse){.dash.d.side .host-monitor [data-key="cp"]+[data-key="np"] .nets{min-height:40px}}   /* 平板的時段鈕是 36（給手指點），標題那排 40 */
   .dash.d.side .dcol>.scr:has(>.host-monitor)>.tbar{padding-right:max(1px,calc(100cqi - 1559px))}   /* 螢幕更寬、卡片停在 1560 時：標題列右邊的鈕跟卡片右邊同一條線 */
 }
+@media (pointer:coarse){@container desktop-workspace (min-width:841px){.dash.d.side .host-monitor [data-key="cp"]+[data-key="np"] .nets{min-height:40px}}}   /* 平板的時段鈕是 36（給手指點），標題那排 40 */
 @container desktop-workspace (min-width:1300px){
   .dash.d.side .dcol .desk-overview .mwrap{max-width:1760px}
   .desk-overview .desk-overview-panel{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start;padding:0;background:none;box-shadow:none}
