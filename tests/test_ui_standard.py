@@ -24,6 +24,14 @@ class UiStandard(unittest.TestCase):
         self.assertNotIn(":root .toasts", CSS)
         self.assertNotIn(":root .toast{", CSS)
 
+    def test_page_change_no_blank_frame(self):
+        """換分頁、推進、返回：舊畫面當場拿掉，新的要從半透明開始；從全透明開始會先閃過一格空白（2026-12-25 使用者同意）"""
+        css = (ROOT / "design-system/motion.presets.css").read_text(encoding="utf-8")
+        for k in ("sm-page-push", "sm-page-pop", "sm-tab-in"):
+            m = re.search(r"@keyframes " + k + r" \{\s*from \{ opacity: ([\d.]+);", css)
+            self.assertTrue(m, k)
+            self.assertEqual(float(m.group(1)), .5, k)
+
     def test_toast_one_at_a_time(self):
         # 通知一次只放一則：舊的先收再出新的
         self.assertRegex(APP_JS, r"function toast\(msg[^)]*\)\{\n  if \(TOASTQ\)")

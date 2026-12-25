@@ -39,6 +39,40 @@ class FlyBoard(unittest.TestCase):
         for cls, var in (("hot", "--p"), ("warn", "--warn"), ("bad", "--bad")):
             self.assertIn(f".fr.{cls} .st{{color:var({var})}}", css)
 
+    def test_changed_time_says_how_much(self):
+        """官網只寫「改時間」：狀態直接寫晚（早）幾分，旁邊不再放一個一樣的標籤（2026-12-25 使用者同意）；其他狀態照舊"""
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("沒有 node")
+        js = read("fly.js")
+        pick = lambda a, b: js[js.index(a):js.index(b, js.index(a))]
+        code = "\n".join([pick("const flyDone = ", "/* 手機：太長"), pick("const flyGap = ", "function flyRowV("), pick("function flyRowV(", "/* 捲動看板"), pick("function flyTags(", "/* 一列收起來")])
+        subprocess.run([node, "-e", """
+            const assert = require("node:assert/strict"), FLYD = {fids: true}, FLYDEP = {}, FLYNARROW = {matches: false}, FLYTINY = {matches: false};
+            const flyPl = () => null, flyHM = t => String(t), flyAlShort = x => x, flyCc = () => "", flyGo = () => false, flyFT = t => t === "arr" || t === "dep";
+            """ + code + """
+            const now = Math.floor(Date.now() / 1000), sch = now + 3600, row = (o, tab = "arr") => { const p = {id: "x", fids: true, ph: "arr", sch, est: sch, st: "準時", ...o}, v = flyRowV(p, tab, ""); return [v.st, v.cls, flyTags(p, v)[0], !!v.late, !!v.early]; };
+            assert.deepEqual(row({st: "改時間", est: sch + 48 * 60}), ["晚 48 分", "warn", "", true, false]);
+            assert.deepEqual(row({st: "改時間", est: sch + 180 * 60}), ["晚 3 小時", "warn", "", true, false]);
+            assert.deepEqual(row({st: "改時間", est: sch + 5 * 60}), ["晚 5 分", "", "", false, false]);         // 差一點點：字不變橘（跟時間的顏色一樣，15 分起才算晚）
+            assert.deepEqual(row({st: "改時間", est: sch - 20 * 60}), ["早 20 分", "", "", false, true]);
+            assert.deepEqual(row({st: "改時間"}), ["改時間", "", "", false, false]);                              // 沒給新時間：不知道差多少
+            assert.deepEqual(row({st: "改時間", est: sch + 48 * 60, gate: "B6", gate0: "C3"}), ["晚 48 分", "warn", "改登機門", true, false]);   // 兩件不同的事都看得到
+            assert.deepEqual(row({st: "進場中", est: sch + 48 * 60}), ["進場中", "", "晚 48 分", true, false]);     // 狀態說的是別的事：標籤照放
+            assert.deepEqual(row({st: "延誤", est: sch + 48 * 60}), ["延誤", "warn", "", true, false]);
+            assert.deepEqual(row({st: "已到", est: sch + 48 * 60}), ["已到", "", "", false, false]);
+            assert.equal(flyStx({st: "改時間", fids: true, sch, est: sch + 48 * 60}), "晚 48 分");
+            assert.equal(flyStx({st: "停在機坪"}), "停在機坪");
+            assert.deepEqual(row({st: "改時間", est: sch + 95 * 60}), ["晚 1 小時 35 分", "warn", "", true, false]);
+            FLYTINY.matches = true;   // 手機：太長會超出去，寫短的；點開是完整的
+            assert.deepEqual([48, 60, 95, 100, 180, 755].map(m => row({st: "改時間", est: sch + m * 60})[0]), ["晚 48 分", "晚 1 小時", "晚 95 分", "晚 2 小時", "晚 3 小時", "晚 13 小時"]);
+            assert.equal(flyStx({st: "改時間", fids: true, sch, est: sch + 95 * 60}), "晚 1 小時 35 分");
+        """], check=True)
+        for where in ('esc(flyStx(p))}</span>` : ""}</div>', '`・${esc(flyStx(p))}`', '<span class="fst">${esc(flyStx(p) || "")}</span>'):
+            self.assertIn(where, js, "看板寫「晚 48 分」，點開、搜尋、整頁雷達也要一樣")
+
     def test_phone_two_lines(self):
         js, css = read("fly.js"), read("fly.css")
         self.assertIn('<span class="fl2">${FLYCOL.slice(2, -1).map(flyCol).join("")}</span>${flyCol("st")}', js)

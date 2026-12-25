@@ -85,6 +85,7 @@ const flyCc = pl => { const c = pl && FLYD && FLYD.ccs && FLYD.ccs[pl.code]; ret
 const flyFlag = c => c ? `<img class="flg" alt="" data-c="${c}" src="/api/fly-logo?k=@${c}">` : "";
 const flyFlagAt = c => c ? flyFlag(c).replace('class="flg"', 'class="flg at"') : `<i class="flg at none"></i>`;   // 清單裡：國旗放在名字前面、沒有國旗也留位置，名字才會對齊
 const FLYNARROW = matchMedia("(max-width:899px)");      // 手機：換機型只寫新的（標籤寫了換機型，點開看原本的），地名才不會被擠掉
+const FLYTINY = matchMedia("(max-width:479px)");        // 窄的手機：「晚 1 小時 35 分」寫成「晚 95 分」
 /* 一列看板的內容：時間、航班、從哪來／去哪、航空公司、機型、註冊號、狀態 */
 const flyDone = p => /已到|已飛/.test(p.st || "");
 /* 手機：太長的航空公司名稱換成常見的簡稱（放不下會被切掉） */
@@ -92,6 +93,10 @@ const FLYALS = {"荷蘭皇家航空":"荷航", "泰國獅子航空":"泰獅航",
   "泰國越捷航空":"泰越捷", "泰國全亞洲航空":"泰亞航X", "馬來西亞航空":"馬航", "北海道國際航空":"北海道航空", "衣索比亞航空":"衣航", "日本越洋航空":"日本越洋",
   "日本貨物航空":"日貨航", "中國郵政航空":"郵政航空", "太陽富國航空":"太陽富國"};   // 台灣新聞、機場看板常用的叫法；其他超過 5 個字的拿掉「航空」
 const flyAlShort = a => FLYALS[a] || (a.length > 5 ? a.replace(/航空$/, "") : a);
+const flyGap = p => p.fids && p.sch && !flyDone(p) && p.st !== "取消" ? Math.round(((p.lag ? Date.now() / 1000 : p.est || p.sch) - p.sch) / 60) : 0;   // 比表定晚（正）或早（負）幾分鐘；過了時間還沒到的算到現在
+/* 要寫的狀態：官網只說「改時間」時，直接寫晚（早）幾分（旁邊就不用再放一個一樣的標籤）；不知道差多少才照寫 */
+const flyStx = (p, sm) => { const g = p.st === "改時間" ? flyGap(p) : 0, m = Math.abs(g);
+  return g ? `${g > 0 ? "晚" : "早"} ${!sm ? flyMin(m) : m < 100 && m % 60 ? `${m} 分` : `${Math.round(m / 60)} 小時`}` : p.st; };   // sm：手機的看板寫短的（「晚 1 小時 35 分」會超出去），點開是完整的
 function flyRowV(p, tab, tz){
   if (!p) return {t:"", fn:"", pc:"", pl:"", al:"", m:"", reg:"", st:"", cls:""};
   let t = "";
@@ -101,9 +106,9 @@ function flyRowV(p, tab, tz){
   const pl = flyPl(p, tab);
   const done = flyDone(p);
   const mch = !!(!done && p.fids && tab !== "gnd" && p.type0 && (p.model || p.t) && p.st !== "取消");   // 換機型
-  const gap = !done && p.fids && tab !== "gnd" && p.sch && p.st !== "取消" ? Math.round(((p.lag ? Date.now() / 1000 : p.est || p.sch) - p.sch) / 60) : 0;   // 比表定晚（正）或早（負）幾分鐘；過了時間還沒到的算到現在
-  return {t, fn: p.fn || p.reg, pc: pl ? pl.code : "", pl: pl ? pl.name || "" : "", al: FLYNARROW.matches ? flyAlShort(p.al || "") : p.al || "", m: p.model || p.t || "", mch, reg: (FLYD.fids && flyFT(tab) ? p.gate : p.reg) || "", st: p.st, gch: !!(!done && FLYD.fids && flyFT(tab) && p.gate0 && p.gate && p.st !== "取消"),
-    cls: p.emg || /取消|轉降/.test(p.st) ? "bad" : /延誤|盤旋/.test(p.st) ? "warn" : /降落|剛起飛|跑道|登機|滑行/.test(p.st) ? "hot" : "", late: gap >= 15 ? gap : 0, early: gap <= -10 ? -gap : 0,   // 狀態字的顏色：取消紅、延誤橘、快到了主題色
+  const gap = tab === "gnd" ? 0 : flyGap(p), st = flyStx(p, FLYTINY.matches);
+  return {t, fn: p.fn || p.reg, pc: pl ? pl.code : "", pl: pl ? pl.name || "" : "", al: FLYNARROW.matches ? flyAlShort(p.al || "") : p.al || "", m: p.model || p.t || "", mch, reg: (FLYD.fids && flyFT(tab) ? p.gate : p.reg) || "", st, gch: !!(!done && FLYD.fids && flyFT(tab) && p.gate0 && p.gate && p.st !== "取消"),
+    cls: p.emg || /取消|轉降/.test(p.st) ? "bad" : st !== p.st && gap >= 15 || /延誤|盤旋/.test(p.st) ? "warn" : /降落|剛起飛|跑道|登機|滑行/.test(p.st) ? "hot" : "", late: gap >= 15 ? gap : 0, early: gap <= -10 ? -gap : 0,   // 狀態字的顏色：取消紅、延誤橘、快到了主題色
     cc: flyCc(pl), gout: flyGo(p, tab), sh: p.share && p.share.length ? `+${p.share.length}` : "", bx: p.fids && tab !== "gnd" && p.st !== "取消" ? p.bx || "" : ""};
 }
 const flyMin = m => m >= 60 ? `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ""}` : `${m} 分`;
@@ -1254,7 +1259,7 @@ function flyWhere(){
       if (seen.has(p.id) || ![p.fn, ...(p.share || [])].some(x => flyFnN(x).includes(Q))) return false; seen.add(p.id); return true; }).slice(0, 8);
     const tabOf = p => d.arr.includes(p) ? "arr" : d.dep.includes(p) ? "dep" : "gnd";
     const fl = p => { const t = tabOf(p), pl = flyPl(p, t), go = t === "dep" || t === "gnd" && flyOut(p);
-      return `<button class="fplr" data-fid="${esc(p.id)}">${flyLogo(flyAl(p.fn))}<span class="lab">${esc(p.fn || p.reg || "")}<small>${pl ? `${go ? "往" : "從"} ${esc(pl.name || pl.code)}` : ""}${p.fids && t !== "gnd" ? `・${flyHM((p.est || p.sch) * 1000, tz)}` : ""}${p.st ? `・${esc(p.st)}` : ""}</small></span></button>`; };
+      return `<button class="fplr" data-fid="${esc(p.id)}">${flyLogo(flyAl(p.fn))}<span class="lab">${esc(p.fn || p.reg || "")}<small>${pl ? `${go ? "往" : "從"} ${esc(pl.name || pl.code)}` : ""}${p.fids && t !== "gnd" ? `・${flyHM((p.est || p.sch) * 1000, tz)}` : ""}${p.st ? `・${esc(flyStx(p))}` : ""}</small></span></button>`; };
     // 這個國家只有一個城市（香港、曼谷）：一列就好；其他國家先一列國家（點了看整國），下面是城市
     const grp = g => { if (g.items.length === 1) return row({...g.items[0], cc: g.items[0].cc});
       const on = q || open.has(g.k);
@@ -1473,7 +1478,7 @@ function flyTags(p, v){
   if (p.emg && !/緊急/.test(v.st || "")) return ["緊急", "bad"];   // 狀態翻牌已經寫「緊急狀況」：不用再多一個標籤
   if (flyDone(p)) return ["", ""];                          // 已經到了、飛了：變更都不用再提醒
   if (v.gch) return ["改登機門", "late"];
-  if (v.late && !/延誤/.test(v.st || "")) return [`晚 ${flyMin(v.late)}`, "late"];   // 狀態已經寫「延誤」、時間也是橘字：不用再多一個標籤
+  if (v.late && !/延誤|^晚 /.test(v.st || "")) return [`晚 ${flyMin(v.late)}`, "late"];   // 狀態已經寫「延誤」或「晚 48 分」、時間也是橘字：不用再多一個標籤
   if (v.mch) return ["換機型", "late"];
   if (p.mil) return ["軍機", ""];
   if (p.rare) return ["少見", ""];
@@ -1749,7 +1754,7 @@ function flyInfo(id){
   v.innerHTML = `<div class="dialog finfo nox"><div class="form">
     <a class="fph" target="_blank" rel="noopener noreferrer" hidden></a>
     <div class="bpass"><div class="fih">${flyLogo(flyAl(p.fn), "lg")}<div class="lab"><b class="ffn">${esc(p.fn || p.reg || "—")}</b><small>${esc([p.al, p.use].filter(Boolean).join("・") || "航空公司不明")}</small></div>
-      ${p.st ? `<span class="fst2${p.emg || /取消|轉降/.test(p.st) ? " bad" : ""}">${esc(p.st)}</span>` : ""}</div>
+      ${p.st ? `<span class="fst2${p.emg || /取消|轉降/.test(p.st) ? " bad" : ""}">${esc(flyStx(p))}</span>` : ""}</div>
       ${p.org || p.dst ? `<div class="froute">${end(p.org, !arr)}<span class="fln"><i></i>${I("plane")}<i></i></span>${end(p.dst, arr)}</div>` : air && !p.alt ? "" : `<div class="fnr sub">航線不明</div>`}
       ${keys.length ? `<div class="bpcut"></div><div class="bpk">${keys.map(([k, val, sm]) => `<div><span>${k}</span><b>${esc(val)}</b>${sm ? `<small${/原本/.test(sm) ? ' class="was"' : ""}>${esc(sm)}</small>` : ""}</div>`).join("")}</div>` : ""}</div>
     <div class="fbad fown" hidden></div>
@@ -1965,7 +1970,7 @@ function fradCard(){
   if (!p) { reveal(c, false); c._id = ""; return; }
   const kv = (k, val) => `<div class="fkv"><small>${k}</small><b class="num">${val}</b></div>`;
   const ap = x => x ? `<b>${esc(x.code)}</b><small>${esc((x.guess ? "可能是 " : "") + x.name)}</small>` : `<b>—</b><small>查不到</small>`;
-  const html = `<div class="frch">${flyLogo(flyAl(p.fn), "lg")}<div><b class="frfn">${esc(p.fn || p.reg || "—")}</b><span class="sub">${esc([p.al, p.use].filter(Boolean).join("・"))}</span></div><span class="fst">${esc(p.st || "")}</span>
+  const html = `<div class="frch">${flyLogo(flyAl(p.fn), "lg")}<div><b class="frfn">${esc(p.fn || p.reg || "—")}</b><span class="sub">${esc([p.al, p.use].filter(Boolean).join("・"))}</span></div><span class="fst">${esc(flyStx(p) || "")}</span>
       <button class="icbtn" data-rx title="關閉">${I("x")}</button></div>
     ${p.org || p.dst ? `<div class="frrt"><div>${ap(p.org)}</div><span class="sub">${I("plane")}</span><div>${ap(p.dst)}</div></div>` : `<div class="frrt sub">航線不明</div>`}
     <div class="frkv">${kv("高度", p.ph === "gnd" || p.alt === 0 ? "地面" : p.alt != null ? p.alt.toLocaleString() + " 公尺" : "—")}${kv("速度", p.spd != null ? p.spd + " 公里/時" : "—")}${kv(p.ph === "arr" && p.eta != null ? "降落" : "離機場", p.ph === "arr" && p.eta != null ? (p.eta < 1 ? "快到了" : (p.eta >= 15 ? "約 " : "") + p.eta + " 分鐘後") : (p.d != null ? p.d + " 公里" : "—"))}${kv("機型", esc(p.model || p.t || "—"))}</div>${p.alt ? `<div class="ralt">尾跡高度<i></i>1000<i></i>3000<i></i>6000<i></i>公尺</div>` : ""}`;   // 選到的這架尾跡照高度上色：說明放這裡（小雷達下面不放）

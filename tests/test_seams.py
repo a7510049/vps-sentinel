@@ -177,6 +177,8 @@ class Flights(unittest.TestCase):
         self.assertIn(".fhead{padding-inline:24px}", wide[:1200])
         self.assertIn("padding:10px 14px", re.search(r"\.board\{grid-column:1[^}]*\}", wide).group(0), "14＋列自己的 10＝24")
         self.assertIn("padding-left:2px", re.search(r"\.rleg\{([^}]*)\}", self.FLY).group(1))
+        self.assertIn("margin:4px 10px 6px", re.search(r"\.fdone\{([^}]*)\}", self.FLY).group(1), "「已到 5 班」跟下面的時間同一條線（列的左右內距是 10）")
+        self.assertIn(".fdone{margin:4px 8px 6px}", self.PHONE)
 
 
 class Album(unittest.TestCase):

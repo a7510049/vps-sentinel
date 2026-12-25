@@ -34,6 +34,15 @@ class ToolDialogs(unittest.TestCase):
             self.assertNotIn("tcard dlempty", b, f"{t} 的空狀態要用 tNone")
             self.assertNotIn('<span class="spin"></span><span>讀取中…</span>', b, f"{t} 的讀取中要用 tLoad")
 
+    def test_loading_keeps_height(self):
+        """讀得慢先開「讀取中」：每個視窗都用 mountLate 先留好高度，內容換上來才不會突然長高（2026-12-25 使用者同意；實際高度 ui_e2e 的 U06 量）。"""
+        for t, b in self.parts.items():
+            self.assertRegex(b, r"mountLate\(v, ck, .*\d", f"{t} 要給記高度的名字和第一次估多高")
+            self.assertIn("tLoad()", b, t)
+            self.assertNotIn("setTimeout(mount", b, f"{t} 不要自己另外寫一套")
+        css = open(os.path.join(ROOT, "web", "style.css"), encoding="utf-8").read()
+        self.assertIn(".tdlg .form>:has(>.abjob:only-child)", css, "「讀取中」要在留好的高度中間")
+
     def test_one_solid_button_at_bottom(self):
         """實心按鈕（不是 sm、不是 ghost）只能在最下面的按鈕列。"""
         for t, b in self.parts.items():

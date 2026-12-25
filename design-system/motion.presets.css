@@ -33,7 +33,7 @@
 .sm-toast-in { animation: sm-toast-in var(--sm-moderate-01) var(--sm-enter) both; }
 .sm-toast-out { animation: sm-toast-out var(--sm-fast-02) var(--sm-exit) both; pointer-events: none; }
 
-/* 6. 頁面階層推頁、按鈕返回、分頁與視窗內分頁切換（只動新進層，不殘留舊層、不阻擋點擊） */
+/* 6. 頁面階層推頁、按鈕返回、分頁與視窗內分頁切換（只動新進層，不殘留舊層、不阻擋點擊；從半透明開始：舊層當場拿掉，全透明起步會先閃一格空白） */
 .sm-page-push { animation: sm-page-push var(--sm-moderate-02) var(--sm-enter) both; }
 .sm-page-pop { animation: sm-page-pop var(--sm-moderate-01) var(--sm-enter) both; }
 .sm-tab-in { animation: sm-tab-in var(--sm-fast-02) var(--sm-enter) both; }
@@ -130,15 +130,15 @@
   to { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.98); }
 }
 @keyframes sm-page-push {
-  from { opacity: 0; transform: translate3d(20px, 0, 0); }
+  from { opacity: .5; transform: translate3d(20px, 0, 0); }
   to { opacity: 1; transform: none; }
 }
 @keyframes sm-page-pop {
-  from { opacity: 0; transform: translate3d(-16px, 0, 0); }
+  from { opacity: .5; transform: translate3d(-16px, 0, 0); }
   to { opacity: 1; transform: none; }
 }
 @keyframes sm-tab-in {
-  from { opacity: 0; transform: translate3d(0, 4px, 0); }
+  from { opacity: .5; transform: translate3d(0, 4px, 0); }
   to { opacity: 1; transform: none; }
 }
 @keyframes sm-reveal-in {

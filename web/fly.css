@@ -135,7 +135,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .fsh{font-size:var(--fs-xs);font-weight:500;color:var(--tx3);font-variant-numeric:tabular-nums}     /* 共掛班號：+2 排在航班翻牌後面（以前疊在最後一格，六碼的班號會黏在一起），每列同一個位置 */
 .fh .st,.fr .st{justify-self:end}                                   /* 狀態靠右，標題也靠右 */
 .fr .st{font-size:var(--fs-m);font-weight:500;white-space:nowrap;color:var(--tx)}   /* 狀態是彩色字：一般照常、快到了主題色、延誤橘、取消紅 */
-.fdone{grid-column:1/-1;display:flex;align-items:center;gap:6px;justify-self:start;margin:4px 0 6px;padding:7px 12px;border-radius:var(--r-pill);background:var(--glass-sub);border:1px solid var(--line);color:var(--tx2);font-size:var(--fs-s);font-weight:500;transition:background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease)}   /* 已到／已飛的收成一顆琉璃膠囊 */
+.fdone{grid-column:1/-1;display:flex;align-items:center;gap:6px;justify-self:start;margin:4px 10px 6px;padding:7px 12px;border-radius:var(--r-pill);background:var(--glass-sub);border:1px solid var(--line);color:var(--tx2);font-size:var(--fs-s);font-weight:500;transition:background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease)}   /* 已到／已飛的收成一顆琉璃膠囊 */
 @media (hover:hover){.fdone:hover{background:var(--pill-bg);color:var(--tx)}}
 .fdone .chv{width:16px;height:16px;transition:transform var(--t-mid) var(--ease)}.fdone.on .chv{transform:rotate(180deg)}
 .fr.hot .st{color:var(--p)}
@@ -365,7 +365,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
   .fr.empty{background:transparent}
   .fr:is(:first-child,.gh,.sel+.fr):not(.sel){background:none}   /* 線畫在每一班的上緣：第一班、每一組的第一班（標題自己有線）、選到那班的下一班不畫 */
   .fr.gh::before{left:8px}.fr.gh:not(:first-child)::before{right:8px;border-color:var(--div)}
-  .fr .t{grid-area:1/1}.fr .fn{grid-area:1/2}.fr .st{grid-area:1/4}
+  .fr .t{grid-area:1/1}.fr .fn{grid-area:1/2}.fr .st{grid-area:1/4;word-spacing:calc(var(--n) * -.1)}
   .fr .ftag{grid-area:1/3;justify-self:stretch;display:flex;flex-wrap:wrap;height:calc(1.25em + 4px);margin:0 calc(var(--n) * .18 - 5px);overflow:hidden}   /* 標籤：放得下就完整，放不下整個不放（時間、登機門、機型本來就變橘色），不寫「晚 4…」。前面墊一個空的，膠囊放不下就換到看不到的下一行 */
   .fr .ftag::before{content:"";height:100%}.fr .ftag>b{flex:none}
   .board[data-tab="gnd"] .fr .fn{grid-column:1/3}                      /* 機坪沒有時間：航班頂到最左邊 */

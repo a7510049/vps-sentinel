@@ -613,6 +613,52 @@ async function refreshFlow(o, engine, phone){
     const st = await p.evaluate(() => ({hidden: [...document.querySelectorAll("#app *")].filter(e => e.style && e.style.visibility === "hidden").length, leaving: [...document.querySelectorAll("#app *")].filter(e => e._leaving).length}));
     ok("R05", "動畫被中途取消：沒有內容卡在隱藏、沒有舊內容殘留", st.hidden === 0 && st.leaving === 0, JSON.stringify(st));
   }
+  if (want("R07")) {   // 換分頁、推進、返回：舊畫面當場拿掉，新畫面從半透明開始，不會先閃過一格空白（量新畫面最淡的時候：動畫開始那一刻＋每 8 毫秒，跟 R04 一樣用計時器）
+    const back = ".scr:not(.gone,.under) [data-navback]";
+    for (const [nm, sel] of [["換分頁", '[data-tab="set"]'], ["推進", '[data-go="set:look"]'], ["返回", (phone ? "" : ".pcol ") + back], ["換分頁", '[data-tab="home"]']]) {
+      await p.evaluate(() => { window._lo = 1; const at = () => { for (const s of document.querySelectorAll("#app .scr:not(.gone,.under)")) for (const e of [s, s.querySelector(":scope>:is(.lscroll,.mscroll,.rscroll)")]) if (e) window._lo = Math.min(window._lo, +getComputedStyle(e).opacity); };
+        document.addEventListener("animationstart", at, true); const iv = setInterval(at, 8); setTimeout(() => { clearInterval(iv); document.removeEventListener("animationstart", at, true); }, 900); });
+      await tap(p, sel, phone); await p.waitForTimeout(950); const lo = await p.evaluate(() => window._lo);
+      ok("R07", `${nm}：第一格就看得到新畫面`, lo >= .45 && lo < 1, `最淡的時候 ${lo}`);
+    }
+    await settle(p);
+  }
+}
+
+/* ═════════ 網路慢（U06）：工具視窗先開「讀取中」，內容換上來時視窗不能突然長高 ═════════
+   五個工具視窗都回固定的假資料、慢 0.6 秒（每日備份是測試主機真的資料；工具頁會先讀一次，要更慢才看得到「讀取中」）；第一次打開用估的高度（差一點點可以），重新整理後再開一次用記住的（一點都不能變） */
+async function slowFlow(br, engine, size, theme, url){
+  const o = await open(br, engine, size, theme, url), {p} = o, phone = size === "phone", T = Math.floor(Date.now() / 1000);
+  const RES = {download: {ok: true, cloud: true, room: 4e10, list: [], yt: {tool: true}}, notes: {ok: true, on: false, files: 0, size: 0, last: 0, user: "joplin", path: "/notes/"},
+    album: {ok: true, cloud: true, base: url.slice(0, -1), list: [1, 2, 3].map(i => ({id: "a" + i, code: "c" + i, name: "相簿 " + i, n: 12, nv: 0, all: 12, dl: 1, exp: 0, cv: "", pw: 0, dev: 0, t: T}))},
+    adblock: {ok: true, on: true, cert: true, ext: "", port: 853, dot: "dns.example.com", paused: 0, allow: [], stats: {q: 18234, b: 3321, pct: 18, ms: 12, hrs: Array(24).fill(9), recent: [], top: Array.from({length: 10}, (_, i) => [`ads${i}.example.com`, 800 - i])}}};
+  const WIN = [["每日備份", "[data-bk]"], ["遠端下載", "[data-dl]"], ["加密筆記", "[data-notes]"], ["相簿分享", "[data-album]"], ["擋廣告", "[data-ab]"]];
+  await p.route("**/api/all*", async r => { const x = await r.fetch().catch(() => null); if (!x) return; let d; try { d = await x.json(); } catch(e) {} if (!Array.isArray(d)) return r.fulfill({response: x}).catch(() => {});
+    const me = d.find(h => !h.node); Object.assign(me, {cloud: {url: url + "cloud/", total: 5e10, used: 1e10, pct: 20}, dl: {}, notes: false, albums: 3, adblock: {on: true, pct: 18}}); await r.fulfill({response: x, json: d}).catch(() => {}); });
+  await p.route(/\/api\/(backup|download|notes|album|adblock)(\?|$)/, async r => { const k = r.request().url().match(/api\/(\w+)/)[1]; await wait(k === "backup" ? 1600 : 600); try { if (RES[k]) await r.fulfill({json: RES[k]}); else await r.continue(); } catch(e) {} });
+  const round = async () => { const out = {};
+    await p.reload(); await p.waitForSelector('[data-tab="tools"]', {timeout: 20000}); await settle(p); await tap(p, '[data-tab="tools"]', phone); await p.waitForSelector(".tbx[data-ab]", {timeout: 15000}); await settle(p);
+    for (const [t, sel] of WIN) {
+      await p.evaluate(() => { const H = window._hs = []; clearInterval(window._iv); window._iv = setInterval(() => { const d = [...document.querySelectorAll("#layer .veil:not(.closing) .dialog")].pop(); if (!d) return;
+        const s = d.querySelector(".form .abjob"), l = H[H.length - 1], h = d.offsetHeight; if (l && l.h === h && l.spin === !!s) return; let mid = 0;
+        if (s) { const b = s.getBoundingClientRect(), f = d.querySelector(".form").getBoundingClientRect(), up = [...s.parentNode.parentNode.children].slice(0, [...s.parentNode.parentNode.children].indexOf(s.parentNode)).reverse().find(e => e.offsetHeight), top = up ? up.getBoundingClientRect().bottom : f.top; mid = Math.round((b.top + b.bottom) / 2 - (top + f.bottom) / 2); }
+        H.push({h, spin: !!s, mid}); }, 16); });
+      await tap(p, `.scr:not(.gone) .tbx${sel}`, phone); await p.waitForFunction(() => { const l = window._hs[window._hs.length - 1]; return l && !l.spin; }, null, {timeout: 8000}); await p.waitForTimeout(350);
+      out[t] = await p.evaluate(() => { clearInterval(window._iv); return window._hs; }); await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+    }
+    await tap(p, '[data-tab="home"]', phone); await settle(p); return out; };   // 回主機頁再重新整理：留在工具頁的話，每日備份的狀態會提早讀好
+  const a = await round(), b = await round(), say = x => x.map(y => `${y.h}${y.spin ? "（讀取中）" : ""}`).join("→");
+  for (const [t] of WIN) {
+    const hs = a[t].map(y => y.h); ok("U06", `${t}：第一次讀得慢，視窗高度差不多`, a[t][0].spin && Math.max(...hs) - Math.min(...hs) <= 40, say(a[t]));
+    ok("U06", `${t}：再開一次，從「讀取中」到內容高度都不變`, b[t][0].spin && new Set(b[t].map(y => y.h)).size === 1, say(b[t]));
+    ok("U06", `${t}：「讀取中」在空出來的地方中間`, [...a[t], ...b[t]].filter(y => y.spin).every(y => Math.abs(y.mid) <= 8), JSON.stringify([a[t], b[t]]));
+  }
+  await p.unroute(/\/api\/(backup|download|notes|album|adblock)(\?|$)/); await p.route(/\/api\/notes(\?|$)/, async r => { await wait(600); await r.fulfill({json: {ok: false, message: "連不到這台主機"}}).catch(() => {}); });
+  await p.reload(); await p.waitForSelector('[data-tab="tools"]', {timeout: 20000}); await settle(p); await tap(p, '[data-tab="tools"]', phone); await tap(p, ".scr:not(.gone) .tbx[data-notes]", phone); await p.waitForFunction(() => /連不到/.test((document.querySelector("#layer .dialog .msg") || {}).textContent), null, {timeout: 8000}); await p.waitForTimeout(300);
+  const bad = await p.evaluate(() => { const d = document.querySelector("#layer .dialog"), m = d.querySelector(".msg").getBoundingClientRect(), s = d.querySelector(".abjob").getBoundingClientRect(); return {h: d.offsetHeight, gap: Math.round(m.top - s.bottom)}; });
+  ok("U06", "讀不到：視窗縮回小的，原因看得到、不在一大塊空白下面", bad.h <= 260 && bad.gap <= 20, JSON.stringify(bad));
+  ok("RUN", "主控台沒有錯誤", !o.errs.length, o.errs.join(" | ").slice(0, 300));
+  await o.ctx.close();
 }
 
 /* ═════════ 機場看板（B01）：字不能只露一半 ═════════
@@ -627,7 +673,7 @@ function flyDay(){
       one("arr", 2, "MM1024", "樂桃航空", "HND", "東京羽田", "A321neo", 180, "A9", "轉盤 3", "JA08VA"), one("arr", 3, "JX2", "星宇航空", "LAX", "洛杉磯", "A350-1000", 0, "B6", "轉盤 7", "B-58551", {gate0: "C3"}),
       one("arr", 4, "VJ942", "越捷航空", "SGN", "胡志明市", "ATR 72-600", 0, "D7", "轉盤 4", "VN-A646", {type0: "A321"}), one("arr", 5, "KL807", "荷蘭皇家航空", "AMS", "阿姆斯特丹", "787-10", 25, "D10", "轉盤 1", "PH-BKC"), one("arr", 6, "NH853", "全日空", "OKA", "沖繩", "737-800", 0, "A2", "轉盤 2", "JA85AN", {rare: true})],
     dep: [one("dep", 0, "BR68", "長榮航空", "LHR", "倫敦希斯洛", "777-300ER", 48, "C8", "櫃檯 19", "B-16703"), one("dep", 1, "CI5881", "中華航空", "ONT", "安大略(加州)", "A350-900", 95, "B1R", "櫃檯 12–15", "B-18901"),
-      one("dep", 2, "BR12", "長榮航空", "JFK", "紐約甘迺迪", "A330-300", 180, "D10", "櫃檯 8", "B-16333"), one("dep", 3, "JX10", "星宇航空", "LAX", "洛杉磯", "A350-1000", 0, "B6", "櫃檯 2", "B-58551", {gate0: "C3"})]};
+      one("dep", 2, "BR6052", "長榮航空", "JFK", "紐約甘迺迪", "A330-300", 755, "D10", "櫃檯 8", "B-16333"), one("dep", 3, "JX10", "星宇航空", "LAX", "洛杉磯", "A350-1000", 0, "B6", "櫃檯 2", "B-58551", {gate0: "C3"})]};
 }
 const flyCut = p => p.evaluate(() => {   // 看板每一列：標籤、機型要嘛完整、要嘛整個不放；登機門、狀態一定完整；地名放不下要有「…」
   const o = {n: 0, bad: [], tag: 0, tagOn: 0, m: 0, mOn: 0, dots: 0, h: new Set()}, box = e => e.getBoundingClientRect(), txt = e => { const g = document.createRange(); g.selectNodeContents(e); return box(g); };
@@ -659,6 +705,8 @@ async function boardFlow(o, phone, size){
       const c = await flyCut(p);
       ok("B01", `${w} 寬${nm}：標籤、地名、登機門、機型沒有只露一半的`, c.n === n && !c.bad.length, `${c.n} 列；${c.bad.join("、")}`);
       if (phone) ok("B01", `${w} 寬${nm}：每班一樣高（兩行）`, c.h.length === 1, c.h.join());
+      const said = await p.evaluate(() => [...document.querySelectorAll("#fly .fr[data-id]:not([hidden])")].filter(r => r.dataset.id).map(r => [[...r.querySelectorAll(".fn .c")].map(c => c.dataset.c).join("").trim(), r.querySelector(".st").textContent, r.querySelector(".ftag").textContent]));
+      ok("B01", `${w} 寬${nm}：改時間的班機狀態直接寫晚幾分，標籤不重複`, said.length === n && said.filter(x => /^晚 48 分$/.test(x[1])).length === 1 && said.every(x => x[1] !== "改時間" && !(/^晚/.test(x[1]) && /^晚/.test(x[2]))), JSON.stringify(said));
       if (!phone || w === 390) ok("B01", `${w} 寬${nm}：機型都看得到、標籤最多一個放不下`, c.mOn === c.m && c.tagOn >= c.tag - (phone ? 1 : 0) && c.tag > 0, JSON.stringify(c));
     }
     for (const [k, fn] of [["arr", "BR67"], ["arr", "VJ942"], ["dep", "CI5881"]]) {   // 點開：四格（登機門、轉盤／櫃檯、機型、註冊號）
@@ -872,11 +920,12 @@ async function safetyFlow(br, url, own){
         const o = await open(br, engine, size, theme, fx.url);
         try {
           if (phone) await phoneFlow(o, engine, fx.url); else await deskFlow(o, engine, size, fx.url);
-          if (theme === THEMES[0] && (want("R01") || want("R02") || want("R03") || want("R04") || want("R05") || want("R06"))) await refreshFlow(o, engine, phone);
+          if (theme === THEMES[0] && (want("R01") || want("R02") || want("R03") || want("R04") || want("R05") || want("R06") || want("R07"))) await refreshFlow(o, engine, phone);
           if (theme === THEMES[0] && want("B01")) await boardFlow(o, phone, size);
         } catch (e) { ok("RUN", "流程跑完", false, e.message.split("\n")[0]); }
         ok("RUN", "主控台沒有錯誤", !o.errs.length, o.errs.join(" | ").slice(0, 300));
         await o.ctx.close();
+        if (theme === THEMES[0] && want("U06")) try { await slowFlow(br, engine, size, theme, fx.url); } catch (e) { ok("RUN", "流程跑完", false, e.message.split("\n")[0]); }
       }
       if (want("L01")) { if (fx.album) for (const size of SIZES.filter(x => x !== "tab")) await albumFlow(br, engine, size === "phone", fx.album); else { cur = engine; skip("L01", "相簿看大圖", "用的是外面的哨兵，沒有測試相簿"); } }
       await br.close();

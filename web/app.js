@@ -1420,11 +1420,11 @@ function notesModal(node, name){
           <ol class="ntsteps"><li><span><b>啟用加密</b>：到「加密」填入上面的「加密密碼」（先做這步）</span></li><li><span><b>設定同步</b>：到「同步」選 WebDAV，填入網址、帳號、同步密碼</span></li>${D.self_signed ? "<li><span><b>略過憑證</b>：同步進階選項勾選「忽略 TLS 憑證錯誤」</span></li>" : ""}</ol>
         </div>`);
     const fh = D.on ? `<button type="button" class="ubtn ghost warn" data-nt="new">換同步密碼</button><button type="button" class="ubtn ghost bad ntwipe" data-nt="wipe">${I("trash")}清除全部</button>` : "";
-    putHTML(foot, fh);
-    if (init) putHTML(body, h); else swapHTML(body, h);
+    const ft = () => putHTML(foot, fh);
+    if (init) { ft(); putHTML(body, h); } else swapHTML(body, h, false, ft);
   };
   if (D) draw(true);
-  mountLate(v);
+  mountLate(v, ck, hostOf(node).notes ? 760 : 290);
   const call = async b => {
     const r = await api("/api/notes" + q, {method:"POST", headers:{"X-Token":getTok(), "Content-Type":"application/json"}, body:JSON.stringify(b)});
     const x = await r.json().catch(() => ({}));
@@ -1644,7 +1644,7 @@ function albumModal(node, name){
   const goDir = async d => { const x = await run({action:"folders", dir:d}); if (x) { F = x; dir = x.dir; view = "pick"; draw(); } };
   const side = (k, t) => { const s = v.querySelector(`[data-side="${k}"]`); if (s) s.textContent = t; };
   if (D && D.cloud) draw(true);
-  mountLate(v);
+  { const n = hostOf(node).albums || 0, c = innerWidth < 600 ? 2 : 3; mountLate(v, ck, n ? 170 + (c < 3 ? 202 : 248) * Math.ceil(n / c) : 200); }   // 一排手機兩本、寬螢幕三本
   const pgLoop = () => setTimeout(async () => {             // 清單上有相簿還在處理：8 秒看一次，只換那一行字（不重畫）
     if (v._d) return;
     if (view === "list" && !busy && D && D.list && D.list.some(a => a.pp || a.vp)) {
@@ -2031,8 +2031,8 @@ function abModal(node, name){
     ? `<button type="button" class="ubtn ghost" data-abweb>打開管理頁${EXT}</button><button type="button" class="ubtn ghost" data-ab="${D.paused ? "resume" : "pause"}">${D.paused ? "恢復過濾" : "暫停 10 分"}</button>`
     : "";
   const draw = init => {
-    const al = alertOf(), h = view(), fh = footHTML();
-    putHTML(foot, fh);
+    const al = alertOf(), h = view(), fh = footHTML(), ft = () => putHTML(foot, fh);
+    if (init || !body.querySelector(":scope>.abjob")) ft();
     if (h === last && !init) return;
     last = h;
     if (init) { lastAlert = al; putHTML(body, h); return; }
@@ -2058,10 +2058,10 @@ function abModal(node, name){
       return;
     }
     lastAlert = al;
-    swapHTML(body, h);
+    swapHTML(body, h, false, ft);
   };
   if (D) draw(true);
-  mountLate(v);
+  mountLate(v, ck, (hostOf(node).adblock || {}).on ? 790 : 290);
   const call = async b => {
     const r = await api("/api/adblock" + q, {method:"POST", headers:{"X-Token":getTok(), "Content-Type":"application/json"}, body:JSON.stringify(b)});
     const x = await r.json().catch(() => ({}));
@@ -2670,17 +2670,18 @@ function putHTML(el, html){
   return true;
 }
 /* 整塊內容換掉：只在空→有、讀取中→內容、或明確切頁（anim=true）且對話框非進場中時套 sm-tab-in，避免開啟工具或背景重整時閃爍 */
-function swapHTML(el, html, anim = false){
+function swapHTML(el, html, anim = false, also){
   if (el._swT) { clearTimeout(el._swT); el._swT = 0; }
-  if (el._rawHtml === html || el.innerHTML === html) { el._rawHtml = html; return; }
-  if (!canAnim() || !el.isConnected) { el._rawHtml = html; el.innerHTML = html; return; }
   const veil = el.closest(".veil");
-  const hold = veil && veil._spinUntil && el.querySelector(".abjob") ? veil._spinUntil - performance.now() : 0;
+  const hold = canAnim() && veil && veil._spinUntil && el.querySelector(".abjob") ? veil._spinUntil - performance.now() : 0;
   if (hold > 16) {
     veil._spinUntil = 0;
-    el._swT = setTimeout(() => { el._swT = 0; if (el.isConnected) swapHTML(el, html, anim); }, hold);
+    el._swT = setTimeout(() => { el._swT = 0; if (el.isConnected) swapHTML(el, html, anim, also); }, hold);
     return;
   }
+  if (also) also();                                          // 跟內容同一刻換的（視窗最下面的按鈕）：不會「讀取中」時按鈕先冒出來
+  if (el._rawHtml === html || el.innerHTML === html) { el._rawHtml = html; return; }
+  if (!canAnim() || !el.isConnected) { el._rawHtml = html; el.innerHTML = html; return; }
   if (veil && veil._spinUntil) veil._spinUntil = 0;
   if (!FLYA(el)) {
     const wasEmpty = !el.innerHTML.trim(), wasSpin = !!el.querySelector(".abjob");
@@ -2701,14 +2702,23 @@ function swapHTML(el, html, anim = false){
   fade(olds, [...el.children]);
   if (Math.abs(h1 - h0) > 1) el.animate([{height:h0 + "px", overflow:"hidden"}, {height:h1 + "px", overflow:"hidden"}], o);
 }
-/* 工具視窗：資料很快就讀到的話，一次帶著內容開出來；讀得慢才先開「讀取中」，一旦顯示至少留 260ms 等進場完再換內容 */
-function mountLate(v, ms = 250){
-  const put = () => { if (!v.isConnected && !v._d) $("#layer").appendChild(v); }, sp = v.querySelector(".abjob");
-  if (!sp || !canAnim()) return put();
-  const mo = new MutationObserver(() => { if (!v.contains(sp)) { mo.disconnect(); clearTimeout(t); put(); } });
+/* 工具視窗：資料很快就讀到的話，一次帶著內容開出來；讀得慢才先開「讀取中」，一旦顯示至少留 260ms 等進場完再換內容。
+   「讀取中」先留好高度，內容換上來視窗才不會突然長高：上次打開多高記在這個瀏覽器（vs-dlh），沒記過、開關或本數變了、寬度不一樣就用估的 h0。
+   k：哪個視窗哪台主機；h0：照現在的狀態（開著沒、幾本相簿）估多高；then：開出來後要做的事 */
+function mountLate(v, k, h0, then, ms = 250){
+  const dlg = v.firstElementChild, sp = v.querySelector(".abjob"), sig = () => `${h0}/${dlg.offsetWidth}`;
+  const mem = () => { try { return JSON.parse(store("vs-dlh")) || {}; } catch(e){ return {}; } };
+  const put = () => { if (v.isConnected || v._d) return; $("#layer").appendChild(v); if (then) then(); };
+  const keep = () => { if (!v.isConnected) return; const m = mem(), now = [sig(), dlg.offsetHeight]; if (String(m[k]) !== String(now)) { m[k] = now; store("vs-dlh", JSON.stringify(m)); } };
+  if (!sp) { put(); return keep(); }
+  let t = 0;
+  const bad = () => !!v.querySelector(".msg").textContent;   // 讀不到、寫了原因：不留空的高度
+  const mo = new MutationObserver(() => { if (v.contains(sp)) { if (bad()) dlg.style.minHeight = ""; return; } mo.disconnect(); clearTimeout(t); dlg.style.minHeight = ""; put(); keep(); });
   mo.observe(v, {childList:true, subtree:true});
-  const t = setTimeout(() => { mo.disconnect(); v._spinUntil = performance.now() + 260; put(); }, ms);
+  const wait = () => { put(); const o = mem()[k]; if (!bad()) dlg.style.minHeight = `min(${o && o[0] === sig() ? o[1] : h0}px,100%)`; if (canAnim()) v._spinUntil = performance.now() + 260; };
+  if (canAnim()) t = setTimeout(wait, ms); else wait();
 }
+const hostOf = node => LIST.find(x => (x.node || "") === (node || "")) || {};
 /* 彈窗分頁切換（每日備份、擋廣告、相簿詳細設定）：隱藏分頁 display:none 讓視窗高度自適應目前分頁，切頁套用 sm-tab-in */
 function slidePane(wrap, nextKey){
   if (!wrap) return;
@@ -3658,15 +3668,13 @@ function dlModal(node, name){
       <label class="dlopt"><span>只抓聲音（MP3）</span><input type="checkbox" class="tog" data-dlaud aria-label="只抓聲音"></label>
       <div class="msg"></div>
       <div class="dlbar" hidden><span class="dlsum"></span><button type="button" class="linkish" data-dlclean hidden>清除已完成</button></div>
-      <div class="dllist"></div>
+      <div class="dllist">${tLoad()}</div>
       <div class="dlnone" hidden>${tNone("還沒有下載；檔案網址或 YouTube、B 站、小紅書、抖音、IG、TikTok 的分享文字都可以貼")}</div>
       <div class="tcard dlyt" hidden><button type="button" class="dlyth" data-yt>${I("key")}<span class="dlytl"><b>影音網站登入資料</b><small class="dlyts"></small></span>${CHEV}</button>
         <div class="dlck" hidden><textarea class="field pfield" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 cookies.txt 的內容"></textarea>
           <small>被網站擋住時才會用到；建議使用備用帳號；不同網站可分開貼上</small>
           <div class="dlnew"><button type="button" class="ubtn sm ghost" data-ckdel>清除</button><button type="button" class="ubtn sm" data-cksave>儲存</button></div></div></div></div>
     </div>`;
-  /* 資料很快讀到就一次帶著內容開出來（不先開空視窗再一塊一塊冒出來，那樣會彈一下）；讀得慢（250 毫秒）才先開 */
-  const mount = () => { if (v.isConnected || v._d) return; $("#layer").appendChild(v); if (!matchMedia("(hover:none)").matches) setTimeout(() => inp.focus(), 60); };   // 手機不自動跳出鍵盤
   const inp = v.querySelector("input[data-k=url]"), aud = v.querySelector("[data-dlaud]"), msg = v.querySelector(".msg"), go = v.querySelector("[data-go]"), list = v.querySelector(".dllist"), room = v.querySelector(".dlroom"), bdg = v.querySelector(".dlbdg");
   const bar = v.querySelector(".dlbar"), sum = v.querySelector(".dlsum"), clean = v.querySelector("[data-dlclean]"), empty = v.querySelector(".dlnone");
   const call = body => pkCall("/api/download" + (node ? "?node=" + encodeURIComponent(node) : ""), body, 1).catch(err => ({message:err.message}));
@@ -3684,6 +3692,7 @@ function dlModal(node, name){
     if (!d || !Array.isArray(d.list)) return;
     TOOLCACHE[ck] = d;
     lastList = d.list;
+    const sp = list.querySelector(".abjob"); if (sp) sp.remove();
     if (!d.cloud) { inp.disabled = go.disabled = true; say("這台沒有雲端硬碟", 1); }
     room.textContent = d.cloud ? `・可用 ${size(d.room)}` : "";   // 可用空間寫在標題第二行；右邊膠囊只放進行中、失敗（DESIGN 10-1）
     const yt = d.yt || {}, ys = v.querySelector(".dlyt");
@@ -3735,9 +3744,9 @@ function dlModal(node, name){
     [...list.children].forEach(r => { if (!seen.has(r.dataset.id)) r.remove(); });
     clearTimeout(timer);
     if (!v._d) timer = setTimeout(load, d.list.some(j => j.st === "run" || j.st === "wait") ? 1000 : 5000);
-    mount();
+    if (sp && v.isConnected) smOnce(d.list.length ? list : empty, "sm-tab-in", 110);
   };
-  const load = async () => { const d = await call({action:"list"}); if (!v._d) { if (d.list) draw(d); else { say(d.message || d.error || "讀取失敗", 1); timer = setTimeout(load, 5000); } } };
+  const load = async () => { const d = await call({action:"list"}), hold = (v._spinUntil || 0) - performance.now(); if (hold > 16) await new Promise(r => setTimeout(r, hold)); if (!v._d) { if (d.list) draw(d); else { say(d.message || d.error || "讀取失敗", 1); timer = setTimeout(load, 5000); } } };
   return new Promise(res => {
     const done = () => { if (v._d) return; v._d = 1; clearTimeout(timer); veilBye(v, res); };
     v._esc = done;
@@ -3787,7 +3796,8 @@ function dlModal(node, name){
       if (!d.ok) say(d.message || "沒有成功", 1);
       draw(d);
     });
-    if (TOOLCACHE[ck]) draw(TOOLCACHE[ck]); else setTimeout(mount, 250);
+    if (TOOLCACHE[ck]) draw(TOOLCACHE[ck]);
+    mountLate(v, ck, 310, () => { if (!matchMedia("(hover:none)").matches) setTimeout(() => inp.focus(), 60); });   // 手機不自動跳出鍵盤
     load();
   });
 }
@@ -3963,7 +3973,7 @@ function bkModal(node, label){
       <div class="msg"></div>
     </div>
     <div class="tfootbar"><button type="button" class="ubtn ghost" data-dl${d ? "" : " disabled"}>${I("dl")}下載最新</button><button type="button" class="ubtn" data-run${d ? "" : " disabled"}>立即備份</button></div></div>`;
-  mountLate(v);
+  mountLate(v, ck, 440);
   const mbody = v.querySelector(".bkmbody"), msg = v.querySelector(".msg"), runb = v.querySelector("[data-run]"), dlb = v.querySelector("[data-dl]"), mst = v.querySelector(".bkmst");
   const say = (t, c = "") => { msg.className = "msg " + c; sayTo(msg, t); };
   const syncBdg = () => { const [t, c] = bdgOf(d); mst.textContent = t; mst.className = "tbadge bkmst" + (c ? " " + c : ""); };
