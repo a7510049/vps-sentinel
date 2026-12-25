@@ -1,6 +1,6 @@
 """接縫和對齊線（2026-12-25 使用者：「很多這種接縫處很難看…還有不正常的對齊線」）
 電腦版左右兩欄的標題列、直線、第一張卡要接得起來；視窗裡一張卡片只有一條內邊線。
-畫面上真的量的在 tools/layout_audit.js（接縫、視窗）和 tools/ui_e2e.js（D01）；這裡擋的是會讓它們又分開的寫法。"""
+畫面上真的量的在 tools/layout_audit.js（每一頁、每個視窗）和 tools/ui_e2e.js（D01 兩欄的標題列、U07 瀏覽器列）；這裡擋的是會讓它們又分開的寫法。"""
 import os
 import re
 import unittest

@@ -39,7 +39,7 @@
           {"id": "a", "st": "run", "name": "旅行影片.mp4", "done": 310000000, "total": 900000000, "bps": 4200000}, {"id": "b", "st": "bad", "name": "簡報.pdf", "err": "網站拒絕下載", "done": 0, "total": 0},
           {"id": "c", "st": "ok", "name": "很長很長的檔名用來看會不會擠出去的測試檔案第二集.mkv", "done": 500000000, "total": 500000000}]},
         "/api/album": {"ok": true, "base": "", "cloud": true, "times": [0, 86400, 604800, 2592000], "private_supported": true, "list": [
-          {"id": "t1", "code": "AAAAAAAAAA", "name": "測試相簿", "dir": "測試", "exp": 0, "t0": 1790000000, "pw": true, "pwt": "test-test", "private": true, "loc": true, "dl": 1, "up": 1, "views": 3, "last": 1790000000, "n": 48, "all": 48}]}
+          {"id": "t1", "code": "AAAAAAAAAA", "name": "測試相簿", "dir": "測試", "exp": 0, "t0": 1790000000, "pw": true, "pwt": "test-test", "private": true, "loc": true, "dl": 1, "up": 1, "views": 3, "last": 1790000000, "n": 48, "all": 48, "ndev": 2, "ncm": 5, "nlk": 12}]}
       },
       "dialogs": [
       ["遠端下載", ["[data-tab='tools']", ".tgrid [data-dl]"]],
