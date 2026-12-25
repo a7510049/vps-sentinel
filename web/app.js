@@ -79,11 +79,18 @@ function applyPrefs(){
   const h = document.documentElement, dark = PREF.theme === "dark" || (PREF.theme === "auto" && DARKQ.matches);
   h.dataset.mode = dark ? "dark" : "light"; h.dataset.accent = PREF.accent; h.dataset.tone = PREF.tone; h.dataset.motion = PREF.motion ? "on" : "off";
   h.style.setProperty("--zoom", {s:.92, m:1, l:1.1}[PREF.size] || 1);
-  let tc = dark ? "#1a1c20" : "#ffffff";                                           // 算不出來時的備用色
-  try {                                                                            // 瀏覽器網址列的顏色：跟畫面上的底色一樣（OKLCH 要先畫到 1 像素的小畫布上才拿得到 sRGB）
-    const c = document.createElement("canvas").getContext("2d", {willReadFrequently:true}), o = document.createElement("i"); o.style.background = "var(--s1)";
-    h.appendChild(o); c.fillStyle = "#000"; c.fillStyle = getComputedStyle(o).backgroundColor; o.remove(); c.fillRect(0, 0, 1, 1);
-    const d = c.getImageData(0, 0, 1, 1).data; tc = "#" + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, "0")).join("");
+  barTint();
+}
+/* 手機瀏覽器最上面那條的顏色：跟這一頁最上面一樣，交界才看不出接縫。換頁、換主題才重算（OKLCH 要先畫到 1 像素的小畫布上才拿得到 sRGB；標題列半透明，先畫底色再疊上去） */
+let BARK = "";
+function barTint(){
+  const h = document.documentElement, b = document.querySelector("#frad") || document.querySelector("#fly") || document.querySelector("#app .scr:not(.gone,.under)>.tbar");
+  const k = [h.dataset.mode, PREF.accent, PREF.tone, b && (b.id || b.className)].join("/"); if (k === BARK) return; BARK = k;
+  let tc = h.dataset.mode === "dark" ? "#0b0d11" : "#f2f5f9";                       // 算不出來時的備用色
+  try {
+    const c = document.createElement("canvas").getContext("2d", {willReadFrequently:true});
+    for (const e of [h, b]) if (e) { c.fillStyle = getComputedStyle(e).backgroundColor; c.fillRect(0, 0, 1, 1); }
+    const d = c.getImageData(0, 0, 1, 1).data; if (d[3]) tc = "#" + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, "0")).join("");
   } catch(e) {}
   document.querySelector('meta[name="theme-color"]').content = tc;
 }
@@ -582,7 +589,7 @@ function tBar(t){
   const rst = `<span class="trs" title="${t.reset_day} 號重置">${I("upd")}<b class="num">${t.days_left}</b> 天</span>`;
   if (!t.limit) return `<div class="tsm"><span>${t.projected ? `預估月底 ${size(t.projected)}` : ""}</span>${rst}</div>`;
   const pj = t.projected ? Math.min(100, t.projected / t.limit * 100) : 0, td = t.cycle_days ? Math.max(0, Math.min(100, (1 - t.days_left / t.cycle_days) * 100)) : 0, pt = tier(pj);
-  return `<div class="tbar" style="--v:${Math.min(100, +t.pct || 0).toFixed(1)}%;--pj:${pj.toFixed(1)}%;--td:${td.toFixed(1)}%">${wave(t.pct)}${pj > t.pct ? `<i class="tpj ${pt}"></i>` : ""}<i class="ttd"></i></div>`
+  return `<div class="trb" style="--v:${Math.min(100, +t.pct || 0).toFixed(1)}%;--pj:${pj.toFixed(1)}%;--td:${td.toFixed(1)}%">${wave(t.pct)}${pj > t.pct ? `<i class="tpj ${pt}"></i>` : ""}<i class="ttd"></i></div>`
     + `<div class="tlg"><span><i class="lw ${tier(t.pct)}"></i>已用</span>${pj > t.pct ? `<span title="預估月底 ${size(t.projected)}"><i class="lp ${pt}"></i>月底</span>` : ""}<span><i class="ltk"></i>今天</span>${rst}</div>`;
 }
 /* 本月流量：點了開流量設定 */
@@ -598,7 +605,7 @@ function tDays(t){
   const v = x => ({out: x.tx, in: x.rx, max: Math.max(x.rx, x.tx)})[t.count] ?? x.rx + x.tx, mx = Math.max(1, ...d.map(v));
   const bars = Array.from({length: n}, (_, i) => { const x = d[i];
     return x ? `<i class="${i === d.length - 1 ? "td" : ""}" style="--h:${Math.max(2, v(x) / mx * 100).toFixed(1)}%" title="${esc(x.d)}・${size(v(x))}"></i>` : `<i class="fu"></i>`; }).join("");
-  return `<div class="tdays" data-key="tdays">${bars}</div><div class="tdx" data-key="tdx"><span>${esc(d[0].d)}</span><span>${n - d.length} 天後重置</span></div>`;
+  return `<div class="tdays" data-key="tdays">${bars}</div><div class="tdx" data-key="tdx"><span>${esc(d[0].d)}</span><span>${t.days_left} 天後重置</span></div>`;
 }
 /* 磁碟讀寫、負載與連線：兩張小曲線（負載和連線各自照自己的最大值畫，提示框寫原本的數字） */
 const lastOf = a => a && a.length ? +a[a.length - 1] || 0 : 0;
@@ -839,17 +846,17 @@ function hostCard(s, list){
   const k = esc(keyOf(s)), open = expOn(s, list);
   return `<div class="hbx${open ? " open" : ""}" data-key="hb:${k}">${hostRow(s, open)}${open ? `<div class="hxp" data-key="hxp">${hostPanel(s)}</div>` : ""}</div>`;
 }
-/* 全部主機：標題（全部展開／收起、新增）、有狀況的篩選（5 台以上）、一台一張卡 */
+/* 全部主機：標題（全部展開／收起）、有狀況的篩選（5 台以上）、一台一張卡 */
+function expAllBtn(list){ return list.length > 1 ? `<button class="hsb" data-expall data-key="xa">${list.every(s => expOn(s, list)) ? "全部收起" : "全部展開"}</button>` : ""; }
 function hostCards(list){
   const sev = s => !s.online || lvOf(s) === "bad" ? "bad" : isBad(s) ? "warn" : "";   // 紅：連不上或異常；橘：要注意
   const many = list.length > 5, nb = list.filter(s => sev(s) === "bad").length, nw = list.filter(s => sev(s) === "warn").length;
   if (QF && (!many || !list.some(s => sev(s) === QF))) QF = "";   // 主機變少、那一種都好了：篩選自己拿掉
-  const rows = byOrder(list).filter(s => !QF || sev(s) === QF), all = list.every(s => expOn(s, list));
+  const rows = byOrder(list).filter(s => !QF || sev(s) === QF);
   /* 有狀況的主機：5 台以下不放（每台旁邊的數字就夠了）；多的時候一排小膠囊「🔴 1 異常」「🟠 2 要注意」，點了只看那幾台、再點一次回到全部 */
   const chip = (k, emo, n, l) => n ? `<button class="lfc ${k}${QF === k ? " on" : ""}" data-qf="${QF === k ? "" : k}" data-key="qf:${k}" aria-pressed="${QF === k}">${emo}<b class="num">${n}</b><span>${l}</span></button>` : "";
   const tabs = many && (nb || nw) ? `<div class="lfcs" data-key="lfcs">${chip("bad", "🔴", nb, "異常")}${chip("warn", "🟠", nw, "要注意")}</div>` : "";
-  const add = DESK.matches ? `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "";   // 手機 Android 是右下的圓鈕
-  const head = `<div class="hsec" data-key="hs:all"><h2>全部主機・${list.length}</h2><span class="hsx">${list.length > 1 ? `<button class="hsb" data-expall data-key="xa">${all ? "全部收起" : "全部展開"}</button>` : ""}${add}</span></div>`;
+  const head = DESK.matches ? "" : `<div class="hsec" data-key="hs:all"><h2>全部主機・${list.length}</h2><span class="hsx">${expAllBtn(list)}</span></div>`;   // 夠寬時右欄的標題列已經寫「主機　幾台在線」，全部收起、新增也在那裡（hostsPane）
   return head + tabs + `<div class="clist hcl" data-key="cl" data-keyed>${rows.map(s => hostCard(s, list)).join("") || `<p class="hnote" data-key="none">還沒有主機</p>`}</div>`;
 }
 /* 狀況摘要：先講最嚴重的（連不上＞異常＞要注意＞全部在線），其他的寫在下面一行；這個網頁連不上主機時寫資料停在幾點 */
@@ -872,14 +879,15 @@ function homeCard(list){
   const tr = list.filter(s => s.traffic), used = tr.reduce((a, s) => a + (s.traffic.used || 0), 0), pj = tr.reduce((a, s) => a + (s.traffic.projected || 0), 0);
   const ua = upAvg(list.flatMap(s => (s.up30 || []).filter(x => x != null))), hi = hello();
   const wx = PREF.show.weather && WX ? WX : null;
-  const tile = (k, ic, lab, v, foot) => `<div class="ovk${k}" data-key="ok:${k}"><small>${I(ic)}${lab}</small><b class="num" data-x>${v}</b><em data-x>${foot}</em></div>`;
+  const sz = b => size(/^\d{4}/.test(size(b)) ? b * 1.025 : b);   // 1000～1023 KB 寫成 1.0 MB：四位數放不下
+  const tile = (k, ic, lab, v, foot) => `<div class="ovk${k}" data-key="ok:${k}"><small>${I(ic)}${lab}</small><b class="num" data-x>${String(v).replace(/^([\d.]+)(\s*)(\D.*)$/, "$1<em>$2$3</em>")}</b><em data-x>${foot}</em></div>`;   // 單位小一號：網速三位數也放得下、不壓到隔壁格
   return `<section class="ovc ${lv}" data-key="ovc">`
     + `<div class="ovh"><span class="ovg"><b data-x>${hi.hi}</b><small data-x>${hi.date}</small></span>`
     + (wx ? `<span class="ovwx" data-key="ovwx"><i aria-hidden="true">${wx.icon}</i><b class="num" data-x>${wx.t}°</b></span>` : "") + `</div>`
     + (wx ? `<p class="ovtip" data-key="ovtip" data-x>${wx.place ? `<span class="ovpl">${I("mpin")}${esc(wx.place)}</span>・` : ""}${esc(wx.word)}${wx.tip ? `・${esc(wx.tip)}` : ""}</p>` : "")
     + `<div class="ovs" data-key="ovs"${go}><i class="hld"></i><span class="hlt"><b data-x>${t}</b>${sub ? `<small data-x>${esc(sub)}</small>` : ""}</span>`
     + `<span class="hlr"><b class="num" data-x>${LOST ? "—" : on}<em>／${n}</em></b><small>台在線</small></span>${first ? CHEV : ""}</div>`
-    + `<div class="ovkk">${tile("d", "down", "下載", rate(rx), `上傳 ${rate(tx)}`)}${tr.length ? tile("m", "month", "本月流量", size(used), pj ? `預估 ${size(pj)}` : "　") : ""}${ua != null ? tile("u", "trend", "可用率", upPct(ua), "近 30 天") : ""}</div>`
+    + `<div class="ovkk">${tile("d", "down", "下載", sz(rx) + "/s", `<span class="num" title="上傳">${I("up")}${sz(tx)}/s</span>`)}${tr.length ? tile("m", "month", "本月流量", sz(used), pj ? `預估 ${sz(pj)}` : "　") : ""}${ua != null ? tile("u", "trend", "可用率", upPct(ua), "近 30 天") : ""}</div>`
     + (hi.quote ? `<p class="ovq" data-key="ovq" data-x>${esc(hi.quote)}</p>` : "") + `</section>`;
 }
 const tgBan = list => list.some(x => !x.node && x.tg_off) ? `<button class="lban" data-tg data-key="ban:tg">${I("bell")}<span><b>Telegram 通知還沒設定</b><small>出事不會通知你</small></span>${CHEV}</button>` : "";
@@ -918,15 +926,15 @@ const svTile = x => `<${x.tag} class="tbx" ${x.attrs} data-key="tb:${x.id}"><spa
 /* ── 主機分頁（2026-12-03 方案一：首頁和主機合成一個分頁）：總覽卡（問候、天氣、連線、重點數字、心情小語）、Telegram 橫幅，
    手機下面接全部主機（點了原地展開）；電腦寬度主機卡在右邊那欄，這裡改放近期紀錄、近 30 天上線 ── */
 function homeScreen(list, desk = false){
-  const head = `<header class="tbar hhd" data-key="tbar"><div class="hbr"><small>SENTINEL</small><b>哨站</b></div></header>`;
+  const head = desk ? topbar({lead:"", title:"哨站", cls:"pagebar"}) : `<header class="tbar hhd" data-key="tbar"><div class="hbr"><small>SENTINEL</small><b>哨站</b></div></header>`;   // 夠寬時跟旁邊、跟其他頁同一種標題列
   const body = homeCard(list) + tgBan(list) + (desk ? deskRecent(list) + deskUptime(list) : hostCards(list));
   return head + `<div class="lscroll hscr" data-key="hs">${body}</div>`
     + (!desk ? `<button class="fab" data-addhost data-key="fab" title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "");
 }
-/* 電腦寬度右邊那欄：全部主機的卡（標題寫幾台在線） */
+/* 電腦寬度右邊那欄：全部主機的卡（標題列寫幾台在線，右邊全部收起／展開、新增主機；手機的新增是右下的圓鈕） */
 function hostsPane(list){
-  const {on, n} = healthInfo(list);
-  return topbar({lead:"", title:"主機", sub:LOST ? "資料未更新" : `${on}／${n} 台在線`, cls:"pagebar"})
+  const {on, n} = healthInfo(list), add = `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`;
+  return topbar({lead:"", title:"主機", sub:LOST ? "資料未更新" : `${on}／${n} 台在線`, cls:"pagebar", acts:expAllBtn(list) + add})
     + `<div class="mscroll host-monitor hosts-pane" data-key="ms"><div class="mwrap" data-key="mw">${hostCards(list)}</div></div>`;
 }
 /* ── 工具分頁：常用工具（最多 4 個）、其他工具 ── */
@@ -1005,13 +1013,14 @@ function tlAway(sc){ const s = sc.closest("[data-scr]"); if (s) s.classList.togg
 /* 紀錄：照日期分段，每一筆是一個泡泡（哪一台說的、說了什麼、幾點） */
 function timeline(ev, many){
   if (!ev.length) return `<div class="svc" data-key="none"><span>目前沒有事件</span></div>`;
-  let h = "", day = "";
+  let h = "", day = "";   // 一天一組：日期只黏在自己那組上面，捲到隔天就被頂走，不會兩個疊在一起；代號用日期（過了午夜「今天」變「昨天」只換字）
   const who = e => evMany(e) ? "*" + e.k : e.k, sameAs = (a, b) => !!a && !!b && who(a) === who(b) && dayOf(a.t) === dayOf(b.t);
   ev.forEach((e, i) => {
-    const d = dayOf(e.t); if (d !== day) { day = d; h += `<div class="svc day" data-key="d:${d}"><span>${d}</span></div>`; }
+    const d = new Date(e.t * 1000).toDateString();
+    if (d !== day) { h += `${day ? "</section>" : ""}<section class="tlday" data-key="g:${d}" data-keyed><div class="svc day" data-key="d"><span>${dayOf(e.t)}</span></div>`; day = d; }
     h += evBubble(e, many, !sameAs(ev[i - 1], e), !sameAs(e, ev[i + 1]));   // 同一台連著說的：名字只寫第一則、頭像和尾巴只在最後一則（Telegram 的訊息分組）
   });
-  return `<div class="tl" data-key="tl" data-keyed>${h}</div>`;
+  return `<div class="tl" data-key="tl" data-keyed>${h}</section></div>`;
 }
 /* 每一則前面的表情符號：跟 Telegram 通知同一套（sentinel.py 的 ev_line），代替以前的圓形小圖示 */
 function evEmo(e){
@@ -1418,11 +1427,11 @@ function notesModal(node, name){
           <ol class="ntsteps"><li><span><b>啟用加密</b>：到「加密」填入上面的「加密密碼」（先做這步）</span></li><li><span><b>設定同步</b>：到「同步」選 WebDAV，填入網址、帳號、同步密碼</span></li>${D.self_signed ? "<li><span><b>略過憑證</b>：同步進階選項勾選「忽略 TLS 憑證錯誤」</span></li>" : ""}</ol>
         </div>`);
     const fh = D.on ? `<button type="button" class="ubtn ghost warn" data-nt="new">換同步密碼</button><button type="button" class="ubtn ghost bad ntwipe" data-nt="wipe">${I("trash")}清除全部</button>` : "";
-    putHTML(foot, fh);
-    if (init) putHTML(body, h); else swapHTML(body, h);
+    const ft = () => putHTML(foot, fh);
+    if (init) { ft(); putHTML(body, h); } else swapHTML(body, h, false, ft);
   };
   if (D) draw(true);
-  mountLate(v);
+  mountLate(v, ck, hostOf(node).notes ? 760 : 290);
   const call = async b => {
     const r = await api("/api/notes" + q, {method:"POST", headers:{"X-Token":getTok(), "Content-Type":"application/json"}, body:JSON.stringify(b)});
     const x = await r.json().catch(() => ({}));
@@ -1642,7 +1651,7 @@ function albumModal(node, name){
   const goDir = async d => { const x = await run({action:"folders", dir:d}); if (x) { F = x; dir = x.dir; view = "pick"; draw(); } };
   const side = (k, t) => { const s = v.querySelector(`[data-side="${k}"]`); if (s) s.textContent = t; };
   if (D && D.cloud) draw(true);
-  mountLate(v);
+  { const n = hostOf(node).albums || 0, c = innerWidth < 600 ? 2 : 3; mountLate(v, ck, n ? 170 + (c < 3 ? 202 : 248) * Math.ceil(n / c) : 200); }   // 一排手機兩本、寬螢幕三本
   const pgLoop = () => setTimeout(async () => {             // 清單上有相簿還在處理：8 秒看一次，只換那一行字（不重畫）
     if (v._d) return;
     if (view === "list" && !busy && D && D.list && D.list.some(a => a.pp || a.vp)) {
@@ -2029,8 +2038,8 @@ function abModal(node, name){
     ? `<button type="button" class="ubtn ghost" data-abweb>打開管理頁${EXT}</button><button type="button" class="ubtn ghost" data-ab="${D.paused ? "resume" : "pause"}">${D.paused ? "恢復過濾" : "暫停 10 分"}</button>`
     : "";
   const draw = init => {
-    const al = alertOf(), h = view(), fh = footHTML();
-    putHTML(foot, fh);
+    const al = alertOf(), h = view(), fh = footHTML(), ft = () => putHTML(foot, fh);
+    if (init || !body.querySelector(":scope>.abjob")) ft();
     if (h === last && !init) return;
     last = h;
     if (init) { lastAlert = al; putHTML(body, h); return; }
@@ -2056,10 +2065,10 @@ function abModal(node, name){
       return;
     }
     lastAlert = al;
-    swapHTML(body, h);
+    swapHTML(body, h, false, ft);
   };
   if (D) draw(true);
-  mountLate(v);
+  mountLate(v, ck, (hostOf(node).adblock || {}).on ? 790 : 290);
   const call = async b => {
     const r = await api("/api/adblock" + q, {method:"POST", headers:{"X-Token":getTok(), "Content-Type":"application/json"}, body:JSON.stringify(b)});
     const x = await r.json().catch(() => ({}));
@@ -2351,7 +2360,7 @@ function render(list){
   navFix();                                       // 主機被移除了：那一層拿掉
   const tl0 = [...document.querySelectorAll("#app .mscroll.tlb")].map(sc => [sc, sc.scrollHeight - sc.scrollTop - sc.clientHeight < 48]);   // 紀錄停在最新的：新的來了照樣停在最下面
   paint(shell(list, lastStatusTime));
-  tbhSync();
+  tbhSync(); barTint();
   tlStick(tl0); logSelSync();
   if (TIPX) drawTip(...TIPX);
   loadStatus();
@@ -2668,17 +2677,18 @@ function putHTML(el, html){
   return true;
 }
 /* 整塊內容換掉：只在空→有、讀取中→內容、或明確切頁（anim=true）且對話框非進場中時套 sm-tab-in，避免開啟工具或背景重整時閃爍 */
-function swapHTML(el, html, anim = false){
+function swapHTML(el, html, anim = false, also){
   if (el._swT) { clearTimeout(el._swT); el._swT = 0; }
-  if (el._rawHtml === html || el.innerHTML === html) { el._rawHtml = html; return; }
-  if (!canAnim() || !el.isConnected) { el._rawHtml = html; el.innerHTML = html; return; }
   const veil = el.closest(".veil");
-  const hold = veil && veil._spinUntil && el.querySelector(".abjob") ? veil._spinUntil - performance.now() : 0;
+  const hold = canAnim() && veil && veil._spinUntil && el.querySelector(".abjob") ? veil._spinUntil - performance.now() : 0;
   if (hold > 16) {
     veil._spinUntil = 0;
-    el._swT = setTimeout(() => { el._swT = 0; if (el.isConnected) swapHTML(el, html, anim); }, hold);
+    el._swT = setTimeout(() => { el._swT = 0; if (el.isConnected) swapHTML(el, html, anim, also); }, hold);
     return;
   }
+  if (also) also();                                          // 跟內容同一刻換的（視窗最下面的按鈕）：不會「讀取中」時按鈕先冒出來
+  if (el._rawHtml === html || el.innerHTML === html) { el._rawHtml = html; return; }
+  if (!canAnim() || !el.isConnected) { el._rawHtml = html; el.innerHTML = html; return; }
   if (veil && veil._spinUntil) veil._spinUntil = 0;
   if (!FLYA(el)) {
     const wasEmpty = !el.innerHTML.trim(), wasSpin = !!el.querySelector(".abjob");
@@ -2699,14 +2709,23 @@ function swapHTML(el, html, anim = false){
   fade(olds, [...el.children]);
   if (Math.abs(h1 - h0) > 1) el.animate([{height:h0 + "px", overflow:"hidden"}, {height:h1 + "px", overflow:"hidden"}], o);
 }
-/* 工具視窗：資料很快就讀到的話，一次帶著內容開出來；讀得慢才先開「讀取中」，一旦顯示至少留 260ms 等進場完再換內容 */
-function mountLate(v, ms = 250){
-  const put = () => { if (!v.isConnected && !v._d) $("#layer").appendChild(v); }, sp = v.querySelector(".abjob");
-  if (!sp || !canAnim()) return put();
-  const mo = new MutationObserver(() => { if (!v.contains(sp)) { mo.disconnect(); clearTimeout(t); put(); } });
+/* 工具視窗：資料很快就讀到的話，一次帶著內容開出來；讀得慢才先開「讀取中」，一旦顯示至少留 260ms 等進場完再換內容。
+   「讀取中」先留好高度，內容換上來視窗才不會突然長高：上次打開多高記在這個瀏覽器（vs-dlh），沒記過、開關或本數變了、寬度不一樣就用估的 h0。
+   k：哪個視窗哪台主機；h0：照現在的狀態（開著沒、幾本相簿）估多高；then：開出來後要做的事 */
+function mountLate(v, k, h0, then, ms = 250){
+  const dlg = v.firstElementChild, sp = v.querySelector(".abjob"), sig = () => `${h0}/${dlg.offsetWidth}`;
+  const mem = () => { try { return JSON.parse(store("vs-dlh")) || {}; } catch(e){ return {}; } };
+  const put = () => { if (v.isConnected || v._d) return; $("#layer").appendChild(v); if (then) then(); };
+  const keep = () => { if (!v.isConnected) return; const m = mem(), now = [sig(), dlg.offsetHeight]; if (String(m[k]) !== String(now)) { m[k] = now; store("vs-dlh", JSON.stringify(m)); } };
+  if (!sp) { put(); return keep(); }
+  let t = 0;
+  const bad = () => !!v.querySelector(".msg").textContent;   // 讀不到、寫了原因：不留空的高度
+  const mo = new MutationObserver(() => { if (v.contains(sp)) { if (bad()) dlg.style.minHeight = ""; return; } mo.disconnect(); clearTimeout(t); dlg.style.minHeight = ""; put(); keep(); });
   mo.observe(v, {childList:true, subtree:true});
-  const t = setTimeout(() => { mo.disconnect(); v._spinUntil = performance.now() + 260; put(); }, ms);
+  const wait = () => { put(); const o = mem()[k]; if (!bad()) dlg.style.minHeight = `min(${o && o[0] === sig() ? o[1] : h0}px,100%)`; if (canAnim()) v._spinUntil = performance.now() + 260; };
+  if (canAnim()) t = setTimeout(wait, ms); else wait();
 }
+const hostOf = node => LIST.find(x => (x.node || "") === (node || "")) || {};
 /* 彈窗分頁切換（每日備份、擋廣告、相簿詳細設定）：隱藏分頁 display:none 讓視窗高度自適應目前分頁，切頁套用 sm-tab-in */
 function slidePane(wrap, nextKey){
   if (!wrap) return;
@@ -3656,15 +3675,13 @@ function dlModal(node, name){
       <label class="dlopt"><span>只抓聲音（MP3）</span><input type="checkbox" class="tog" data-dlaud aria-label="只抓聲音"></label>
       <div class="msg"></div>
       <div class="dlbar" hidden><span class="dlsum"></span><button type="button" class="linkish" data-dlclean hidden>清除已完成</button></div>
-      <div class="dllist"></div>
+      <div class="dllist">${tLoad()}</div>
       <div class="dlnone" hidden>${tNone("還沒有下載；檔案網址或 YouTube、B 站、小紅書、抖音、IG、TikTok 的分享文字都可以貼")}</div>
       <div class="tcard dlyt" hidden><button type="button" class="dlyth" data-yt>${I("key")}<span class="dlytl"><b>影音網站登入資料</b><small class="dlyts"></small></span>${CHEV}</button>
         <div class="dlck" hidden><textarea class="field pfield" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 cookies.txt 的內容"></textarea>
           <small>被網站擋住時才會用到；建議使用備用帳號；不同網站可分開貼上</small>
           <div class="dlnew"><button type="button" class="ubtn sm ghost" data-ckdel>清除</button><button type="button" class="ubtn sm" data-cksave>儲存</button></div></div></div></div>
     </div>`;
-  /* 資料很快讀到就一次帶著內容開出來（不先開空視窗再一塊一塊冒出來，那樣會彈一下）；讀得慢（250 毫秒）才先開 */
-  const mount = () => { if (v.isConnected || v._d) return; $("#layer").appendChild(v); if (!matchMedia("(hover:none)").matches) setTimeout(() => inp.focus(), 60); };   // 手機不自動跳出鍵盤
   const inp = v.querySelector("input[data-k=url]"), aud = v.querySelector("[data-dlaud]"), msg = v.querySelector(".msg"), go = v.querySelector("[data-go]"), list = v.querySelector(".dllist"), room = v.querySelector(".dlroom"), bdg = v.querySelector(".dlbdg");
   const bar = v.querySelector(".dlbar"), sum = v.querySelector(".dlsum"), clean = v.querySelector("[data-dlclean]"), empty = v.querySelector(".dlnone");
   const call = body => pkCall("/api/download" + (node ? "?node=" + encodeURIComponent(node) : ""), body, 1).catch(err => ({message:err.message}));
@@ -3682,6 +3699,7 @@ function dlModal(node, name){
     if (!d || !Array.isArray(d.list)) return;
     TOOLCACHE[ck] = d;
     lastList = d.list;
+    const sp = list.querySelector(".abjob"); if (sp) sp.remove();
     if (!d.cloud) { inp.disabled = go.disabled = true; say("這台沒有雲端硬碟", 1); }
     room.textContent = d.cloud ? `・可用 ${size(d.room)}` : "";   // 可用空間寫在標題第二行；右邊膠囊只放進行中、失敗（DESIGN 10-1）
     const yt = d.yt || {}, ys = v.querySelector(".dlyt");
@@ -3733,9 +3751,9 @@ function dlModal(node, name){
     [...list.children].forEach(r => { if (!seen.has(r.dataset.id)) r.remove(); });
     clearTimeout(timer);
     if (!v._d) timer = setTimeout(load, d.list.some(j => j.st === "run" || j.st === "wait") ? 1000 : 5000);
-    mount();
+    if (sp && v.isConnected) smOnce(d.list.length ? list : empty, "sm-tab-in", 110);
   };
-  const load = async () => { const d = await call({action:"list"}); if (!v._d) { if (d.list) draw(d); else { say(d.message || d.error || "讀取失敗", 1); timer = setTimeout(load, 5000); } } };
+  const load = async () => { const d = await call({action:"list"}), hold = (v._spinUntil || 0) - performance.now(); if (hold > 16) await new Promise(r => setTimeout(r, hold)); if (!v._d) { if (d.list) draw(d); else { say(d.message || d.error || "讀取失敗", 1); timer = setTimeout(load, 5000); } } };
   return new Promise(res => {
     const done = () => { if (v._d) return; v._d = 1; clearTimeout(timer); veilBye(v, res); };
     v._esc = done;
@@ -3785,7 +3803,8 @@ function dlModal(node, name){
       if (!d.ok) say(d.message || "沒有成功", 1);
       draw(d);
     });
-    if (TOOLCACHE[ck]) draw(TOOLCACHE[ck]); else setTimeout(mount, 250);
+    if (TOOLCACHE[ck]) draw(TOOLCACHE[ck]);
+    mountLate(v, ck, 310, () => { if (!matchMedia("(hover:none)").matches) setTimeout(() => inp.focus(), 60); });   // 手機不自動跳出鍵盤
     load();
   });
 }
@@ -3794,7 +3813,7 @@ async function addHostModal(){
   v.innerHTML = `<div class="dialog">${IC("link","big")}<h3>新增主機</h3>
     <p>貼上新主機的配對暗號</p>
     <div class="form"><textarea class="field pfield" data-k="code" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="VS-…"></textarea>
-      <small>新主機裝好時會顯示，也能在它的「設定 → 配對暗號」產生</small><div class="msg"></div></div>
+      <small>裝好時會顯示，或到它的「設定 → 主機維護 → 配對暗號」</small><div class="msg"></div></div>
     <div class="btns"><button class="ubtn" data-go>連接</button></div></div>`;
   $("#layer").appendChild(v);
   const inp = v.querySelector("textarea"), msg = v.querySelector(".msg"), go = v.querySelector("[data-go]");
@@ -3895,7 +3914,7 @@ function bkCalHTML(d){
   return `<div class="bkcal">${Array.from({length:7}, (_, n) => {
     const dt = new Date(Date.now() - (6 - n) * 864e5), k = dt.toDateString();
     const c = k === bad && !has.has(k) ? "bad" : has.has(k) ? "ok" : "";
-    const lb = n === 6 ? "今天" : `${dt.getMonth() + 1}/${dt.getDate()}`;
+    const lb = n === 6 ? "今天" : `<span class="bkm">${dt.getMonth() + 1}/</span>${dt.getDate()}`;   // 手機一格放不下月份，只寫幾號
     return `<div class="bkday ${c}"><i></i><small class="num">${lb}</small></div>`;
   }).join("")}</div>`;
 }
@@ -3961,7 +3980,7 @@ function bkModal(node, label){
       <div class="msg"></div>
     </div>
     <div class="tfootbar"><button type="button" class="ubtn ghost" data-dl${d ? "" : " disabled"}>${I("dl")}下載最新</button><button type="button" class="ubtn" data-run${d ? "" : " disabled"}>立即備份</button></div></div>`;
-  mountLate(v);
+  mountLate(v, ck, 440);
   const mbody = v.querySelector(".bkmbody"), msg = v.querySelector(".msg"), runb = v.querySelector("[data-run]"), dlb = v.querySelector("[data-dl]"), mst = v.querySelector(".bkmst");
   const say = (t, c = "") => { msg.className = "msg " + c; sayTo(msg, t); };
   const syncBdg = () => { const [t, c] = bdgOf(d); mst.textContent = t; mst.className = "tbadge bkmst" + (c ? " " + c : ""); };

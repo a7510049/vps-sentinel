@@ -390,7 +390,7 @@ BK_README = """哨站的備份：{name}（{when}）
 
 還原方法（會自動放回檔案、把服務重新啟動）：
   sudo python3 ~/vps-sentinel/sentinel.py --restore 備份檔.vsbk
-詳細說明在哨站網頁的「設定 → 備份 → 還原」。
+詳細說明在哨站網頁的「工具 → 每日備份 → 設定」裡的「怎麼還原？」。
 """
 
 
@@ -610,7 +610,7 @@ def bk_to_tg(path, owner=None):
     if pw:
         cap += f"解開密碼：<tg-spoiler>{html.escape(pw)}</tg-spoiler>"   # 這份自己的密碼，只打得開這一份
     else:
-        cap += "解開密碼在網頁的「設定 → 備份」"
+        cap += "解開密碼在網頁的「工具 → 每日備份」"
     if n > 1:
         cap += f"\n還原時 {n} 段一起選"
     base = os.path.basename(path)

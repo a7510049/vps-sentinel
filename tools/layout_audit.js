@@ -6,6 +6,7 @@
    找不到的列、只有一筆的群組不算通過，會寫「沒量到」。
    另外每一頁都跑「對齊鐵律」（iron，下面有說明）：整頁找差一點沒對齊的地方，不用設定；
    還有「列一樣大」（rowsame）：同一張清單卡片裡每一列的內距、字的大小要一樣。
+   設定檔裡寫 dialogs 的那一頁：一個一個打開視窗，每個視窗裡面也跑對齊鐵律。
 
    用法：node tools/layout_audit.js [設定檔] [輸出資料夾]
         沒給網址（SENTINEL_URL）時自己在暫存資料夾開三台測試主機（跟 ui_e2e.js 同一套），量完關掉
@@ -85,14 +86,16 @@ function measure({groups, rails, tol}){
    ③ 直的：同一行的圖示和旁邊的字垂直中線要對齊；並排的卡片、格子上緣和下緣要齊（一高一低就是突出）；
    ④ 卡片外面的段落標題，字要跟下面那張卡片裡的東西同一條線。
    置中的東西、圖表裡一根一根的柱子、左右捲出畫面的不算行首。 */
-function iron({tol, near, vnear, dump}){
+function iron({tol, near, vnear, dump, root}){
+  const ROOT = root ? [...document.querySelectorAll(root)].filter(e => e.offsetWidth).pop() : null;   // 量視窗：只看最上面那一個
+  if (root && !ROOT) return ["對齊鐵律：視窗沒有打開，沒量到"];
   const R = e => e.getBoundingClientRect();
   const vis = e => e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden" && R(e).width > 0 && +getComputedStyle(e).opacity > 0 && !e.closest(".gone,.under,.sr,[hidden]");
   const bgOf = e => { const c = getComputedStyle(e); return c.backgroundColor !== "rgba(0, 0, 0, 0)" && c.backgroundColor !== "transparent" || c.backgroundImage !== "none" || parseFloat(c.borderTopWidth) > 0 && c.borderTopStyle !== "none" && parseFloat(c.borderLeftWidth) > 0 || c.boxShadow !== "none"; };
   const name = e => (e.className && typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : e.tagName.toLowerCase()) + (e.textContent.trim() ? "「" + e.textContent.trim().slice(0, 6) + "」" : "");
   const issues = [], seen = new Set(), say = t => { if (!seen.has(t)) { seen.add(t); issues.push(t); } };
   const inX = r => r.right > 0 && r.left < innerWidth;   // 上下捲出畫面的也量（整頁都要齊），左右捲出去的不算
-  const col = e => e.closest(".dcol,.pcol,.sbar") || document.body;
+  const col = e => ROOT || e.closest(".dcol,.pcol,.sbar") || document.body;
   const isIcon = e => e.tagName === "svg" || e.tagName === "IMG" || e.matches(".ico,.svi,.cav,.flag") || !e.children.length && !e.textContent.trim() && R(e).width <= 24 && R(e).height <= 24 && bgOf(e);
   const series = e => e.parentElement && e.parentElement.children.length >= 8 && [...e.parentElement.children].every(x => x.tagName === e.tagName);   // 圖表的柱子、刻度
   const centered = e => { for (let x = e; x && x !== document.body; x = x.parentElement) { const c = getComputedStyle(x), p = x.parentElement && getComputedStyle(x.parentElement);
@@ -110,8 +113,9 @@ function iron({tol, near, vnear, dump}){
         if (/space-between|flex-end|end|right/.test(pc.justifyContent) || kids.slice(0, -1).some(k => +getComputedStyle(k).flexGrow > 0) || parseFloat(xc.marginLeft) > 16) return true; }
       if (/grid/.test(pc.display) && x === p.lastElementChild && /right|end/.test(xc.textAlign)) return true; }
     return false; };
-  const app = document.querySelector("#app") || document.body;
-  const all = [...app.querySelectorAll("*")].filter(e => (!e.closest("svg") || e.tagName === "svg") && vis(e) && inX(R(e)) && !e.closest(".tabbar,.toast,.ovl,.menu,.lmenu,.modal"));
+  const app = ROOT || document.querySelector("#app") || document.body;
+  const own = e => ROOT && (e.closest(".dx") || !e.matches(".seg") && e.closest(".seg"));   // 視窗裡：右上角的 ×（點的範圍比看得到的大）、分段按鈕膠囊裡的選項（固定內縮 3）不算
+  const all = [...app.querySelectorAll("*")].filter(e => (!e.closest("svg") || e.tagName === "svg") && vis(e) && inX(R(e)) && !e.closest(".tabbar,.toast,.ovl,.menu,.lmenu,.modal") && !own(e));
   /* 卡片：有底色或框、佔那一欄寬度六成以上（但不是整欄的底） */
   const cards = all.filter(e => { if (!bgOf(e)) return false; const r = R(e), cr = R(col(e)); return r.height >= 24 && r.width >= cr.width * 0.6 && r.width < cr.width - 2 && !e.matches(".tbar,.tbar *,.sbar *,.ebb"); });   // 紀錄的聊天泡泡寬度跟著字走，不算卡片
   const top = cards.filter(c => !cards.some(o => o !== c && o.contains(c)));
@@ -139,7 +143,7 @@ function iron({tol, near, vnear, dump}){
       if (t) { const tr = R(t), d = Math.abs((tr.top + tr.bottom) / 2 - m); if (d > tol + 1 && d < vnear) say(`對齊鐵律：圖示和字沒有置中對齊，差 ${d.toFixed(1)}px（${name(i)} 和 ${name(t)}）`); } } }
   for (const [c, m] of per) { near1(m.L, "行首"); near1(m.Rt, "右邊"); }
   /* 段落標題（卡片外面的小標題）：字要跟緊接在下面那張卡片裡的東西同一條線 */
-  for (const h of all.filter(e => e.matches(".hsec>h2,.lbl") && !e.closest(".form,.modal,.ovl"))) { const hr = R(h);
+  for (const h of all.filter(e => e.matches(".hsec>h2,.lbl") && (ROOT || !e.closest(".form,.modal,.ovl")))) { const hr = R(h);
     const tx = [...h.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()); if (!tx) continue; const rg = document.createRange(); rg.selectNodeContents(tx); const x = rg.getBoundingClientRect().left;
     const c = top.filter(c => col(c) === col(h) && R(c).top >= hr.bottom - 1 && R(c).top - hr.bottom < 40).sort((a, b) => R(a).top - R(b).top)[0]; if (!c) continue;
     const inn = items.filter(e => c.contains(e) && e !== c && !centered(e) && R(e).width < R(c).width * 0.9).map(e => R(e).left); if (!inn.length) continue; const x0 = Math.min(...inn);
@@ -200,6 +204,16 @@ function taps({min}){
   return [...bad.values()].map(x => `手指點的範圍不到 ${min}：${x}`);
 }
 
+/* 照步驟點過去：「?」開頭的，有那個東西才點（例如主機卡已經展開就不用再點） */
+async function go(p, steps, mob){
+  for (const s0 of steps) {
+    const s = typeof s0 === "string" ? s0 : (mob ? s0.phone : s0.desk), opt = s.startsWith("?"), loc = p.locator(opt ? s.slice(1) : s).first();
+    if (opt && !(await loc.count())) continue;
+    await loc.click({timeout: 6000}); await p.waitForTimeout(700);
+  }
+}
+const DLG = "#layer .veil:not(.closing) .dialog", BACK = "?.scr:not(.gone,.under) [data-navback]";
+
 (async () => {
   const fx = await fixture(), res = [];
   const onlyP = process.env.PROFILES ? process.env.PROFILES.split(",") : null, onlyR = process.env.ONLY ? process.env.ONLY.split(",") : null;
@@ -216,16 +230,13 @@ function taps({min}){
         const ctx = await br.newContext({viewport: {width: prof.width, height: prof.height}, hasTouch: !!prof.touch, isMobile: !!prof.touch && mob && prof.engine === "chromium", colorScheme: prof.theme || "light"});
         await ctx.addInitScript(([tok, prefs]) => { if (sessionStorage.getItem("la")) return; sessionStorage.setItem("la", 1); localStorage.setItem("vps-sentinel-token", tok); localStorage.setItem("vps-prefs", JSON.stringify(prefs)); }, [TOKEN, {motion: false, ...prof.prefs}]);
         const p = await ctx.newPage(), errs = [];
+        for (const [u, d] of Object.entries(route.stub || {})) await p.route("**" + u + "*", r => r.request().method() === "POST" ? r.fulfill({json: d}) : r.continue());
         p.on("pageerror", e => errs.push(e.message));
         p.on("console", m => { if (m.type() === "error" && !/flagcdn|open-meteo|ipinfo|favicon|Failed to load resource/.test(m.text())) errs.push(m.text()); });
         try {
           await p.goto(fx.url); await p.waitForSelector(".crow", {timeout: 20000}); await p.waitForTimeout(1200);
           const steps = (wide ? route.steps_wide : null) || route.steps || [];
-          for (const s0 of steps) {   // 「?」開頭的步驟：有那個東西才點（例如主機卡已經展開就不用再點）
-            const s = typeof s0 === "string" ? s0 : (mob ? s0.phone : s0.desk), opt = s.startsWith("?"), loc = p.locator(opt ? s.slice(1) : s).first();
-            if (opt && !(await loc.count())) continue;
-            await loc.click({timeout: 6000}); await p.waitForTimeout(700);
-          }
+          await go(p, steps, mob);
           const ready = (wide ? route.ready_wide : null) || route.ready;
           if (ready) await p.locator(ready).first().waitFor({state: "visible", timeout: 8000});
           await p.waitForTimeout(400);
@@ -235,6 +246,15 @@ function taps({min}){
           if (prof.touch && TAP.on) rec.issues.push(...await p.evaluate(taps, {min: TAP.min_px}));
           rec.issues.push(...await p.evaluate(rowsame, {tol}));   // 同一張卡片的列一樣大：關不掉（tests/test_layout_baseline.py 會查）
           if (IRON.on) { const r = await p.evaluate(iron, {tol, near: IRON.near_px, vnear: IRON.v_near_px, dump: !!process.env.IRON_DUMP}); if (Array.isArray(r)) rec.issues.push(...r); else { rec.issues.push(...r.issues); rec.starts = r.starts; } }
+          for (const [dn, st] of route.dialogs || []) {   // 一個一個打開視窗量，量完按 Esc 關掉；打不開也算沒過，其他的繼續量
+            try {
+              await go(p, [BACK, BACK, ...st], mob); await p.locator(DLG).last().waitFor({state: "visible", timeout: 6000});
+              await p.waitForFunction(q => !/讀取中/.test([...document.querySelectorAll(q)].map(e => e.textContent).join("")), DLG, {timeout: 8000}); await p.waitForTimeout(300);
+              await p.screenshot({path: path.join(out, `${prof.name}-${dn}.png`)});
+              rec.issues.push(...(await p.evaluate(iron, {tol, near: IRON.near_px, vnear: IRON.v_near_px, root: DLG})).map(x => `視窗「${dn}」${x}`));
+            } catch(e) { rec.issues.push(`視窗「${dn}」打不開，沒量到：${e.message.split("\n")[0]}`); }
+            for (let i = 0; i < 4 && await p.locator(DLG).count(); i++) { await p.keyboard.press("Escape"); await p.waitForTimeout(300); }
+          }
           rec.issues.push(...errs.map(e => "主控台：" + e));
           rec.status = rec.issues.length ? "要看" : "對齊";
         } catch(e) { rec.issues.push(e.message.split("\n")[0]); }

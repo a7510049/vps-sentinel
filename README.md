@@ -43,7 +43,7 @@
 - **雷達圖**：海岸線、地形與常用航路一應俱全，支援全螢幕縮放與拖曳；點選任一架飛機，即可查看高度、速度與照片。
 - **登機證式詳情**：桃園出發班機附航廈地圖並標出登機門，按下「我在哪」即可知道距離登機門多遠。
 - **分享**：產生短連結傳給朋友，自訂有效期限與可用裝置數量，也能隨時收回。
-- **資料來源**：[adsb.fi](https://adsb.fi)、[OpenSky](https://opensky-network.org) 等愛好者共享的接收站，僅限個人使用。台中、高雄周邊主要仰賴 OpenSky，在「設定 → OpenSky 帳號」填入免費帳號，即可取得每日 4,000 點的查詢額度。
+- **資料來源**：[adsb.fi](https://adsb.fi)、[OpenSky](https://opensky-network.org) 等愛好者共享的接收站，僅限個人使用。台中、高雄周邊主要仰賴 OpenSky，在「設定 → 通知與整合 → OpenSky 帳號」填入免費帳號，即可取得每日 4,000 點的查詢額度。
 - **圖資致謝**：地形 Mapzen Terrain Tiles／SRTM、導航台 OurAirports、跑道與機坪 © OpenStreetMap 貢獻者、飛機照片 [Planespotters](https://www.planespotters.net)（標註攝影者）。
 
 #### ☁️ 雲端硬碟

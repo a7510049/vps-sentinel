@@ -601,4 +601,4 @@ def sec_setup():
                          ("guard", "SSH 錯太多次會封鎖", "SSH 錯太多次不會封鎖"), ("autoupd", "自動安裝安全更新", "沒有自動安裝安全更新")):
         v = s.get(k)
         if v is not None:
-            print(f"  {'✅ ' + good if v else '⚠️  ' + bad + '（網頁 設定 → 安全檢查）'}")
+            print(f"  {'✅ ' + good if v else '⚠️  ' + bad + '（網頁 設定 → 主機維護 → 安全檢查）'}")

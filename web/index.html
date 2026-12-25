@@ -17,14 +17,14 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="哨站">
-<meta name="theme-color" content="#212121">
+<meta name="theme-color" content="#0b0d11">
 <script>
 /* 先套用設定，避免畫面閃一下 */
 document.documentElement.classList.add("booting");
 (function(){ try {
   var p = JSON.parse(localStorage.getItem("vps-prefs") || "{}"), h = document.documentElement;
   var t = p.theme || "auto", dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
-  h.dataset.mode = dark ? "dark" : "light";
+  h.dataset.mode = dark ? "dark" : "light"; if (!dark) document.querySelector('meta[name="theme-color"]').content = "#f2f5f9";   // 瀏覽器最上面那條先跟底色一樣（之後 app.js 的 barTint 照每一頁算）
   h.dataset.accent = p.accent || "blue"; h.dataset.motion = p.motion === false ? "off" : "on";
 } catch(e){} })();
 </script>

@@ -1935,7 +1935,7 @@ def fly_board(code, bg=False):
 
 
 def sky_conf(cfg):
-    """設定 → OpenSky 帳號：看狀態、儲存（先試著登入一次）、移除"""
+    """設定 → 通知與整合 → OpenSky 帳號：看狀態、儲存（先試著登入一次）、移除"""
     act = cfg.get("action")
     if act == "save":
         cid, sec = str(cfg.get("id") or "").strip(), str(cfg.get("secret") or "").strip()

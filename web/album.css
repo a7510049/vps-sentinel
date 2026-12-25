@@ -106,7 +106,7 @@ button.chip:active,a.chip:active{transform:scale(.95)}
 
 /* ── 拍攝地點地圖 ── */
 .msec{max-width:var(--wmax);margin:0 auto;padding:12px var(--pad) 8px}
-.mh{display:flex;align-items:baseline;gap:10px;margin:0 2px 12px}
+.mh{display:flex;align-items:baseline;gap:10px;margin:0 0 12px}
 .mh b{font-size:var(--fs-xl);font-weight:750}
 .mh span{font-size:var(--fs-s);color:var(--tx3)}
 .map{position:relative;height:clamp(260px,42vw,460px);border-radius:var(--r-xl);overflow:hidden;background:var(--s2);box-shadow:var(--sh-card);isolation:isolate}
@@ -747,7 +747,7 @@ html.dock-off .fmarq .fmtr{animation-play-state:paused}
 .ctc.n3{grid-template-columns:1.4fr 1fr;grid-template-rows:1fr 1fr}
 .ctc.n3 img:first-child{grid-row:1 / span 2}
 .ctc img{width:100%;height:100%;object-fit:cover;display:block;min-height:0}
-.ctt{display:flex;flex-direction:column;gap:3px;padding:0 4px}
+.ctt{display:flex;flex-direction:column;gap:3px;padding:0}   /* 國旗、地名跟照片同一條左邊 */
 .ctt b{display:flex;align-items:center;gap:7px;font-size:var(--fs-l);font-weight:750;min-width:0}
 .ctt b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ctt small{font-size:var(--fs-xs);color:var(--tx3)}
@@ -1232,6 +1232,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 /* 留言簿（結尾給整本留一句話） */
 .gbk{max-width:1100px;margin:clamp(48px,8vw,96px) auto 0;padding:0 var(--pad)}
 .gbl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),340px));justify-content:center;gap:12px}
+@media (max-width:599px){.gbl{grid-template-columns:minmax(0,1fr)}}   /* 手機：留言跟標題、輸入框一樣寬 */
 .gbl:empty{display:none}
 .gbc{background:var(--s1);border-radius:var(--r-lg);padding:16px 16px 12px;box-shadow:var(--sh-card);display:flex;flex-direction:column;gap:12px;animation:gbin var(--t-mid) var(--dec) both;animation-delay:calc(var(--i) * 40ms)}
 .gbc p{font-family:var(--serif);font-size:var(--fs-m);line-height:1.7;color:var(--tx);word-break:break-word;margin:0}
@@ -1251,7 +1252,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .day.cov .dsum{color:rgba(255,255,255,.94);text-shadow:0 1px 3px rgba(0,0,0,.4),0 1px 10px rgba(0,0,0,.4)}
 .wall[data-z="2"] .dsum,.wall[data-z="3"] .dsum{display:none}
 .dsum em{font-style:normal;white-space:nowrap}
-.sct .dsum{color:rgba(255,255,255,.85);font-size:var(--fs-l);max-width:30em;margin-top:4px}
+.sct .dsum{color:rgba(255,255,255,.85);font-size:var(--fs-l);max-width:30em;margin-top:4px;text-wrap:balance}   /* 換行時不會只剩「公里」一個單位 */
 
 /* 「回覆」平常藏著：點那則留言（電腦滑鼠指著）才出現（只動 opacity／transform 不觸發重排） */
 .crep{display:inline-block;padding:4px 0;margin-top:2px;opacity:0;transform:translateY(-2px);pointer-events:none;transition:opacity var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
@@ -1262,7 +1263,7 @@ html.scrubbing .ph .hi{filter:none;transform:none}
 .gbc.old{animation:none}
 
 /* ── 智慧：一天分場景、搜尋 ── */
-.scn{display:flex;align-items:center;gap:8px;margin:18px 2px 10px;font-size:var(--fs-s);color:var(--tx3)}
+.scn{display:flex;align-items:center;gap:8px;margin:18px 0 10px;font-size:var(--fs-s);color:var(--tx3)}
 .rows>.scn:first-child{margin-top:4px}
 .row.feat+.scn{margin-top:14px}
 .scn .sdot{width:8px;height:8px;border-radius:50%;background:var(--tx3);opacity:.6;flex:none}
@@ -1734,7 +1735,6 @@ html.shy #shyc{visibility:visible;opacity:1;scale:1;transition:opacity var(--t-f
 .ov-gear .stats .stv .sgb button.on{background:var(--p)}
 .ov-gear .stats .stv .sgb>i{background:var(--line)}
 .ov-gear .gear{margin-top:clamp(22px,3.6vw,38px);max-width:min(var(--wmax),1120px)}
-.ov-gear .gear .mh{margin-left:0;margin-right:0}   /* 「器材」標題跟上面的數字框、下面的卡片同一條邊（以前內縮 2px） */
 @media (max-width:699px){.ov-gear .stats[data-n="3"] .st:last-child,.ov-gear .stats[data-n="5"] .st:last-child{grid-column:1 / -1}}
 @media (min-width:700px){
   .ov-gear .stats{grid-template-columns:repeat(3,minmax(0,1fr))}

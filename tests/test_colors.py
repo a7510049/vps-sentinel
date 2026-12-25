@@ -190,6 +190,23 @@ class ColorContrast(unittest.TestCase):
                for m, a, t, mv, e in self.envs() for b in ("s1", "bg") if contrast(color_of("in-b", mv, e), color_of(b, mv, e)) < 3]
         self.assertFalse(bad, "\n".join(bad[:20]))
 
+    def test_day_pill(self):
+        """紀錄的日期膠囊（捲動時停在泡泡上面）底色是兩色混的，字一樣要 4.5:1：以前淺色模式是淺灰底白字，只有 1.66，看不清楚"""
+        enc = lambda v: 12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055
+        dec = lambda v: v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
+        v = r"var\(--([a-z0-9-]+)\)"
+        rule = r"\.tlday>\.svc\.day>span\{background:color-mix\(in srgb," + v + r" (\d+)%," + v + r" \d+%\);color:" + v + r"\}"
+        got = {"light": re.search(r"(?m)^" + rule, CSS), "dark": re.search(r'(?m)^\[data-mode="dark"\] ' + rule, CSS)}
+        self.assertTrue(all(got.values()), "找不到日期膠囊的樣式")
+        bad = []
+        for m, a, t, mv, e in self.envs():
+            x, k, y, fg = got[m].groups()
+            mix = tuple(dec(enc(p) * int(k) / 100 + enc(q) * (1 - int(k) / 100)) for p, q in zip(color_of(x, mv, e), color_of(y, mv, e)))
+            r = contrast(color_of(fg, mv, e), mix)
+            if r < 4.5:
+                bad.append(f"{m}／{a}／{t}：日期的字只有 {r:.2f}")
+        self.assertFalse(bad, "\n".join(bad[:10]) + f"\n共 {len(bad)} 組不夠")
+
     def test_chart_lines(self):
         """圖表的線（處理器、記憶體、下載、上傳）在卡片和底色上都要 3:1（WCAG 1.4.11 圖形）"""
         bad = []

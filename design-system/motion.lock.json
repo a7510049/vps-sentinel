@@ -1,6 +1,6 @@
 {
   "design-system/motion.tokens.css": "0bd48ecd2a93890a5fab27b89600985b58ffad1256788e9d0b2da95c4d359770",
-  "design-system/motion.presets.css": "974bac1b289471620ce78a344dec78f33375cc466fb5d997a2e8e095ac92a336",
+  "design-system/motion.presets.css": "dc17741615ad1024e377f2cf4f26e95eaa701f480d648f101306d3502c5ee7ea",
   "design-system/motion.policy.json": "f289b7cdfd2ac0e76e60aaa9844bbe051908c2fee065ce4cccbad6f9dd8e1713",
   "tools/check_motion.py": "43da0301c1994ea95fb73e12421ae8228fc5a28bd97815e02170bca70e151965",
   "tests/test_motion_guard.py": "e03f663191fb3672dd14eb1a9151798ef5ba341c763d7e39d88aeeccfb207b1d",
