@@ -32,6 +32,29 @@
     {"name": "set-sec", "steps": ["[data-tab='set']", "[data-go='set:sec']"], "ready": "[data-pin]", "groups": [
       {"name": "帳號與安全", "rows": "[data-key='g-sec']>.li", "columns": {"圖示": ":scope>.ico", "名字": ".lab", "右邊": ":scope>.stb"}, "align_edges": {"右邊": "right"}, "equal_size": ["圖示"], "optional": ["右邊"]}
     ]},
+    {"name": "dialogs", "steps": [], "ready": ".hcl .hrw", "groups": [],
+      "說明": "視窗：一個一個打開量。stub 是測試主機沒有的東西（下載、相簿）的假資料",
+      "stub": {
+        "/api/download": {"ok": true, "cloud": true, "room": 32000000000, "yt": {"tool": true, "cookies": false}, "list": [
+          {"id": "a", "st": "run", "name": "旅行影片.mp4", "done": 310000000, "total": 900000000, "bps": 4200000}, {"id": "b", "st": "bad", "name": "簡報.pdf", "err": "網站拒絕下載", "done": 0, "total": 0},
+          {"id": "c", "st": "ok", "name": "很長很長的檔名用來看會不會擠出去的測試檔案第二集.mkv", "done": 500000000, "total": 500000000}]},
+        "/api/album": {"ok": true, "base": "", "cloud": true, "times": [0, 86400, 604800, 2592000], "private_supported": true, "list": [
+          {"id": "t1", "code": "AAAAAAAAAA", "name": "測試相簿", "dir": "測試", "exp": 0, "t0": 1790000000, "pw": true, "pwt": "test-test", "private": true, "loc": true, "dl": 1, "up": 1, "views": 3, "last": 1790000000, "n": 48, "all": 48}]}
+      },
+      "dialogs": [
+      ["遠端下載", ["[data-tab='tools']", ".tgrid [data-dl]"]],
+      ["相簿分享", ["[data-tab='tools']", ".tgrid [data-album]"]],
+      ["一本相簿", ["[data-tab='tools']", ".tgrid [data-album]", "[data-almid]"]],
+      ["一本相簿的互動", ["[data-tab='tools']", ".tgrid [data-album]", "[data-almid]", "[data-almtab]:nth-child(2)"]],
+      ["新增主機", ["[data-tab='home']", "[data-addhost]"]],
+      ["編輯主機", ["[data-tab='home']", "?.hcl>.hbx:first-child:not(.open) .hrw", "[data-rename]"]],
+      ["流量", ["[data-tab='home']", "?.hcl>.hbx:first-child:not(.open) .hrw", "[data-traffic]"]],
+      ["每日備份", ["[data-tab='tools']", ".tgrid [data-bk]"]],
+      ["Telegram", ["[data-tab='set']", "[data-go='set:int']", "[data-tg]"]],
+      ["登入的裝置", ["[data-tab='set']", "[data-go='set:sec']", "[data-sess]"]],
+      ["安全檢查", ["[data-tab='set']", "[data-go='set:host']", "[data-secchk]"]],
+      ["要顯示的內容", ["[data-tab='set']", "[data-go='set:look']", "[data-shows]"]]
+    ]},
     {"name": "set-host", "steps": ["[data-tab='set']", "[data-go='set:host']"], "ready": "[data-selfrow]", "groups": [
       {"name": "主機維護", "rows": ".group[data-key^='g-h']>.li", "columns": {"圖示": ":scope>.ico", "名字": ".lab"}, "equal_size": ["圖示"]}
     ]},

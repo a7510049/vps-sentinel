@@ -35,6 +35,15 @@ class LayoutBaseline(unittest.TestCase):
         self.assertIn(f"--readw:{self.base['readw']}", self.css, "主機資訊最寬跟正式基準不一樣")
         self.assertRegex(self.css, r"\.mwrap\{max-width:" + re.escape(self.base["mwrap"]), "主機頁最寬跟正式基準不一樣")
 
+    def test_right_column_filled(self):
+        """右欄比一欄圖表寬就左右並排、填滿（2026-12-25 使用者同意：以前要到 1,300，1366～1680 的螢幕右邊空一條）"""
+        want = self.base["hosts"]
+        m = re.search(r"@container desktop-workspace \(min-width:(\d+)px\)\{((?:[^{}]*\{[^{}]*\})*)\s*\}", re.sub(r"/\*.*?\*/", "", self.css, flags=re.S))
+        self.assertTrue(m, "右欄照寬度並排的規則不見了")
+        self.assertEqual(int(m.group(1)), want["two_from"], "幾 px 開始左右並排跟正式基準不一樣")
+        self.assertEqual(int(m.group(1)), int(self.base["mwrap"][:-2]) + 1, "要接在一欄的最寬後面，中間才不會空一條")
+        self.assertIn(".host-monitor .mwrap{max-width:" + want["max"] + "}", m.group(2), "右欄最寬跟正式基準不一樣")
+
     def test_audit_scope(self):
         la = json.loads(rd("tools/layout_audit.json"))
         a = self.base["audit"]

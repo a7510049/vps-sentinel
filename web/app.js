@@ -582,7 +582,7 @@ function tBar(t){
   const rst = `<span class="trs" title="${t.reset_day} 號重置">${I("upd")}<b class="num">${t.days_left}</b> 天</span>`;
   if (!t.limit) return `<div class="tsm"><span>${t.projected ? `預估月底 ${size(t.projected)}` : ""}</span>${rst}</div>`;
   const pj = t.projected ? Math.min(100, t.projected / t.limit * 100) : 0, td = t.cycle_days ? Math.max(0, Math.min(100, (1 - t.days_left / t.cycle_days) * 100)) : 0, pt = tier(pj);
-  return `<div class="tbar" style="--v:${Math.min(100, +t.pct || 0).toFixed(1)}%;--pj:${pj.toFixed(1)}%;--td:${td.toFixed(1)}%">${wave(t.pct)}${pj > t.pct ? `<i class="tpj ${pt}"></i>` : ""}<i class="ttd"></i></div>`
+  return `<div class="trb" style="--v:${Math.min(100, +t.pct || 0).toFixed(1)}%;--pj:${pj.toFixed(1)}%;--td:${td.toFixed(1)}%">${wave(t.pct)}${pj > t.pct ? `<i class="tpj ${pt}"></i>` : ""}<i class="ttd"></i></div>`
     + `<div class="tlg"><span><i class="lw ${tier(t.pct)}"></i>已用</span>${pj > t.pct ? `<span title="預估月底 ${size(t.projected)}"><i class="lp ${pt}"></i>月底</span>` : ""}<span><i class="ltk"></i>今天</span>${rst}</div>`;
 }
 /* 本月流量：點了開流量設定 */
@@ -839,17 +839,17 @@ function hostCard(s, list){
   const k = esc(keyOf(s)), open = expOn(s, list);
   return `<div class="hbx${open ? " open" : ""}" data-key="hb:${k}">${hostRow(s, open)}${open ? `<div class="hxp" data-key="hxp">${hostPanel(s)}</div>` : ""}</div>`;
 }
-/* 全部主機：標題（全部展開／收起、新增）、有狀況的篩選（5 台以上）、一台一張卡 */
+/* 全部主機：標題（全部展開／收起）、有狀況的篩選（5 台以上）、一台一張卡 */
+function expAllBtn(list){ return list.length > 1 ? `<button class="hsb" data-expall data-key="xa">${list.every(s => expOn(s, list)) ? "全部收起" : "全部展開"}</button>` : ""; }
 function hostCards(list){
   const sev = s => !s.online || lvOf(s) === "bad" ? "bad" : isBad(s) ? "warn" : "";   // 紅：連不上或異常；橘：要注意
   const many = list.length > 5, nb = list.filter(s => sev(s) === "bad").length, nw = list.filter(s => sev(s) === "warn").length;
   if (QF && (!many || !list.some(s => sev(s) === QF))) QF = "";   // 主機變少、那一種都好了：篩選自己拿掉
-  const rows = byOrder(list).filter(s => !QF || sev(s) === QF), all = list.every(s => expOn(s, list));
+  const rows = byOrder(list).filter(s => !QF || sev(s) === QF);
   /* 有狀況的主機：5 台以下不放（每台旁邊的數字就夠了）；多的時候一排小膠囊「🔴 1 異常」「🟠 2 要注意」，點了只看那幾台、再點一次回到全部 */
   const chip = (k, emo, n, l) => n ? `<button class="lfc ${k}${QF === k ? " on" : ""}" data-qf="${QF === k ? "" : k}" data-key="qf:${k}" aria-pressed="${QF === k}">${emo}<b class="num">${n}</b><span>${l}</span></button>` : "";
   const tabs = many && (nb || nw) ? `<div class="lfcs" data-key="lfcs">${chip("bad", "🔴", nb, "異常")}${chip("warn", "🟠", nw, "要注意")}</div>` : "";
-  const add = DESK.matches ? `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "";   // 手機 Android 是右下的圓鈕
-  const head = `<div class="hsec" data-key="hs:all"><h2>全部主機・${list.length}</h2><span class="hsx">${list.length > 1 ? `<button class="hsb" data-expall data-key="xa">${all ? "全部收起" : "全部展開"}</button>` : ""}${add}</span></div>`;
+  const head = DESK.matches ? "" : `<div class="hsec" data-key="hs:all"><h2>全部主機・${list.length}</h2><span class="hsx">${expAllBtn(list)}</span></div>`;   // 夠寬時右欄的標題列已經寫「主機　幾台在線」，全部收起、新增也在那裡（hostsPane）
   return head + tabs + `<div class="clist hcl" data-key="cl" data-keyed>${rows.map(s => hostCard(s, list)).join("") || `<p class="hnote" data-key="none">還沒有主機</p>`}</div>`;
 }
 /* 狀況摘要：先講最嚴重的（連不上＞異常＞要注意＞全部在線），其他的寫在下面一行；這個網頁連不上主機時寫資料停在幾點 */
@@ -919,15 +919,15 @@ const svTile = x => `<${x.tag} class="tbx" ${x.attrs} data-key="tb:${x.id}"><spa
 /* ── 主機分頁（2026-12-03 方案一：首頁和主機合成一個分頁）：總覽卡（問候、天氣、連線、重點數字、心情小語）、Telegram 橫幅，
    手機下面接全部主機（點了原地展開）；電腦寬度主機卡在右邊那欄，這裡改放近期紀錄、近 30 天上線 ── */
 function homeScreen(list, desk = false){
-  const head = `<header class="tbar hhd" data-key="tbar"><div class="hbr"><small>SENTINEL</small><b>哨站</b></div></header>`;
+  const head = desk ? topbar({lead:"", title:"哨站", cls:"pagebar"}) : `<header class="tbar hhd" data-key="tbar"><div class="hbr"><small>SENTINEL</small><b>哨站</b></div></header>`;   // 夠寬時跟旁邊、跟其他頁同一種標題列
   const body = homeCard(list) + tgBan(list) + (desk ? deskRecent(list) + deskUptime(list) : hostCards(list));
   return head + `<div class="lscroll hscr" data-key="hs">${body}</div>`
     + (!desk ? `<button class="fab" data-addhost data-key="fab" title="新增主機" aria-label="新增主機">${I("plus")}</button>` : "");
 }
-/* 電腦寬度右邊那欄：全部主機的卡（標題寫幾台在線） */
+/* 電腦寬度右邊那欄：全部主機的卡（標題列寫幾台在線，右邊全部收起／展開、新增主機；手機的新增是右下的圓鈕） */
 function hostsPane(list){
-  const {on, n} = healthInfo(list);
-  return topbar({lead:"", title:"主機", sub:LOST ? "資料未更新" : `${on}／${n} 台在線`, cls:"pagebar"})
+  const {on, n} = healthInfo(list), add = `<button class="iconbtn" data-addhost title="新增主機" aria-label="新增主機">${I("plus")}</button>`;
+  return topbar({lead:"", title:"主機", sub:LOST ? "資料未更新" : `${on}／${n} 台在線`, cls:"pagebar", acts:expAllBtn(list) + add})
     + `<div class="mscroll host-monitor hosts-pane" data-key="ms"><div class="mwrap" data-key="mw">${hostCards(list)}</div></div>`;
 }
 /* ── 工具分頁：常用工具（最多 4 個）、其他工具 ── */

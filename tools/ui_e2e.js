@@ -403,14 +403,24 @@ async function deskFlow(o, engine, size, url){
   const opened = await p.locator(".dcol .hbx.open").count();
   ok("D01", "三台以內：右邊的主機卡一開始全部展開", opened === 3, String(opened));
   await p.waitForFunction(() => document.querySelectorAll(".pcol .desk-recent .desk-event").length === 5, undefined, {timeout: 15000}).catch(() => {});
-  const aligned = await p.evaluate(() => {
-    const bounds = sel => document.querySelector(sel).getBoundingClientRect();
-    return Math.abs(bounds(".pcol .hhd").bottom - bounds(".dcol .tbar").bottom) <= 1 && bounds(".sbar").width < 90;
+  const headers = () => p.evaluate(() => {   // 左欄、右欄的標題列要像同一條：上下緣、底色、字級都一樣，中間的直線從最上面畫到最下面，下面第一張卡片同一個高度開始
+    const on = sel => [...document.querySelectorAll(sel)].find(e => e.offsetWidth && !e.closest(".gone,.under")), R = e => e.getBoundingClientRect(), near = (a, b) => Math.abs(a - b) <= 1;
+    const l = on(".pcol .tbar"), r = on(".dcol .tbar"), lb = l.querySelector(".tbt>b"), rb = r.querySelector(".tbt>b"), lc = on(".pcol .scr:not(.gone)>:last-child").firstElementChild, rc = on(".dcol .hbx"), css = e => getComputedStyle(e);
+    const bad = [];
+    if (!near(R(l).top, R(r).top) || !near(R(l).bottom, R(r).bottom)) bad.push("標題列高低");
+    if (css(l).backgroundColor !== css(r).backgroundColor || /, ?0\)$|transparent/.test(css(l).backgroundColor)) bad.push("標題列底色");
+    if (!near(R(l).right, R(r).left)) bad.push("兩條標題列中間有縫");
+    if (css(lb).fontSize !== css(rb).fontSize || css(lb).fontWeight !== css(rb).fontWeight) bad.push("標題的字");
+    if (!near(R(on(".pcol")).top, 0) || !near(R(on(".pcol")).bottom, innerHeight)) bad.push("直線沒有畫到底");
+    if (rc && !near(R(lc).top, R(rc).top)) bad.push(`第一張卡片高低 ${R(lc).top}、${R(rc).top}`);
+    if (R(on(".sbar")).width >= 90) bad.push("側欄太寬");
+    return bad;
   });
+  const seams = await headers(), aligned = !seams.length;
   const uptime = await p.locator(".pcol .desk-up").evaluateAll(rows => rows.length === 3 && rows.every(row => row.querySelectorAll(".desk-up-days i").length === 30));
   const recent = await p.locator(".pcol .desk-recent .desk-event").count();
   ok("D01", "圖示側欄四個（主機、工具、紀錄、設定）、標題列對齊、中間有近期紀錄和每台 30 天上線", s.side && !s.tabs && (await p.locator(".sbar .sbl .sbi>span").allTextContents()).join() === "主機,工具,紀錄,設定"
-    && uptime && aligned && recent === 5, JSON.stringify({...s, uptime, aligned, recent}));
+    && uptime && aligned && recent === 5, JSON.stringify({...s, uptime, seams, recent}));
   if (want("N01")) {
     const k0 = await p.evaluate(() => history.state.k);
     await expand(p, "東京", false, false); await expand(p, "東京", false, true);
@@ -472,9 +482,18 @@ async function deskFlow(o, engine, size, url){
     const cp = `${cardSel("東京")} [data-key="cp"]`, np = `${cardSel("東京")} [data-key="np"]`;
     await p.setViewportSize({width: 2240, height: 1000}); await settle(p);
     ok("D02", "寬右欄：兩張主要圖表並排", await beside(cp, np) && await noOverflow());
-    await p.setViewportSize({width: 1440, height: 900}); await settle(p);
+    const fill = () => p.evaluate(() => { const d = document.querySelector(".dcol").getBoundingClientRect(), c = [...document.querySelectorAll(".dcol .hbx")].find(e => e.offsetWidth).getBoundingClientRect(); return [c.left - d.left, d.right - c.right, c.width].map(Math.round); });
+    for (const w of [1366, 1440, 1680]) {   // 常見的筆電、螢幕：圖表並排，卡片左右都離邊 16，右邊不空一條
+      await p.setViewportSize({width: w, height: 900}); await settle(p); const f = await fill();
+      ok("D02", `${w} 寬：圖表並排、卡片填滿右欄`, await beside(cp, np) && f[0] === 16 && f[1] === 16 && await noOverflow(), f.join("、"));
+    }
+    const f0 = await fill(); await p.click(".dcol [data-expall]"); await settle(p); const f1 = await fill();
+    ok("D02", "全部收起：卡片寬度不變", f0.join() === f1.join(), `${f0} → ${f1}`);
+    await p.click(".dcol [data-expall]"); await settle(p); await expand(p, "東京", false);
+    await p.setViewportSize({width: 1200, height: 900}); await settle(p);
     const cpu = await p.locator(cp).boundingBox(), net = await p.locator(np).boundingBox();
     ok("D02", "縮窄後圖表恢復上下排列、那台還展開著", net.y >= cpu.y + cpu.height - 1 && await isOpen(p, "東京") && await noOverflow());
+    await p.setViewportSize({width: 1440, height: 900}); await settle(p);
   }
   if (want("N05")) {   // 寬窄互換：打開的主機資訊、視窗和打到一半的字都還在
     await openInfo(p, "東京", false);

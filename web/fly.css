@@ -85,7 +85,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .fhb.on small{color:var(--p);font-weight:500}
 .fhb.now small::after{content:"";visibility:visible;position:absolute;left:50%;bottom:-6px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--p)}   /* 現在這個小時：只有一個點 */
 .fhb.tm0{margin-left:6px}                                          /* 明天的時段：跟今天空開一點 */
-.fhrh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:0 4px;margin-bottom:-4px}.fhrh:not(:has(> :not([hidden]))){display:none}   /* 長條圖上面一行：左邊選到的時段、右邊 1 小時內 */
+.fhrh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:-4px}.fhrh:not(:has(> :not([hidden]))){display:none}   /* 長條圖上面一行：左邊選到的時段、右邊 1 小時內 */
 .fhsel{font-size:var(--fs-s);color:var(--tx3);white-space:nowrap}.fhsel b{margin-right:6px;font-size:var(--fs-l);color:var(--tx);font-weight:500}
 .fti{width:17px;height:17px;margin-right:5px;flex:none;display:inline-block;vertical-align:-3px}   /* 分頁前面的指示牌圖示 */
 /* 分頁切換：統一 Liquid Glass 膠囊軌道＋滑動玻璃氣泡 */
@@ -266,7 +266,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
   .frcard{left:16px;right:auto;width:400px;bottom:16px;margin:0}
 }
 .rnote{margin-top:10px;padding:10px 14px;border-radius:var(--r-md);background:var(--warnc);color:var(--on-warnc);font-size:var(--fs-s)}
-.rleg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:var(--fs-s);color:var(--tx2);align-items:center}
+.rleg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;padding-left:2px;font-size:var(--fs-s);color:var(--tx2);align-items:center}
 .rleg span{display:inline-flex;align-items:center;gap:6px}
 .rleg i{width:10px;height:10px;border-radius:50%;background:var(--tw-dim);box-shadow:0 0 0 2px var(--tw-bg)}   /* 跟雷達上一樣的顏色（外面一圈螢幕底色） */
 .rleg i.arr{background:var(--tw-arr)}.rleg i.dep{background:var(--tw-dep)}.rleg i.gnd{background:var(--tw-gnd)}.rleg i.ov{background:var(--tw-ov)}
@@ -309,6 +309,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
   .fmain{display:grid;grid-template-columns:minmax(0,1fr) 380px;column-gap:0;align-items:stretch}
   .fleft{display:contents}
   .fleft>:not(.board){grid-column:1/-1}
+  .fhead{padding-inline:24px}   /* 翻牌跟下面看板的翻牌同一條線 */
   .board{grid-column:1;border-right:0;border-radius:var(--r-xl) 0 0 var(--r-xl);padding:10px 14px;align-content:start;min-height:100%}   /* 看板長高、縮短的動畫不會比雷達那半邊短（同一張卡片不會缺一角）；雷達比較高時：列排在上面，下面留白，不要把列撐開 */
   .radar{grid-column:2;max-width:none;align-self:stretch;border-radius:0 var(--r-xl) var(--r-xl) 0;border-left:1px solid var(--line)}
   .rin{position:sticky;top:16px}
@@ -355,14 +356,15 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
   .fname>.sub{display:none}
   .fclock .sf.lg{font-size:var(--fs-s)}
   .board{display:flex;flex-direction:column;gap:0;padding:6px 8px;--n:clamp(0px,347px - 100vw / var(--zoom),28px)}   /* --n：比 347 窄多少（320 寬的手機、小手機開大字），標誌和間距跟著縮，「即將降落」才不會被卡片切掉；360 以上一般字級是 0 */
-  .frows{display:flex;flex-direction:column;gap:8px}
-  .fdone{margin:0}
+  .frows{display:flex;flex-direction:column;gap:0}   /* 上下都留 16：線剛好在兩班的正中間 */
+  .fdone{margin:4px 8px 6px}   /* 左右跟下面每一班的標誌、字同一條線 */
   .fh{display:none}
   /* 一班一列、中間細線（不是一班一張卡片）；第一行時間、航班、標籤、狀態靠右，第二行地名、登機門、機型靠右（放不下時地名先縮成「…」，不會擠成三行） */
-  .fr{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;min-height:0;gap:6px calc(10px - var(--n) * .18);padding:12px 10px 12px calc(3em + 20px - var(--n) * .47);font-size:var(--fs-m);background:none;border-radius:var(--r-md);box-shadow:inset 0 -1px 0 var(--div)}
-  .fr.sel{background:var(--pc);box-shadow:none}
-  .fr.empty{background:transparent;box-shadow:none}
-  .fr:last-child{box-shadow:none}
+  .fr{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;min-height:0;gap:6px calc(10px - var(--n) * .18);padding:16px 8px 16px calc(3em + 18px - var(--n) * .47);font-size:var(--fs-m);background:linear-gradient(var(--div) 0 0) 50% 0/calc(100% - 16px) 1px no-repeat;border-radius:var(--r-md)}   /* 線從標誌畫到字的右邊，是直的（以前用圓角的陰影畫，兩頭會往上彎） */
+  .fr.sel{background:var(--pc)}
+  .fr.empty{background:transparent}
+  .fr:is(:first-child,.gh,.sel+.fr):not(.sel){background:none}   /* 線畫在每一班的上緣：第一班、每一組的第一班（標題自己有線）、選到那班的下一班不畫 */
+  .fr.gh::before{left:8px}.fr.gh:not(:first-child)::before{right:8px;border-color:var(--div)}
   .fr .t{grid-area:1/1}.fr .fn{grid-area:1/2}.fr .st{grid-area:1/4}
   .fr .ftag{grid-area:1/3;justify-self:stretch;display:flex;flex-wrap:wrap;height:calc(1.25em + 4px);margin:0 calc(var(--n) * .18 - 5px);overflow:hidden}   /* 標籤：放得下就完整，放不下整個不放（時間、登機門、機型本來就變橘色），不寫「晚 4…」。前面墊一個空的，膠囊放不下就換到看不到的下一行 */
   .fr .ftag::before{content:"";height:100%}.fr .ftag>b{flex:none}
@@ -374,15 +376,15 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
   .fr .fn .sf .c[data-c=" "]{display:none}.fr .fsh{display:none}   /* 航班號後面用不到的格子不佔位置，標籤才放得下；共掛班號點開才看（手機放不下） */
   .fr .reg,.fr .m{font-size:var(--fs-s);color:var(--tx3);flex:none}.fr .reg{max-width:calc(100% - 6em)}
   .board[data-tab="gnd"] .fr .t{display:none}
-  .fr{content-visibility:auto;contain-intrinsic-size:auto 72px}
+  .fr{content-visibility:auto;contain-intrinsic-size:auto 80px}
   .board.cvx .fr{content-visibility:visible}                         /* 換分頁時量高度：這一刻先全部排版，量到的才是真的高度 */       /* 手機：畫面外的列先不排版，換時段比較快 */
   .fr.bad{content-visibility:visible}                         /* 有閃框的列照常處理，捲出來時節拍才不會慢半拍 */
   .fr .al{display:none}   /* 手機：航空公司看標誌就好，名字在點開的細節 */
   .fr{position:relative}            /* 標誌固定在每列最左邊，上下對齊 */
-  .fr .fal{position:absolute;left:10px;top:50%;transform:translateY(-50%);margin:0}
+  .fr .fal{position:absolute;left:8px;top:50%;transform:translateY(-50%);margin:0}
   .fr .fal .alg{width:calc(3em - var(--n) * .3);height:calc(3em - var(--n) * .3);border-radius:var(--r-md);font-size:var(--fs-s)}
   .fr.nopc .pc{display:none}
-  .fr.empty{padding-left:10px}.fr.empty .logo{display:none}
+  .fr.empty{padding-left:8px}.fr.empty .logo{display:none}
   .board[data-fids="1"]:is([data-tab="arr"],[data-tab="dep"]) .fr:not(.empty) .reg:not(:empty)::before{content:"登機門 ";color:var(--tx3)}
   .fr .bx{display:none}                                                /* 手機：轉盤／櫃台接在登機門後面 */
   .board[data-fids="1"]:is([data-tab="arr"],[data-tab="dep"]) .fr:not(.empty) .reg:not(:empty):not([data-bx=""])[data-bx]::before{content:none}   /* 有轉盤／櫃台時只寫「C2・轉盤 4」，放得下不會被切掉 */

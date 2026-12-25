@@ -10,6 +10,10 @@
  },
  "readw": "640px",
  "mwrap": "840px",
+ "hosts": {
+  "two_from": 841,
+  "max": "1560px"
+ },
  "audit": {
   "tolerance_css_px": 1,
   "profiles": [
