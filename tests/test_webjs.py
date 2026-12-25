@@ -219,6 +219,13 @@ class WebJs(unittest.TestCase):
             assert.match(timeline([], true), /目前沒有事件/);
         """], check=True)
 
+    def test_balance_keeps_nowrap(self):
+        """平均換行只能寫 text-wrap-style：寫 text-wrap 會連「不換行」一起重設，整頁雷達清單的「262 公尺」就斷成「262 公／尺」。"""
+        for n in ("style.css", "fly.css"):
+            with open(os.path.join(ROOT, "web", n), encoding="utf-8") as f:
+                bad = re.findall(r"text-wrap\s*:[^;}]+", re.sub(r"/\*.*?\*/", "", f.read(), flags=re.S))
+            self.assertEqual(bad, [], f"{n} 改寫成 text-wrap-style")
+
     def test_paths_in_text_exist(self):
         """文字裡寫的「設定 → …」「工具 → …」要是現在真的有的地方（設定改成分類後，好幾處還寫舊的位置）。"""
         with open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8") as f:

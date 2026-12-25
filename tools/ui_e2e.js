@@ -5,7 +5,7 @@
 
    用法：node tools/ui_e2e.js
    可選：ENGINES=chromium,webkit,firefox  THEMES=light,dark  SIZES=phone,tab,desk（手機 390、平板 1180 手指、電腦 1440 滑鼠；只有一套介面，差別只在幾欄）
-        ONLY=N01,S01（只跑這幾項；L01 是相簿看大圖）  SENTINEL_URL=已經在跑的測試哨兵（要配 SENTINEL_TOKEN；會跳過要改資料的 S01）
+        ONLY=N01,S01（只跑這幾項；L01 是相簿看大圖、B01 是機場看板）  SENTINEL_URL=已經在跑的測試哨兵（要配 SENTINEL_TOKEN；會跳過要改資料的 S01）
         PLAYWRIGHT_BROWSERS_PATH：WebKit、Firefox 裝在別的地方時指過去（Chromium 用預設的）
    注意：WebKit 不等於 iPhone Safari、Chromium 手機模擬不等於安卓實機；WebKit、Firefox 的手指滑動是在網頁裡送的模擬觸控事件，報告會寫出來。 */
 const fs = require("fs"), os = require("os"), path = require("path"), net = require("net"), { spawn } = require("child_process");
@@ -375,8 +375,11 @@ async function narrowFlow(p, url){
   ok("U05", "紀錄：好幾天的日期黏在上面時不會疊在一起", d.n >= 3 && d.top > 3 && !d.hit, JSON.stringify(d));
   const dlg = () => p.locator("#layer .veil:not(.closing) .dialog").last();
   await tap(p, '[data-tab="set"]', true); await settle(p); await tap(p, '.scr:not(.gone) [data-go="set:sec"]', true); await settle(p); await tap(p, ".scr:not(.gone) [data-pin]", true); await p.waitForTimeout(900);
-  const c = await dlg().evaluate(e => { const h = e.querySelector("h3"), g = document.createRange(); g.selectNodeContents(h); const r = g.getBoundingClientRect(), q = e.getBoundingClientRect(); return (r.left + r.right - q.left - q.right) / 2; });
-  ok("U05", "PIN 碼視窗：標題在正中間", Math.abs(c) <= 1, c.toFixed(1) + " px");
+  const lined = l => l.evaluate(e => { const g = document.createRange(); g.selectNodeContents(e.querySelector("h3")); return g.getBoundingClientRect().left - e.querySelector(".ico.big").getBoundingClientRect().left; });   // 標題的字離圖示左邊多遠
+  const c = await lined(dlg()); ok("U05", "設定 PIN 碼的視窗：圖示和標題對在同一條線", Math.abs(c) <= 1, c.toFixed(1) + " px");
+  { const cx = await p.context().browser().newContext({viewport: {width: 360, height: 740}, hasTouch: true}), q = await cx.newPage();   // 沒登入的手機：主機說有設 PIN 碼
+    await q.route("**/api/passkey-login", r => r.fulfill({json: {ok: true, pin: true}})); await q.goto(url); await tap(q, "[data-pinlogin]", true); await q.waitForSelector("#layer .ppkeys"); await q.waitForTimeout(500);
+    const k = await lined(q.locator("#layer .veil:not(.closing) .dialog").last()); ok("U05", "登入的 PIN 碼視窗：圖示和標題對在同一條線", Math.abs(k) <= 1, k.toFixed(1) + " px"); await cx.close(); }
   await p.keyboard.press("Escape"); await settle(p); await tap(p, ".scr:not(.gone) [data-navback]", true); await settle(p);
   await tap(p, '[data-tab="tools"]', true); await settle(p); await tap(p, ".scr:not(.gone) .tbx[data-bk]", true); await p.waitForSelector("#layer .bkday", {timeout: 8000}); await p.waitForTimeout(400);
   const b = await dlg().evaluate(e => [...e.querySelectorAll(".bkday")].map(x => { const g = document.createRange(); g.selectNodeContents(x.querySelector("small")); const r = g.getBoundingClientRect(), q = x.getBoundingClientRect(); return Math.min(r.left - q.left, q.right - r.right); }));
@@ -593,6 +596,86 @@ async function refreshFlow(o, engine, phone){
   }
 }
 
+/* ═════════ 機場看板（B01）：字不能只露一半 ═════════
+   班機用固定的（真的來源會一直變，這裡也連不到）：名字長、晚很久、改登機門、換機型都有；量畫面上實際的位置，不看程式 */
+function flyDay(){
+  const h = (Math.floor(Date.now() / 3600e3) + 1) * 3600, tpe = {code: "TPE", name: "台北"};   // 都排在下一個小時：同一個時段、都還沒飛
+  const one = (ph, i, fn, al, code, name, model, late, gate, bx, reg, o = {}) => ({id: `t-${ph}-${i}`, fn, cs: "", al, reg, t: model, model, org: ph === "arr" ? {code, name} : tpe, dst: ph === "arr" ? tpe : {code, name}, ph,
+    st: late ? "改時間" : "準時", emg: false, mil: false, rare: false, use: "客機", fids: true, sch: h + i * 240 - late * 60, est: h + i * 240, at: h + i * 240, gate, gate0: "", bx, type0: "", term: "第二航廈", share: [], kind: "wb", ...o});
+  return {ok: true, t: Date.now() / 1000, ap: {code: "TPE", name: "桃園機場", city: "台北", lat: 25.0777, lon: 121.233, cc: "TW", tz: "Asia/Taipei"}, src: "測試", home: "", srcs: [], rdir: 53, fids: true, gnd: [], over: [], rest: [], cargo: [], veh: [], als: [], skyout: 0,
+    ccs: {LHR: "GB", ONT: "US", HND: "JP", LAX: "US", SGN: "VN", AMS: "NL", OKA: "JP", JFK: "US"},
+    arr: [one("arr", 0, "BR67", "長榮航空", "LHR", "倫敦希斯洛", "777-300ER", 48, "C8", "轉盤 5", "B-16703"), one("arr", 1, "CI5880", "中華航空", "ONT", "安大略(加州)", "A350-900", 95, "B1R", "轉盤 12", "B-18901", {st: "即將降落"}),   // 最長的狀態配六個字的航班號
+      one("arr", 2, "MM1024", "樂桃航空", "HND", "東京羽田", "A321neo", 180, "A9", "轉盤 3", "JA08VA"), one("arr", 3, "JX2", "星宇航空", "LAX", "洛杉磯", "A350-1000", 0, "B6", "轉盤 7", "B-58551", {gate0: "C3"}),
+      one("arr", 4, "VJ942", "越捷航空", "SGN", "胡志明市", "ATR 72-600", 0, "D7", "轉盤 4", "VN-A646", {type0: "A321"}), one("arr", 5, "KL807", "荷蘭皇家航空", "AMS", "阿姆斯特丹", "787-10", 25, "D10", "轉盤 1", "PH-BKC"), one("arr", 6, "NH853", "全日空", "OKA", "沖繩", "737-800", 0, "A2", "轉盤 2", "JA85AN", {rare: true})],
+    dep: [one("dep", 0, "BR68", "長榮航空", "LHR", "倫敦希斯洛", "777-300ER", 48, "C8", "櫃檯 19", "B-16703"), one("dep", 1, "CI5881", "中華航空", "ONT", "安大略(加州)", "A350-900", 95, "B1R", "櫃檯 12–15", "B-18901"),
+      one("dep", 2, "BR12", "長榮航空", "JFK", "紐約甘迺迪", "A330-300", 180, "D10", "櫃檯 8", "B-16333"), one("dep", 3, "JX10", "星宇航空", "LAX", "洛杉磯", "A350-1000", 0, "B6", "櫃檯 2", "B-58551", {gate0: "C3"})]};
+}
+const flyCut = p => p.evaluate(() => {   // 看板每一列：標籤、機型要嘛完整、要嘛整個不放；登機門、狀態一定完整；地名放不下要有「…」
+  const o = {n: 0, bad: [], tag: 0, tagOn: 0, m: 0, mOn: 0, dots: 0, h: new Set()}, box = e => e.getBoundingClientRect(), txt = e => { const g = document.createRange(); g.selectNodeContents(e); return box(g); };
+  const bd = document.querySelector("#fly .board"); bd.classList.add("cvx");   // 跟網頁自己量高度一樣：畫面外的列也先排版，量到的才是真的
+  for (const r of document.querySelectorAll("#fly .fr[data-id]:not([hidden])")) { if (!r.dataset.id || !r.offsetHeight) continue;
+    const q = s => r.querySelector(s), fn = [...q(".fn").querySelectorAll(".c")].map(c => c.dataset.c).join("").trim(), tg = q(".ftag"), pl = q(".pl"), ln = q(".fl2"), flat = getComputedStyle(ln).display === "contents"; o.n++; o.h.add(Math.round(r.offsetHeight));
+    if (tg.textContent) { o.tag++; const t = txt(tg), b = box(tg); if (t.top < b.bottom - 1) { o.tagOn++; if (t.right > b.right + .6 || (flat ? 0 : t.right > box(q(".st")).left)) o.bad.push(`${fn} 標籤「${tg.textContent}」只露出一部分`); } }
+    const st = getComputedStyle(pl); if (pl.scrollWidth > pl.clientWidth + 1) { o.dots++; if (st.textOverflow !== "ellipsis" || st.overflowX === "visible" || !/block$/.test(st.display)) o.bad.push(`${fn} 地名「${pl.textContent}」切掉沒有「…」`); }   // 「…」只有一般排法才會出現，flex 排法會直接切掉半個字
+    const z = box(r).width / r.offsetWidth, sr = txt(q(".st")).right - (box(r).right - parseFloat(getComputedStyle(r).paddingRight) * z); if (sr > .6) o.bad.push(`${fn} 狀態「${q(".st").textContent}」超出 ${sr.toFixed(1)}`);
+    const g = q(".reg"), m = q(".m"), low = flat ? Infinity : box(ln).bottom - 1;
+    if (g.scrollWidth > g.clientWidth + 1 || box(g).top >= low) o.bad.push(`${fn} 登機門「${g.textContent} ${g.dataset.bx}」`);
+    o.m++; if (box(m).top < low) { o.mOn++; if (m.scrollWidth > m.clientWidth + 1) o.bad.push(`${fn} 機型「${m.textContent}」只露出一部分`); } }
+  bd.classList.remove("cvx"); return {...o, h: [...o.h]}; });
+async function boardFlow(o, phone, size){
+  const {p} = o, tb = k => tap(p, `#fly [data-ftab="${k}"]`, phone); let gate = "";   // gate：下一次自動更新時，抵達第一班換成這個登機門
+  await p.route(/\/api\/flights(\?|$)/, r => { const q = new URL(r.request().url()).searchParams;
+    const d = flyDay(); if (gate) Object.assign(d.arr[0], {gate, gate0: "C8"});
+    return q.has("ap") ? r.fulfill({json: d}) : q.has("photo") || q.has("owner") ? r.fulfill({json: {ok: true}}) : q.has("trk") ? r.fulfill({json: {ok: false}}) : r.continue(); });
+  await p.route(/\/api\/fly-logo/, r => r.fulfill({contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"><rect width="30" height="20" fill="#38c"/></svg>'}));
+  await p.route(/open-meteo|bigdatacloud/, r => r.fulfill({json: {}}));   // 給了定位，首頁的天氣也會去問：不連外面
+  await p.context().grantPermissions(["geolocation"]); await p.context().setGeolocation({latitude: 25.0777, longitude: 121.233});   // 「我在哪」用的假位置（機場裡）
+  await p.reload(); await p.waitForSelector(".ovc", {timeout: 20000}); await settle(p);   // 天氣開頁時就問過一次定位：WebKit 記成拒絕，要重新整理才會用剛給的權限
+  await tap(p, '[data-tab="tools"]', phone); await settle(p); await tap(p, ".tbx[data-fly]", phone);
+  await p.waitForFunction(() => document.querySelectorAll("#fly .fr[data-id]:not([hidden])").length >= 7 && !document.querySelector("#fly .fsplash"), null, {timeout: 20000});
+  for (const w of phone ? [390, 360] : [SIZEV[size].width]) {
+    if (phone) await p.setViewportSize({width: w, height: 844});
+    for (const [k, nm, n] of [["arr", "抵達", 7], ["dep", "出發", 4]]) {
+      await tb(k); await p.waitForTimeout(1300);
+      const c = await flyCut(p);
+      ok("B01", `${w} 寬${nm}：標籤、地名、登機門、機型沒有只露一半的`, c.n === n && !c.bad.length, `${c.n} 列；${c.bad.join("、")}`);
+      if (phone) ok("B01", `${w} 寬${nm}：每班一樣高（兩行）`, c.h.length === 1, c.h.join());
+      if (!phone || w === 390) ok("B01", `${w} 寬${nm}：機型都看得到、標籤最多一個放不下`, c.mOn === c.m && c.tagOn >= c.tag - (phone ? 1 : 0) && c.tag > 0, JSON.stringify(c));
+    }
+    for (const [k, fn] of [["arr", "BR67"], ["arr", "VJ942"], ["dep", "CI5881"]]) {   // 點開：四格（登機門、轉盤／櫃檯、機型、註冊號）
+      await tb(k); await p.waitForTimeout(900);
+      const id = await p.evaluate(fn => { const x = [...FLYD.arr, ...FLYD.dep].find(y => y.fn === fn); return x.id; }, fn);
+      await tap(p, `#fly .fr[data-id="${id}"]`, phone); await p.waitForTimeout(700);
+      const c = await p.evaluate(() => { const v = [...document.querySelectorAll("#layer .veil:not(.closing)")].pop(), k = [...v.querySelectorAll(".bpk>div")], e = v.querySelector(".bpk").getBoundingClientRect();
+        return {n: k.length, bad: k.filter(x => { const b = x.querySelector("b"); return b.scrollWidth > b.clientWidth + 1 || x.getBoundingClientRect().right > e.right + 1; }).map(x => x.textContent)}; });
+      ok("B01", `${w} 寬點開 ${fn}：登機門、機型、註冊號都完整`, c.n >= 3 && !c.bad.length, `${c.n} 格；${c.bad.join("、")}`);
+      await p.goBack(); await p.waitForTimeout(700);
+    }
+    {   // 改過登機門的班機：「登機門 B6／第二航廈・原本 C3」不能被旁邊的按鈕蓋住；按「我在哪」後字變長也一樣，而且地圖不能跳
+      await tb("dep"); await p.waitForTimeout(900); await tap(p, '#fly .fr[data-id="t-dep-3"]', phone); await p.waitForSelector("#layer .fgm svg", {timeout: 8000}); await p.waitForTimeout(900);
+      const gate = () => p.evaluate(() => { const h = document.querySelector("#layer .fgh"), l = h.querySelector(".lab"), rs = []; const w = document.createTreeWalker(l, NodeFilter.SHOW_TEXT); for (let n; n = w.nextNode();) { const g = document.createRange(); g.selectNodeContents(n); rs.push(g.getBoundingClientRect()); }
+        const bs = [...h.querySelectorAll(".ubtn")].map(b => b.getBoundingClientRect()); return {hit: rs.some(r => bs.some(b => r.right > b.left + .5 && r.left < b.right && r.bottom > b.top && r.top < b.bottom)), out: bs.some(b => b.right > h.getBoundingClientRect().right + 1), map: Math.round(document.querySelector("#layer .fgm").getBoundingClientRect().top - h.getBoundingClientRect().top), t: h.querySelector("[data-fme] span").textContent}; });
+      const a = await gate(); await tap(p, "#layer [data-fme]", phone); await p.waitForFunction(() => /關掉/.test(document.querySelector("#layer [data-fme] span").textContent), null, {timeout: 8000}).catch(() => {}); await p.waitForTimeout(500);
+      const b = await gate();
+      ok("B01", `${w} 寬登機門地圖：標題沒有被按鈕蓋住，按「我在哪」後也是、地圖不跳`, !a.hit && !a.out && !b.hit && !b.out && a.map === b.map && /關掉/.test(b.t), JSON.stringify([a, b]));
+      await p.goBack(); await p.waitForTimeout(700);
+    }
+  }
+  for (const [w, z] of phone ? [[320, 1], [360, 1.1]] : []) {   // 最窄的手機、大字：只看看板
+    await p.setViewportSize({width: w, height: 844}); await p.evaluate(z => document.documentElement.style.setProperty("--zoom", z), z);
+    for (const [k, nm, n] of [["arr", "抵達", 7], ["dep", "出發", 4]]) { await tb(k); await p.waitForTimeout(1300); const c = await flyCut(p);
+      ok("B01", `${w} 寬${z > 1 ? "大字" : ""}${nm}：狀態、標籤、地名、登機門、機型沒有只露一半的，每班一樣高`, c.n === n && !c.bad.length && c.h.length === 1, `${c.n} 列、高 ${c.h.join()}；${c.bad.join("、")}`); }
+    await p.evaluate(() => document.documentElement.style.setProperty("--zoom", 1));
+  }
+  if (phone) await p.setViewportSize(SIZEV.phone);
+  {   // 自動更新時班機換了登機門：那一列只亮一下，高度不變、下面的列不往下跳
+    await tb("arr"); await p.waitForTimeout(1300);
+    const at = () => p.evaluate(() => [...document.querySelectorAll("#fly .fr[data-id]:not([hidden])")].filter(r => r.dataset.id).map(r => { const b = r.getBoundingClientRect(), z = r.parentNode.getBoundingClientRect(); return [Math.round((b.top - z.top) * 10) / 10, Math.round(b.height * 10) / 10]; }));
+    const a = await at(); gate = "C9"; await p.waitForFunction(() => /C9/.test(document.querySelector('#fly .fr[data-id="t-arr-0"] .reg').textContent), null, {timeout: 45000}); await p.waitForTimeout(1200); const b = await at();
+    ok("B01", "自動更新換了登機門：每一列的位置、高度都不變", a.length === 7 && JSON.stringify(a) === JSON.stringify(b), JSON.stringify([a.slice(0, 3), b.slice(0, 3)]));
+  }
+}
+
 /* ═════════ 要小心的動作、連線出錯（只在 Chromium 跑一次，會改測試主機的資料） ═════════ */
 /* 相簿看大圖（L01）：從格子長大、縮回格子要從格子的形狀開始、回到格子的形狀（照片範圍扣掉裁切），照片中途不變形，收完不殘留；
    注意：量的是瀏覽器算出來的位置，iPhone 實機上某一層沒跟著動這種問題抓不到（以前兩層的寫法就是這樣漏掉的）；
@@ -771,6 +854,7 @@ async function safetyFlow(br, url, own){
         try {
           if (phone) await phoneFlow(o, engine, fx.url); else await deskFlow(o, engine, size, fx.url);
           if (theme === THEMES[0] && (want("R01") || want("R02") || want("R03") || want("R04") || want("R05") || want("R06"))) await refreshFlow(o, engine, phone);
+          if (theme === THEMES[0] && want("B01")) await boardFlow(o, phone, size);
         } catch (e) { ok("RUN", "流程跑完", false, e.message.split("\n")[0]); }
         ok("RUN", "主控台沒有錯誤", !o.errs.length, o.errs.join(" | ").slice(0, 300));
         await o.ctx.close();

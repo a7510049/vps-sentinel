@@ -100,9 +100,9 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .fnw{display:inline-flex;align-items:baseline;gap:3px;margin-left:6px}.fnl{font-size:var(--fs-xs);color:var(--tx3);transition:color var(--tsel)}.ftabs .on .fnl{color:var(--tx2)}
 .ftabs .fn{display:inline-block;margin-left:0;color:var(--tx3);transition:color var(--tsel);font-variant-numeric:tabular-nums}.ftabs .on .fn{color:var(--p);font-weight:500}[data-accent="rainbow"] .ftabs .on .fn,[data-accent="rainbow"] .ftabs .on .fnl{color:var(--on-rbw);opacity:.88}   /* 數字自己給顏色，不跟著按鈕的變色動畫走 */
 .ftabs .fn .dg{display:inline-block;position:relative;font-style:normal}.ftabs .fn .dg>b{display:inline-block;font-weight:inherit;transform-origin:50% 50%}.ftabs .fn .dgo{position:absolute;inset:0;font-style:normal;transform-origin:50% 50%}   /* 班數一位一位翻：舊的疊在上面先翻走 */
-.board{background:var(--card);box-shadow:var(--cs);border-radius:var(--r-xl);padding:10px 12px;display:grid;grid-template-columns:auto auto auto minmax(5.6em,1fr) auto minmax(5em,1fr) auto auto auto auto auto;column-gap:12px;overflow:hidden}
-.board:not(.hasbx),.board:not(.hastag){grid-template-columns:auto auto auto minmax(5.6em,1fr) auto minmax(5em,1fr) auto auto auto auto}
-.board:not(.hasbx):not(.hastag){grid-template-columns:auto auto auto minmax(5.6em,1fr) auto minmax(5em,1fr) auto auto auto}
+.board{background:var(--card);box-shadow:var(--cs);border-radius:var(--r-xl);padding:10px 12px;display:grid;grid-template-columns:auto auto auto minmax(5.6em,1.12fr) auto minmax(5em,1fr) auto auto auto auto auto;column-gap:12px;overflow:hidden}
+.board:not(.hasbx),.board:not(.hastag){grid-template-columns:auto auto auto minmax(5.6em,1.12fr) auto minmax(5em,1fr) auto auto auto auto}
+.board:not(.hasbx):not(.hastag){grid-template-columns:auto auto auto minmax(5.6em,1.12fr) auto minmax(5em,1fr) auto auto auto}
 .board:not(.hasbx) :is(.fh,.fr) .fk.bx,.board:not(.hastag) .fr>.ftag{display:none}
 .fh,.frows,.fr{display:grid;grid-column:1/-1;grid-template-columns:subgrid}
 .frows{row-gap:2px}
@@ -147,11 +147,12 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .fr.done>:not(.ftag,.fl2),.fr.done>.fl2>*{opacity:.5}                               /* 已到、已飛：淡一點，正要來的比較顯眼 */
 .board.past .fr.done>:not(.ftag,.fl2),.board.past .fr.done>.fl2>*{opacity:1}                 /* 過去的時段整段都是已到：不用淡 */
 .fhrs .fchip.past:not(.on){color:var(--tx3)}                      /* 今天已經過去的時段 */
-.ftag{justify-self:start;white-space:nowrap;font-size:var(--fs-xs);font-weight:500;border-radius:var(--r-pill);padding:0;opacity:0;transition:opacity var(--t-mid) var(--ease)}
-.ftag.on{opacity:1;padding:2px 8px;line-height:1.25;background:var(--pc);color:var(--on-pc)}
-.ftag.bad{background:var(--badc);color:var(--on-badc)}
-.ftag.late{background:var(--warnc);color:var(--on-warnc)}
-.ftag.early{background:color-mix(in oklab,var(--ok) 18%,transparent);color:var(--ok)}
+.ftag{justify-self:start;white-space:nowrap;font-size:var(--fs-xs);font-weight:500;line-height:1.25;opacity:0;transition:opacity var(--t-mid) var(--ease)}   /* 外面這層只管位置，膠囊是裡面的 b */
+.ftag>b{display:block;font-weight:inherit;border-radius:var(--r-pill)}
+.ftag.on{opacity:1}.ftag.on>b{padding:2px 8px;background:var(--pc);color:var(--on-pc)}
+.ftag.bad>b{background:var(--badc);color:var(--on-badc)}
+.ftag.late>b{background:var(--warnc);color:var(--on-warnc)}
+.ftag.early>b{background:color-mix(in oklab,var(--ok) 18%,transparent);color:var(--ok)}
 /* 國旗（地名後面；國內的不放） */
 .flg{display:inline-block;height:.85em;width:auto;margin-left:.4em;vertical-align:-.06em;border-radius:calc(var(--r-xs) / 3);box-shadow:0 0 0 1px color-mix(in oklab,var(--tx) 12%,transparent);opacity:0;transition:opacity var(--t-fast) var(--ease)}
 .flg.ok{opacity:1}.flg[hidden]{display:none}
@@ -231,9 +232,9 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .frzm .icbtn{background:var(--glass-bg);box-shadow:var(--sh-btn);transition:background-color var(--t-fast) var(--ease),color var(--tsel)}
 .frzm .icbtn.on{color:var(--on-pc)}   /* 常走路線開著 */
 .frcard{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 76px);max-width:420px;margin:0 auto;background:var(--glass-bg);border-radius:var(--r-xl);padding:16px}
-.frch{display:flex;align-items:center;gap:10px}.frch>div{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px}.frch>div>.sub{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* 「國泰航空・客機」不換行 */
+.frch{display:flex;align-items:center;gap:10px}.frch>div{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;line-height:1.25}.frch>div>.sub{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* 「國泰航空・客機」中間不斷行；放不下就整個到班號下面 */
 .frfn{font-size:var(--fs-xl);font-weight:500}.frch .fst{font-size:var(--fs-s);color:var(--p)}
-.frrt{display:flex;align-items:center;gap:12px;margin:10px 0}.frrt>div{display:flex;flex-direction:column}.frrt>div:last-child{align-items:flex-end;margin-left:auto}
+.frrt{display:flex;align-items:center;gap:12px;margin:10px 0}.frrt>div{display:flex;flex-direction:column}.frrt>div:last-child{align-items:flex-end}.frrt>.sub{margin:0 auto}   /* 飛機在兩個地方的正中間 */
 .frrt b{font-size:var(--fs-l)}.frrt small{color:var(--tx2);font-size:var(--fs-s)}.frrt .sub svg{width:18px;height:18px;transform:rotate(45deg)}
 .frkv{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .fph{display:block;position:relative;aspect-ratio:3/2;border-radius:var(--r-lg);overflow:hidden;overflow:clip;background:var(--glass-sub);border:1px solid var(--line)}
@@ -353,23 +354,25 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
   .fname b{font-size:var(--fs-l2)}
   .fname>.sub{display:none}
   .fclock .sf.lg{font-size:var(--fs-s)}
-  .board{display:flex;flex-direction:column;gap:0;padding:6px 8px}
+  .board{display:flex;flex-direction:column;gap:0;padding:6px 8px;--n:clamp(0px,347px - 100vw / var(--zoom),28px)}   /* --n：比 347 窄多少（320 寬的手機、小手機開大字），標誌和間距跟著縮，「即將降落」才不會被卡片切掉；360 以上一般字級是 0 */
   .frows{display:flex;flex-direction:column;gap:8px}
   .fdone{margin:0}
   .fh{display:none}
   /* 一班一列、中間細線（不是一班一張卡片）；第一行時間、航班、標籤、狀態靠右，第二行地名、登機門、機型靠右（放不下時地名先縮成「…」，不會擠成三行） */
-  .fr{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;min-height:0;gap:6px 10px;padding:12px 10px 12px calc(3em + 20px);font-size:var(--fs-m);background:none;border-radius:var(--r-md);box-shadow:inset 0 -1px 0 var(--div)}
+  .fr{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;min-height:0;gap:6px calc(10px - var(--n) * .18);padding:12px 10px 12px calc(3em + 20px - var(--n) * .47);font-size:var(--fs-m);background:none;border-radius:var(--r-md);box-shadow:inset 0 -1px 0 var(--div)}
   .fr.sel{background:var(--pc);box-shadow:none}
   .fr.empty{background:transparent;box-shadow:none}
   .fr:last-child{box-shadow:none}
-  .fr .t{grid-area:1/1}.fr .fn{grid-area:1/2}.fr .ftag{grid-area:1/3;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}.fr .st{grid-area:1/4}
+  .fr .t{grid-area:1/1}.fr .fn{grid-area:1/2}.fr .st{grid-area:1/4}
+  .fr .ftag{grid-area:1/3;justify-self:stretch;display:flex;flex-wrap:wrap;height:calc(1.25em + 4px);margin:0 calc(var(--n) * .18 - 5px);overflow:hidden}   /* 標籤：放得下就完整，放不下整個不放（時間、登機門、機型本來就變橘色），不寫「晚 4…」。前面墊一個空的，膠囊放不下就換到看不到的下一行 */
+  .fr .ftag::before{content:"";height:100%}.fr .ftag>b{flex:none}
   .board[data-tab="gnd"] .fr .fn{grid-column:1/3}                      /* 機坪沒有時間：航班頂到最左邊 */
-  .fl2{grid-area:2/1/3/-1;display:flex;align-items:center;gap:10px;min-width:0}
-  .fr .pl{flex:1 1 auto;min-width:4.6em}.fr .reg{order:1}.fr .m{order:2}
+  .fl2{grid-area:2/1/3/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px;height:1.5em;overflow:hidden}   /* 只有一行高：地名先縮成「…」，縮到剩兩個字還放不下，機型就整個不放（掉到看不到的下一行）；登機門一定完整 */
+  .fr .pl{flex:1 0 4.8em}.fr.nopl .pl{flex-basis:1.8em}.fr .reg{order:1}.fr .m{order:2}
   .fr:not(.nopl) .pc{display:none}                                     /* 地名、國旗就看得出是哪裡；三碼在點開的細節（查不到中文名才寫代碼） */
   .fr .pc{font-size:var(--fs-s)}
   .fr .fn .sf .c[data-c=" "]{display:none}.fr .fsh{display:none}   /* 航班號後面用不到的格子不佔位置，標籤才放得下；共掛班號點開才看（手機放不下） */
-  .fr .reg,.fr .m{font-size:var(--fs-s);color:var(--tx3);flex:0 1 auto;min-width:0}
+  .fr .reg,.fr .m{font-size:var(--fs-s);color:var(--tx3);flex:none}.fr .reg{max-width:calc(100% - 6em)}
   .board[data-tab="gnd"] .fr .t{display:none}
   .fr{content-visibility:auto;contain-intrinsic-size:auto 72px}
   .board.cvx .fr{content-visibility:visible}                         /* 換分頁時量高度：這一刻先全部排版，量到的才是真的高度 */       /* 手機：畫面外的列先不排版，換時段比較快 */
@@ -377,7 +380,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
   .fr .al{display:none}   /* 手機：航空公司看標誌就好，名字在點開的細節 */
   .fr{position:relative}            /* 標誌固定在每列最左邊，上下對齊 */
   .fr .fal{position:absolute;left:10px;top:50%;transform:translateY(-50%);margin:0}
-  .fr .fal .alg{width:3em;height:3em;border-radius:var(--r-md);font-size:var(--fs-s)}
+  .fr .fal .alg{width:calc(3em - var(--n) * .3);height:calc(3em - var(--n) * .3);border-radius:var(--r-md);font-size:var(--fs-s)}
   .fr.nopc .pc{display:none}
   .fr.empty{padding-left:10px}.fr.empty .logo{display:none}
   .board[data-fids="1"]:is([data-tab="arr"],[data-tab="dep"]) .fr:not(.empty) .reg:not(:empty)::before{content:"登機門 ";color:var(--tx3)}
@@ -407,7 +410,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .fdt{display:flex;align-items:baseline;gap:6px;margin-top:8px}.fre:last-child .fdt{justify-content:flex-end}   /* 細節的時間（不要用 .frt：那是整頁雷達清單右邊那欄，會被它改成直的） */
 .fdt b{font-size:var(--fs-l);font-weight:500;color:var(--p)}
 .fdt s{font-size:var(--fs-s);color:var(--tx3)}
-.froute .fln{display:flex;align-items:center;gap:4px;align-self:center;color:var(--p);min-width:72px}
+.froute .fln{display:flex;align-items:center;gap:4px;align-self:center;color:var(--p);min-width:min(72px,16vw)}   /* 手機窄一點：兩邊的代碼、地名才放得下 */
 .froute .fln i{flex:1;height:0;border-top:2px dotted var(--line)}
 .froute .fln svg{width:20px;height:20px;transform:rotate(45deg);flex:none}
 /* 班機細節的上半：Liquid Glass 登機證（上面航班、大字的出發 → 抵達，虛線分隔，下面登機門、櫃台、機型、註冊號） */
@@ -416,8 +419,8 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .bpass .froute{background:none;border:0;padding:14px 0 0;border-radius:0}
 .bpass .fre b{font-size:var(--fs-4xl);font-weight:500;letter-spacing:.02em;line-height:1.1}
 .bpcut{position:relative;margin:14px 0;border-top:1.5px dashed var(--line)}
-.bpk{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:12px 10px}
-.bpk div{min-width:0}
+.bpk{display:flex;flex-wrap:wrap;gap:12px 10px}
+.bpk div{flex:1 1 0;min-width:fit-content}   /* 平分；字比較長的那格自己變寬，整排放不下才換行（不寫「777-3…」） */
 .bpk span{display:block;font-size:var(--fs-xs);color:var(--tx3)}
 .bpk b{display:block;font-size:var(--fs-xl);font-weight:500;line-height:1.25;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bpk small{display:block;font-size:var(--fs-xs);color:var(--tx3)}.bpk small.was{color:var(--warn)}   /* 改過的：橘字寫原本的 */
@@ -425,7 +428,7 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .fdl div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:11px 0}
 .fdl div+div{border-top:1px solid var(--line)}
 .fdl span{color:var(--tx3);font-size:var(--fs-s);flex:none}
-.fdl b{font-size:var(--fs-m);font-weight:500;text-align:right;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.fdl b{font-size:var(--fs-m);font-weight:500;text-align:right;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;text-wrap-style:balance}   /* 放不下要換行時兩行平均，不會只剩一個字 */
 .fkvs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:0}
 .fkv{background:var(--glass-sub);border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;min-width:0}
 .fkv small{display:block;font-size:var(--fs-xs);color:var(--tx3)}
@@ -440,8 +443,11 @@ html.flyon .dash>.view,html.flyon .dash.m>.stage{content-visibility:hidden;conta
 .finfo .group>.li+.li{border-top:1px solid var(--line)}
 /* 登機門導引：航廈平面圖、登機門、我大概在哪 */
 .fgate{display:flex;flex-direction:column;gap:10px}
-.fgh{display:flex;align-items:center;gap:8px}
-.fgh .lab{flex:1;min-width:0;white-space:nowrap;font-weight:500;font-size:var(--fs-l)}
+.fgh,.fgb{display:flex;align-items:center;gap:8px}
+.fgh{flex-wrap:wrap}.fgb{flex:1 0 auto}.fgb .ubtn{flex:1 0 auto}   /* 標題和按鈕放不下同一排：按鈕整排換到下面、平分寬度，不會蓋住登機門 */
+.fgb [data-fme]{min-width:calc(4em + 56px);justify-content:center}   /* 先留好「關掉定位」四個字的寬度，按下去才不會換行、地圖跳一下 */
+@media (max-width:430px){.fgg{display:none}}                         /* 手機只寫「地圖」 */
+.fgh .lab{flex:1000 0 auto;max-width:100%;white-space:nowrap;font-weight:500;font-size:var(--fs-l)}
 .fgh .lab small{display:block;font-weight:400;font-size:var(--fs-s);color:var(--tx3)}
 .fgh .ubtn{gap:6px}
 .fgh .ubtn svg.ext{width:14px;height:14px}

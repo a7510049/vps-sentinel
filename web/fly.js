@@ -205,7 +205,7 @@ const FLYHEAD = {arr:["抵達", "航班", "出發地", "", "", "航空公司", "
 const FLYHEADF = {arr:["抵達", "航班", "出發地", "", "", "航空公司", "機型", "登機門", "行李", "狀態"], dep:["出發", "航班", "目的地", "", "", "航空公司", "機型", "登機門", "報到", "狀態"]};   // 有機場官網航班表時
 const flyCol = k => `<span class="fk ${k}">${FLYW[k] ? flap("", FLYW[k]) + (k === "fn" ? `<span class="fsh"></span>` : "") : k === "fal" ? `<i class="alg none" data-c=""></i>` : k === "pl" ? `<img class="flg at" alt="" hidden><span class="plt"></span>` : ""}</span>`;
 /* 一列：電腦上每格都是看板的一欄（.fl2 不佔位置）；手機上 .fl2 是第二行（從哪來、登機門、機型），第一行時間、航班、狀態 */
-const flyRow = i => `<div class="fr" data-i="${i}" role="button" tabindex="0">${flyCol("t")}${flyCol("fn")}<span class="fl2">${FLYCOL.slice(2, -1).map(flyCol).join("")}</span>${flyCol("st")}<span class="ftag"></span></div>`;
+const flyRow = i => `<div class="fr" data-i="${i}" role="button" tabindex="0">${flyCol("t")}${flyCol("fn")}<span class="fl2">${FLYCOL.slice(2, -1).map(flyCol).join("")}</span>${flyCol("st")}<span class="ftag"><b></b></span></div>`;
 function flyShell(){
   return `<div class="flyv" id="fly"><button class="fmini" data-fmini tabindex="-1"><span data-k="mini-l"></span><b data-k="mini-n"></b>${I("chev").replace("<svg", '<svg class="chv"')}</button><div class="fscroll"><div class="fwrap${SHARE ? " solo" : ""}">
     <div class="ftop">${SHARE ? `<span class="fexp sub" data-k="left"></span>` : `<button class="icbtn" data-fback title="返回">${I("back")}</button>`}<span class="grow"></span>
@@ -1441,11 +1441,11 @@ function flyRows(f, d, list, n, byHr, tz, anim){
     const fl = r.querySelector(".flg");
     if ((fl.dataset.c || "") !== v.cc) { fl.dataset.c = v.cc; fl.classList.remove("ok"); fl.style.visibility = ""; v.cc ? fl.src = `/api/fly-logo?k=@${v.cc}` : fl.removeAttribute("src"); fl.hidden = !v.cc; }
     flyLogoSet(r.querySelector(".fk.fal .alg"), p ? flyAl(p.fn) : "");
-    const [tag, tk] = flyTags(p, v), tc = "ftag" + (tag ? " on" + (tk ? " " + tk : "") : ""), te = r.querySelector(".ftag");
+    const [tag, tk] = flyTags(p, v), tc = "ftag" + (tag ? " on" + (tk ? " " + tk : "") : ""), te = r.querySelector(".ftag"), tb = te.firstChild;
     if (v.bx) hasBx = true;
     if (tag) hasTag = true;
-    if (te.textContent !== tag || te.className !== tc) { const was = te.textContent; te.textContent = tag; te.className = tc;
-      if (was && tag && canAnim() && !off) te.animate([{opacity:0, transform:"scale(.9)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:EASE}); }   // 換字（例如 12 分後 → 11 分後）：淡入
+    if (tb.textContent !== tag || te.className !== tc) { const was = tb.textContent; tb.textContent = tag; te.className = tc;
+      if (was && tag && canAnim() && !off) tb.animate([{opacity:0, transform:"scale(.9)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:EASE}); }   // 換字（例如 12 分後 → 11 分後）：淡入
     put(r.querySelector(".fsh"), v.sh);
     const rg = r.querySelector(".fk.reg"); if ((rg.dataset.bx || "") !== v.bx) rg.dataset.bx = v.bx;   // 手機：轉盤／櫃檯接在登機門後面
   });
@@ -2003,8 +2003,8 @@ async function flyGate(v, box, p, code){
   const sm = [p.term, p.gate0 ? `原本 ${p.gate0}` : ""].filter(Boolean).join("・");
   const gn = flyGateN(p.gate), gs = g.gates || {}, key = Object.keys(gs).find(k => flyGateN(k) === gn), at = key && gs[key];
   const gq = encodeURIComponent(at ? `${at[2]},${at[3]}` : `${FLYS.name || code} ${p.term || ""} 登機門 ${gn}`);
-  const gm = `<a class="ubtn ghost sm" href="https://www.google.com/maps/search/?api=1&query=${gq}" target="_blank" rel="noopener noreferrer">Google 地圖${EXT}</a>`;
-  if (!at) return swapHTML(box, `<div class="fgh"><span class="lab">登機門 ${esc(gn)}<small>${esc(sm)}</small></span>${gm}</div>`);
+  const gm = `<a class="ubtn ghost sm" href="https://www.google.com/maps/search/?api=1&query=${gq}" target="_blank" rel="noopener noreferrer"><span><span class="fgg">Google </span>地圖</span>${EXT}</a>`;
+  if (!at) return swapHTML(box, `<div class="fgh"><span class="lab">登機門 ${esc(gn)}<small>${esc(sm)}</small></span><span class="fgb">${gm}</span></div>`);
   const m = (x, y) => [Math.round((x - at[0]) * 1000), Math.round((at[1] - y) * 1000)];   // 公尺，以登機門為中心、往下為正
   const poly = a => { const q = []; for (let i = 0; i + 1 < a.length; i += 2) q.push(m(a[i], a[i + 1]).join(",")); return q.join(" "); };
   const apm = g.apm || {}, near = a => { for (let i = 0; i + 1 < a.length; i += 2) { const [x, y] = m(a[i], a[i + 1]); if (Math.abs(x) < 2500 && Math.abs(y) < 2500) return true; } return false; };
@@ -2015,7 +2015,7 @@ async function flyGate(v, box, p, code){
     return Math.abs(x) < 2500 && Math.abs(y) < 2500 ? `<g class="fgo" transform="translate(${x} ${y})"><g class="fgk"><circle r="6"/><text y="-12">${esc(k)}</text></g></g>` : ""; }).join("");
   box.dataset.lat = at[2]; box.dataset.lon = at[3];
   swapHTML(box, `<div class="fgh"><span class="lab">登機門 ${esc(gn)}<small>${esc(sm)}</small></span>
-      <button class="ubtn ghost sm" data-fme>${I("loc")}<span>我在哪</span></button>${gm}</div>
+      <span class="fgb"><button class="ubtn ghost sm" data-fme>${I("loc")}<span>我在哪</span></button>${gm}</span></div>
     <div class="fgm"><svg viewBox="-300 -200 600 400" preserveAspectRatio="xMidYMid slice"><g class="fgv">${ap}${tm}${jb}${dots}
       <g class="fme" hidden><circle class="acc" r="1"/><circle class="dot" r="1"/></g>
       <g class="fgt"><g class="fgk"><circle class="ring" r="16"/><circle r="9"/><text y="-22">${esc(gn)}</text></g></g></g></svg></div>`);

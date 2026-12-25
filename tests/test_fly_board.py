@@ -47,7 +47,7 @@ class FlyBoard(unittest.TestCase):
         self.assertIn(".fl2{grid-area:2/1/3/-1;display:flex", ph)          # 手機：第二行
         self.assertIn(".fr{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto", ph)
         self.assertNotIn("grid-template-areas", ph)                          # 不再是三行
-        self.assertNotIn("flex-wrap:wrap", ph)                               # 放不下也不會擠成三行
+        self.assertIn("height:1.5em;overflow:hidden", re.search(r"\.fl2\{([^}]*)\}", ph).group(1))   # 放不下也不會擠成三行
         # 已到的列淡一點：.fl2 在電腦上不佔位置，要淡它裡面的格子
         self.assertIn(".fr.done>:not(.ftag,.fl2),.fr.done>.fl2>*{opacity:.5}", css)
 
@@ -77,6 +77,36 @@ class FlyBoard(unittest.TestCase):
         self.assertNotRegex(js, r'cls: "fill"')
         self.assertNotRegex(css, r"\.alg\.fill\b")
         self.assertRegex(read("style.css"), r"\n\.fill\{[^}]*scaleX")   # 進度條那條還在：所以標誌不能叫這個名字
+
+    def test_no_shared_class_names(self):
+        """看板用的名字不能跟主畫面「只寫一個名字」的樣式撞在一起。撞過三次：.fill（標誌看不到）、
+        .pl（地名放不下沒有「…」，切掉半個字）、.chg（剛改時間的那列變高、把下面的列往下推）"""
+        js = read("fly.js")
+        rows = js[js.index("function flyRows("):js.index("/* 小標籤：最多一個")]
+        names = set(re.findall(r'"(\w+)"', re.search(r"const FLYCOL = \[([^\]]*)\]", js).group(1)))
+        names |= {c for m in re.findall(r'class="([\w ]+)"', js[js.index("const flyCol ="):js.index("function flyShell(")]) for c in m.split()}
+        names |= set(re.findall(r'classList\.(?:toggle|add)\("(\w+)"', rows)) | {"on", "late", "early", "bad"}
+        self.assertGreater(len(names), 25)
+        css = re.sub(r"/\*.*?\*/", "", read("style.css"), flags=re.S)
+        bare = {m for sel in re.findall(r"([^{}]+)\{", css) for x in sel.split(",") for m in re.findall(r"^\s*\.([\w-]+)(?::[\w-]+(?:\([^)]*\))?)*\s*$", x)}
+        bare.discard("empty")   # 主畫面已經沒人用這條；看板的空列沒有字、內距自己有寫，不影響
+        self.assertEqual(sorted(names & bare), [], "主畫面的樣式前面加上它自己的地方（例如 .prof .pl），或看板換個名字")
+
+    def test_nothing_shown_in_half(self):
+        """手機放不下時：標籤、機型要嘛完整、要嘛整個不放；登機門完整；點開的登機證每格都寫完整（實際畫面由 tools/ui_e2e.js 的 B01 量）"""
+        js, css = read("fly.js"), read("fly.css")
+        self.assertIn('<span class="ftag"><b></b></span>', js)              # 膠囊是裡面的 b，放不下會整顆換到看不到的下一行
+        ph = phone_css(css)
+        tag = re.search(r"\.fr \.ftag\{([^}]*)\}", ph).group(1)
+        for x in ("flex-wrap:wrap", "overflow:hidden", "height:"):
+            self.assertIn(x, tag)
+        self.assertNotIn("text-overflow", tag)
+        self.assertIn('.fr .ftag::before{content:"";height:100%}', ph)
+        ln = re.search(r"\.fl2\{([^}]*)\}", ph).group(1)
+        for x in ("flex-wrap:wrap", "overflow:hidden", "height:1.5em"):    # 只有一行高：不會變三行
+            self.assertIn(x, ln)
+        self.assertRegex(ph, r"\.fr \.reg,\.fr \.m\{[^}]*flex:none")
+        self.assertIn(".bpk div{flex:1 1 0;min-width:fit-content}", css)
 
     def test_airport_cards_press_color_only(self):
         """換機場的卡片：不畫邊線；按下去、選中只換顏色，圓角和大小不變（以前按下去縮小、圓角變小，選中又變大，看起來在變形）"""
