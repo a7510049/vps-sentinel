@@ -1,7 +1,7 @@
 /* ═════════ 機場起降：像機場那種會翻牌的看板（飛機即時位置來自業餘接收站，主要主機去抓） ═════════ */
 const FLYEV = 10000;                                      // 每 10 秒更新
 let FLYBACK = false, FLYAWAY = 0, FLYMISS = 0;   // FLYBACK：切走超過一分鐘才回來（時段要重新看）；FLYMISS：連續連不上幾次
-let FLYD = null, FLYT = 0, FLYSEL = "", FLYHOV = "", FLYSEQ = 0, FLYHR = "", FLYSTILL = false, FLYSW = 0, FLYDONE = false, FLYHUSH = 0, FLYBZ = 0, FLYLATER = 0, FLYDT = 0;   // FLYBZ：切換動畫跑到什麼時候（這段時間新資料先等）   // FLYDONE：已到／已飛的班機展開   // FLYHR：看板現在看哪個時段（幾點）
+let FLYD = null, FLYT = 0, FLYSEL = "", FLYHOV = "", FLYSEQ = 0, FLYHR = "", FLYSTILL = false, FLYSW = 0, FLYDONE = false, FLYHUSH = 0, FLYBZ = 0, FLYLATER = 0, FLYDT = 0;   // FLYBZ：切換動畫跑到什麼時候（這段時間新資料先等）   // FLYDONE：剛到／剛飛的班機展開   // FLYHR：看板只看哪個時段（幾點）；空的是「接下來」
 const flySave = () => store(FLYK, JSON.stringify({ap: FLYS.ap, tab: FLYS.tab, name: FLYS.name, term: FLYS.term || ""}));
 const FLYTAB = [["arr", "抵達"], ["dep", "出發"], ["gnd", "機坪"], ["cargo", "貨機"]];
 /* 分頁前面的小圖示（像機場指示牌）：降落、起飛、停機坪、貨物 */
@@ -77,14 +77,14 @@ function flapSet(el, v, delay = 0, still = false){
 }
 const FLYDEP = {};                                        // 每架飛機估出來的起飛時間（第一次看到就固定，不會一直跳）
 const flyOut = p => p.io ? p.io === "dep" : !!(p.dst && FLYD && FLYD.ap && p.dst.code !== FLYD.ap.code);   // 機坪上這架是要飛走的（不是剛降落）
-const flyGo = (p, tab) => tab === "gnd" ? flyOut(p) : tab === "cargo" ? p.ph === "dep" || p.ph === "gnd" && flyOut(p) : false;   // 機坪、貨機：算在「起飛」那一段
+const flySec = (p, tab, nx) => tab === "cargo" ? (p.ph === "arr" ? "要降落" : p.ph === "gnd" ? "在機坪" : "剛起飛") : tab === "gnd" ? (flyOut(p) ? "準備起飛" : "剛降落") : nx && p._hr && p._hr[0] === "+" ? "明天" : "";   // 看板分段的標題：貨機三段、機坪兩段；「接下來」跨過半夜的寫明天
 const flyPl = (p, tab) => tab === "cargo" ? flyPl(p, p.ph === "gnd" ? "gnd" : p.ph) : tab === "arr" ? p.org : tab === "dep" ? p.dst : flyOut(p) ? p.dst : p.org;   // 這一列要寫的地方（從哪來／去哪）
 const flyPk = pl => pl ? pl.code || pl.name || "" : "";
 const FLYNOFL = new Set();                                 // 抓不到的國旗
 const flyCc = pl => { const c = pl && FLYD && FLYD.ccs && FLYD.ccs[pl.code]; return c && c !== "TW" && !FLYNOFL.has(c) ? c : ""; };   // 國內的不放國旗
 const flyFlag = c => c ? `<img class="flg" alt="" data-c="${c}" src="/api/fly-logo?k=@${c}">` : "";
 const flyFlagAt = c => c ? flyFlag(c).replace('class="flg"', 'class="flg at"') : `<i class="flg at none"></i>`;   // 清單裡：國旗放在名字前面、沒有國旗也留位置，名字才會對齊
-const FLYNARROW = matchMedia("(max-width:899px)");      // 手機：換機型只寫新的（標籤寫了換機型，點開看原本的），地名才不會被擠掉
+const FLYNARROW = matchMedia("(max-width:1279px)");     // 每班兩行的寬度（手機、平板）：太長的航空公司名稱寫簡稱
 const FLYTINY = matchMedia("(max-width:479px)");        // 窄的手機：「晚 1 小時 35 分」寫成「晚 95 分」
 /* 一列看板的內容：時間、航班、從哪來／去哪、航空公司、機型、註冊號、狀態 */
 const flyDone = p => /已到|已飛/.test(p.st || "");
@@ -109,7 +109,7 @@ function flyRowV(p, tab, tz){
   const gap = tab === "gnd" ? 0 : flyGap(p), st = flyStx(p, FLYTINY.matches);
   return {t, fn: p.fn || p.reg, pc: pl ? pl.code : "", pl: pl ? pl.name || "" : "", al: FLYNARROW.matches ? flyAlShort(p.al || "") : p.al || "", m: p.model || p.t || "", mch, reg: (FLYD.fids && flyFT(tab) ? p.gate : p.reg) || "", st, gch: !!(!done && FLYD.fids && flyFT(tab) && p.gate0 && p.gate && p.st !== "取消"),
     cls: p.emg || /取消|轉降/.test(p.st) ? "bad" : st !== p.st && gap >= 15 || /延誤|盤旋/.test(p.st) ? "warn" : /降落|剛起飛|跑道|登機|滑行/.test(p.st) ? "hot" : "", late: gap >= 15 ? gap : 0, early: gap <= -10 ? -gap : 0,   // 狀態字的顏色：取消紅、延誤橘、快到了主題色
-    cc: flyCc(pl), gout: flyGo(p, tab), sh: p.share && p.share.length ? `+${p.share.length}` : "", bx: p.fids && tab !== "gnd" && p.st !== "取消" ? p.bx || "" : ""};
+    cc: flyCc(pl), sh: p.share && p.share.length ? `+${p.share.length}` : "", bx: p.fids && tab !== "gnd" && p.st !== "取消" ? p.bx || "" : ""};
 }
 const flyMin = m => m >= 60 ? `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ""}` : `${m} 分`;
 /* 捲動看板：一列一列浮現（一開始就在畫面上的不動） */
@@ -208,26 +208,27 @@ const FLYHEAD = {arr:["抵達", "航班", "出發地", "", "", "航空公司", "
   dep:["出發", "航班", "目的地", "", "", "航空公司", "機型", "註冊號", "", "狀態"], gnd:["", "航班", "從哪來／去哪", "", "", "航空公司", "機型", "註冊號", "", "狀態"],
   cargo:["時間", "航班", "從哪來／去哪", "", "", "航空公司", "機型", "註冊號", "", "狀態"]};
 const FLYHEADF = {arr:["抵達", "航班", "出發地", "", "", "航空公司", "機型", "登機門", "行李", "狀態"], dep:["出發", "航班", "目的地", "", "", "航空公司", "機型", "登機門", "報到", "狀態"]};   // 有機場官網航班表時
-const flyCol = k => `<span class="fk ${k}">${FLYW[k] ? flap("", FLYW[k]) + (k === "fn" ? `<span class="fsh"></span>` : "") : k === "fal" ? `<i class="alg none" data-c=""></i>` : k === "pl" ? `<img class="flg at" alt="" hidden><span class="plt"></span>` : ""}</span>`;
+const flyCol = k => `<span class="fk ${k}">${FLYW[k] ? flap("", FLYW[k]) + (k === "fn" ? `<span class="fsh"></span>` : "") : k === "fal" ? `<i class="alg none" data-c=""></i><i class="fonr">${I("plane")}</i>` : k === "pl" ? `<img class="flg at" alt="" hidden><span class="plt"></span>` : ""}</span>`;
 /* 一列：電腦上每格都是看板的一欄（.fl2 不佔位置）；手機上 .fl2 是第二行（從哪來、登機門、機型），第一行時間、航班、狀態 */
 const flyRow = i => `<div class="fr" data-i="${i}" role="button" tabindex="0">${flyCol("t")}${flyCol("fn")}<span class="fl2">${FLYCOL.slice(2, -1).map(flyCol).join("")}</span>${flyCol("st")}<span class="ftag"><b></b></span></div>`;
+const FLYCHV = I("chev").replace("<svg", '<svg class="chv"');
 function flyShell(){
-  return `<div class="flyv" id="fly"><button class="fmini" data-fmini tabindex="-1"><span data-k="mini-l"></span><b data-k="mini-n"></b>${I("chev").replace("<svg", '<svg class="chv"')}</button><div class="fscroll"><div class="fwrap${SHARE ? " solo" : ""}">
-    <div class="ftop">${SHARE ? `<span class="fexp sub" data-k="left"></span>` : `<button class="icbtn" data-fback title="返回">${I("back")}</button>`}<span class="grow"></span>
-      ${SHARE ? "" : `<button class="fchip fap" data-fshare aria-label="分享">${I("share")}<span>分享</span></button>`}</div>
-    <div class="fhead"${SHAREAP ? "" : ` data-fpick role="button" tabindex="0" title="換機場"`}><div class="fcode">${flap("", 3, "xl")}</div><div class="fname"><span class="fnm"><b data-k="name"></b>${SHAREAP ? "" : I("chev").replace("<svg", '<svg class="chv"')}</span><span class="sub" data-k="city"></span></div>
+  return `<div class="flyv" id="fly"><button class="fmini" data-fmini tabindex="-1"><span data-k="mini-l"></span><b data-k="mini-n"></b>${FLYCHV}</button><div class="fscroll"><div class="fwrap${SHARE ? " solo" : ""}">
+    <div class="ftop">${SHARE ? `<span class="fexp sub" data-k="left"></span>` : `<button class="icbtn" data-fback title="返回">${I("back")}</button><button class="fchip fap" data-fshare aria-label="分享">${I("share")}<span>分享</span></button>`}</div>
+    <div class="fhead"${SHAREAP ? "" : ` data-fpick role="button" tabindex="0" title="換機場"`}><div class="fcode">${flap("", 3, "xl")}</div><span class="fnm"><b data-k="name"></b>${SHAREAP ? "" : FLYCHV}</span>
       <div class="fclock" title="當地時間">${flap("", 5, "lg")}</div></div>
     <div class="fmain"><div class="fleft">
-      <div class="seg ftabs" data-slide>${FLYTAB.map(([k, l]) => `<button class="${FLYS.tab === k ? "on" : ""}" data-ftab="${k}">${flyTi(k)}${l}<span class="fnw"><span class="fnl" hidden>還有</span><span class="fn" data-k="n-${k}"></span></span></button>`).join("")}</div>
-      <div class="fterm" hidden></div><div class="fhrh"><span class="fhsel" hidden></span><div class="fsum sub" hidden></div></div><div class="fhrs" hidden></div>
-      <div class="board"><div class="fh">${FLYCOL.map(k => `<span class="fk ${k}"></span>`).join("")}</div><button class="fdone" data-fdone hidden><span></span>${I("chev").replace("<svg", '<svg class="chv"')}</button><div class="frows"></div><div class="fmsg sub" hidden></div><div class="fload"><i></i></div></div></div>
-      <div class="radar"><div class="rin"><div class="rbox"><canvas class="rcv" aria-label="雷達"></canvas><i class="rsweep"></i><button class="icbtn rfull" data-rfull title="整頁雷達">${I("full")}</button></div>
-        <div class="rq" hidden><div class="rqh"><span data-k="rq-t">進場排隊</span><b data-k="rq-nx"></b></div>
+      <div class="ftrow"><div class="seg ftabs" data-slide>${FLYTAB.map(([k, l]) => `<button class="${FLYS.tab === k ? "on" : ""}" data-ftab="${k}">${flyTi(k)}${l}<span class="fnw"><span class="fnl" hidden>還有</span><span class="fn" data-k="n-${k}"></span></span></button>`).join("")}</div>
+        <button class="frbtn" data-rfull>${I("radar")}<span>雷達</span></button></div>
+      <div class="fterm" hidden></div><div class="fhrh"><span class="fhsel" hidden></span><button class="fnow" data-fnow hidden>回到現在</button></div><div class="fhrs" hidden></div>
+      <div class="board"><div class="fh">${FLYCOL.map(k => `<span class="fk ${k}"></span>`).join("")}</div><button class="fdone" data-fdone hidden><span></span>${FLYCHV}</button><div class="frows"></div><button class="fdone fmore" data-fmore hidden><span></span></button><div class="fmsg sub" hidden></div><div class="fload"><i></i></div></div></div>
+      <div class="radar twr"><div class="rbox"><canvas class="rcv" aria-label="雷達"></canvas><i class="rsweep"></i><small class="rkm" data-k="rkm"></small>
+          <button class="icbtn rfull" data-rfull title="整頁雷達">${I("full")}</button><button class="icbtn rzo" data-fzs="-1" title="看遠一點">${I("minus")}</button><button class="icbtn rzi" data-fzs="1" title="看近一點">${I("plus")}</button></div>
+        <div class="rleg"><span><i class="arr"></i>抵達</span><span><i class="dep"></i>出發</span><span><i class="gnd"></i>機坪</span><span><i class="ov"></i>路過</span></div>
+        <div class="rnote" hidden></div>
+        <div class="rq" hidden><div class="rqh"><b data-k="rq-t">進場排隊</b><span data-k="rq-nx"></span></div>
           <div class="rqt"><div class="rqk">${[5, 10, 15, 20].map(k => `<i style="left:${flyQx(k)}%"><small>${k}${k === 20 ? "<em>公里</em>" : ""}</small></i>`).join("")}</div><i class="rqrw"></i><div class="rqps"></div></div></div>
-        <div class="rnote sub" hidden></div>
-        <div class="rwx" hidden><div class="rah">${flap("", 1, "lg")}<div><b>塔台廣播</b><small data-k="wx-t"></small></div></div><div class="rad"></div></div>
-        <div class="rleg"><span><i class="arr"></i>抵達</span><span><i class="dep"></i>出發</span><span><i class="gnd"></i>機坪</span><span><i class="ov"></i>路過</span>
-          <span class="rctl"><span class="rng fzm" data-slide>${FLYZM.map(k => `<button data-fzm="${k}">${k}</button>`).join("")}</span></span></div></div></div>
+        <div class="rwx" hidden><div class="rah">${flap("", 1, "lg")}<b>塔台廣播</b><span data-k="wx-t"></span></div><div class="rad"></div></div></div>
     </div>
     <div class="ffoot sub"></div></div></div>${flySplash()}</div>`;
 }
@@ -252,14 +253,12 @@ function flySplashOff(f){
     flyRise(f, T.fast * .5);
   }, Math.max(T.fast, T.slow - (performance.now() - f._sp0)));   // 載入夠快也不拖泥帶水，看板排好後順順浮現
 }
+const flySide = f => getComputedStyle(f.querySelector(".fmain")).display === "grid";   // 平板、電腦：雷達在清單旁邊（手機在清單下面）
 /* 打開、換機場資料到了：直接對各張毛玻璃卡片做進場動畫（不對 .fleft／.fmain 外層設 opacity，避免手機端毛玻璃閃一下） */
 function flyRise(f, d0){
   if (!f || !canAnim()) return;
-  const wide = getComputedStyle(f.querySelector(".fleft")).display === "contents", gs = [];
-  [...f.querySelectorAll(".fwrap>:not(.ftop):not(.fmain), .fmain>*")].forEach(e => {
-    if (e.classList.contains("fleft")) [...e.children].forEach(c => wide && c.classList.contains("board") ? gs.push([c, f.querySelector(".radar")]) : gs.push([c]));
-    else if (!(wide && e.classList.contains("radar"))) gs.push([e]);
-  });
+  const rd = f.querySelector(".radar"), side = flySide(f), gs = [[f.querySelector(".fhead")], ...[...f.querySelector(".fleft").children].map(e => [e]), ...(side ? [] : [[rd]]), [f.querySelector(".ffoot")]];
+  if (side) gs[1].push(rd);                                  // 在旁邊：跟分頁那排一起浮上來
   gs.filter(g => g.some(e => !e.hidden)).forEach((g, i) => g.forEach(e => e.animate([{opacity:0, transform:"translateY(16px)"}, {opacity:1, transform:"none"}], {duration:T.slow, delay:d0 + i * T.fast * .35, easing:EASE, fill:"backwards"})));
 }
 /* 換機場：看板、雷達先淡掉，換成小飛機的載入畫面（翻出新機場代碼），資料在後面準備好才一塊一塊浮上來 */
@@ -462,7 +461,7 @@ function radarView(cv, full){
     R.kick();
   };
   const idle = () => { cv.parentNode.classList.toggle("off", !!(R.inv || R.hid)); if (!R.inv && !R.hid) R.kick(); };   // 看不到的時候掃描光也停下來（一直轉很耗電）
-  if (!full && window.IntersectionObserver) { R._io = new IntersectionObserver(es => { R.inv = !es[es.length - 1].isIntersecting; idle(); }); R._io.observe(cv); }
+  if (!full && window.IntersectionObserver) { R._io = new IntersectionObserver(es => { const inv = !es[es.length - 1].isIntersecting; R.near = R.inv && !inv; R.inv = inv; idle(); }, {root:cv.closest(".fscroll"), rootMargin:"300px 0px"}); R._io.observe(cv); }   // 快捲到就先畫好，捲進來才不會先空白一下
   R.hide = on => { R.hid = on; if (!on) R.qt = 0; idle(); };                   // 整頁雷達蓋在上面：小雷達先不畫
   R.fit = r => Math.min(R.W, R.H) / 2 * (full ? .92 : 61 / 62) / r;   // 半徑 r 公里剛好放進畫面
   /* 視角：中心（公里）和比例（每公里幾點）；anim 時慢慢移過去 */
@@ -554,7 +553,9 @@ function radarView(cv, full){
     if (document.hidden) return;
     if (R.inv && !R.hid && R.onq) { R.calcQ(t); R.tm = setTimeout(R.kick, T.long); return; }   // 小雷達捲出畫面：不畫，只算排隊（排隊條照樣往前走）
     if (R.inv || R.hid) return;                             // 小雷達不在畫面上（手機上在看板下面）：不用畫，捲回來再畫
-    if (!full && !A.t && scrolling()) { R.tm = setTimeout(R.kick, 120); return; }   // 手指在捲看板：小雷達先停一下，捲完再畫（捲動才順）
+    if (R.near) pl.forEach(o => { if (!o.gone) o.k = o.on === false ? 0 : 1; });   // 剛捲到附近、還看不到：先畫好一張（飛機不用淡進來），捲進來才不會空白
+    else if (!full && !A.t && scrolling()) { R.tm = setTimeout(R.kick, 120); return; }   // 手指在捲看板：小雷達先停一下，捲完再畫（捲動才順）
+    const near = R.near; R.near = false;
     const fading = o => o.gone || (o.on === false ? o.a > 0 : o.a < 1) || (o.dmT != null && o.dm !== o.dmT);   // 正在淡入淡出（雷達圈外的飛機一直是透明的，不算）
     if (R.sel !== R.ps) { R.ps = R.sel; R.st = t; }           // 換選到（滑鼠指著）的飛機：光圈跟看板那一列一樣慢慢亮起來
     if (R.focus !== R.pf) { R.pf = R.focus; R.ft1 = t; }      // 看板換分頁：飛機的濃淡跟著慢慢換
@@ -565,7 +566,7 @@ function radarView(cv, full){
     if (!fade) pl.forEach(o => { if (o.vis && t - o.t0 < FLYEV) v = Math.max(v, Math.hypot(o.x1 - o.x0, o.y1 - o.y0)); });
     if (!fade && vk) VH.forEach(o => { if (t - o.t0 < FLYEV) v = Math.max(v, Math.hypot(o.x1 - o.x0, o.y1 - o.y0)); });
     const gap = A.t || R.busy ? 0 : t < FLYHUSH ? T.mid : fade ? 30 : Math.min(250, Math.max(33, .7 * FLYEV / (v * V.s || 1e-6)));   // 看板切換時先讓給切換動畫
-    if (gap && t - R.last < gap && moving) { R.tm = setTimeout(R.kick, gap - (t - R.last)); return; }   // 等的時候不佔每一格畫面（一直要畫面會讓整頁的動畫都跟著在主執行緒算）
+    if (!near && gap && t - R.last < gap && moving) { R.tm = setTimeout(R.kick, gap - (t - R.last)); return; }   // 等的時候不佔每一格畫面（一直要畫面會讓整頁的動畫都跟著在主執行緒算）
     R.last = t;
     R.draw(t);
     if (moving) R.raf = requestAnimationFrame(R.frame);
@@ -843,10 +844,12 @@ function radarView(cv, full){
     });
     /* 排隊降落：對準跑道、在延長線上的抵達班機，照離跑道多遠編號，號碼放在延長線上對應的位置 */
     if (R.q.length) {                                       // 號碼放在延長線旁邊（不蓋住飛機），位置對著飛機離跑道多遠
-      const br = full ? 8 : 6.5, off = (br * 2.4) / s;
+      const br = full ? 8 : 6.5, off = (br * 2.4) / s, put = [];
       ctx.save(); ctx.font = `700 ${Math.round(br * 1.25)}px ${font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      R.q.forEach(([, o, F], i) => {
-        const k = Math.min(F.al, (full ? 30 : 20)), [sx, sy] = R.xy(F.x - F.ux * k - F.uy * off, F.y - F.uy * k + F.ux * off);
+      R.q.map((q, i) => [q, i]).sort((a, b) => a[0][2].al - b[0][2].al).forEach(([[, o, F], i]) => {
+        const at = k => R.xy(F.x - F.ux * k - F.uy * off, F.y - F.uy * k + F.ux * off); let k = Math.min(F.al, full ? 30 : 20), [sx, sy] = at(k);
+        put.forEach(([x, y]) => { const d = br * 2 + 1 - Math.hypot(sx - x, sy - y); if (d > 0) [sx, sy] = at(k += d / s); });   // 兩架靠很近：後面那個號碼往外移，不疊在一起
+        put.push([sx, sy]);
         ctx.globalAlpha = o.v; ctx.fillStyle = col.p; ctx.beginPath(); ctx.arc(sx, sy, br, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = col.card; ctx.fillText(String(i + 1), sx, sy + .5);
         rb.push([sx - br, sy - br, sx + br, sy + br]);       // 飛機名字避開號碼
@@ -1053,7 +1056,8 @@ function flyGeoOff(f){
 /* 放大縮小：地圖、飛機、距離圈一起慢慢縮放 */
 function flyZoom(f, anim){
   if (f._rv) f._rv.zoom(flyR(), anim);
-  f.querySelectorAll(".fzm button").forEach(b => b.classList.toggle("on", +b.dataset.fzm === flyR()));
+  txt(f.querySelector('[data-k="rkm"]'), `${flyR()} 公里`);
+  const i = FLYZM.indexOf(flyR()); f.querySelector(".rzo").disabled = !i; f.querySelector(".rzi").disabled = i === FLYZM.length - 1;
 }
 const flyAll = d => [...d.arr, ...d.dep, ...d.gnd, ...d.over, ...(d.rest || [])];
 /* 現在用哪條跑道：機場附近低空的飛機往哪個方向飛；沒有飛機就看風向（逆風起降） */
@@ -1103,11 +1107,11 @@ function flyWxRow(f, d, rw){
   const w = d.wx, out = [], kmh = k => Math.round(k * 1.852);
   flyQueue(f, d, rw);
   const sv = b => `<svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${b}</svg>`;
-  const tile = (ic, big, sub, tip) => `<div title="${esc(tip)}">${sv(ic)}<b class="num">${big}</b><small>${esc(sub)}</small></div>`;
+  const tile = (ic, big, unit, sub) => `<div>${sv(ic)}<b class="num">${big}${unit ? `<em>${unit}</em>` : ""}</b><small>${esc(sub)}</small></div>`;
   if (w && w.ws != null) {   // 箭頭指向風吹過去的方向（東北風往西南吹）
     const dir = w.ws < 1 ? "無風" : w.wd < 0 ? "風向不定" : FLYDIR[Math.round(w.wd / 45) % 8] + "風";
     out.push(tile(`<circle cx="17" cy="17" r="14" stroke-opacity=".35"/><path d="M17 1.5v4" stroke-width="2.4"/>${w.ws >= 1 && w.wd >= 0 ? `<g transform="rotate(${w.wd} 17 17)"><path d="M17 8v18M11.5 20.5 17 26l5.5-5.5" stroke-width="2.6"/></g>` : `<circle cx="17" cy="17" r="2.5" fill="currentColor"/>`}`,
-      w.ws < 1 ? "0" : kmh(w.ws), w.wg ? `陣風 ${kmh(w.wg)}` : "公里/時", `${dir} ${kmh(w.ws)} 公里/時${w.wg ? `，陣風 ${kmh(w.wg)}` : ""}`));
+      w.ws < 1 ? "0" : kmh(w.ws), "公里/時", dir + (w.wg ? `・陣風 ${kmh(w.wg)}` : "")));
   }
   if (w && w.vis != null) {
     const [far, mid] = w.vis >= 9999 ? [.9, 1] : w.vis >= 5000 ? [.45, 1] : w.vis >= 3000 ? [.15, .7] : w.vis >= 1000 ? [.1, .3] : [.08, .12];   // 遠近的山：看得越遠，後面的山越清楚
@@ -1119,7 +1123,7 @@ function flyWxRow(f, d, rw){
     const ic = !w.wx ? '<path d="M15 5a3 3 0 0 1 6 0v13a6 6 0 1 1-6 0Z"/><path d="M18 12v10"/>'
       : w.wx === "雷雨" ? cl + '<path d="m18 18-3 6h5l-3 6"/>' : /雨/.test(w.wx) ? cl + '<path d="M11 26l-1.5 3M17 26l-1.5 3M23 26l-1.5 3"/>'
       : '<path d="M5 12h24M3 18h28M7 24h20"/>';
-    out.push(tile(ic, w.tmp != null ? `${w.tmp}°` : "", w.wx || "溫度", `${w.wx ? w.wx + "，" : ""}${w.tmp != null ? w.tmp + "°C" : ""}`));
+    out.push(tile(ic, w.tmp != null ? `${w.tmp}°` : "", "", w.wx || "溫度"));
   }
   const el = f.querySelector(".rwx"), html = out.join("");
   const m = w && /\b(\d{2})(\d{2})(\d{2})Z\b/.exec(w.raw || "");
@@ -1153,7 +1157,7 @@ async function flySwitch(mode){   // mode："hr" 換時段、"tab" 換分頁、�
   const hr = mode === "hr", tab = mode === "tab";
   const f = $("#fly"), b = f && f.querySelector(".board"), id = ++FLYSW;
   if (!b || !canAnim()) return flyPaint();
-  const tabs = f.querySelector(".ftabs"), hb = f.querySelector(".fhrs"), tb = f.querySelector(".fterm"), sm = f.querySelector(".fsum");
+  const tabs = f.querySelector(".ftabs"), hb = f.querySelector(".fhrs"), tb = f.querySelector(".fterm"), sm = f.querySelector(".fnow");
   const next = !!(FLYD && FLYD.fids && flyFT(FLYS.tab));   // 換過去的分頁有沒有航廈、時段
   const shown = e => e && !e.hidden && !e.closest("[hidden]");
   const els = [b, ...(tab && !next ? [hb, ...tb.querySelectorAll(".ftermg")] : [])].filter(shown);   // 會消失的膠囊先跟看板一起淡出
@@ -1166,19 +1170,18 @@ async function flySwitch(mode){   // mode："hr" 換時段、"tab" 換分頁、�
   if (id !== FLYSW) return;
   b.querySelectorAll(".frows>.fr").forEach(r => r.getAnimations().forEach(a => a.finish()));   // 上一次更新還在收起、長出、滑動的列直接到位
   b.getAnimations().forEach(a => { if (!fo.includes(a)) a.finish(); });
-  const rd = f.querySelector(".radar"), wide = getComputedStyle(f.querySelector(".fleft")).display === "contents", rt0 = rd.getBoundingClientRect().top;   // 電腦：雷達跟看板同一張卡片，上面幾排變了它也會跟著移
+  const rd = f.querySelector(".radar"), side = flySide(f);
   const z = ZM(), s0 = span() / z, keys0 = hb._keys, was = new Set([hb, tb, sm, ...tb.querySelectorAll(".ftermg")].filter(shown));
   FLYSTILL = true; try { flyPaint(false); } finally { FLYSTILL = false; }
   b.classList.add("cvx"); const s1 = span() / z, bh = b.offsetHeight; b.classList.remove("cvx");   // 手機的列平常畫面外不排版（高度是估的），量的這一刻先排版
   fo.forEach(a => a.cancel()); b._fo = null;
-  if (f._rv && f._rv.focus !== flyFocus()) { if (wide) FLYHUSH = 0; f._rv.focus = flyFocus(); f._rv.kick(); }   // 看板淡入的同時，雷達上的飛機也跟著換濃淡（電腦上同一張卡片，不能一邊動一邊停）
+  if (f._rv && f._rv.focus !== flyFocus()) { if (side) FLYHUSH = 0; f._rv.focus = flyFocus(); f._rv.kick(); }   // 看板淡入的同時，雷達上的飛機也跟著換濃淡（在旁邊看得到，不能一邊動一邊停）
   const ins = [b, ...[hb, tb, sm, ...tb.querySelectorAll(".ftermg")].filter(e => shown(e) && !was.has(e) && !(e.parentNode === tb && !was.has(tb)))];   // 新出現的（整排新出來的，裡面的按鈕跟著那排一起）
   if (!hr && shown(hb) && was.has(hb) && hb._keys !== keys0) ins.push(hb);   // 時段那排還在、但時段變了：整排淡入；只有班數變的話只換數字
   ins.forEach(e => e.animate([{opacity:0, transform:"translateY(8px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:EASE}));
   const h0 = bh - (s1 - s0), o = {duration:T.mid, easing:EASE};   // 總高度變了：看板的底慢慢移到新的位置，雷達跟著滑一次
   if (Math.abs(s1 - s0) > 1) b.animate([{height:Math.max(0, h0) + "px", overflow:"hidden"}, {height:bh + "px", overflow:"hidden"}], o);
-  if (wide) { const dy = (rt0 - rd.getBoundingClientRect().top) / z; if (Math.abs(dy) > 1) rd.animate([{transform:`translateY(${dy}px)`}, {transform:"none"}], o); }
-  else if (h0 < 0) rd.animate([{transform:`translateY(${h0}px)`}, {transform:"none"}], o);   // 上面多出來的比看板原本還高：差的那段由雷達補（剛好蓋在正在淡入的那幾排上）
+  if (!side && h0 < 0) rd.animate([{transform:`translateY(${h0}px)`}, {transform:"none"}], o);   // 上面多出來的比看板原本還高：差的那段由雷達補（剛好蓋在正在淡入的那幾排上）
 }
 /* 點到被切掉一半的時段：那一排自己捲到剛好整格露出來（不置中；只捲這一排，整頁不會跟著左右動） */
 function flyNudge(s, b){
@@ -1188,7 +1191,7 @@ function flyNudge(s, b){
   const to = l < pad ? s.scrollLeft + l - pad : l + w > cw - pad ? s.scrollLeft + l + w - cw + pad : null;
   if (to != null) s.scrollTo({left: to, behavior: canAnim() ? "smooth" : "auto"});
 }
-/* 地點、航廈那一排：「地點 ▾」點了選只看哪裡來／去哪的班機；桃園官網表有兩個以上航廈時多「全部／第一航廈／第二航廈」膠囊；回傳有沒有在分航廈 */
+/* 找航班、航廈那一排：「找航班」點了搜尋航班號，或選只看哪裡來／去哪的班機（選了就寫那個地點）；桃園官網表有兩個以上航廈時多「全部／第一航廈／第二航廈」膠囊；回傳有沒有在分航廈 */
 let FLYPLC = null;                                          // 只看這個地點（換機場就清掉）
 function flyTerms(f, d){
   const tb = f.querySelector(".fterm"), src = d.loading ? [] : d[FLYS.tab] || [];
@@ -1196,7 +1199,7 @@ function flyTerms(f, d){
   const on = ts.length > 1;
   if (!d.loading) flyRv(tb, on || src.length > 1 || !!FLYPLC);
   if (FLYS.term && !ts.includes(FLYS.term)) FLYS.term = "";
-  const pb = FLYPLC ? `<span class="fpn">${esc(FLYPLC.name)}${flyFlag(FLYPLC.cc)}</span>` : `<span class="fpn">${I("mpin")}地點</span>`;
+  const pb = FLYPLC ? `<span class="fpn">${esc(FLYPLC.name)}${flyFlag(FLYPLC.cc)}</span>` : `<span class="fpn">${I("search")}找航班</span>`;
   let b = tb.querySelector("[data-fplace]");
   if (!b) { tb.insertAdjacentHTML("afterbegin", `<button class="fchip fplace" data-fplace>${pb}${I("chev").replace("<svg", '<svg class="chv"')}</button>`); b = tb.firstElementChild; b._pb = pb; }
   b.classList.toggle("set", !!FLYPLC);
@@ -1241,7 +1244,7 @@ function flyPlaces(){
   return gs;
 }
 const flyFnN = s => (s || "").toUpperCase().replace(/\s+/g, "").replace(/^([A-Z0-9]{2})0+(?=\d)/, "$1");   // CI054、ci 54 都算同一班
-/* 「地點 ▾」：上面搜尋（航班號或地名），下面是地點清單 */
+/* 「找航班」：上面搜尋（航班號或地名），下面是地點清單 */
 function flyWhere(){
   const d = FLYD; if (!d) return;
   const v = document.createElement("div"); v.className = "veil";
@@ -1285,10 +1288,26 @@ function flyWhere(){
     const k = b.dataset.fpl, x = flyPlaces().flatMap(g => [g, ...g.items]).find(y => y.k === k);
     v.querySelectorAll(".fplr").forEach(y => y.classList.toggle("on", y === b));
     setTimeout(() => { done(); if ((FLYPLC ? FLYPLC.k : "") === k) return;
-      FLYPLC = k && x ? {k, name: x.name, cc: x.cc || flyCc({code: x.code})} : null; FLYHR = "";
+      FLYPLC = k && x ? {k, name: x.name, cc: x.cc || flyCc({code: x.code})} : null; flyReset();
       setTimeout(flySwitch, canAnim() ? T.fast * 2 : 0); }, canAnim() ? T.fast : 0);   // 勾勾先移過去、視窗關完才換看板
   });
 }
+/* 「接下來」：打開看板先看的清單，從現在起照時間排，一次 12 班（不管分在幾個小時），按「再看 12 班」再往下列。
+   取消、轉降的看得到，但不算班數；時間過了就不再擋在最上面（在它原本的小時裡） */
+const FLYNX = 12;
+let FLYMORE = FLYNX;
+const flyReset = () => { FLYHR = ""; FLYMORE = FLYNX; };     // 換分頁、機場、航廈、地點，或按「回到現在」：從頭看起
+const flyAt = p => p.at || p.est || p.sch || 0;
+const flyNo = p => /取消|轉降/.test(p.st || "");             // 不會來、不會飛的
+const flyLeft = p => !flyDone(p) && !flyNo(p);               // 還會來、還會飛的（分頁上的「還有 N」）
+function flyNext(all, want){
+  const now = Date.now() / 1000, t = p => p.est || p.sch || flyAt(p), up = all.filter(p => !flyDone(p) && (!flyNo(p) || flyAt(p) > now)).sort((a, b) => t(a) - t(b));   // 照看板上寫的時間排
+  let i = 0, k = 0;
+  while (i < up.length && k < want) if (!flyNo(up[i++])) k++;
+  const left = up.slice(i).filter(p => !flyNo(p)).length;
+  return {list: left ? up.slice(0, i) : up, left};
+}
+const flyJust = all => all.filter(p => flyDone(p) && flyAt(p) > Date.now() / 1000 - 3600).sort((a, b) => flyAt(a) - flyAt(b));   // 剛到、剛飛的：一個小時內
 /* 時段長條圖：從最早到最晚每小時一根（沒有班機的也留位置），高度是班數；今天已經過去的淡一點，現在這個小時下面一個點；點或手指滑過去就看那個小時 */
 function flyTl(hb, hrs, tz){
   const m = new Map(hrs.map(x => [x.k, x])), h0 = flyHM(Date.now(), tz).slice(0, 2), ks = [];
@@ -1307,11 +1326,9 @@ function flyTl(hb, hrs, tz){
   });
 }
 const flyHl = k => `${flyHi(k) >= 24 ? "明天 " : ""}${(flyHi(k) % 24 + 24) % 24} 點`;
-/* 長條圖上面一行：選到的時段幾班 */
+/* 長條圖上面一行：平常是「接下來」，選了時段寫幾點幾班 */
 function flyHrSel(f, hrs){
-  const e = f.querySelector(".fhsel"), x = hrs.find(y => y.k === FLYHR);
-  if (!x) return;
-  const t = `<b>${flyHl(x.k)}</b>${x.n} 班`;
+  const e = f.querySelector(".fhsel"), x = hrs.find(y => y.k === FLYHR), t = x ? `<b>${flyHl(x.k)}</b>${x.n} 班` : "<b>接下來</b>";
   if (e._t !== t) { e._t = t; if (FLYSTILL || !canAnim() || e.hidden) e.innerHTML = t; else swapHTML(e, t); }
 }
 /* 官網航班表照「幾點」分成一段一段：已經過了的算在這一小時 */
@@ -1322,9 +1339,9 @@ const flyHk = i => (i >= 24 ? "+" : i < 0 ? "-" : "") + String((i % 24 + 24) % 2
 function flyHours(list, tz){
   const now = Date.now() / 1000, h0 = flyHM(Date.now(), tz).slice(0, 2), d0 = flyDay(Date.now(), tz), out = [];
   const hk = t => { const d = flyDay(t * 1000, tz); return (d > d0 ? "+" : d < d0 ? "-" : "") + flyHM(t * 1000, tz).slice(0, 2); };   // 明天凌晨的不能跟今天凌晨的算在一起
-  list.forEach(p => { const t = p.at || p.est || p.sch || now, dn = flyDone(p) && t <= now, k = t <= now && !dn ? h0 : hk(t);   // 今天已到／已飛的照真的時間放進過去的時段
-    p._hr = k; const o = out.find(x => x.k === k); o ? (o.n++, o.t = Math.min(o.t, t), o.past = o.past && dn) : out.push({k, n:1, t, past:dn && k !== h0}); });
-  return out.sort((a, b) => a.t - b.t);                    // 延誤到後面時段的班機：時段還是照時間排
+  list.forEach(p => { const t = flyAt(p) || now, dn = (flyDone(p) || flyNo(p)) && t <= now, k = t <= now && !dn ? h0 : hk(t);   // 今天已到／已飛（和取消）的照真的時間放進過去的時段
+    p._hr = k; const o = out.find(x => x.k === k); o ? (o.n++, o.past = o.past && dn) : out.push({k, n:1, past:dn && k !== h0}); });
+  return out.sort((a, b) => flyHi(a.k) - flyHi(b.k));
 }
 /* 資料還沒到：看板先藏起來、中間轉載入圖形，到了再一次翻出來（不然會看到一半空白一半舊的） */
 function flyWait(f, on){
@@ -1363,35 +1380,39 @@ function flyPaint(anim){
   if (!d.ap) d.ap = {code: FLYS.ap, name: FLYS.name || "", city: "", tz: ""};
   const tl = flyTerms(f, d), src = tl && FLYS.tab !== "cargo" ? d[FLYS.tab].filter(p => !FLYS.term || p.term === FLYS.term) : d[FLYS.tab] || [];   // 桃園：照航廈分
   let all = FLYPLC ? src.filter(p => flyPlIs(p, FLYS.tab, FLYPLC)) : src;   // 只看某個地點
-  if (FLYS.tab === "gnd" || FLYS.tab === "cargo") all = [...all].sort((a, b) => flyGo(a, FLYS.tab) - flyGo(b, FLYS.tab));   // 機坪、貨機：降落的在前、起飛的在後
+  if (FLYS.tab === "gnd") all = [...all].sort((a, b) => flyOut(a) - flyOut(b));   // 機坪：剛降落的在前、準備起飛的在後（貨機主機已經排好：要降落、在機坪、剛起飛）
   const byHr = d.fids && flyFT(FLYS.tab) && all.length > 0, hrs = byHr ? flyHours(all, d.ap.tz) : [];
-  if (byHr && FLYBACK && !d.loading && (hrs.find(x => x.k === FLYHR) || {}).past && hrs.some(x => !x.past)) FLYHR = "";   // 切走很久再回來：看的時段已經過去了，換到現在這個小時
+  if (byHr && FLYBACK && !d.loading && (hrs.find(x => x.k === FLYHR) || {}).past && hrs.some(x => !x.past)) FLYHR = "";   // 切走很久再回來：看的時段已經過去了，回到「接下來」
   if (!d.loading) FLYBACK = false;
-  if (byHr && !hrs.some(x => x.k === FLYHR)) FLYHR = (hrs.find(x => !x.past) || hrs[hrs.length - 1]).k;   // 預設看現在這個小時（前面是今天已經過去的時段）
+  if (byHr && !hrs.some(x => x.k === FLYHR)) FLYHR = "";      // 沒選時段（或那個時段沒有班機了）：看「接下來」，跟著時間往前走
+  const nx = byHr && !FLYHR ? flyNext(all, FLYMORE) : null, cov = new Set(nx ? nx.list.map(p => p._hr) : []), c1 = nx && nx.list[0] ? nx.list[0]._hr : "";
   const hb = f.querySelector(".fhrs"), sig = hrs.map(x => x.k + ":" + x.n).join(",");
   f.classList.toggle("fwait", !!d.loading);
   if (!d.loading) flyRv(hb, byHr);                         // 等資料時時段那排留著（淡掉），不要收起來又長出來
   if (byHr && hb._sig !== sig) { hb._sig = sig; flyTl(hb, hrs, d.ap.tz); }   // 時段長條圖：班數變了只改高度，時段變了才重排
-  if (byHr) hb.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.fhr === FLYHR));
-  if (!d.loading) flyRv(f.querySelector(".fhsel"), byHr);
+  if (byHr) hb.querySelectorAll("button").forEach(b => { const k = b.dataset.fhr; b.classList.toggle("on", k === FLYHR); b.classList.toggle("cov", cov.has(k)); b.classList.toggle("c1", k === c1); });   // cov：「接下來」列到的那幾個小時；c1：其中第一個（寫幾點）
+  if (!d.loading) { flyRv(f.querySelector(".fhsel"), byHr); flyRv(f.querySelector(".fnow"), byHr && !!FLYHR); }
   if (byHr) flyHrSel(f, hrs);
   hb.classList.toggle("ftl", byHr);
-  let list = byHr ? all.filter(p => p._hr === FLYHR).sort((a, b) => (a.at || a.est || a.sch) - (b.at || b.est || b.sch)) : all;
-  const nd = d.fids && flyFT(FLYS.tab) ? list.filter(flyDone).length : 0, db = f.querySelector(".fdone");   // 已到／已飛的先收成一行，要來的排最上面
+  let list = nx ? [...flyJust(all), ...nx.list] : byHr ? all.filter(p => p._hr === FLYHR).sort((a, b) => flyAt(a) - flyAt(b)) : all;
+  const nd = d.fids && flyFT(FLYS.tab) ? list.filter(flyDone).length : 0, db = f.querySelector(".fdone"), mb = f.querySelector(".fmore");   // 已到／已飛的先收成一行，要來的排最上面
   const pastHr = byHr && (hrs.find(x => x.k === FLYHR) || {}).past;   // 過去的時段：全部都是已到／已飛，直接列出來，不用再收成一行
   if (nd && !FLYDONE && !pastHr) list = list.filter(p => !flyDone(p));
   f.querySelector(".board").classList.toggle("past", !!pastHr);
-  if (!d.loading) { flyRv(db, nd > 0 && !pastHr); if (nd) { db.classList.toggle("on", FLYDONE); (FLYSTILL ? flySet : txt)(db.firstChild, `${FLYDONE ? "收起" : ""}${FLYS.tab === "arr" ? "已到" : "已飛"} ${nd} 班`); } }
+  if (!d.loading) {
+    flyRv(db, nd > 0 && !pastHr); if (nd) { db.classList.toggle("on", FLYDONE); db.setAttribute("aria-expanded", FLYDONE); (FLYSTILL ? flySet : txt)(db.firstChild, `${nx ? "剛" : "已"}${FLYS.tab === "arr" ? "到" : nx ? "起飛" : "飛"} ${nd} 班`); }
+    flyRv(mb, !!nx && nx.left > 0); if (nx && nx.left) (FLYSTILL ? flySet : txt)(mb.firstChild, `再看 ${Math.min(FLYNX, nx.left)} 班`);
+  }
   const n = list.length;
   flyWait(f, !!d.loading && d.ok);
   flyRv(msg, !d.ok || (!d.loading && !n));
   txt(msg, !d.ok ? d.error || "航班資料暫時拿不到" : d.loading ? "" : n ? "" : FLYPLC ? `沒有${FLYPLC.name}的班機` : d.night ? `現在不起降${d.first ? `，下一班 ${flyHM(d.first * 1000, d.ap.tz)}` : ""}` : d.fids && flyFT(FLYS.tab) ? `接下來沒有${FLYS.tab === "arr" ? "抵達" : "出發"}的班機` : FLYS.tab === "cargo" ? "目前沒有貨機" : FLYS.tab === "gnd" ? "目前沒有客機" : `附近現在沒有${FLYS.tab === "arr" ? "要降落" : "剛起飛"}的飛機`);
   const tz = d.ap.tz;
   flapSet(f.querySelector(".fcode .sf"), d.ap.code);
-  txt(f.querySelector('[data-k="name"]'), d.ap.name); txt(f.querySelector('[data-k="city"]'), d.ap.city);
+  txt(f.querySelector('[data-k="name"]'), d.ap.name);
   flapSet(f.querySelector(".fclock .sf"), flyHM(Date.now(), tz));
-  FLYTAB.forEach(([k]) => { const e = f.querySelector(`[data-k="n-${k}"]`), left = d.fids && flyFT(k), n = d.loading ? "" : String((d[k] || []).filter(p => !left || !flyDone(p)).length), was = e.dataset.n ?? e.textContent; if (was === n) return; e.dataset.n = n;
-    e.previousSibling.hidden = !left;                       // 抵達、出發：只數還沒到／還沒飛的（已到的在「已到 N 班」）
+  FLYTAB.forEach(([k]) => { const e = f.querySelector(`[data-k="n-${k}"]`), left = d.fids && flyFT(k), n = d.loading ? "" : String((d[k] || []).filter(p => !left || flyLeft(p)).length), was = e.dataset.n ?? e.textContent; if (was === n) return; e.dataset.n = n;
+    e.previousSibling.hidden = !left;                       // 抵達、出發：只數還會來／還會飛的
     if (was && n && !FLYSTILL && canAnim()) flyRoll(e, was, n); else e.textContent = n; });
   flyMini(f);   // 班數變了：有變的那幾位數像翻牌一樣上下翻過去；不淡入：手機上淡入中剛好換分頁，數字會留著選到時的深色
   f.querySelectorAll(".fh .fk").forEach((h, i) => (FLYSTILL ? (e, t) => { e.textContent = t; } : txt)(h, (d.fids && FLYHEADF[FLYS.tab] || FLYHEAD[FLYS.tab])[i]));
@@ -1399,7 +1420,7 @@ function flyPaint(anim){
   if (d.loading && d.ok) { flyRadar(f, d); flyGeoOff(f); f.querySelector(".ffoot").textContent = ""; return; }   // 等資料：舊的列留著淡出（不先翻成空白），舊機場的飛機收掉
   const bd = f.querySelector(".board"), was = FLYSTILL;
   if (bd._h0 != null) FLYSTILL = true;                      // 資料剛到：整塊看板直接換好字再淡入，不要幾百格一起翻（會卡）
-  try { flyRows(f, d, list, n, byHr, tz, anim); } finally { FLYSTILL = was; }
+  try { flyRows(f, d, list, n, !!nx, tz, anim); } finally { FLYSTILL = was; }
   bd.classList.toggle("none", !n);
   if (!was) flyRadar(f, d);                                 // 換分頁、換時段時雷達沒變，不用重畫
   const rn = f.querySelector(".rnote");                     // OpenSky 今天的次數用完：雷達上的飛機會少很多
@@ -1409,8 +1430,8 @@ function flyPaint(anim){
   if (bd._h0 != null) flyShow(bd);
   f.querySelector(".ffoot").innerHTML = d.night ? "" : (via ? `資料來自 ${via}` : "");
 }
-function flyRows(f, d, list, n, byHr, tz, anim){
-  const box = f.querySelector(".frows"), want = Math.min(40, n);   // 有幾班就幾列，不放空格子；一班都沒有就只留一句話
+function flyRows(f, d, list, n, nx, tz, anim){
+  const box = f.querySelector(".frows"), want = Math.min(120, n);   // 有幾班就幾列，不放空格子；一班都沒有就只留一句話
   if (FLYSTILL) anim = false;
   const put = FLYSTILL ? (el, t) => { if (el.textContent !== t) el.textContent = t; } : txt;   // 看板淡出時直接換字，不用每格各自淡入
   const grow = r => { if (canAnim() && anim !== false) r.animate([{opacity:0, transform:"translateY(8px)"}, {opacity:1, transform:"none"}], {duration:T.mid, easing:EASE}); };
@@ -1437,9 +1458,9 @@ function flyRows(f, d, list, n, byHr, tz, anim){
     const sig = p ? [p.id, p.fids ? v.t : "", v.st, v.reg, v.m].join("|") : "";   // 同一班的時間、狀態、登機門、機型變了：整列淡淡亮一下（看得出哪一班剛變）
     if (p && r._sig && r._sig !== sig && r.dataset.id === p.id && !off && anim !== false && canAnim()) { r.classList.remove("chg"); void r.offsetWidth; r.classList.add("chg"); }
     r._sig = sig;
-    r.dataset.id = p ? p.id : ""; r.classList.toggle("bad", v.cls === "bad"); r.classList.toggle("hot", v.cls === "hot"); r.classList.toggle("warn", v.cls === "warn"); r.querySelector(".fk.t").classList.toggle("late", !!v.late); r.querySelector(".fk.t").classList.toggle("early", !!v.early); r.querySelector(".fk.reg").classList.toggle("gch", !!v.gch); r.querySelector(".fk.m").classList.toggle("gch", !!v.mch); r.classList.toggle("done", /已到|已飛/.test(v.st || "")); r.classList.toggle("empty", !p); r.classList.toggle("nopc", !!p && !v.pc); r.classList.toggle("nopl", !v.pl); r.classList.toggle("no3", !v.reg && !v.bx && !v.m); r.classList.toggle("sel", !!p && p.id === FLYSEL);
-    r.classList.toggle("onr", !!p && !!p.live && p.x != null && !flyDone(p) && (FLYS.tab === "arr" || FLYS.tab === "dep") && !!flyAl(p.fn));   // 雷達上看得到這班：標誌右下角一個點
-    const g = (FLYS.tab === "gnd" || FLYS.tab === "cargo") && !!p, gh = g && (i === 0 || items[i - 1] && flyGo(items[i - 1], FLYS.tab) !== v.gout) ? (FLYS.tab === "gnd" ? v.gout ? "準備起飛" : "剛降落" : v.gout ? "起飛" : "降落") : "";   // 機坪、貨機：降落、起飛分兩段，每段第一列上面寫標題
+    r.dataset.id = p ? p.id : ""; r.classList.toggle("bad", v.cls === "bad"); r.classList.toggle("hot", v.cls === "hot"); r.classList.toggle("warn", v.cls === "warn"); r.querySelector(".fk.t").classList.toggle("late", !!v.late); r.querySelector(".fk.t").classList.toggle("early", !!v.early); r.querySelector(".fk.reg").classList.toggle("gch", !!v.gch); r.querySelector(".fk.m").classList.toggle("gch", !!v.mch); r.classList.toggle("done", /已到|已飛/.test(v.st || "")); r.classList.toggle("empty", !p); r.classList.toggle("nopc", !!p && !v.pc); r.classList.toggle("nopl", !v.pl); r.classList.toggle("notm", !v.t); r.classList.toggle("no3", !v.reg && !v.bx && !v.m); r.classList.toggle("sel", !!p && p.id === FLYSEL);
+    r.classList.toggle("onr", !!p && !!p.live && p.x != null && !flyDone(p) && (FLYS.tab === "arr" || FLYS.tab === "dep") && !!flyAl(p.fn));   // 雷達上看得到這班：標誌右下角一架小飛機
+    const sc = p ? flySec(p, FLYS.tab, nx) : "", gh = sc && (i === 0 || flySec(items[i - 1], FLYS.tab, nx) !== sc) ? sc : "";   // 分段：每段第一列上面寫標題
     r.classList.toggle("gh", !!gh); if ((r.dataset.gh || "") !== gh) r.dataset.gh = gh;
     FLYF.forEach((k, j) => flapSet(r.querySelector(`.fk.${k} .sf`), v[k], i * T.fast * .35 + j * T.fast * .2, off));
     FLYX.forEach(k => put(r.querySelector(k === "pl" ? ".plt" : `.fk.${k}`), v[k]));
@@ -1516,7 +1537,7 @@ let FLYSTEP = false;
 /* 「已到 N 班」跟「接下來沒有…」互換：舊的淡出，看板高度一次滑到新的高度，新的淡入；按鈕不動，只換字 */
 async function flyDoneSwap(b, box, msg){
   const id = ++FLYSW, db = b.querySelector(".fdone"), old = [msg, ...box.children].filter(e => !e.hidden && !e._bye);
-  if (db && !db.hidden) txt(db.firstChild, FLYDONE ? "收起" + db.firstChild.textContent : db.firstChild.textContent.replace(/^收起/, ""));
+  if (db) db.classList.toggle("on", FLYDONE);
   FLYBZ = performance.now() + T.fast * .6 + T.mid + 60;
   const fo = old.map(e => e.animate([{opacity:1}, {opacity:0}], {duration:T.fast * .6, easing:EXIT, fill:"forwards"}));
   await Promise.all(fo.map(a => a.finished.catch(() => {})));
@@ -1663,13 +1684,17 @@ function flyOpen(btn){
     const r = e.currentTarget.getBoundingClientRect(), z = ZM(), p = f._rv.hit((e.clientX - r.left) / z, (e.clientY - r.top) / z);
     fradOpen(); if (p) fradPick(p.id);
   });
-  if (window.ResizeObserver) { f._ro = new ResizeObserver(() => f._rv.resize()); f._ro.observe(f.querySelector(".rbox")); }   // 雷達變大變小：畫布跟著重設
+  if (window.ResizeObserver) {   // 雷達變大變小：畫布跟著重設；塔台面板多高記在 --rh（比畫面高時停在看得到底的位置）
+    const rb = f.querySelector(".rbox"), rd = f.querySelector(".radar");
+    f._ro = new ResizeObserver(es => { if (es.some(e => e.target === rb)) f._rv.resize(); if (es.some(e => e.target === rd)) f.querySelector(".fmain").style.setProperty("--rh", rd.offsetHeight + "px"); });
+    f._ro.observe(rb); f._ro.observe(rd);
+  }
 }
 function flyClose(){ if (!$("#fly") || SHARE) return; hNow(function c(){ const st = hCur(); if (st.ov && deadEntry(st)) { hBack(); return hNow(c); } if (st.fly && $("#fly")) hBack(); else flyShut(); }); }   // 瀏覽紀錄見 nav.js
 function flyShut(){
   const f = $("#fly"); if (!f || f._bye) return; f._bye = 1;
   clearTimeout(FLYT); clearTimeout(FLYLATER); clearTimeout(FLYDT); clearTimeout(f._spT);
-  FLYSW++; FLYSEL = FLYHOV = ""; FLYHR = ""; FLYPLC = null;   // 關掉再打開：地點回到全部
+  FLYSW++; FLYSEL = FLYHOV = ""; flyReset(); FLYPLC = null;   // 關掉再打開：地點回到全部
   if (FRAD) fradShut();
   if (f._rv) f._rv.stop();
   [f._ro, f._so, f._io].forEach(o => o && o.disconnect());
@@ -1700,7 +1725,7 @@ async function flyPick(){
   const v = document.createElement("div"); v.className = "veil";
   const row = a => `<button class="fapc${a.code === FLYS.ap ? " on" : ""}" data-ap="${esc(a.code)}" data-key="${esc(a.code)}">
     ${flyApLg(a.code)}
-    <span class="lab">${esc(a.name)}<small>${esc(a.city)}</small></span><span class="fon">${I("check")}</span></button>`;
+    <span class="lab">${esc(a.name)}${a.name.startsWith(a.city) ? "" : `<small>${esc(a.city)}</small>`}</span><span class="fon">${I("check")}</span></button>`;
   const home = () => `<div class="fapg">${FLYPIN.map(row).join("")}</div>`;
   v.innerHTML = `<div class="dialog fpick nox"><div class="fapl" data-sw>${FLYPIN.length ? home() : `<div class="calm">讀取中…</div>`}</div></div>`;   // 點旁邊空白處就關
   $("#layer").appendChild(v);
@@ -1711,11 +1736,11 @@ async function flyPick(){
   v.addEventListener("click", e => {
     if (e.target === v || e.target.closest("[data-r]")) return done();
     const b = e.target.closest("[data-ap]"); if (!b) return;
-    const code = b.dataset.ap, a = FLYPIN.find(x => x.code === code) || {}, name = a.name || code, sm = a.city || "";
+    const code = b.dataset.ap, a = FLYPIN.find(x => x.code === code) || {}, name = a.name || code;
     v.querySelectorAll(".fapc").forEach(x => x.classList.toggle("on", x === b));   // 勾勾先移過去再關
     if (FLYS.ap !== code) {                // 先把看板翻成空的、標題換成新機場，等資料回來
-      FLYS.ap = code; FLYS.name = name; flySave(); FLYSEL = ""; FLYHR = ""; FLYPLC = null;
-      FLYD = {ok:true, loading:true, ap:{code, name, city: sm, tz:""}, arr:[], dep:[], gnd:[], over:[]};
+      FLYS.ap = code; FLYS.name = name; flySave(); FLYSEL = ""; flyReset(); FLYPLC = null;
+      FLYD = {ok:true, loading:true, ap:{code, name, tz:""}, arr:[], dep:[], gnd:[], over:[]};
       const hold = canAnim() ? T.fast * 2 + 40 : 0;          // 視窗先關完，看板才開始換（同時做會卡）；資料照樣先去抓
       FLYHOLD = new Promise(r => setTimeout(() => {           // 換成載入畫面、舊的淡完才把看板換成新機場（藏在後面換）
         if (FLYS.ap !== code) return r();
@@ -1726,44 +1751,40 @@ async function flyPick(){
     setTimeout(done, canAnim() ? T.fast : 0);
   });
 }
+/* 班機細節下半：一排一種（時間地點、飛機、現在飛到哪），沒有的不寫；改過的變色（cl）、小字寫原本的（was） */
+const flyIsArr = (p, ap) => p.ph === "arr" || (p.ph === "gnd" && !!p.dst && p.dst.code === ap.code), flyAir = p => p.alt > 0 && p.ph !== "gnd";
+function flyFacts(p, ap, gmap){
+  const tz = ap.tz, hm = t => flyHM(t * 1000, tz), arr = flyIsArr(p, ap), air = flyAir(p), V = flyRowV(p, arr ? "arr" : "dep", tz), sh = p.share || [];
+  const t = p.fids ? p.est || p.sch : arr && p.eta != null ? Date.now() / 1000 + p.eta * 60 : 0, c = (k, v, o) => v ? {k, v:String(v), ...o} : null;
+  return [
+    [c(arr ? "抵達" : "起飛", t && hm(t), {sm:t && flyDay(t * 1000, tz) > flyDay(Date.now(), tz) ? "明天" : "", was:p.fids && p.est && hm(p.est) !== hm(p.sch) ? hm(p.sch) : "", cl:V.late ? "late" : V.early ? "early" : ""}),
+      c(arr ? "抵達登機門" : "登機門", gmap ? "" : p.gate, {sm:p.term, was:p.gate0, cl:V.gch ? "late" : ""}), c(arr ? "行李轉盤" : "報到櫃檯", (p.bx || "").replace(/^\S+ /, ""))],
+    [c("機型", p.model || p.t, {sm:p.rare ? "少見" : "", was:p.type0, cl:V.mch ? "late" : ""}), p.reg ? c("註冊號", p.reg, {sm:air && p.sq ? `應答碼 ${p.sq}` : ""}) : c("應答碼", air && p.sq), c("共用班號", sh.length === 1 && sh[0])],
+    [c("高度", air && p.alt.toLocaleString(), {u:"公尺", sm:Math.abs(p.vr) > .5 ? `${p.vr > 0 ? "上升" : "下降"} ${Math.abs(p.vr)} 公尺/秒` : ""}), c("速度", (air || p.alt != null && p.spd >= 5) && p.spd, {u:"公里/時"}), c("離機場", air && p.d, {u:"公里"})],   // 在地上：狀態已經寫了，不寫「0 公里/時」、離機場 0.8 公里
+    [c("共用班號", sh.length > 1 && sh.join("、"), {cl:"all"})],
+    [c("飛機訊號", p.alt == null && p.seen && !flyDone(p) && `${hm(p.seen)} 之後收不到`, {cl:"all"})],   // 收過訊號又不見的才寫
+  ].map(r => r.filter(Boolean)).filter(r => r.length);
+}
 /* 點一架：飛機迷想看的都在這（照片、註冊號、機型、高度、速度） */
 function flyInfo(id){
   const d = FLYD, p = d && [...d.arr, ...d.dep, ...d.gnd, ...d.over, ...(d.rest || [])].find(x => x.id === id); if (!p) return;
   FLYSEL = id; flyPaint();
   const v = document.createElement("div"); v.className = "veil";
-  const hm = t => t ? flyHM(t * 1000, d.ap.tz) : "", air = p.alt != null, arr = p.ph === "arr" || (p.ph === "gnd" && p.dst && p.dst.code === d.ap.code);
-  const tm = p.fids ? `<span class="fdt"><b class="num">${hm(p.est || p.sch)}</b>${p.est && hm(p.est) !== hm(p.sch) ? `<s class="num">${hm(p.sch)}</s>` : ""}</span>` : "";
-  const end = (x, mine) => `<div class="fre"><b>${esc(x ? x.code : "—")}</b><small>${esc(x ? (x.guess ? "可能是 " : "") + x.name : "查不到")}${flyFlag(flyCc(x))}</small>${mine ? tm : ""}</div>`;
-  const gmap = FLYGATE[d.ap.code] && !arr && p.gate && !flyDone(p) && !/取消/.test(p.st || "");   // 有登機門導引：登機門寫在地圖上面，下面不重複
-  const vr = p.vr > 0.5 ? `，上升 ${p.vr} 公尺/秒` : p.vr < -0.5 ? `，下降 ${-p.vr} 公尺/秒` : "";
-  const keys = [                                           // 登機證下半：最常看的幾項，大字（改過的小字寫原本的）
-    [arr ? "抵達登機門" : "登機門", gmap ? "" : p.gate, [p.term, p.gate0 && p.gate ? `原本 ${p.gate0}` : ""].filter(Boolean).join("・")],
-    [arr ? "行李轉盤" : "報到櫃檯", (p.bx || "").replace(/^\S+ /, ""), ""],
-    ["機型", p.model || p.t, p.type0 && (p.model || p.t) ? `原本 ${p.type0}` : ""],   // 不再小字寫一次代碼（A350-900 下面的 A359）
-    ["註冊號", p.reg, ""],
-  ].filter(r => r[1]);
-  const rows = [
-    ["共用班號", p.share && p.share.length ? p.share.join("、") : ""],
-    ["高度", air && p.alt ? `${p.alt.toLocaleString()} 公尺${p.ph === "gnd" ? "" : vr}` : ""],   // 在地上：狀態已經寫了，不用再列「地面」「0 公里/時」
-    ["速度", air && (p.alt || p.spd >= 5) ? `${p.spd} 公里/時` : ""],
-    ["離機場", air ? `${p.d} 公里` : ""],
-    ["應答碼", p.sq],
-    ["飛機訊號", air ? "" : p.seen ? `${hm(p.seen)} 之後收不到` : p.fids ? "收不到" : ""],
-  ].filter(r => r[1]);
+  const arr = flyIsArr(p, d.ap), air = flyAir(p);
+  const end = x => `<div class="fre"><b>${esc(x ? x.code : "—")}</b><small>${esc(x ? (x.guess ? "可能是 " : "") + x.name : "查不到")}${flyFlag(flyCc(x))}</small></div>`;
+  const gmap = FLYGATE[d.ap.code] && !arr && !air && p.gate && !flyDone(p) && !/取消/.test(p.st || "");   // 還沒飛、有登機門導引：登機門寫在地圖上面，下面不重複
+  const rows = flyFacts(p, d.ap, gmap);
   const reg = encodeURIComponent(p.reg || "");
   v.innerHTML = `<div class="dialog finfo nox"><div class="form">
     <a class="fph" target="_blank" rel="noopener noreferrer" hidden></a>
-    <div class="bpass"><div class="fih">${flyLogo(flyAl(p.fn), "lg")}<div class="lab"><b class="ffn">${esc(p.fn || p.reg || "—")}</b><small>${esc([p.al, p.use].filter(Boolean).join("・") || "航空公司不明")}</small></div>
-      ${p.st ? `<span class="fst2${p.emg || /取消|轉降/.test(p.st) ? " bad" : ""}">${esc(flyStx(p))}</span>` : ""}</div>
-      ${p.org || p.dst ? `<div class="froute">${end(p.org, !arr)}<span class="fln"><i></i>${I("plane")}<i></i></span>${end(p.dst, arr)}</div>` : air && !p.alt ? "" : `<div class="fnr sub">航線不明</div>`}
-      ${keys.length ? `<div class="bpcut"></div><div class="bpk">${keys.map(([k, val, sm]) => `<div><span>${k}</span><b>${esc(val)}</b>${sm ? `<small${/原本/.test(sm) ? ' class="was"' : ""}>${esc(sm)}</small>` : ""}</div>`).join("")}</div>` : ""}</div>
-    <div class="fbad fown" hidden></div>
-    ${p.emg || p.mil || p.rare ? `<div class="fbad${p.emg ? " bad" : ""}">${p.emg ? `${I("warn")}${esc(p.st)}（應答碼 ${esc(p.sq)}）` : p.mil ? "軍機" : "少見機型"}</div>` : ""}
+    <div class="fih">${flyLogo(flyAl(p.fn), "lg")}<div class="lab"><b class="ffn">${esc(p.fn || p.reg || "—")}</b><small>${esc([p.al, p.use].filter(Boolean).join("・") || "航空公司不明")}</small></div>
+      ${p.st ? `<span class="fst2 ${flyRowV(p, arr ? "arr" : "dep", d.ap.tz).cls}">${esc(flyStx(p))}</span>` : ""}</div>
+    ${p.org || p.dst ? `<div class="froute">${end(p.org)}<span class="fln"><i></i>${I("plane")}<i></i></span>${end(p.dst)}</div>` : air || p.alt == null ? `<div class="fnr sub">航線不明</div>` : ""}
+    ${rows.length ? `<div class="bpk" style="--n:${Math.max(...rows.map(r => r.length))}">${rows.map(r => r.map((c, i) => `<div class="${[i ? "" : "r1", c.cl].filter(Boolean).join(" ")}"><span>${c.k}</span><b>${esc(c.v)}${c.u ? `<i>${c.u}</i>` : ""}</b>${c.sm ? `<small>${esc(c.sm)}</small>` : ""}${c.was ? `<small>原本 ${esc(c.was)}</small>` : ""}</div>`).join("")).join("")}</div>` : ""}
+    <div class="fown" hidden></div>
     ${gmap ? `<div class="fgate"></div>` : ""}
-    ${rows.length ? `<div class="fdl">${rows.map(([k, val]) => `<div><span>${k}</span><b>${esc(val)}</b></div>`).join("")}</div>` : ""}
-    ${reg ? `<div class="group"><a class="li" href="https://www.jetphotos.com/registration/${reg}" target="_blank" rel="noopener noreferrer"><span class="lab">看這架的照片<small>JetPhotos</small></span>${EXT}</a>
-      <a class="li" href="https://www.flightradar24.com/data/aircraft/${reg.toLowerCase()}" target="_blank" rel="noopener noreferrer"><span class="lab">飛行紀錄<small>Flightradar24</small></span>${EXT}</a></div>` : ""}
-    </div><div class="btns">${p.x != null && p.live !== false ? `<button class="ubtn" data-frad>在雷達上看</button>` : ""}</div></div>`;
+    ${reg ? `<div class="flks"><a class="ubtn ghost sm" href="https://www.jetphotos.com/registration/${reg}" target="_blank" rel="noopener noreferrer"><span>看照片</span>${EXT}</a><a class="ubtn ghost sm" href="https://www.flightradar24.com/data/aircraft/${reg.toLowerCase()}" target="_blank" rel="noopener noreferrer"><span>飛行紀錄</span>${EXT}</a></div>` : ""}
+    </div>${p.x != null && p.live !== false ? `<div class="btns"><button class="ubtn" data-frad>在雷達上看</button></div>` : ""}</div>`;
   $("#layer").appendChild(v);
   flyPhoto(v.querySelector(".fph"), p);
   flyOwner(v.querySelector(".fown"), p);
@@ -1789,18 +1810,20 @@ function flyClick(e, f){
   if (t.closest("[data-fshare]")) return flyShare();
   if (t.closest("[data-fmini]")) return flyMiniMenu(f, t.closest("[data-fmini]"));
   const tb = t.closest("[data-ftab]");
-  if (tb) { if (FLYS.tab !== tb.dataset.ftab) { FLYS.tab = tb.dataset.ftab; FLYHR = ""; flySave(); const s = tb.parentNode;
+  if (tb) { if (FLYS.tab !== tb.dataset.ftab) { FLYS.tab = tb.dataset.ftab; flyReset(); flySave(); const s = tb.parentNode;
     slideSel(() => s.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === tb))); flyMini(f); flySwitch("tab"); } return; }
   if (t.closest("[data-ftrk]")) return flyTrkSet(!FLYTRKON);
-  const zb = t.closest("[data-fzm]");
-  if (zb) { if (+FLYS.zm !== +zb.dataset.fzm) { FLYS.zm = +zb.dataset.fzm; flySave(); slideSel(() => flyZoom(f, true)); } return; }
+  const zb = t.closest("[data-fzs]");
+  if (zb) { const r = FLYZM[FLYZM.indexOf(flyR()) + +zb.dataset.fzs]; if (r) { FLYS.zm = r; flyZoom(f, true); } return; }
   const tm = t.closest("[data-fterm]");
-  if (tm) { if ((FLYS.term || "") !== tm.dataset.fterm) { FLYS.term = tm.dataset.fterm; FLYHR = ""; flySave(); const s = tm.parentNode;
+  if (tm) { if ((FLYS.term || "") !== tm.dataset.fterm) { FLYS.term = tm.dataset.fterm; flyReset(); flySave(); const s = tm.parentNode;
     slideSel(() => s.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === tm))); flySwitch(); } return; }
   if (t.closest("[data-fdone]")) { FLYDONE = !FLYDONE; return flyDoneOpen(); }
+  if (t.closest("[data-fmore]")) { FLYMORE += FLYNX; return flyPaint(); }
+  if (t.closest("[data-fnow]")) { flyReset(); return flySwitch("hr"); }
   const hr = t.closest("[data-fhr]");
   if (hr) { if (FLYHR !== hr.dataset.fhr) { FLYHR = hr.dataset.fhr; const s = hr.parentNode;
-    slideSel(() => s.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === hr))); flySwitch("hr");
+    slideSel(() => s.querySelectorAll("button").forEach(b => { b.classList.toggle("on", b === hr); b.classList.remove("cov", "c1"); })); flySwitch("hr");
     flyNudge(s, hr); } return; }
   const r = t.closest(".fr[data-id]");
   if (r && r.dataset.id) return flyInfo(r.dataset.id);
@@ -1942,15 +1965,16 @@ function fradList(){
   });
   const cmp = (a, b) => { for (let i = 0; i < a[0].length; i++) if (a[0][i] !== b[0][i]) return typeof a[0][i] === "string" ? a[0][i].localeCompare(b[0][i], "en", {numeric:true}) : a[0][i] - b[0][i]; return 0; };
   Object.values(G).forEach(g => g.sort(cmp));
-  const pl = p => p.ph === "arr" ? (p.org ? "從 " + p.org.name : "") : p.ph === "dep" || flyOut(p) ? (p.dst ? "往 " + p.dst.name : "") : [p.org && p.org.name, p.dst && p.dst.name].filter(Boolean).join(" → ");
+  const pl = p => p.ph === "arr" ? (p.org ? "從" + p.org.name : "") : p.ph === "dep" || flyOut(p) ? (p.dst ? "往" + p.dst.name : "") : [p.org && p.org.name, p.dst && p.dst.name].filter(Boolean).join(" → ");
   const vr = p => p.vr > 1 ? " ↑" : p.vr < -1 ? " ↓" : "";
-  const rt = p => p.emg ? "緊急" : p.hold ? "盤旋中" : p.ph === "arr" && !p.alt ? (p.st || "已降落") : p.ph === "arr" && tm(p) < 999 ? (tm(p) < 1 ? "快到了" : `${tm(p) >= 15 ? "約 " : ""}${flyRm(tm(p))} 分後`) : p.ph === "gnd" ? (p.spd >= 3 ? (p.st || "滑行中") : p.gate ? p.gate + " 登機門" : "停在機坪") : p.ph === "dep" ? (p.st || "") : "";   // 右邊：抵達幾分後降落、出發的狀態
-  const sub = p => p.ph === "gnd" || p.alt === 0 ? [p.model || p.t || p.use, "地面"] : [p.model || p.t || p.use, p.alt != null ? p.alt.toLocaleString() + " 公尺" + vr(p) : "", p.spd != null ? p.spd + " 公里/時" : ""];
+  const rt = p => p.emg ? "緊急" : p.hold ? "盤旋中" : p.ph === "arr" && !p.alt ? (p.st || "已降落") : p.ph === "arr" && tm(p) < 999 ? (tm(p) < 1 ? "快到了" : `${tm(p) >= 15 ? "約 " : ""}${flyRm(tm(p))} 分後`) : p.ph === "gnd" ? (p.spd >= 3 ? (p.st || "滑行中") : p.gate ? p.gate + " 登機門" : "停在機坪") : p.ph === "dep" ? flyStx(p, true) || "" : "";   // 右邊：抵達幾分後降落、出發的狀態
+  const low = p => p.ph === "gnd" || p.alt === 0;          // 在地上：不寫高度、離機場幾公里（狀態看得出來），換成登機門
+  const sub = p => low(p) ? [p.model || p.t || p.use, p.gate && !/登機門/.test(rt(p)) ? p.gate + " 登機門" : ""] : [p.model || p.t || p.use, p.alt != null ? p.alt.toLocaleString() + " 公尺" + vr(p) : "", p.spd != null ? p.spd + " 公里/時" : ""];
   const row = (p, d) => { const n = seq.has(p.id) && seq.get(p.id).n; return `<button class="li frr${p.id === FRAD.sel ? " on" : ""}" data-rid="${esc(p.id)}" data-key="${esc(p.id)}">
     <span class="frlg">${flyLogo(flyAl(p.fn)) || `<i class="alg"></i>`}${n && p.ph === "arr" ? `<i class="frd frn">${n}</i>` : `<i class="frd ${p.emg ? "emg" : p.ph === "gnd" ? "gnd" : p.ph}"></i>`}</span>
     <span class="lab"><span class="l1"><b>${esc(p.fn || p.reg || "—")}</b> ${esc(pl(p) || p.al || "")}</span>
-      <small>${sub(p).filter(Boolean).map(esc).join("・")}</small></span>
-    <span class="frt${p.emg ? " bad" : ""}">${esc(rt(p))}<small>${p.ph === "gnd" ? "" : Math.round(d * 10) / 10 + " 公里"}</small></span></button>`; };
+      <small class="frs">${sub(p).filter(Boolean).map(x => `<i>${esc(x)}</i>`).join("")}</small></span>
+    <span class="frt ${p.emg || p.hold ? (p.emg ? "bad" : "warn") : p.ph === "arr" && p.alt ? "hot" : flyRowV(p, "dep", FLYD.ap.tz).cls}">${esc(rt(p))}${low(p) ? "" : `<small>${Math.round(d * 10) / 10} 公里</small>`}</span></button>`; };
   let left = 60;
   const html = [["arr", "降落"], ["dep", "起飛"], ["land", "剛降落"], ["gnd", "機坪"], ["over", "路過"]].map(([k, l]) => {
     const g = G[k].slice(0, left); left -= g.length;
@@ -1970,7 +1994,7 @@ function fradCard(){
   if (!p) { reveal(c, false); c._id = ""; return; }
   const kv = (k, val) => `<div class="fkv"><small>${k}</small><b class="num">${val}</b></div>`;
   const ap = x => x ? `<b>${esc(x.code)}</b><small>${esc((x.guess ? "可能是 " : "") + x.name)}</small>` : `<b>—</b><small>查不到</small>`;
-  const html = `<div class="frch">${flyLogo(flyAl(p.fn), "lg")}<div><b class="frfn">${esc(p.fn || p.reg || "—")}</b><span class="sub">${esc([p.al, p.use].filter(Boolean).join("・"))}</span></div><span class="fst">${esc(flyStx(p) || "")}</span>
+  const html = `<div class="frch">${flyLogo(flyAl(p.fn), "lg")}<div><b class="frfn">${esc(p.fn || p.reg || "—")}</b><span class="sub">${esc([p.al, p.use].filter(Boolean).join("・"))}</span></div><span class="fst ${flyRowV(p, p.ph === "arr" ? "arr" : "dep", FLYD.ap.tz).cls}">${esc(flyStx(p) || "")}</span>
       <button class="icbtn" data-rx title="關閉">${I("x")}</button></div>
     ${p.org || p.dst ? `<div class="frrt"><div>${ap(p.org)}</div><span class="sub">${I("plane")}</span><div>${ap(p.dst)}</div></div>` : `<div class="frrt sub">航線不明</div>`}
     <div class="frkv">${kv("高度", p.ph === "gnd" || p.alt === 0 ? "地面" : p.alt != null ? p.alt.toLocaleString() + " 公尺" : "—")}${kv("速度", p.spd != null ? p.spd + " 公里/時" : "—")}${kv(p.ph === "arr" && p.eta != null ? "降落" : "離機場", p.ph === "arr" && p.eta != null ? (p.eta < 1 ? "快到了" : (p.eta >= 15 ? "約 " : "") + p.eta + " 分鐘後") : (p.d != null ? p.d + " 公里" : "—"))}${kv("機型", esc(p.model || p.t || "—"))}</div>${p.alt ? `<div class="ralt">尾跡高度<i></i>1000<i></i>3000<i></i>6000<i></i>公尺</div>` : ""}`;   // 選到的這架尾跡照高度上色：說明放這裡（小雷達下面不放）

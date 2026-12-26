@@ -28,7 +28,7 @@ GLASS = {
     ".toast": "pop",
     ".dialog": "pop",
     ".frcard,.frlist": "pop",
-    ".fmini,.rbox .rfull,.frtop .icbtn,.frzm .icbtn,.frchips": "bar",
+    ".fmini,.rbox .icbtn,.frtop .icbtn,.frzm .icbtn,.frchips": "bar",
     ":root .tabbar": "bar",
     ".dash.m .scr>.tbar:not(.pagebar)": "bar",   # 只有手機：電腦版的標題列一律實色（DESIGN.md 第 7 節），兩欄才同一個顏色
 }

@@ -38,7 +38,7 @@ FLY_APS = [
     ("TTT", "台東機場", "台東", 22.7550, 121.1018), ("MZG", "澎湖機場", "澎湖", 23.5687, 119.6280),
     ("KNH", "金門機場", "金門", 24.4279, 118.3590), ("LZN", "南竿機場", "馬祖", 26.1598, 119.9580),
     ("MFK", "北竿機場", "馬祖", 26.2242, 120.0030), ("CYI", "嘉義機場", "嘉義", 23.4618, 120.3930),
-    ("TPE", "桃園機場", "台北", 25.0777, 121.2328), ("TSA", "松山機場", "台北", 25.0694, 121.5525),
+    ("TPE", "桃園機場", "桃園", 25.0777, 121.2328), ("TSA", "松山機場", "台北", 25.0694, 121.5525),
     ("RMQ", "清泉崗機場", "台中", 24.2647, 120.6208), ("KHH", "小港機場", "高雄", 22.5771, 120.3500),
     ("HKG", "赤鱲角機場", "香港", 22.3080, 113.9185), ("MFM", "澳門機場", "澳門", 22.1496, 113.5916),
     ("NRT", "成田機場", "東京", 35.7647, 140.3864), ("HND", "羽田機場", "東京", 35.5494, 139.7798),
@@ -1628,13 +1628,13 @@ def fly_merge(ap, fids, rows, io):
         return None if p and p["ph"] == other else p
 
     show = []
-    day0 = now - (now + 8 * 3600) % 86400               # 台灣今天 0 點：今天已到／已飛的都留著（收在「已到 N 班」裡，可以搜尋班號查）
+    day0 = now - (now + 8 * 3600) % 86400               # 台灣今天 0 點：今天已到／已飛、取消／轉降的都留著（在它自己的時段裡，可以搜尋班號查）
     for r in fids:
         if r["io"] != io or fly_cargo(r["fn"]):
             continue
         t = r["est"] or r["sch"]
         done = r["st"] in ("已到", "已飛")
-        if t > now + 12 * 3600 or t < now - (20 if done else 90) * 60 and not (done and t >= day0) and not (done and t > now - 90 * 60 and (plane(r) or {}).get("ph") in (io, "gnd" if io == "dep" else io)):
+        if t > now + 12 * 3600 or t < now - (20 if done else 90) * 60 and not ((done or r["st"] in ("取消", "轉降")) and t >= day0) and not (done and t > now - 90 * 60 and (plane(r) or {}).get("ph") in (io, "gnd" if io == "dep" else io)):
             continue                                   # 還沒到、還沒飛的留久一點（官網常常慢半拍）；寫已飛但其實剛起飛（排隊滑行很久）的也留著
         show.append(r)
     pick = {}                                          # 同一班號今天、明天都在表上：天上那架只配給時間最接近的那一筆
@@ -1691,7 +1691,7 @@ def fly_merge(ap, fids, rows, io):
                     row["st"] = "已到"                 # 已經停在這個機場了
                 elif (p.get("spd") or 0) >= 9 and now > t0 - 1800:      # 跟機坪那邊一樣：5 節以上才算在滑行（推出、拖車晃一下不算）
                     row["st"] = "滑行中"
-            if row["st"] not in ("已到", "已飛", "滑行中") and not (p and p["ph"] == io) and now > t0 + 300:
+            if row["st"] not in ("已到", "已飛", "滑行中", "轉降") and not (p and p["ph"] == io) and now > t0 + 300:
                 row["lag"] = True                      # 過了時間還沒到／還沒飛：照現在的時間排，網頁算晚幾分
                 if row["st"] in ("準時", "提早", "改時間", "時間更改", ""):
                     row["st"] = "還沒到" if io == "arr" else "還沒飛"

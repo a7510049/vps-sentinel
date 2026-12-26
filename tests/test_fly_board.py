@@ -1,4 +1,5 @@
-"""機場看板（2026-12-11 使用者同意）：翻牌只留時間和航班號、狀態是彩色字、手機每班兩行、手機最上面一行是機場名稱。"""
+"""機場看板（2026-12-11 使用者同意）：翻牌只留時間和航班號、狀態是彩色字、手機每班兩行、手機最上面一行是機場名稱。
+2026-12-26 使用者要求整理：平板也用兩行、電腦最上面也是一行；打開先看「接下來」的班機；雷達和塔台資訊是一整塊。"""
 import os
 import re
 import unittest
@@ -12,8 +13,8 @@ def read(name):
 
 
 def phone_css(css):
-    """手機（max-width:899px）那一段的內容"""
-    i = css.index("@media (max-width:899px){\n  /* 最上面一行")
+    """手機、平板每班兩行（max-width:1279px）那一段的內容"""
+    i = css.index("@media (max-width:1279px){\n  .board{display:flex")
     depth, j = 0, css.index("{", i)
     for k in range(j, len(css)):
         depth += {"{": 1, "}": -1}.get(css[k], 0)
@@ -70,8 +71,100 @@ class FlyBoard(unittest.TestCase):
             assert.deepEqual([48, 60, 95, 100, 180, 755].map(m => row({st: "改時間", est: sch + m * 60})[0]), ["晚 48 分", "晚 1 小時", "晚 95 分", "晚 2 小時", "晚 3 小時", "晚 13 小時"]);
             assert.equal(flyStx({st: "改時間", fids: true, sch, est: sch + 95 * 60}), "晚 1 小時 35 分");
         """], check=True)
-        for where in ('esc(flyStx(p))}</span>` : ""}</div>', '`・${esc(flyStx(p))}`', '<span class="fst">${esc(flyStx(p) || "")}</span>'):
+        for where in ('esc(flyStx(p))}</span>` : ""}</div>', '`・${esc(flyStx(p))}`', '.cls}">${esc(flyStx(p) || "")}</span>\n      <button class="icbtn" data-rx', 'p.ph === "dep" ? flyStx(p, true) || "" : ""'):
             self.assertIn(where, js, "看板寫「晚 48 分」，點開、搜尋、整頁雷達也要一樣")
+
+    def node(self, parts, body, stubs=""):
+        """把 fly.js 裡的幾段拿出來用 node 跑"""
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("沒有 node")
+        js = read("fly.js")
+        code = "\n".join(js[js.index(a):js.index(b, js.index(a))] for a, b in parts)
+        r = subprocess.run([node, "-e", 'const assert = require("node:assert/strict");\n' + stubs + "\n" + code + "\n" + body], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+
+    NEXT = [("const flyDone = ", "/* 手機：太長"), ("const FLYNX = ", "/* 時段長條圖"), ("const FLYDF = ", "/* 資料還沒到")]
+
+    def test_next_list(self):
+        """打開先看「接下來」的 12 班，不是只看這個小時（以前 15:40 打開松山只看得到 1 班，其實後面還有 25 班；整點一過還會停在上一個小時）"""
+        self.node(self.NEXT, """
+            const now = Math.floor(Date.now() / 1000), f = (m, st = "準時", id = m) => ({id, st, at: now + m * 60});
+            const all = [...Array(30)].map((_, i) => f(5 + i * 20)), ids = r => r.list.map(p => p.id);
+            assert.deepEqual(ids(flyNext(all, 12)), [...Array(12)].map((_, i) => 5 + i * 20));      // 固定 12 班，不管分在幾個小時
+            assert.equal(flyNext(all, 12).left, 18);
+            assert.equal(flyNext(all, 24).list.length, 24);
+            assert.deepEqual([flyNext(all, 36).list.length, flyNext(all, 36).left], [30, 0]);
+            assert.deepEqual(ids(flyNext([f(30), f(10), f(20)], 12)), [10, 20, 30]);                 // 照時間排
+            const mix = [f(-200, "已到"), f(-40, "已到"), f(-30, "取消"), f(-3, "延誤"), f(8, "取消"), f(15), f(25, "轉降"), f(35)];
+            assert.deepEqual(ids(flyNext(mix, 12)), [-3, 8, 15, 25, 35]);                            // 時間過了還沒到的留在最上面；取消的時間過了就不擋在上面
+            assert.deepEqual([ids(flyNext(mix, 2)), flyNext(mix, 2).left], [[-3, 8, 15], 1]);        // 取消的看得到，但不算在幾班裡
+            assert.deepEqual(ids(flyNext([f(5), f(9, "取消")], 1)), [5, 9]);                         // 後面只剩取消的：直接列完，不寫「再看 0 班」
+            assert.deepEqual(flyJust(mix).map(p => p.id), [-40]);                                    // 剛到的：一個小時內
+            assert.deepEqual(mix.filter(flyLeft).map(p => p.id), [-3, 15, 35]);                      // 「還有 N」：不算已到、取消、轉降
+        """, stubs="const flyHM = () => '';")
+
+    def test_cancelled_in_its_own_hour(self):
+        """取消的班機放在它原本的小時，不會全部堆到現在這個小時"""
+        self.node(self.NEXT, """
+            const tz = "Asia/Taipei", now = Math.floor(Date.now() / 1000), h = t => flyHM(t * 1000, tz).slice(0, 2);
+            const t0 = now - now % 3600 + 60, f = (t, st) => ({st, at: t}), all = [f(t0 - 7200, "取消"), f(t0 - 7200, "已到"), f(t0 - 7300, "延誤"), f(t0 + 3600, "準時")], hs = flyHours(all, tz);
+            assert.deepEqual(all.map(p => p._hr.slice(-2)), [h(t0 - 7200), h(t0 - 7200), h(now), h(t0 + 3600)]);
+            assert.deepEqual(hs.map(x => [x.n, x.past]), [[2, true], [1, false], [1, false]]);
+        """, stubs="""const flyHM = (t, tz) => new Intl.DateTimeFormat("en-GB", {timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false}).format(t);""")
+
+    def test_sections(self):
+        """貨機分三段：要降落、在機坪、剛起飛（以前停在機坪的也算在「降落」裡）；機坪分剛降落、準備起飛；接下來的清單跨過半夜寫「明天」"""
+        self.node([("const flyOut = ", "\n"), ("const flySec = ", "\n")], """
+            FLYD.ap = {code: "TPE"};
+            assert.deepEqual([{ph: "arr"}, {ph: "gnd"}, {ph: "gnd", dst: {code: "NRT"}}, {ph: "dep"}].map(p => flySec(p, "cargo")), ["要降落", "在機坪", "在機坪", "剛起飛"]);
+            assert.deepEqual([{ph: "gnd", dst: {code: "TPE"}}, {ph: "gnd", dst: {code: "NRT"}}].map(p => flySec(p, "gnd")), ["剛降落", "準備起飛"]);
+            assert.deepEqual([{_hr: "23"}, {_hr: "+00"}].map(p => flySec(p, "arr", true)), ["", "明天"]);
+            assert.equal(flySec({_hr: "+00"}, "arr", false), "");                                     // 自己選了時段：上面那行已經寫「明天 0 點」
+        """, stubs="const FLYD = {};")
+
+    def test_open_on_next(self):
+        """打開、換分頁、換機場、切走很久再回來：都從「接下來」看起；選了時段才只看那個小時，旁邊可以按「回到現在」"""
+        js = read("fly.js")
+        self.assertIn('if (byHr && !hrs.some(x => x.k === FLYHR)) FLYHR = "";', js)
+        self.assertNotIn("hrs.find(x => !x.past) || hrs[hrs.length - 1]", js)      # 不再自己選這個小時（選了就不會跟著時間走）
+        self.assertIn('data-fnow hidden>回到現在</button>', js)
+        self.assertIn('if (t.closest("[data-fnow]"))', js)
+
+    def test_detail_facts(self):
+        """點開班機：一排一種（時間地點、飛機、現在飛到哪）；停在地上的不寫高度、離機場幾公里、應答碼；收過訊號又不見的才寫「收不到」（以前每一班還沒靠近的都寫）"""
+        self.node([("const flyIsArr = ", "\n/* 點一架")], """
+            const ap = {code: "TPE", tz: "Asia/Taipei"}, now = Date.now() / 1000, h = t => flyHM(t * 1000), L = (p, g) => flyFacts(p, ap, g).map(r => r.map(c => c.k).join()), one = (p, k, g) => flyFacts(p, ap, g).flat().find(c => c.k === k);
+            const a = {ph: "arr", fids: true, sch: now - 3600, est: now + 60, st: "即將降落", gate: "A9", term: "第二航廈", bx: "轉盤 2", model: "A350-900", reg: "B-16222", alt: 2312, spd: 463, d: 43.7, vr: -3.9, sq: "7700", V: {late: 61}};
+            assert.deepEqual(L(a), ["抵達,抵達登機門,行李轉盤", "機型,註冊號", "高度,速度,離機場"]);
+            assert.deepEqual([one(a, "抵達").v, one(a, "抵達").was, one(a, "抵達").cl], [h(now + 60), h(now - 3600), "late"]);
+            assert.deepEqual([one(a, "行李轉盤").v, one(a, "註冊號").sm, one(a, "高度").v, one(a, "高度").sm], ["2", "應答碼 7700", "2,312", "下降 3.9 公尺/秒"]);
+            const g = {...a, ph: "dep", st: "登機", alt: 0, spd: 0, d: .8, bx: "櫃檯 16", gate0: "C3"};
+            assert.deepEqual(L(g, true), ["起飛,報到櫃檯", "機型,註冊號"]);                          // 登機門寫在地圖上面
+            assert.deepEqual(L(g, false), ["起飛,登機門,報到櫃檯", "機型,註冊號"]); assert.equal(one(g, "登機門").was, "C3"); assert.equal(one(g, "註冊號").sm, "");
+            assert.deepEqual(L({...g, spd: 25}, false)[2], "速度");                                   // 滑行中
+            const far = {...a, alt: undefined, spd: undefined, d: undefined};
+            assert.deepEqual(L(far), ["抵達,抵達登機門,行李轉盤", "機型,註冊號"]);                     // 還沒收到過訊號：不寫
+            assert.equal(one({...far, seen: now - 600}, "飛機訊號").v, h(now - 600) + " 之後收不到"); assert.equal(one({...far, seen: now - 600, st: "已到"}, "飛機訊號"), undefined);
+            assert.deepEqual(L({...far, share: ["TR1"]})[1], "機型,註冊號,共用班號"); assert.deepEqual([L({...far, share: ["TR1", "NH2"]})[2], one({...far, share: ["TR1", "NH2"]}, "共用班號").v], ["共用班號", "TR1、NH2"]);
+            const c = {ph: "arr", eta: 5, model: "777F", alt: 900, spd: 300, d: 12}; assert.deepEqual([L(c), one(c, "抵達").v], [["抵達", "機型", "高度,速度,離機場"], h(now + 300)]);   // 貨機沒有航班表：照雷達算的時間（跟看板一樣）
+        """, stubs="""const flyHM = t => new Intl.DateTimeFormat("en-GB", {timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hour12: false}).format(t), flyDay = t => new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Taipei"}).format(t);
+            const flyRowV = p => p.V || {}, flyDone = p => /已到|已飛/.test(p.st || "");""")
+        js, css = read("fly.js"), read("fly.css")
+        self.assertIn('!arr && !air && p.gate && !flyDone(p)', js)              # 已經起飛的不放登機門地圖
+        for x in ("warn", "bad", "hot"):                                       # 狀態膠囊的顏色跟看板一樣；一般的不上色
+            self.assertIn(f".fst2.{x}{{", css)
+        self.assertNotIn("linear-gradient", css[css.index("/* 點一架：詳細資料 */"):css.index("/* 登機門導引")])
+
+    def test_radar_list_whole(self):
+        """整頁雷達的清單：放不下的整項不寫（以前「352 公…」）；停在地上的不寫離機場幾公里；延誤橘色、取消紅色"""
+        js, css = read("fly.js"), read("fly.css")
+        self.assertIn(".frr .lab .frs{display:flex;flex-wrap:wrap;height:1.5em;line-height:1.5}", css)
+        self.assertIn('${low(p) ? "" : `<small>${Math.round(d * 10) / 10} 公里</small>`}', js)
+        self.assertNotIn('"從 "', js)
+        self.assertIn(":is(.frch .fst,.frt).warn{color:var(--warn)}", css)
 
     def test_phone_two_lines(self):
         js, css = read("fly.js"), read("fly.css")
@@ -89,10 +182,24 @@ class FlyBoard(unittest.TestCase):
         js, css = read("fly.js"), read("fly.css")
         self.assertIn('<div class="fwrap${SHARE ? " solo" : ""}">', js)
         self.assertIn('data-fshare aria-label="分享"', js)
-        ph = phone_css(css)
-        self.assertIn(".fwrap:not(.solo)>.ftop{display:contents}", ph)
-        self.assertIn(".fwrap:not(.solo)>.fhead{grid-column:2;grid-row:1}", ph)
-        self.assertIn("background:none;box-shadow:none", ph[ph.index(".fhead{"):])
+        base = css[:css.index("@media (min-width:720px)")]                  # 不分寬度都是同一行（電腦以前是一張大卡片）
+        self.assertIn(".fwrap:not(.solo)>.ftop{display:contents}", base)
+        self.assertIn(".fwrap:not(.solo)>.fhead{grid-column:2;grid-row:1;flex-wrap:wrap;align-content:flex-start;height:44px;overflow:hidden}", base)   # 很小的手機：時鐘整個掉到看不到的下一行，不壓到機場名稱
+        self.assertIn(".fwrap:not(.solo)>.fhead>.fnm{height:44px}", base)
+        self.assertIn("background:none;box-shadow:none", re.search(r"\n\.fhead\{([^}]*)\}", base).group(1))
+        self.assertNotIn('data-k="city"', js)                               # 城市名不寫（機場名稱就看得出來）
+
+    def test_tower_beside_list(self):
+        """平板、電腦：塔台面板在清單旁邊，跟著停在畫面上（以前平板的雷達自己一塊在最下面、旁邊空一大片）；手機在清單下面，多一顆「雷達」直接打開"""
+        js, css = read("fly.js"), read("fly.css")
+        i = css.index("@media (min-width:720px){")
+        side = css[i:css.index("\n}", i)]
+        self.assertIn(".fmain{display:grid;grid-template-columns:minmax(0,1fr) var(--cw)", side)
+        self.assertRegex(side, r"\.radar\{[^}]*position:sticky")
+        self.assertIn(".frbtn{display:none}", side)
+        self.assertIn('<button class="frbtn" data-rfull>', js)
+        self.assertIn('<div class="radar twr">', js)                         # 整塊都是塔台螢幕的深色，深淺模式一樣
+        self.assertIn('getComputedStyle(f.querySelector(".fmain")).display === "grid"', js)
 
     def test_no_squeezed_close(self):
         """選一個就關的清單（地點、換機場）、班機細節沒有標題列：不放右上的 ×（以前壓在搜尋框、照片、松山機場卡片上）"""
@@ -140,7 +247,10 @@ class FlyBoard(unittest.TestCase):
         for x in ("flex-wrap:wrap", "overflow:hidden", "height:1.5em"):    # 只有一行高：不會變三行
             self.assertIn(x, ln)
         self.assertRegex(ph, r"\.fr \.reg,\.fr \.m\{[^}]*flex:none")
-        self.assertIn(".bpk div{flex:1 1 0;min-width:fit-content}", css)
+        val = re.search(r"\n\.bpk b\{([^}]*)\}", css).group(1)                  # 點開的細節：每一格都不切（欄寬跟著最長的字）
+        self.assertIn("white-space:nowrap", val)
+        self.assertNotIn("overflow", val)
+        self.assertIn("grid-template-columns:repeat(var(--n),1fr)", re.search(r"\n\.bpk\{([^}]*)\}", css).group(1))
 
     def test_airport_cards_press_color_only(self):
         """換機場的卡片：不畫邊線；按下去、選中只換顏色，圓角和大小不變（以前按下去縮小、圓角變小，選中又變大，看起來在變形）"""
