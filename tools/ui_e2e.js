@@ -5,7 +5,7 @@
 
    用法：node tools/ui_e2e.js
    可選：ENGINES=chromium,webkit,firefox  THEMES=light,dark  SIZES=phone,tab,desk（手機 390、平板 1180 手指、電腦 1440 滑鼠；只有一套介面，差別只在幾欄）
-        ONLY=N01,S01（只跑這幾項；L01 是相簿看大圖、B01 是機場看板）  SENTINEL_URL=已經在跑的測試哨兵（要配 SENTINEL_TOKEN；會跳過要改資料的 S01）
+        ONLY=N01,S01（只跑這幾項；L01 是相簿看大圖、B01 是機場看板字有沒有切到、B02 是機場看板對齊和「接下來」）  SENTINEL_URL=已經在跑的測試哨兵（要配 SENTINEL_TOKEN；會跳過要改資料的 S01）
         PLAYWRIGHT_BROWSERS_PATH：WebKit、Firefox 裝在別的地方時指過去（Chromium 用預設的）
    注意：WebKit 不等於 iPhone Safari、Chromium 手機模擬不等於安卓實機；WebKit、Firefox 的手指滑動是在網頁裡送的模擬觸控事件，報告會寫出來。 */
 const fs = require("fs"), os = require("os"), path = require("path"), net = require("net"), { spawn } = require("child_process");
@@ -691,6 +691,11 @@ function flyDay(){
     dep: [one("dep", 0, "BR68", "長榮航空", "LHR", "倫敦希斯洛", "777-300ER", 48, "C8", "櫃檯 19", "B-16703"), one("dep", 1, "CI5881", "中華航空", "ONT", "安大略(加州)", "A350-900", 95, "B1R", "櫃檯 12–15", "B-18901"),
       one("dep", 2, "BR6052", "長榮航空", "JFK", "紐約甘迺迪", "A330-300", 755, "D10", "櫃檯 8", "B-16333"), one("dep", 3, "JX10", "星宇航空", "LAX", "洛杉磯", "A350-1000", 0, "B6", "櫃檯 2", "B-58551", {gate0: "C3"})]};
 }
+function flyMore(d){   // B02：剛到的兩班、取消的一班、後面幾個小時的二十班
+  const h = Math.floor(Date.now() / 1000), one = (i, fn, st, at, o = {}) => ({...d.arr[2], id: `m-${i}`, fn, st, sch: at, est: at, at, rare: false, gate0: "", type0: "", ...o});
+  d.arr.unshift(one("a", "ZZ801", "已到", h - 1500), one("b", "ZZ802", "已到", h - 600));
+  d.arr.push(one("c", "ZZ900", "取消", d.arr[8].est + 60)); for (let i = 0; i < 20; i++) d.arr.push(one(i, `ZZ${100 + i}`, "準時", d.arr[8].est + 1200 + i * 900));
+}
 const flyCut = p => p.evaluate(() => {   // 看板每一列：標籤、機型要嘛完整、要嘛整個不放；登機門、狀態一定完整；地名放不下要有「…」
   const o = {n: 0, bad: [], tag: 0, tagOn: 0, m: 0, mOn: 0, dots: 0, h: new Set()}, box = e => e.getBoundingClientRect(), txt = e => { const g = document.createRange(); g.selectNodeContents(e); return box(g); };
   const bd = document.querySelector("#fly .board"); bd.classList.add("cvx");   // 跟網頁自己量高度一樣：畫面外的列也先排版，量到的才是真的
@@ -705,8 +710,9 @@ const flyCut = p => p.evaluate(() => {   // 看板每一列：標籤、機型要
   bd.classList.remove("cvx"); return {...o, h: [...o.h]}; });
 async function boardFlow(o, phone, size){
   const {p} = o, tb = k => tap(p, `#fly [data-ftab="${k}"]`, phone); let gate = "";   // gate：下一次自動更新時，抵達第一班換成這個登機門
+  let more = false;
   await p.route(/\/api\/flights(\?|$)/, r => { const q = new URL(r.request().url()).searchParams;
-    const d = flyDay(); if (gate) Object.assign(d.arr[0], {gate, gate0: "C8"});
+    const d = flyDay(); if (gate) Object.assign(d.arr[0], {gate, gate0: "C8"}); if (more) flyMore(d);
     return q.has("ap") ? r.fulfill({json: d}) : q.has("photo") || q.has("owner") ? r.fulfill({json: {ok: true}}) : q.has("trk") ? r.fulfill({json: {ok: false}}) : r.continue(); });
   await p.route(/\/api\/fly-logo/, r => r.fulfill({contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"><rect width="30" height="20" fill="#38c"/></svg>'}));
   await p.route(/open-meteo|bigdatacloud/, r => r.fulfill({json: {}}));   // 給了定位，首頁的天氣也會去問：不連外面
@@ -761,6 +767,31 @@ async function boardFlow(o, phone, size){
     const a = await at(); gate = "C9"; await p.waitForFunction(() => /C9/.test(document.querySelector('#fly .fr[data-id="t-arr-0"] .reg').textContent), null, {timeout: 45000}); await p.waitForTimeout(1200); const b = await at();
     ok("B01", "自動更新換了登機門：每一列的位置、高度都不變", a.length === 7 && JSON.stringify(a) === JSON.stringify(b), JSON.stringify([a.slice(0, 3), b.slice(0, 3)]));
   }
+  if (!want("B02")) return;
+  more = true; await p.evaluate(() => { FLYSLIM = {}; clearTimeout(FLYT); return flyLoad(); }); await p.waitForTimeout(1500);
+  const see = () => p.evaluate(() => { const f = document.querySelector("#fly"), q = s => { const e = f.querySelector(s); return e && !e.hidden && e.offsetHeight ? e.textContent.trim() : ""; };
+    return {fns: [...f.querySelectorAll(".frows>.fr")].filter(r => !r.hidden && r.dataset.id).map(r => [...r.querySelectorAll(".fn .c")].map(c => c.dataset.c).join("").trim()), ttl: q(".fhsel"), now: q(".fnow"), done: q(".fdone:not(.fmore)"), more: q(".fmore")}; });
+  {   // 打開先看接下來的班機：剛到的收成一行、取消的還沒到時間照樣看得到、按「再看」往下加；自己選了時段才只看那個小時，按「回到現在」回來
+    const a = await see(); await tap(p, "#fly [data-fmore]", phone); await p.waitForTimeout(900); const b = await see();
+    ok("B02", "打開是接下來的班機：剛到的收起來，按「再看」往下加", a.ttl === "接下來" && !a.now && /^剛到 2 班/.test(a.done) && a.fns.length === 13 && a.fns[0] === "BR67" && a.fns.includes("ZZ900") && /再看 \d+ 班/.test(a.more) && b.fns.length > a.fns.length && a.fns.every((x, i) => b.fns[i] === x), JSON.stringify([a, b.fns.length]));
+    const k = await p.evaluate(() => { const bs = [...document.querySelectorAll("#fly .fhb:not(:disabled)")]; return bs[bs.length - 1].dataset.fhr; });
+    await p.locator(`#fly .fhb[data-fhr="${k}"]`).click(); await p.waitForTimeout(1200); const c = await see(); await tap(p, "#fly [data-fnow]", phone); await p.waitForTimeout(1200); const d = await see();
+    ok("B02", "點長條只看那個小時，按「回到現在」回到接下來", /點/.test(c.ttl) && c.now === "回到現在" && c.fns.length > 0 && !c.fns.includes("BR67") && d.ttl === "接下來" && !d.now && d.fns.join() === a.fns.join(), JSON.stringify([k, c.ttl, c.fns, d.ttl, d.fns.length]));
+  }
+  for (const w of phone ? [390, 320] : size === "tab" ? [1180, 820] : [1440, 1280]) {   // 每一塊左右同一條線（差不到 1）；平板、電腦的塔台面板在清單旁邊、往下捲還在畫面裡
+    await p.setViewportSize({width: w, height: SIZEV[size].height}); await p.waitForTimeout(700);
+    const m = await p.evaluate(() => { const f = document.querySelector("#fly"), sc = f.querySelector(".fscroll"), B = s => { const b = f.querySelector(s).getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom]; }, T = e => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
+      const rs = [...f.querySelectorAll(".frows>.fr")].filter(r => !r.hidden && r.dataset.id).slice(0, 6), rad = B(".radar"), bd = B(".board");
+      const o = {外左: [B(".ftrow"), B(".fhrs"), bd].map(b => b[0]).concat(T(f.querySelector(".fhsel")).left), 外右: [B(".fhrs"), bd].map(b => b[1]), 內左: [B(".fdone")[0], B(".fmore")[0], ...rs.map(r => r.querySelector(".fal .alg").getBoundingClientRect().left)], 內右: [B(".fdone")[1], B(".fmore")[1], ...rs.map(r => T(r.querySelector(".st")).right)], 橫捲: sc.scrollWidth - sc.clientWidth, 旁邊: rad[0] >= bd[1] + 15, 上緣: rad[2] - B(".ftrow")[2]};
+      const hd = f.querySelector(".fhead").getBoundingClientRect(), ck = f.querySelector(".fclock").getBoundingClientRect(); o.時鐘 = ck.top > hd.bottom - 4 || ck.left - B(".fhead .fnm .chv")[1] >= 8;   // 放得下就完整、放不下整個不放，不壓到機場名稱
+      sc.scrollTop = 400; const r2 = B(".radar"); o.捲後 = [Math.round(r2[2]), Math.round(r2[3]), innerHeight]; sc.scrollTop = 0; return o; });
+    const roll = y => p.evaluate(y => { const sc = document.querySelector("#fly .fscroll"); sc.scrollTop = y; return sc.scrollHeight; }, y), hop = [await roll(0)];
+    for (let y = 300; y < hop[0]; y += 300) { await roll(y); await wait(50); } hop.push(await roll(0));
+    ok("B02", `${w} 寬：往下捲到底，內容高度不變（還沒畫的列預留的高度對，不會跳）`, Math.abs(hop[0] - hop[1]) <= 1, hop.join(" → "));
+    const flat = a => Math.max(...a) - Math.min(...a) < 1, side = w >= 720;
+    ok("B02", `${w} 寬：分頁、圖、看板同一條線，標誌和「剛到」、狀態同一條線${side ? "，塔台面板在旁邊、捲動時留在畫面上" : ""}`, flat(m.外左) && flat(m.外右) && flat(m.內左) && flat(m.內右) && m.橫捲 <= 0 && m.時鐘 && (side ? m.旁邊 && Math.abs(m.上緣) < 1 && m.捲後[0] > -8 && m.捲後[0] < m.捲後[2] / 2 : !m.旁邊), JSON.stringify(m));
+  }
+  await p.setViewportSize(SIZEV[size]);
 }
 
 /* ═════════ 要小心的動作、連線出錯（只在 Chromium 跑一次，會改測試主機的資料） ═════════ */
@@ -941,7 +972,7 @@ async function safetyFlow(br, url, own){
         try {
           if (phone) await phoneFlow(o, engine, fx.url); else await deskFlow(o, engine, size, fx.url);
           if (theme === THEMES[0] && (want("R01") || want("R02") || want("R03") || want("R04") || want("R05") || want("R06") || want("R07"))) await refreshFlow(o, engine, phone);
-          if (theme === THEMES[0] && want("B01")) await boardFlow(o, phone, size);
+          if (theme === THEMES[0] && (want("B01") || want("B02"))) await boardFlow(o, phone, size);
         } catch (e) { ok("RUN", "流程跑完", false, e.message.split("\n")[0]); }
         ok("RUN", "主控台沒有錯誤", !o.errs.length, o.errs.join(" | ").slice(0, 300));
         await o.ctx.close();

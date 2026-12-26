@@ -388,6 +388,23 @@ class Flights(unittest.TestCase):
         self.assertEqual(S.fly_tdb("780abf"), ("B-1", "A320"))          # 分好幾層的分檔
         self.assertTrue(os.path.exists(os.path.join(S.FLY_TDB_DIR, "8.js")))
 
+    def test_cancelled_today_stays(self):
+        """今天取消的班機整天都留在表上（以前過 90 分鐘就消失，想查「是不是取消了」會找不到）；昨天的不留"""
+        S, now = self.S, time.time()
+        ap, day0 = S.fly_db()["TPE"], now - (now + 8 * 3600) % 86400
+        f = lambda fn, t, st: {"io": "dep", "fn": fn, "al": "", "sch": t, "est": t, "pc": "NRT", "pl": "東京", "gate": "", "term": "", "st": st, "type": ""}
+        early = max(day0 + 60, now - 5 * 3600)
+        got = [r["fn"] for r in S.fly_merge(ap, [f("BR1", early, "取消"), f("BR2", day0 - 7200, "取消"), f("BR3", early, "轉降"), f("BR4", now + 600, "準時")], [], "dep")]
+        self.assertEqual(got, ["BR1", "BR3", "BR4"])
+        r = S.fly_merge(ap, [f("BR3", early, "轉降")], [], "dep")[0]
+        self.assertEqual((r.get("lag"), r["st"], r["at"]), (None, "轉降", early))          # 轉降的照原本的時間排，不會一直黏在現在這個小時
+
+    def test_taoyuan_is_not_taipei(self):
+        """桃園機場寫「桃園」：以前跟松山機場一樣寫「台北」，看不出是哪一個"""
+        S = self.S
+        self.assertEqual((S.fly_city("TPE"), S.fly_city("TSA")), ("桃園", "台北"))
+        self.assertEqual((S.fly_zh_code("桃園"), S.fly_zh_code("台北"), S.fly_zh_code("台北桃園")), ("TPE", "TSA", "TPE"))   # 官網只寫「台北」的國內班機都是松山
+
     def test_zh_names(self):
         """出發地、目的地都用中文：常飛的機場有中文表，沒列到的從官網航班表學"""
         S = self.S

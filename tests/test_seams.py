@@ -164,7 +164,7 @@ class Guard(unittest.TestCase):
 class Flights(unittest.TestCase):
     """機場起降（樣式在 web/fly.css）"""
     FLY = re.sub(r"/\*.*?\*/", "", rd("web/fly.css"), flags=re.S)
-    PHONE = FLY[FLY.index("@media (max-width:899px)"):]
+    PHONE = FLY[FLY.index("@media (max-width:1279px){\n  .board{display:flex"):]   # 手機、平板：每班兩行
 
     def test_row_lines_straight(self):
         """手機每一班中間那條線是直的：以前畫在圓角的陰影上，兩頭往上彎，像沒畫完的卡片；線在兩班正中間"""
@@ -176,14 +176,13 @@ class Flights(unittest.TestCase):
         self.assertIn(".fr:is(:first-child,.gh,.sel+.fr):not(.sel){background:none}", self.PHONE)
 
     def test_lines_up(self):
-        """「14 點 13 班」跟卡片邊同一條線、翻牌跟看板的翻牌同一條線、雷達下面的圓點不凸出去（以前差 4、2、2）"""
+        """「接下來」「14 點 13 班」跟卡片邊同一條線；「剛到 5 班」「再看 12 班」跟每一列的標誌、狀態同一條線；塔台面板裡每一塊同一條線（實際畫面由 tools/ui_e2e.js 的 B02 量）"""
         self.assertNotIn("padding", re.search(r"\.fhrh\{([^}]*)\}", self.FLY).group(1))
-        wide = self.FLY[self.FLY.index("@media (min-width:1280px){"):]
-        self.assertIn(".fhead{padding-inline:24px}", wide[:1200])
-        self.assertIn("padding:10px 14px", re.search(r"\.board\{grid-column:1[^}]*\}", wide).group(0), "14＋列自己的 10＝24")
-        self.assertIn("padding-left:2px", re.search(r"\.rleg\{([^}]*)\}", self.FLY).group(1))
-        self.assertIn("margin:4px 10px 6px", re.search(r"\.fdone\{([^}]*)\}", self.FLY).group(1), "「已到 5 班」跟下面的時間同一條線（列的左右內距是 10）")
+        self.assertIn("padding:9px 10px", re.search(r"\n\.fr\{([^}]*)\}", self.FLY).group(1))
+        self.assertIn("margin:4px 10px 6px", re.search(r"\.fdone\{([^}]*)\}", self.FLY).group(1), "「剛到 5 班」跟下面的標誌同一條線（列的左右內距是 10）")
         self.assertIn(".fdone{margin:4px 8px 6px}", self.PHONE)
+        self.assertIn(".radar>:not(.rbox){padding:0 16px}", self.FLY)
+        self.assertNotIn("box-shadow", re.search(r"\.rleg i\{([^}]*)\}", self.FLY).group(1), "圓點外面多一圈會凸出去")
 
 
 class Album(unittest.TestCase):

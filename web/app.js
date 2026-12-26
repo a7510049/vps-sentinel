@@ -2307,7 +2307,7 @@ function keyedPatch(a, b, attrs){
 }
 /* 按鈕、開關、列按下去只改顏色：套用核准類別 sm-feedback（Motion Guard：70 毫秒、只動顏色與邊框，design-system/motion.presets.css）。
    統一在這裡加（畫面上新出現的元素），各個畫面的樣板不用各寫一份；新的按鈕種類加進 FBSEL，不要再寫自己的 transition */
-const FBSEL = ".ubtn,.iconbtn,.icbtn,.dx,.crow,.qa,.lfc,.tog,.trf,.hmenu button,.remember input,.almcpy,.almnew,.almacts>*,.li,.fchip,.tbx,.sbi,.ltb,.fab,.tbi,.hxb,.hsb,.dlyth,.seg button,.rng button,.tgd .chats button,.lbl:not(.form .lbl) button,.fpill,.ev button.eh";
+const FBSEL = ".ubtn,.iconbtn,.icbtn,.dx,.crow,.qa,.lfc,.tog,.trf,.hmenu button,.remember input,.almcpy,.almnew,.almacts>*,.li,.fchip,.tbx,.sbi,.ltb,.fab,.tbi,.hxb,.hsb,.dlyth,.seg button,.rng button,.tgd .chats button,.lbl:not(.form .lbl) button,.fpill,.ev button.eh,.frbtn,.fnow";
 const fbMark = root => {
   if (!root || (root.nodeType !== 1 && root.nodeType !== 11)) return;
   if (root.nodeType === 1 && root.matches(FBSEL)) root.classList.add("sm-feedback");
