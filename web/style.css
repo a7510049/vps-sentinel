@@ -1362,7 +1362,8 @@ ul.chg{margin:4px 0 0;padding-left:16px;font-size:var(--fs-xs);color:var(--tx3);
 .ntsteps b{font-weight:500;color:var(--tx)}
 .ntst{display:flex;align-items:center;gap:8px;margin:2px 0;color:var(--tx3);font-size:var(--fs-xs)}
 .ntst svg{width:15px;height:15px;flex:none}
-.ntst.bad{color:var(--bad)}
+.ntst.bad{color:var(--bad)}.ntst.ok{color:var(--ok)}
+.nbk{display:inline-block}   /* 整段一起換行（phr） */
 /* 相簿分享 */
 .almd{max-width:640px}
 .almback{margin-left:-13px}   /* 箭頭的筆畫跟下面卡片的左邊同一條線 */

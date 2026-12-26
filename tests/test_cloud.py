@@ -5,6 +5,9 @@ import http.client
 import http.server
 import json
 import os
+import re
+import shutil
+import subprocess
 import tempfile
 import threading
 import time
@@ -228,6 +231,146 @@ class CloudUnmountedTest(Server):
 
         r, _ = self.get("/cloud/health")
         self.assertEqual(r.status, 200)
+
+
+class CloudHealTest(unittest.TestCase):
+    """雲端硬碟掉了要自己恢復：連續兩次才動手、cloud.sh 在忙就不碰、修不好越等越久"""
+    def setUp(self):
+        from test_passkey import load_sentinel
+        S = self.S = load_sentinel()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        img = os.path.join(self.tmp.name, "disk.img")
+        with open(img, "wb") as f:
+            f.write(b"x")
+        self.lock = os.path.join(self.tmp.name, "lock")
+        self.cmds, self.mounted, self.up, self.stale, self.fix, self.why = [], True, True, False, True, "拒絕連線（服務可能沒在跑）"
+        new = {"CLOUD_URL": "https://x.example/cloud/", "CLOUD_IMG": img, "CLOUD_LOCK": self.lock, "upall_busy": lambda: False,
+               "cloud_unmounted": lambda: not self.mounted, "cloud_stale": lambda: self.stale,
+               "check_link": lambda u: (self.up, 1, "" if self.up else self.why), "run": self.run_cmd, "log": lambda *a: None}
+        old = {k: getattr(S, k) for k in new}
+        for k, v in new.items():
+            setattr(S, k, v)
+        self.addCleanup(lambda: [setattr(S, k, v) for k, v in old.items()])
+        S.CLOUD_HEAL.update(bad=0, n=0, at=0)
+
+    def run_cmd(self, cmd, timeout=10):
+        self.cmds.append(" ".join(cmd))
+        if self.fix and "start srv-cloud.mount" in self.cmds[-1]:
+            self.mounted = True
+        if self.fix and "docker restart" in self.cmds[-1]:
+            self.up, self.stale = True, False
+        return 0, ""
+
+    def test_remount(self):
+        """空間沒掛上：解鎖、掛上、雲端硬碟程式重開（不然它看到的是空資料夾）"""
+        self.mounted = False
+        self.S.cloud_heal()
+        self.assertEqual(self.cmds, [])                             # 第一次先不動：可能只是正在更新的那一下
+        self.S.cloud_heal()
+        self.assertTrue(self.mounted)
+        i = [next(n for n, c in enumerate(self.cmds) if x in c) for x in ("vps-cloud-unlock.service", "start srv-cloud.mount", "docker restart vps-cloud")]
+        self.assertEqual(i, sorted(i))
+        self.cmds.clear()
+        self.S.cloud_heal()
+        self.assertEqual((self.cmds, self.S.CLOUD_HEAL["bad"]), ([], 0))
+
+    def test_no_restart_when_still_unmounted(self):
+        """掛不上去：不能重開雲端硬碟程式（檔案會被寫到錯的地方）"""
+        self.mounted, self.fix = False, False
+        self.S.cloud_heal()
+        self.S.cloud_heal()
+        self.assertFalse([c for c in self.cmds if "docker" in c])
+
+    def test_app_down_or_stale(self):
+        for k, v in (("up", False), ("stale", True)):
+            self.cmds.clear()
+            setattr(self, k, v)
+            self.S.CLOUD_HEAL.update(bad=0, n=0, at=0)
+            self.S.cloud_heal()
+            self.S.cloud_heal()
+            self.assertIn("docker restart vps-cloud", self.cmds)
+            self.assertFalse([c for c in self.cmds if "srv-cloud.mount" in c])
+
+    def test_slow_is_not_dead(self):
+        """只是回應慢（正在傳大檔案）：連續五次才重開，不然會打斷上傳"""
+        self.up, self.why = False, "等太久沒有回應"
+        for _ in range(4):
+            self.S.cloud_heal()
+        self.assertEqual(self.cmds, [])
+        self.S.cloud_heal()
+        self.assertIn("docker restart vps-cloud", self.cmds)
+
+    def test_leave_alone_while_busy(self):
+        """cloud.sh 正在調整容量（拿著鎖）、或正在更新：不能去掛（檔案系統會壞）"""
+        import fcntl
+        self.mounted = False
+        with open(self.lock, "w") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            for _ in range(4):
+                self.S.cloud_heal()
+        self.assertEqual(self.cmds, [])
+        self.S.upall_busy = lambda: True
+        self.S.cloud_heal()
+        self.assertEqual(self.cmds, [])
+        self.S.upall_busy = lambda: False
+        self.S.cloud_heal()
+        self.assertTrue(self.mounted)
+
+    def test_slows_down(self):
+        """一直修不好：越等越久，最多一小時一次"""
+        self.up, self.fix = False, False
+        t0, real, tries = time.time(), time.time, []
+        try:
+            for m in range(8 * 60):
+                time.time = lambda m=m: t0 + m * 60
+                n = len(self.cmds)
+                self.S.cloud_heal()
+                if len(self.cmds) > n:
+                    tries.append(m)
+        finally:
+            time.time = real
+        self.assertEqual(tries[:4], [1, 3, 7, 15])
+        self.assertEqual(max(b - a for a, b in zip(tries, tries[1:])), 60)
+
+    def test_stale(self):
+        """雲端硬碟程式看到的資料夾，是不是現在掛著的那顆"""
+        S = self.S
+        line = "812 700 {} / /folder rw,noatime - ext4 /dev/mapper/vps-cloud rw\n"
+        st = os.stat("/")
+        d = f"{os.major(st.st_dev)}:{os.minor(st.st_dev)}"
+        self.assertFalse(S.cloud_other_disk(line.format(d), st.st_dev))
+        self.assertTrue(S.cloud_other_disk(line.format("999:9"), st.st_dev))
+        self.assertFalse(S.cloud_other_disk("812 700 8:1 / /home rw - ext4 /dev/sda1 rw\n", st.st_dev))   # 看不出來就不動
+
+
+class CloudUnitsTest(unittest.TestCase):
+    """開機順序：解鎖和掛載不能「互相等」，不然系統會隨便取消一個，雲端硬碟有時候就沒掛上"""
+    SH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cloud.sh")
+
+    def units(self, d):
+        with open(self.SH, encoding="utf-8") as f:
+            fn = re.search(r"(?ms)^write_units\(\) \{.*?^\}", f.read()).group(0)
+        sh = (f'systemctl(){{ :; }}; MNT=/srv/cloud; IMG=/var/lib/vps-cloud/disk.img; KEY=/etc/vps-cloud.key; MAP=vps-cloud; '
+              f'MOUNT_UNIT="{d}/srv-cloud.mount"; UNLOCK_UNIT="{d}/vps-cloud-unlock.service"\n{fn}\nwrite_units')
+        subprocess.run(["bash", "-c", sh], check=True)
+
+    def test_nofail(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.units(d)
+            with open(os.path.join(d, "srv-cloud.mount"), encoding="utf-8") as f:
+                self.assertRegex(f.read(), r"(?m)^Options=.*\bnofail\b")
+
+    @unittest.skipUnless(shutil.which("systemd-analyze"), "這台沒有 systemd-analyze")
+    def test_no_cycle(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.units(d)
+            os.makedirs(os.path.join(d, "multi-user.target.wants"))
+            for u in ("srv-cloud.mount", "vps-cloud-unlock.service"):
+                os.symlink(f"../{u}", os.path.join(d, "multi-user.target.wants", u))
+            r = subprocess.run(["systemd-analyze", "verify", "--man=no", f"{d}/srv-cloud.mount", f"{d}/vps-cloud-unlock.service"],
+                               env={**os.environ, "SYSTEMD_UNIT_PATH": d + ":"}, capture_output=True, text=True, timeout=60)
+            self.assertNotIn("ordering cycle", r.stdout + r.stderr)
 
 
 if __name__ == "__main__":

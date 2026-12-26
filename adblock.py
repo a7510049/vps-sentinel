@@ -23,7 +23,7 @@ AB_URLS = ("https://static.adtidy.org/adguardhome/release/AdGuardHome_linux_{a}.
            "https://github.com/AdguardTeam/AdGuardHome/releases/latest/download/AdGuardHome_linux_{a}.tar.gz")
 AB_ARCH = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64", "armv7l": "armv7", "armv6l": "armv6", "i686": "386"}
 AB_LOCK = threading.Lock()
-AB = {"c": None, "job": "", "err": "", "stats": None, "st_t": 0, "down": 0, "upd_t": 0, "pub": "", "pub_t": 0, "ext": None, "ext_by": "", "ext_t": 0, "pause_until": 0, "flist": {}}
+AB = {"c": None, "job": "", "err": "", "stats": None, "st_t": 0, "down": 0, "upd_t": 0, "pub": "", "pub_t": 0, "ext": None, "ext_by": "", "ext_t": 0, "pause_until": 0, "flist": {}, "wait": {}}
 AB_TOK = {}                                                             # 一次性的 iPhone 描述檔連結：代碼 → (到期, 內容)
 
 
@@ -41,6 +41,36 @@ def ab_save(c):
     AB["c"] = c
     os.makedirs(DATA_DIR, exist_ok=True)
     sec_dump(AB_CONF, c)
+
+
+AB_BG = ("crt", "dnsv", "cn_t", "cn_n", "cn_retry_at", "listv")            # 背景檢查會改的只有這幾項
+
+
+def ab_keep(new):
+    """背景檢查存設定：只改自己那幾項。使用者中途按了關閉（或正在重新設定）就不存，不然會又變成打開"""
+    with AB_LOCK:
+        c = dict(ab_conf())
+        if not c.get("on") or AB["job"]:
+            return
+        for k in AB_BG:
+            if k in new:
+                c[k] = new[k]
+            else:
+                c.pop(k, None)
+        ab_save(c)
+
+
+def ab_try(what, fn):
+    """背景補設：失敗就越等越久再試（10 分鐘起，最多 6 小時），成功就歸零"""
+    n, at = AB["wait"].get(what) or (0, 0)
+    if time.time() < at:
+        return None
+    out = fn()
+    if out:
+        AB["wait"].pop(what, None)
+    else:
+        AB["wait"][what] = (n + 1, time.time() + min(600 * 2 ** n, 6 * 3600))
+    return out
 
 
 def ab_domain():
@@ -198,14 +228,17 @@ def ab_download():
     raise RuntimeError(f"下載 AdGuard Home 失敗（{last}）")
 
 
-def ab_unit():
-    txt = f"""[Unit]
+def ab_unit_txt():
+    """GOMEMLIMIT：更新清單時記憶體會衝到平常的兩倍多（實測 724 MB），設 500 MB 就早點回收（522 MB、處理器多 2 秒、查網址一樣快），
+    清單一條都沒少；再低反而一直回收，處理器要三倍以上。這是「盡量」不是硬上限，不會被砍掉"""
+    return f"""[Unit]
 Description=哨站：擋廣告 DNS（AdGuard Home）
 After=network-online.target caddy.service
 Wants=network-online.target
 StartLimitIntervalSec=0
 
 [Service]
+Environment=GOMEMLIMIT=500MiB
 ExecStart={AB_BIN} -c {AB_YAML} -w {AB_DIR} --web-addr {AB_WEB} --no-permcheck
 Restart=always
 RestartSec=5
@@ -225,9 +258,22 @@ ReadWritePaths={AB_DIR}
 [Install]
 WantedBy=multi-user.target
 """
+
+
+def ab_unit():
     with open(AB_UNIT_PATH, "w", encoding="utf-8") as f:
-        f.write(txt)
+        f.write(ab_unit_txt())
     ab_sh(["systemctl", "daemon-reload"])
+
+
+def ab_unit_renew():
+    """舊版裝的服務檔換成新的，重開一次才會套用；重開那幾秒手機查不到網址，所以等凌晨四點（使用者的時區）再做"""
+    if AB_FAKE or bk_time(time.time()).hour != 4 or read(AB_UNIT_PATH) == ab_unit_txt():
+        return
+    with AB_LOCK:
+        if ab_conf().get("on") and not AB["job"]:
+            ab_unit()
+            ab_sh(["systemctl", "restart", AB_UNIT])
 
 
 def ab_caddy(on):
@@ -280,15 +326,28 @@ AB_CN = ("cn xn--fiqs8s baidu.com bdstatic.com bcebos.com baidupcs.com qq.com gt
          "netease.com xiaohongshu.com xhscdn.com meituan.com dianping.com pinduoduo.com yangkeduo.com zhihu.com zhimg.com "
          "csdn.net ctrip.com amap.com autonavi.com sohu.com ifeng.com dingtalk.com kugou.com ximalaya.com douban.com "
          "doubanio.com xiaomi.com mi.com 10010.com 360.com so.com mgtv.com").split()
-AB_DNSV = 4       # 這份設定改了就加一，舊的設定會換成新的
+AB_DNSV = 5       # 這份設定改了就加一，舊的設定會換成新的
 # 完整的大陸網站清單（大家維護的 dnsmasq-china-list，約 10 萬個網域），每週更新；抓不到就用上面那份
 AB_CNLIST = os.environ.get("SENTINEL_AB_CNLIST") or "https://raw.githubusercontent.com/felixonmars/dnsmasq-china-list/master/accelerated-domains.china.conf"
+# 那份清單只看「放在大陸比較快」，混了不少國際網站（整個 .top、台灣公司、微軟和遊戲主機的下載網址…），這些一律問國際 DNS：
+# 國際 DNS 帶著手機的網段去問，大陸手機一樣拿到大陸的位址（2026-12-26 實測 220 個網站，沒有變差）
+AB_INTL_CC = "tw hk mo jp kr sg my th vn id ph in au nz us ca br uk de fr es it nl ru tr".split()
+AB_INTL = ("microsoft.com windowsupdate.com bing.com bing.net bingj.com live.com office.net playstation.net amd.com nvidia.com "
+           "qualcomm.com izatcloud.net st.com adobe.com akamai.com akamai.net redhat.com kaspersky.com globalsign.com globalsign.net "
+           "alphassl.com samsung.com samsungapps.com galaxyappstore.com acer.com htc.com htcvive.com vive.com ubnt.com razerzone.com "
+           "razersynapse.com dell-brand.com epsonconnect.com mediatek.com ford.com airasia.com acs.org nyu.edu sc.com mintel.com").split()
 AB_UPFILE = os.path.join(AB_DIR, "upstream.txt")
 AB_DOMRE = re.compile(r"(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*(?:[a-z0-9-]{1,63}|xn--[a-z0-9-]{1,59})")
 
 
+def ab_intl(d):
+    """清單裡混進來的國際網站：整個頂級網域（.top、.wang）、別的國家和地區的網域、國際公司"""
+    p = d.split(".")
+    return len(p) == 1 or p[-1] in AB_INTL_CC or any(".".join(p[i:]) in AB_INTL for i in range(len(p) - 1))
+
+
 def ab_cn_fetch():
-    """下載完整的大陸網站清單；壞掉或太少就回 None"""
+    """下載完整的大陸網站清單，拿掉混進來的國際網站；壞掉或太少就回 None"""
     try:
         req = urllib.request.Request(AB_CNLIST, headers={"User-Agent": "vps-sentinel"})
         with urllib.request.urlopen(req, timeout=60) as r:
@@ -298,7 +357,7 @@ def ab_cn_fetch():
     out = set()
     for ln in txt.splitlines():
         m = re.match(r"server=/([^/]+)/", ln.strip())
-        if m and AB_DOMRE.fullmatch(m.group(1).lower()):
+        if m and AB_DOMRE.fullmatch(m.group(1).lower()) and not ab_intl(m.group(1).lower()):
             out.add(m.group(1).lower())
     return sorted(out) if len(out) >= 1000 or AB_FAKE else None
 
@@ -316,7 +375,8 @@ def ab_upstreams(cn=None):
 
 def ab_dns(c):
     """國際網站只問支援 ECS 的國際 DNS、大陸網站問大陸 DNS；查詢帶上手機所在的網段（ECS）；快取過期先給舊的答案、背景再更新（開網頁快）；
-    快取最小 TTL 60 秒減少短 TTL 回源；檢查答案有沒有被竄改（DNSSEC）；同一支手機每秒最多 100 次。
+    快取最小 TTL 60 秒減少短 TTL 回源；檢查答案有沒有被竄改（DNSSEC）；同一支手機每秒最多 100 次；
+    有一家上游卡住時最多等 3 秒（預設 10 秒，會連試兩次，手機要等 20 秒）。
     更新大陸清單時若抓不到，保留既有檔案並在 6 小時後重試，不覆蓋成保底清單"""
     cn = ab_cn_fetch()
     have_file = os.path.isfile(AB_UPFILE)
@@ -334,7 +394,7 @@ def ab_dns(c):
         return None
     base = {"upstream_dns": AB_UP, "upstream_dns_file": AB_UPFILE, "upstream_mode": "load_balance",
             "edns_cs_enabled": True, "edns_cs_use_custom": False, "cache_optimistic": True, "cache_size": 8 << 20}
-    more = {"enable_dnssec": True, "ratelimit": 100, "blocked_response_ttl": 10, "cache_ttl_min": 60,
+    more = {"enable_dnssec": True, "ratelimit": 100, "upstream_timeout": 3, "blocked_response_ttl": 10, "cache_ttl_min": 60,
             "bootstrap_dns": ["1.1.1.1", "8.8.8.8", "9.9.9.10", "223.5.5.5"],
             "fallback_dns": ["https://cloudflare-dns.com/dns-query", "https://dns.google/dns-query"]}
     code, _ = ab_req("/control/dns_config", {**base, **more}, timeout=60)
@@ -786,8 +846,23 @@ def ab_info():
     return out
 
 
+def ab_seen(rid):
+    """這台裝置有沒有在用這個 DNS：網頁先載一張「亂碼.網域」的圖，DNS 紀錄裡找得到那個名字就是有；查不到紀錄回 None"""
+    name = f"{rid}.{ab_domain()}".lower()
+    code, out = ab_req(f"/control/querylog?limit=20&search={urllib.parse.quote(chr(34) + name + chr(34))}", timeout=8)
+    try:
+        rows = json.loads(out)["data"] if code == 200 else None
+        return None if rows is None else any(str(r["question"]["name"]).lower().rstrip(".") == name for r in rows)
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
 def ab_act(d):
     act = d.get("action")
+    if act == "seen":
+        if not isinstance(d.get("id"), str) or not re.fullmatch(r"[a-z0-9]{12}", d["id"]) or not ab_conf().get("on"):
+            return False, "不認得的代碼", {}
+        return True, "", {"seen": ab_seen(d["id"])}
     with AB_LOCK:
         if AB["job"]:
             return False, "正在設定，等一下", {}
@@ -1033,60 +1108,67 @@ def ab_problems():
 
 
 def ab_loop():
-    """每分鐘看一下有沒有在跑；憑證換新就重新設定；每天問一次有沒有新版（有就讓它自己更新）"""
     while True:
         try:
-            c = ab_conf()
-            if c.get("on") and not AB["job"]:
-                if not AB_FAKE and not os.path.isfile(AB_BIN):     # 剛還原好：程式不在，用備份的設定重新裝
-                    with AB_LOCK:
-                        AB["job"] = "準備中"
-                    ab_install()
-                code, st_out = ab_req("/control/status", timeout=5)
-                AB["down"] = 0 if code == 200 else AB["down"] + 1
-                if code != 200 and AB["down"] == 2 and not AB_FAKE and AB["err"] != "一般 DNS 關不掉，已停下來":
-                    ab_sh(["systemctl", "start", AB_UNIT])
-                if code == 200:
-                    try:
-                        ab_pause_sync(json.loads(st_out))
-                    except ValueError:
-                        pass
-                    cert = ab_cert()
-                    if cert and cert[2] != c.get("crt") and ab_tls(cert)[0]:
-                        c = dict(c)
-                        c["crt"] = cert[2]
-                        ab_save(c)
-                    if ab_plain_dns_open():                          # 保險：一般 DNS 絕對不能開著
-                        if cert:
-                            ab_tls(cert)
-                            time.sleep(0.5)
-                        if ab_plain_dns_open():
-                            ab_sh(["systemctl", "stop", AB_UNIT])
-                            AB["err"] = "一般 DNS 關不掉，已停下來"
-                    if ab_dns_due(c):                               # 舊版打開的補設一次；大陸網站清單每週更新
-                        c2 = ab_dns(ab_conf())
-                        if c2:
-                            ab_save(c2)
-                            c = c2
-                    if c.get("listv") != AB_LISTV and ab_lists():
-                        c = dict(ab_conf())
-                        c["listv"] = AB_LISTV
-                        ab_save(c)
-                    if not AB_FAKE and time.time() - AB["pub_t"] > (60 if AB["pub"] else 300):
-                        AB["pub_t"], AB["pub"] = time.time(), ab_pub_check()
-                    if PEERS and time.time() - AB["ext_t"] > (120 if AB["ext"] else 1800):
-                        AB["ext_t"] = time.time()
-                        AB["ext"], AB["ext_by"] = ab_ext_check()
-                    ab_stats(fresh=True)
-                    if time.time() - AB["upd_t"] > 86400:
-                        AB["upd_t"] = time.time()
-                        code, out = ab_req("/control/version.json", {"recheck_now": False}, timeout=30)
-                        try:
-                            v = json.loads(out) if code == 200 else {}
-                        except ValueError:
-                            v = {}
-                        if isinstance(v, dict) and v.get("can_autoupdate") and v.get("new_version"):
-                            ab_req("/control/update", {}, timeout=120)
+            ab_check()
         except Exception as e:      # noqa: BLE001  背景迴圈不能停
             log("AdGuard Home 檢查失敗：", e)
         time.sleep(int(os.environ.get("SENTINEL_AB_EVERY") or 60))
+
+
+def ab_check():
+    """每分鐘看一下有沒有在跑；憑證換新就重新設定；每天問一次有沒有新版（有就讓它自己更新）。
+    中間可能要好幾秒（下載清單），使用者這時按關閉就照關閉的，存設定一律走 ab_keep"""
+    c = ab_conf()
+    if not c.get("on") or AB["job"]:
+        return
+    if not AB_FAKE and not os.path.isfile(AB_BIN):              # 剛還原好：程式不在，用備份的設定重新裝
+        with AB_LOCK:
+            if not ab_conf().get("on") or AB["job"]:
+                return
+            AB["job"] = "準備中"
+        ab_install()
+    code, st_out = ab_req("/control/status", timeout=5)
+    AB["down"] = 0 if code == 200 else AB["down"] + 1
+    if code != 200 and AB["down"] == 2 and not AB_FAKE and AB["err"] != "一般 DNS 關不掉，已停下來":
+        with AB_LOCK:
+            if ab_conf().get("on") and not AB["job"]:           # 剛按關閉的不要又叫起來
+                ab_sh(["systemctl", "start", AB_UNIT])
+    if code != 200:
+        return
+    try:
+        ab_pause_sync(json.loads(st_out))
+    except ValueError:
+        pass
+    cert = ab_cert()
+    if cert and cert[2] != c.get("crt") and ab_tls(cert)[0]:
+        ab_keep({**ab_conf(), "crt": cert[2]})
+    if ab_plain_dns_open():                                     # 保險：一般 DNS 絕對不能開著
+        if cert:
+            ab_tls(cert)
+            time.sleep(0.5)
+        if ab_plain_dns_open():
+            ab_sh(["systemctl", "stop", AB_UNIT])
+            AB["err"] = "一般 DNS 關不掉，已停下來"
+    if ab_dns_due(ab_conf()):                                   # 舊版打開的補設一次；大陸網站清單每週更新
+        c2 = ab_try("dns", lambda: ab_dns(ab_conf()))
+        if c2:
+            ab_keep(c2)
+    if ab_conf().get("listv") != AB_LISTV and ab_try("lists", ab_lists):
+        ab_keep({**ab_conf(), "listv": AB_LISTV})
+    if not AB_FAKE and time.time() - AB["pub_t"] > (60 if AB["pub"] else 300):
+        AB["pub_t"], AB["pub"] = time.time(), ab_pub_check()
+    if PEERS and time.time() - AB["ext_t"] > (120 if AB["ext"] else 1800):
+        AB["ext_t"] = time.time()
+        AB["ext"], AB["ext_by"] = ab_ext_check()
+    ab_stats(fresh=True)
+    if time.time() - AB["upd_t"] > 86400:
+        AB["upd_t"] = time.time()
+        code, out = ab_req("/control/version.json", {"recheck_now": False}, timeout=30)
+        try:
+            v = json.loads(out) if code == 200 else {}
+        except ValueError:
+            v = {}
+        if isinstance(v, dict) and v.get("can_autoupdate") and v.get("new_version"):
+            ab_req("/control/update", {}, timeout=120)
+    ab_unit_renew()

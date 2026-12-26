@@ -98,7 +98,8 @@ luks_grow() {  # 空間檔變大之後：解鎖的磁碟跟著變大
   [ -n "$loop" ] && losetup -c "$loop" 2>/dev/null
   cryptsetup resize --key-file "$KEY" "$MAP"
 }
-write_units() {   # 開機時先解鎖、再掛上
+write_units() {   # 開機時先解鎖、再掛上（nofail 不能拿掉：沒有它，掛載要排在「本機磁碟都好了」前面、解鎖又要排在後面，
+                  # 兩個互相等，系統每次開機會隨便取消一個，雲端硬碟就有時候沒掛上）
     cat > "$UNLOCK_UNIT" <<EOF
 [Unit]
 Description=哨站雲端硬碟解鎖
@@ -124,13 +125,25 @@ After=vps-cloud-unlock.service
 What=/dev/mapper/$MAP
 Where=$MNT
 Type=ext4
-Options=noatime,discard
+Options=noatime,discard,nofail
 
 [Install]
 WantedBy=multi-user.target
 EOF
     systemctl daemon-reload
     systemctl enable vps-cloud-unlock.service >/dev/null 2>&1 || true
+}
+
+# 舊的開機設定會「互相等」：換成新的（下次開機生效，不用重掛）
+fix_units() {
+  [ -f "$MOUNT_UNIT" ] && ! grep -q nofail "$MOUNT_UNIT" && write_units
+  return 0
+}
+
+# 動到空間的時候拿著這把鎖：哨兵每分鐘會自己把掉了的雲端硬碟掛回去，這時不能讓它插手（檔案系統會壞）
+hold_lock() {
+  exec 9>/run/vps-cloud.lock
+  flock -w 180 9 || { echo "❌ 雲端硬碟正在恢復或更新，等一下再試"; exit 1; }
 }
 
 run_container() {
@@ -244,7 +257,9 @@ ensure_mounted() {
   mountpoint -q "$MNT" && return 0
   [ -f "$IMG" ] || return 0
   echo "▶ 雲端硬碟空間目前未掛載，嘗試重新解鎖並掛載…"
-  systemctl start vps-cloud-unlock.service 2>/dev/null || true
+  systemctl reset-failed vps-cloud-unlock.service srv-cloud.mount 2>/dev/null || true
+  if [ -e "/dev/mapper/$MAP" ]; then systemctl start vps-cloud-unlock.service 2>/dev/null || true
+  else systemctl restart vps-cloud-unlock.service 2>/dev/null || true; fi      # 服務寫著「好了」但沒真的解鎖：要重開才會再解一次
   systemctl start srv-cloud.mount 2>/dev/null || true
   mountpoint -q "$MNT" || { echo "❌ 雲端硬碟空間掛載失敗：systemctl status vps-cloud-unlock.service srv-cloud.mount"; return 1; }
   docker ps -q --filter "name=^$NAME\$" | grep -q . && docker restart "$NAME" >/dev/null 2>&1 || true
@@ -260,6 +275,7 @@ case "${1:-}" in
     diagnose; exit 0 ;;
   更新|update)
     [ -f "$APP/data/config.yaml" ] || { echo "還沒安裝雲端硬碟"; exit 1; }
+    hold_lock; fix_units
     ensure_mounted || exit 1
     echo "▶ 下載官方最新的穩定版…"
     OLD_IMG="$(docker inspect -f '{{.Image}}' "$NAME" 2>/dev/null || true)"
@@ -279,11 +295,13 @@ case "${1:-}" in
     echo "✅ 雲端硬碟已更新到最新版（檔案和帳號都保留）"; exit 0 ;;
   整理|tidy)                                         # 哨兵更新時會自動跑：補足容量、修好刪不掉的檔案
     [ -f "$APP/data/config.yaml" ] || exit 0
+    hold_lock; fix_units
     ensure_mounted || exit 1
     command -v resize2fs >/dev/null || exit 0
     top_up "$(saved_gb)"; fix_owner; give_back
     echo "✅ 雲端硬碟整理好了（可用空間 $(df -h --output=size "$MNT" 2>/dev/null | tail -1 | tr -d ' ')）"; exit 0 ;;
   移除|remove)
+    hold_lock
     docker rm -f "$NAME" >/dev/null 2>&1 || true
     rm -f /etc/caddy/sites/vps-sentinel.d/cloud.caddy
     if command -v caddy >/dev/null; then systemctl reload caddy 2>/dev/null || true; fi
@@ -300,6 +318,8 @@ if ! [[ "$SIZE" =~ ^[0-9]+$ ]] || [ "$SIZE" -lt 1 ]; then
   echo "例如：sudo bash cloud.sh 50   ← 雲端硬碟最多放 50 GB"
   exit 1
 fi
+
+hold_lock
 
 # ── 1. Docker ──
 if ! command -v docker >/dev/null; then
