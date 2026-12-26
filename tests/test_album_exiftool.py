@@ -144,6 +144,17 @@ class MapTest(unittest.TestCase):
         self.assertTrue(seen["data"].startswith(b"\xff\xd8"))
 
 
+class RenameTest(unittest.TestCase):
+    def test_instant_film(self):
+        """OM 藝術濾鏡的 Instant Film 叫「拍立得底片」；讀過的照片存著舊字也要換"""
+        self.assertEqual(S.PIC_ET_OLY_ART["instantfilm"], "拍立得底片")
+        o = {"n": "a.jpg", "mv": 1, "x": {"cam": "OM-1", "ms": {"sl": "藝術濾鏡", "st": "即時底片 II"}}}
+        self.assertEqual(S.alb_renamed(o)["x"], {"cam": "OM-1", "ms": {"sl": "藝術濾鏡", "st": "拍立得底片 II"}})
+        self.assertEqual(o["x"]["ms"]["st"], "即時底片 II")          # 原本那份不動，才看得出有變、會存檔
+        for same in ({"n": "b"}, {"n": "c", "x": {}}, {"n": "d", "x": {"ms": {"st": "柔焦"}}}):
+            self.assertEqual(S.alb_renamed(same), same)
+
+
 class UpdateTest(unittest.TestCase):
     def test_checksum_line(self):
         text = ("SHA2-256(Image-ExifTool-13.67.tar.gz)= " + "a" * 64 + "\nSHA1(Image-ExifTool-13.67.tar.gz)= " + "b" * 40 + "\n")

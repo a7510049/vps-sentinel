@@ -2631,6 +2631,14 @@ def alb_pid(name):
     return hashlib.sha256(name.encode()).hexdigest()[:12]
 
 
+def alb_renamed(o):
+    """讀過的照片存著舊的叫法（OM 的藝術濾鏡「即時底片」改叫「拍立得底片」）：直接換字，不用整本重讀"""
+    ms = (o.get("x") or {}).get("ms") or {}
+    if not str(ms.get("st") or "").startswith("即時底片"):
+        return dict(o)
+    return {**o, "x": {**o["x"], "ms": {**ms, "st": ms["st"].replace("即時底片", "拍立得底片", 1)}}}
+
+
 def alb_index(a, scan=True):
     aid = a["id"]
     fn = os.path.join(ALB_CACHE, f"idx-{aid}.json")
@@ -2659,7 +2667,8 @@ def alb_index(a, scan=True):
             pid = alb_pid(name)
             o = old.get(pid)
             if o and o.get("sz") == size and o.get("mt") == mt and o.get("n") == name and o.get("mv") == ALB_MV:
-                ph[pid] = dict(o)
+                ph[pid] = alb_renamed(o)
+                changed = changed or ph[pid] != o
                 continue
             need.append((pid, name, size, mt))
             ph[pid] = None                             # 先佔位置，順序照檔名

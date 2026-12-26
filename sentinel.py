@@ -10,6 +10,7 @@
 import base64
 import bisect
 import csv
+import fcntl
 import glob
 import gzip
 import hashlib
@@ -2121,6 +2122,75 @@ def cloud_update():
     CLOUDUP["checked"] = 0                     # 更新完下次再查一次
     log("開始更新雲端硬碟")
     return True, "已開始更新雲端硬碟"
+
+
+# ───────────────────────── 雲端硬碟掉了自己恢復 ─────────────────────────
+# 每分鐘看一次，連續兩次壞掉才動手（更新、開機那一下不算）；修不好就越等越久再試，最多一小時一次。
+
+CLOUD_LOCK = "/run/vps-cloud.lock"               # cloud.sh 調整容量、更新時拿著這把鎖：它在忙就不能去掛，檔案系統會壞
+CLOUD_HEAL = {"bad": 0, "n": 0, "at": 0}
+
+
+def cloud_other_disk(mountinfo, dev):
+    """雲端硬碟程式看到的 /folder 是不是別的磁碟（空間掛上之前就啟動的話，它看到的是空資料夾）"""
+    for ln in mountinfo.splitlines():
+        p = ln.split()
+        if len(p) > 4 and p[4] == "/folder":
+            return p[2] != f"{os.major(dev)}:{os.minor(dev)}"
+    return False
+
+
+def cloud_stale():
+    code, pid = run(["docker", "inspect", "--format", "{{.State.Pid}}", "vps-cloud"], 15)
+    pid = pid.strip()
+    if code != 0 or not pid.isdigit() or pid == "0":
+        return False
+    try:
+        with open(f"/proc/{pid}/mountinfo", encoding="utf-8", errors="replace") as f:
+            return cloud_other_disk(f.read(), os.stat(CLOUD_DIR).st_dev)
+    except OSError:
+        return False
+
+
+def cloud_heal():
+    """空間沒掛上就解鎖、掛回去；雲端硬碟程式沒回應、或看到的是空資料夾就重開它"""
+    if not CLOUD_URL or not os.path.isfile(CLOUD_IMG):
+        return
+    off = cloud_unmounted()
+    up, _, why = (False, None, "") if off else check_link(f"http://127.0.0.1:{CLOUD_PORT}/cloud/health")
+    if up and not cloud_stale():
+        CLOUD_HEAL.update(bad=0, n=0, at=0)
+        return
+    CLOUD_HEAL["bad"] += 1
+    slow = not off and not up and not why.startswith("拒絕連線")      # 只是回應慢（正在傳大檔案）：等久一點，不然會打斷上傳
+    if CLOUD_HEAL["bad"] < (5 if slow else 2) or time.time() < CLOUD_HEAL["at"] or upall_busy():
+        return
+    with open(CLOUD_LOCK, "w") as lk:
+        try:
+            fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return
+        CLOUD_HEAL["at"] = time.time() + min(120 * 2 ** CLOUD_HEAL["n"], 3600)
+        CLOUD_HEAL["n"] += 1
+        if off:
+            run(["systemctl", "reset-failed", "vps-cloud-unlock.service", "srv-cloud.mount"], 10)
+            # 解鎖服務寫著「好了」但磁碟其實沒解鎖：要重開才會真的再解一次
+            run(["systemctl", "start" if os.path.exists("/dev/mapper/vps-cloud") else "restart", "vps-cloud-unlock.service"], 60)
+            run(["systemctl", "start", "srv-cloud.mount"], 60)
+            if cloud_unmounted():
+                log("雲端硬碟空間掛不回去，晚點再試")
+                return                               # 沒掛上就不能開雲端硬碟程式：檔案會寫到錯的地方
+        code, out = run(["docker", "restart", "vps-cloud"], 120)
+        log("雲端硬碟掉了，已重新" + ("掛上" if off else "打開") if code == 0 else f"雲端硬碟程式重開失敗：{out.strip()[:160]}")
+
+
+def cloud_loop():
+    while True:
+        time.sleep(60)
+        try:
+            cloud_heal()
+        except Exception as e:      # noqa: BLE001  背景迴圈不能停
+            log("雲端硬碟檢查失敗：", e)
 
 
 # ───────────────────────── 網頁按的更新：由這台主機負責跑完 ─────────────────────────
@@ -5449,8 +5519,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(
                     503,
                     "<meta charset=utf-8><p style='font:16px/1.6 sans-serif;padding:24px'>"
-                    "雲端硬碟空間目前沒有掛載（你的檔案還在加密空間檔裡，不是不見了）。<br>"
-                    "請在主機上執行：<b>sudo systemctl start vps-cloud-unlock.service srv-cloud.mount &amp;&amp; sudo docker restart vps-cloud</b></p>",
+                    "雲端硬碟空間目前沒有掛載（你的檔案還在加密空間檔裡，不是不見了），正在自動恢復，等兩分鐘再打開。<br>"
+                    "一直沒好的話，在主機上執行：<b>sudo systemctl start vps-cloud-unlock.service srv-cloud.mount &amp;&amp; sudo docker restart vps-cloud</b></p>",
                     "text/html; charset=utf-8",
                 )
             return self.send(503, json.dumps({"ok": False, "error": "雲端硬碟空間沒有掛載"}, ensure_ascii=False))
@@ -5508,7 +5578,7 @@ class Handler(BaseHTTPRequestHandler):
                     left -= len(buf)
             r = conn.getresponse()
         except Exception:  # noqa: BLE001
-            return self.send(502, "<meta charset=utf-8><p style='font:16px sans-serif;padding:24px'>雲端硬碟目前打不開，請稍後再試，或在主機上執行 <b>bash cloud.sh 檢查</b></p>",
+            return self.send(502, "<meta charset=utf-8><p style='font:16px sans-serif;padding:24px'>雲端硬碟目前打不開，正在自動恢復，等兩分鐘再試；一直沒好就在主機上執行 <b>bash cloud.sh 檢查</b></p>",
                              "text/html; charset=utf-8")
         finally:
             if spool is not None:
@@ -6336,6 +6406,7 @@ def main():
     upall_watch()                                                 # 網頁按的更新還沒跑完（例如這台剛更新完重新啟動）：接著跑
     threading.Thread(target=guard_loop, daemon=True).start()      # SSH 錯太多次封鎖（要 root）
     threading.Thread(target=sec_watch_loop, daemon=True).start()  # 安全檢查哪一項變差就通知
+    threading.Thread(target=cloud_loop, daemon=True).start()      # 雲端硬碟掉了自己恢復：有裝才會真的做事
     threading.Thread(target=ab_loop, daemon=True).start()         # 擋廣告 DNS：有打開才會真的做事
     threading.Thread(target=pic_et_loop, daemon=True).start()     # 相簿讀相機資料的 ExifTool：有用相簿才裝，每天跟官網對版本
     dl_load()                                                     # 上次沒下載完的接著下載

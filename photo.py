@@ -1785,7 +1785,7 @@ PIC_ET_OLY_ART = {"softfocus": "柔焦", "popart": "普普藝術", "pale&lightco
                   "grainyfilm": "粗粒子底片", "underwater": "水中", "diorama": "立體模型", "crossprocess": "交叉沖印", "fisheye": "魚眼",
                   "drawing": "素描", "gentlesepia": "柔和棕褐色", "dramatictone": "戲劇色調", "punk": "龐克", "sparkle": "星光",
                   "watercolor": "水彩", "keyline": "線條", "miniature": "微縮", "reflection": "倒影", "fragmented": "碎片",
-                  "vintage": "復古", "partialcolor": "局部色彩", "bleachbypass": "漂白效果", "instantfilm": "即時底片"}
+                  "vintage": "復古", "partialcolor": "局部色彩", "bleachbypass": "漂白效果", "instantfilm": "拍立得底片"}
 PIC_ET_SIGMA = {"standard": "標準", "vivid": "鮮豔", "neutral": "中性", "portrait": "人像", "landscape": "風景", "cinema": "電影",
                 "sunsetred": "夕陽紅", "forestgreen": "森林綠", "fovclassicblue": "FOV 經典藍", "fovclassicyellow": "FOV 經典黃",
                 "tealandorange": "青橙", "monochrome": "單色", "b&w": "黑白", "sepia": "棕褐色", "powderblue": "粉藍", "warmgold": "暖金"}

@@ -1969,7 +1969,7 @@ const qrSvg = t => { const M = qrMat(t); if (!M) return ""; const n = M.length; 
 function abModal(node, name){
   const q = node ? `?node=${encodeURIComponent(node)}` : "", ck = "ab:" + (node || "");
   const ios = /iPhone|iPad/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent);
-  let D = TOOLCACHE[ck] || null, busy = false, os = ios || /Macintosh/.test(navigator.userAgent) ? "ios" : "and", tm = 0, last = "", lastAlert = "", mt = "stat", lt = "top", qrk = "";
+  let D = TOOLCACHE[ck] || null, busy = false, os = ios || /Macintosh/.test(navigator.userAgent) ? "ios" : "and", tm = 0, last = "", lastAlert = "", mt = "stat", lt = "top", qrk = "", me = "";
   const v = document.createElement("div"); v.className = "veil";
   v.innerHTML = `<div class="dialog tdlg ntd abd"><div class="thead">${IC("dnsf", "")}<div class="thead-t"><h3>AdGuard Home</h3><p>${esc(name)}</p></div><span class="tbadge abbdg"></span></div>
     <div class="form"><div class="ntb">${tLoad()}</div><div class="msg"></div></div><div class="tfootbar"></div></div>`;
@@ -1980,7 +1980,7 @@ function abModal(node, name){
   const abls = (x, k) => {
     if (k === "allow") {
       const al = D.allow || [];
-      return `<div class="abadd"><input class="field" data-abdom type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="要放行的網址（例如 shop.example.tw）"><button type="button" class="ubtn sm" data-abadd>放行</button></div>
+      return `<div class="abadd"><input class="field" data-abdom type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="要放行的網址"><button type="button" class="ubtn sm" data-abadd>放行</button></div>
         ${al.length ? `<div class="abtop">${al.map(d => alRow(d)).join("")}</div>` : tNone("還沒有放行的網址")}`;
     }
     const r = k === "top" ? (x.top || []).map(([d, n]) => alRow(d, n)) : (x.recent || []).map(([d, t, src]) => alRow(d, null, ago(t), src));
@@ -2006,14 +2006,18 @@ function abModal(node, name){
     : qrk ? `<div class="abqr">${qrSvg(location.origin + "/dns.mobileconfig?k=" + encodeURIComponent(qrk))}</div><ol class="ntsteps"><li><span>用 iPhone 相機掃描上方 QR 碼並允許下載</span></li><li><span>打開「設定」→「已下載描述檔」→ 安裝</span></li></ol>`
     : `<button type="button" class="ubtn ghost" data-abqr>${I("qr")}產生 iPhone 掃描用 QR 碼</button><ol class="ntsteps"><li><span>點擊按鈕產生一次性描述檔 QR 碼</span></li><li><span>用 iPhone 相機掃描後到「設定」安裝</span></li></ol>`)
     : `<div class="codebox ntr"><span class="ntk">主機</span><code>${esc(D.dot)}</code><button type="button" class="ubtn sm ghost copybtn" data-abcp>${I("copy")}複製</button></div>
-      <ol class="ntsteps"><li><span>打開「設定」→「網路和網際網路」→「私人 DNS」</span></li><li><span>選擇「私人 DNS 供應商主機名稱」並貼上主機名稱</span></li></ol>`;
-  const connHTML = () => `${I(D.down || D.pub || D.ext ? "warn" : "ok")}${D.down || D.pub || D.ext ? "手機連不上" : D.ext === "" ? "手機連得到" : "還沒確認"}`;
+      <ol class="ntsteps"><li><span>${phr("打開「設定」→「網路和網際網路」→「私人 DNS」")}</span></li><li><span>選擇「私人 DNS 供應商主機名稱」並貼上主機名稱</span></li></ol>`;
+  const wifi = k => tNone(phr("飯店或公共 Wi-Fi 跳不出登入頁時，" + (k === "ios" ? "到「設定」→「一般」→裝置管理，把 DNS 先改成「自動」" : "先暫時關掉「私人 DNS」")));
+  const pane = k => steps(k) + wifi(k);
+  const meHTML = () => me === "y" ? `${I("ok")}<span>這台裝置正在用</span>` : `${I("info")}<span>${me === "n" ? "這台裝置還沒在用" : me === "?" ? "查不出這台裝置有沒有在用" : "正在確認這台裝置有沒有在用…"}</span>`;
+  const connSt = () => D.down || D.pub || D.ext ? "bad" : D.ext === "" || me === "y" ? "ok" : "";   // 這台裝置正在用，當然連得到
+  const connHTML = () => ({bad: I("warn") + "手機連不上", ok: I("ok") + "手機連得到"})[connSt()] || I("info") + "還沒確認";
   const setupTab = () => `<div class="tcard">
-      <div class="tcardh"><span>手機怎麼設定</span><span class="abconn ${D.down || D.pub || D.ext ? "bad" : D.ext === "" ? "ok" : ""}">${connHTML()}</span></div>
+      <div class="tcardh"><span>手機怎麼設定</span><span class="abconn ${connSt()}">${connHTML()}</span></div>
+      <div class="ntst abme${me === "y" ? " ok" : ""}">${meHTML()}</div>
       <div class="seg abos" data-slide><button type="button" class="${os === "ios" ? "on" : ""}" data-abos="ios">iPhone / iPad</button><button type="button" class="${os === "and" ? "on" : ""}" data-abos="and">Android</button></div>
-      <div class="abst swgrid">${["ios", "and"].map(k => `<div class="swpane${os === k ? "" : " off"}" data-sw="${k}"${os === k ? "" : ' aria-hidden="true"'}>${steps(k)}</div>`).join("")}</div>
-      ${D.ext === "" || D.ext ? "" : tNone(`手機連不上的話，到主機商的防火牆打開 TCP ${D.port}`)}
-      ${tNone("飯店或公共 Wi-Fi 跳不出登入頁時，先暫時關掉私人 DNS")}
+      <div class="abst swgrid">${["ios", "and"].map(k => `<div class="swpane${os === k ? "" : " off"}" data-sw="${k}"${os === k ? "" : ' aria-hidden="true"'}>${pane(k)}</div>`).join("")}</div>
+      ${D.ext === "" || D.ext ? "" : tNone(phr(`手機連不上的話，到主機商的防火牆打開 TCP ${D.port}`))}
     </div>`;
   const pMin = () => Math.max(1, Math.ceil((D.paused || 0) / 60));
   const alertOf = () => D.down ? `<div class="bkerr">${I("warn")}<span>服務停了，正在自動重新啟動</span></div>`
@@ -2046,7 +2050,7 @@ function abModal(node, name){
     // 運作中局部更新：保留所有 .swgrid 分頁結構與當前滑動狀態，只更新變動的數字與清單，零重繪零閃爍
     if (D.on && !D.job && body.querySelector(".abmain") && al === lastAlert) {
       const conn = body.querySelector(".abconn");
-      if (conn) { conn.className = "abconn " + (D.down || D.pub || D.ext ? "bad" : D.ext === "" ? "ok" : ""); putHTML(conn, connHTML()); }
+      if (conn) { conn.className = "abconn " + connSt(); putHTML(conn, connHTML()); }
       const stp = body.querySelector('.abbody > [data-sw="stat"]');
       if (stp && D.stats) {
         if (!stp.querySelector(".abls")) { putHTML(stp, stats(D.stats)); return; }
@@ -2082,6 +2086,24 @@ function abModal(node, name){
     catch (e) { sayTo(msg, e.message); return null; }
     finally { busy = false; clearTimeout(tm); if (D && !v._d) tm = setTimeout(() => run({action:"info"}), D.job ? 1500 : 30000); }
   };
+  /* 這台裝置有沒有在用：載一張「亂碼.網域」的圖（查完就好，打不開沒關係），主機的 DNS 紀錄裡找得到這個名字就是有 */
+  let meT = 0;
+  const seen = async () => {
+    if (!D || !D.on || D.job || D.down || !D.dot) return;
+    const n = ++meT, id = Array.from(crypto.getRandomValues(new Uint8Array(12)), x => "abcdefghijklmnopqrstuvwxyz0123456789"[x % 36]).join("");
+    const put = r => { me = r; const el = v.querySelector(".abme"); if (el) { el.className = "ntst abme" + (r === "y" ? " ok" : ""); putHTML(el, meHTML()); }
+      const c = v.querySelector(".abconn"); if (c) { c.className = "abconn " + connSt(); putHTML(c, connHTML()); } };
+    new Image().src = `https://${id}.${D.dot}/x`;
+    let r = "?";
+    for (const ms of [800, 2500]) {
+      await sleep(ms); if (v._d || n !== meT) return;
+      try { const x = await call({action:"seen", id}); r = x.seen === true ? "y" : x.seen === false ? "n" : "?"; } catch { r = "?"; }
+      if (r === "y") break;
+    }
+    if (!v._d && n === meT) put(r);
+  };
+  const back = () => { if (!document.hidden && mt === "setup") seen(); };   // 去「設定」改好再回來：重新確認
+  document.addEventListener("visibilitychange", back);
   const addDom = async () => {
     const inp = v.querySelector("[data-abdom]"); if (!inp) return;
     const dom = inp.value.trim(); if (!dom) return inp.focus();
@@ -2094,7 +2116,7 @@ function abModal(node, name){
   };
   run({action:"info"});
   return new Promise(res => {
-    const done = () => { if (v._d) return; v._d = 1; clearTimeout(tm); veilBye(v, res); };
+    const done = () => { if (v._d) return; v._d = 1; clearTimeout(tm); document.removeEventListener("visibilitychange", back); veilBye(v, res); };
     v._esc = done;
     v.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("[data-abdom]")) { e.preventDefault(); addDom(); } });
     const LTO = ["top", "new", "allow"];
@@ -2104,7 +2126,7 @@ function abModal(node, name){
       const m = t.closest("[data-abmt]");
       if (m) { if (m.dataset.abmt === mt) return; const sd = m.dataset.abmt === "setup" ? 1 : -1; mt = m.dataset.abmt;
         slideSel(() => v.querySelectorAll("[data-abmt]").forEach(x => x.classList.toggle("on", x === m)));
-        slidePane(v.querySelector(".abbody"), mt, sd); return; }
+        slidePane(v.querySelector(".abbody"), mt, sd); if (mt === "setup") seen(); return; }
       const o = t.closest("[data-abos]");
       if (o) { if (o.dataset.abos === os) return; const sd = o.dataset.abos === "and" ? 1 : -1; os = o.dataset.abos;
         slideSel(() => v.querySelectorAll("[data-abos]").forEach(x => x.classList.toggle("on", x === o)));
@@ -2126,8 +2148,8 @@ function abModal(node, name){
           const x = await r.json().catch(() => ({}));
           if (!r.ok || !x.k) throw new Error(x.message || "失敗了，請再試一次");
           if (pq.dataset.abqr == null) { location.href = "/dns.mobileconfig?k=" + encodeURIComponent(x.k); return; }
-          qrk = x.k; const ip = v.querySelector('.abst > [data-sw="ios"]'); if (ip) swapHTML(ip, steps("ios"), true);
-          setTimeout(() => { if (qrk === x.k) { qrk = ""; const ip2 = !v._d && v.querySelector('.abst > [data-sw="ios"]'); if (ip2) swapHTML(ip2, steps("ios"), true); } }, 540000);
+          qrk = x.k; const ip = v.querySelector('.abst > [data-sw="ios"]'); if (ip) swapHTML(ip, pane("ios"), true);
+          setTimeout(() => { if (qrk === x.k) { qrk = ""; const ip2 = !v._d && v.querySelector('.abst > [data-sw="ios"]'); if (ip2) swapHTML(ip2, pane("ios"), true); } }, 540000);
         } catch (x) { sayTo(msg, x.message); }
         return;
       }
@@ -2454,6 +2476,7 @@ function toast(msg, type="ok"){
 }
 /* 工具視窗共用（DESIGN.md 第 10-1 節）：沒東西、讀取中、服務開關列、複製 */
 const tNone = t => `<div class="ntst">${I("info")}<span>${t}</span></div>`;
+const phr = t => (t.match(t.includes("，") ? /[^，]+，?/g : /[^→]+→?/g) || [t]).map(x => `<span class="nbk">${x}</span>`).join("");   // 換行只換在逗號後面（沒有逗號就換在箭頭後面），不會把詞切成兩半
 const tLoad = (t = "讀取中…") => `<div class="abjob"><span class="spin"></span><span>${t}</span></div>`;
 const tSwitch = (ic, t, sub, attrs, on, off = false) => `<div class="tcard bksch"><label class="bkon"><span class="bkat">${I(ic)}<span><b>${t}</b><small>${sub}</small></span></span><input type="checkbox" class="tog" ${attrs}${on ? " checked" : ""}${off ? " disabled" : ""}></label></div>`;
 async function copyRaw(txt){
