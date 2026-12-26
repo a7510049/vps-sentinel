@@ -326,7 +326,7 @@ AB_CN = ("cn xn--fiqs8s baidu.com bdstatic.com bcebos.com baidupcs.com qq.com gt
          "netease.com xiaohongshu.com xhscdn.com meituan.com dianping.com pinduoduo.com yangkeduo.com zhihu.com zhimg.com "
          "csdn.net ctrip.com amap.com autonavi.com sohu.com ifeng.com dingtalk.com kugou.com ximalaya.com douban.com "
          "doubanio.com xiaomi.com mi.com 10010.com 360.com so.com mgtv.com").split()
-AB_DNSV = 5       # 這份設定改了就加一，舊的設定會換成新的
+AB_DNSV = 6       # 這份設定改了就加一，舊的設定會換成新的
 # 完整的大陸網站清單（大家維護的 dnsmasq-china-list，約 10 萬個網域），每週更新；抓不到就用上面那份
 AB_CNLIST = os.environ.get("SENTINEL_AB_CNLIST") or "https://raw.githubusercontent.com/felixonmars/dnsmasq-china-list/master/accelerated-domains.china.conf"
 # 那份清單只看「放在大陸比較快」，混了不少國際網站（整個 .top、台灣公司、微軟和遊戲主機的下載網址…），這些一律問國際 DNS：
@@ -394,7 +394,7 @@ def ab_dns(c):
         return None
     base = {"upstream_dns": AB_UP, "upstream_dns_file": AB_UPFILE, "upstream_mode": "load_balance",
             "edns_cs_enabled": True, "edns_cs_use_custom": False, "cache_optimistic": True, "cache_size": 8 << 20}
-    more = {"enable_dnssec": True, "ratelimit": 100, "upstream_timeout": 3, "blocked_response_ttl": 10, "cache_ttl_min": 60,
+    more = {"dnssec_enabled": True, "ratelimit": 100, "upstream_timeout": 3, "blocked_response_ttl": 10, "cache_ttl_min": 60,
             "bootstrap_dns": ["1.1.1.1", "8.8.8.8", "9.9.9.10", "223.5.5.5"],
             "fallback_dns": ["https://cloudflare-dns.com/dns-query", "https://dns.google/dns-query"]}
     code, _ = ab_req("/control/dns_config", {**base, **more}, timeout=60)

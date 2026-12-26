@@ -211,7 +211,11 @@ class Adblock(Server):
         # 大陸連進來拿當地的位址：查詢交給支援 ECS 的國際 DNS，帶上手機的網段；Cloudflare 放備援
         self.assertEqual(GOT["dns"]["edns_cs_enabled"], True)
         self.assertTrue(GOT["dns"]["cache_optimistic"])                       # 快取過期先給舊答案
-        self.assertTrue(GOT["dns"]["enable_dnssec"])
+        self.assertTrue(GOT["dns"]["dnssec_enabled"])
+        # AdGuard Home 不認得的欄位會照樣回成功、什麼都沒做（以前 enable_dnssec 就是這樣）：只能送它認得的（1.0.3 的 /control/dns_info 列的）
+        known = {"upstream_dns", "upstream_dns_file", "upstream_mode", "upstream_timeout", "bootstrap_dns", "fallback_dns", "edns_cs_enabled",
+                 "edns_cs_use_custom", "dnssec_enabled", "ratelimit", "blocked_response_ttl", "cache_size", "cache_ttl_min", "cache_optimistic"}
+        self.assertEqual(set(GOT["dns"]) - known, set())
         self.assertEqual(GOT["dns"]["cache_ttl_min"], 60)
         self.assertNotIn("https://cloudflare-dns.com/dns-query", GOT["dns"]["upstream_dns"])
         self.assertIn("https://cloudflare-dns.com/dns-query", GOT["dns"]["fallback_dns"])
